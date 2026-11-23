@@ -7,13 +7,15 @@
 
 var menuAbierto = null;
 
-/* opciones: [{texto, accion, peligro}] */
-function menuAcciones(nombre, opciones) {
-  var envoltura = crear("div", "", "menu-acciones");
-  var disparador = crear("button", "...", "boton-icono boton-mas");
+/* opciones: [{texto, accion, peligro}]. `extra` (opcional) personaliza el
+   disparador: {texto, titulo, etiqueta, clase} (ej. el "+" de adjuntar). */
+function menuAcciones(nombre, opciones, extra) {
+  extra = extra || {};
+  var envoltura = crear("div", "", "menu-acciones" + (extra.clase ? " " + extra.clase : ""));
+  var disparador = crear("button", extra.texto || "...", "boton-icono boton-mas");
   disparador.type = "button";
-  disparador.title = "Acciones del chat";
-  disparador.setAttribute("aria-label", "Acciones del chat " + nombre);
+  disparador.title = extra.titulo || "Acciones del chat";
+  disparador.setAttribute("aria-label", extra.etiqueta || "Acciones del chat " + nombre);
   disparador.setAttribute("aria-haspopup", "menu");
   disparador.setAttribute("aria-expanded", "false");
   var lista = crear("div", "", "menu-emergente");

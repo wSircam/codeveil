@@ -982,6 +982,26 @@ button.boton-fragmento:hover:not(:disabled) .fragmento-nombre { text-decoration:
 
 .acciones-snippets { display: flex; flex-wrap: wrap; gap: 6px; }
 
+/* Boton "+" de adjuntar (adjuntos.js): el menu se abre hacia la derecha. */
+.menu-adjuntar { margin: 0; }
+.menu-adjuntar .boton-mas {
+  border-color: var(--borde-control);
+  font-size: 1rem;
+  line-height: 1;
+  padding: 3px 10px;
+  letter-spacing: 0;
+}
+.menu-adjuntar .menu-emergente { left: auto; right: 0; min-width: 160px; }
+
+/* Imagenes adjuntas (imagenes.js). */
+.chip-imagen img {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid var(--borde);
+}
+
 .dialogo-adjuntos { width: min(960px, calc(100vw - 32px)); }
 
 .adj-lista {

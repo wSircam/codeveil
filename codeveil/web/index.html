@@ -90,21 +90,16 @@
         <button id="btn-desarchivar" type="button">Desarchivar</button>
       </div>
       <label for="mensaje">Mensaje</label>
-      <textarea id="mensaje" class="mono" placeholder="Escribe lo que le diras a la IA (Ctrl+Enter: Revisar)"></textarea>
+      <textarea id="mensaje" class="mono" placeholder="Escribe lo que le diras a la IA (Ctrl+Enter: Revisar; Ctrl+V pega imagenes)"></textarea>
       <p id="arranque-aviso" class="solo-lectores" role="status" aria-live="polite"></p>
 
       <div class="cabecera-snippets">
-        <span class="rotulo-seccion">Snippets</span>
-        <span class="acciones-snippets">
-          <button id="btn-agregar" type="button">+ Anadir snippet</button>
-          <button id="btn-adj-archivos" type="button"
-            title="Elegir varios archivos del proyecto; se leen solo en este navegador">Adjuntar archivos</button>
-          <button id="btn-adj-carpeta" type="button"
-            title="Elegir una carpeta del proyecto; se leen solo en este navegador y no se envian rutas">Adjuntar carpeta</button>
-        </span>
+        <span class="rotulo-seccion">Adjuntos</span>
+        <span id="menu-adjuntar" class="acciones-snippets"></span>
       </div>
       <input id="adj-input-archivos" type="file" multiple hidden tabindex="-1">
       <input id="adj-input-carpeta" type="file" webkitdirectory hidden tabindex="-1">
+      <input id="adj-input-imagenes" type="file" accept="image/*" multiple hidden tabindex="-1">
       <div id="contenedor-fragmentos" class="contenedor-fragmentos"></div>
       <p id="aviso-perfil" class="nota" role="status"></p>
 
@@ -421,6 +416,7 @@
 <script src="/static/snippets.js"></script>
 <script src="/static/rangos.js"></script>
 <script src="/static/adjuntos.js"></script>
+<script src="/static/imagenes.js"></script>
 <script src="/static/envivo.js"></script>
 <script src="/static/preview.js"></script>
 <script src="/static/recrear.js"></script>
