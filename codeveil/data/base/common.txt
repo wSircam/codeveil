@@ -1,7 +1,7 @@
-# Nombres genericos de bajo valor, comunes a todos los lenguajes.
-# Ofuscarlos no aporta privacidad y le quita contexto a la IA, asi que se
-# dejan tal cual. Un termino sensible o force_obfuscate sigue ganando.
-# Un nombre por linea; se puede ampliar libremente.
+# Generic low-value names, shared by all languages.
+# Obfuscating them adds no privacy and removes context for the AI, so they
+# are left as is. A sensitive term or force_obfuscate still wins.
+# One name per line; feel free to extend.
 add
 apply
 args
