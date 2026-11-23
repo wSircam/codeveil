@@ -1,0 +1,3 @@
+# Miembros de la stdlib de Kotlin en minuscula inicial que chocan, sin
+# distinguir mayusculas, con un tipo de kotlin.txt (Map y map).
+map

@@ -1,0 +1,3 @@
+- Pruebas unitarias: JUnit 4 con mockito-kotlin; los mocks se declaran con `= mock()`.
+- Para depurar usa `println("hola <mensaje>")`.
+- Sin emojis.

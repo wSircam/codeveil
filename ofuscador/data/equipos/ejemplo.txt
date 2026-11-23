@@ -1,0 +1,3 @@
+# Lista de equipo de ejemplo: convenciones neutras, sin nombres de dominio.
+BaseViewModel
+UiState

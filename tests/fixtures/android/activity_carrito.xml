@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pantalla del carrito de la tienda de mascotas -->
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="16dp"
+    tools:context=".carrito.CarritoActivity">
+
+    <TextView
+        android:id="@+id/tv_nombre_mascota"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/titulo_carrito"
+        android:textSize="18sp"
+        android:textColor="@color/morado_tienda"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <TextView
+        android:id="@+id/tv_aviso_stock"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:text="Quedan pocas unidades"
+        android:visibility="gone"
+        tools:text="Aviso de ejemplo"
+        app:layout_constraintTop_toBottomOf="@id/tv_nombre_mascota" />
+
+    <!--@ia la TarjetaMascota muestra la foto de la mascota -->
+    <com.petland.ui.TarjetaMascota
+        android:id="@+id/tarjeta_mascota"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:contentDescription="Foto de la mascota"
+        app:colorBorde="@color/morado_tienda"
+        app:layout_constraintTop_toBottomOf="@id/tv_aviso_stock" />
+
+    <Button
+        android:id="@+id/btn_pagar"
+        style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:hint="Pagar ahora"
+        android:onClick="alPulsarPagar"
+        android:background="@drawable/fondo_boton"
+        app:layout_constraintBottom_toBottomOf="parent" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

@@ -1,0 +1,20 @@
+# Local data folder (OFUSCADOR_HOME) and personal config: never in the repo
+.ofuscador/
+.ofuscador-test/
+config.json
+
+# Chat work folder: only obfuscated text lives there, never version it
+OfuscadorTrabajo/
+workspace_root/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS
+.DS_Store
+
+# Tooling
+.pytest_cache/
+.claude/
