@@ -156,7 +156,7 @@ function enfocarChipCercano(indice) {
   if (botones.length) {
     botones[Math.min(indice, botones.length - 1)].focus();
   } else {
-    $("btn-mas-adjuntar").focus();
+    $("btn-add-attachment").focus();
   }
 }
 
@@ -183,8 +183,8 @@ function renderFragmentos() {
     chip.appendChild(quitar);
     contenedor.appendChild(chip);
   });
-  renderImagenes(contenedor);
-  if (!estado.fragmentos.length && !estado.imagenes.length) {
+  renderImages(contenedor);
+  if (!estado.fragmentos.length && !estado.images.length) {
     contenedor.appendChild(crear("p",
       "Sin adjuntos: usa el boton + (carpeta, archivo, snippet o imagen) o pega una imagen con Ctrl+V.", "nota"));
   }

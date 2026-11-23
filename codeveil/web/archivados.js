@@ -67,7 +67,7 @@ function mostrarSoloLectura(chat) {
   var archivado = esArchivado(chat);
   $("aviso-archivado").hidden = !archivado;
   $("zona-escritura").classList.toggle("solo-lectura", archivado);
-  ["mensaje", "btn-mas-adjuntar"].forEach(function (id) {
+  ["mensaje", "btn-add-attachment"].forEach(function (id) {
     $(id).disabled = archivado;
   });
   if (archivado) { ocultarPrevia(); }

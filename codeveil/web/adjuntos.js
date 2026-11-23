@@ -10,7 +10,7 @@
 var adjFilas = []; // una por archivo listado en el dialogo de seleccion
 
 function iniciarAdjuntos() {
-  /* Un solo "+" con el menu de adjuntar (menu.js). */
+  /* A single "+" button with the attach menu (menu.js). */
   var menu = menuAcciones("adjuntar", [
     { texto: "Carpeta...", accion: function () { $("adj-input-carpeta").click(); } },
     { texto: "Archivos...", accion: function () {
@@ -18,12 +18,12 @@ function iniciarAdjuntos() {
       $("adj-input-archivos").click();
     } },
     { texto: "Snippet (pegar codigo)", accion: function () { abrirDialogoFragmento(null); } },
-    { texto: "Imagen...", accion: function () { $("adj-input-imagenes").click(); } }
-  ], { texto: "+", titulo: "Adjuntar carpeta, archivos, snippet o imagen",
-       etiqueta: "Adjuntar", clase: "menu-adjuntar" });
-  menu.querySelector(".boton-mas").id = "btn-mas-adjuntar";
-  $("menu-adjuntar").appendChild(menu);
-  iniciarImagenes();
+    { texto: "Imagen...", accion: function () { $("adj-input-images").click(); } }
+  ], { text: "+", title: "Adjuntar carpeta, archivos, snippet o imagen",
+       label: "Adjuntar", className: "attach-menu" });
+  menu.querySelector(".boton-mas").id = "btn-add-attachment";
+  $("attach-menu").appendChild(menu);
+  initImages();
   ["adj-input-archivos", "adj-input-carpeta"].forEach(function (id) {
     $(id).addEventListener("change", function () {
       var archivos = Array.prototype.slice.call($(id).files);

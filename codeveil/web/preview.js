@@ -16,8 +16,8 @@ function fragmentosPayload() {
 /* Sin mensaje ni snippets no hay nada que revisar ni enviar: se avisa en
    vez de no hacer nada (y antes de crear un chat vacio). */
 function hayAlgoQueEnviar() {
-  if (estado.imagenes.length) {
-    $("error-envio").textContent = AVISO_IMAGENES_SIN_ENVIO;
+  if (estado.images.length) {
+    $("error-envio").textContent = IMAGES_NOT_SENT_NOTICE;
     return false;
   }
   if ($("mensaje").value.trim() || estado.fragmentos.length) { return true; }
