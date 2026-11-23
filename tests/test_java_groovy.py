@@ -1,4 +1,4 @@
-"""Java y Groovy (.gradle): lenguajes del perfil Android. Nombres ficticios."""
+"""Java and Groovy (.gradle): languages of the Android profile. Fictional names."""
 
 from __future__ import annotations
 
@@ -19,74 +19,74 @@ from codeveil.textproc import Options
 FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "android")
 
 
-def _leer(nombre):
-    with open(os.path.join(FIX, nombre), encoding="utf-8") as handle:
+def _read(name):
+    with open(os.path.join(FIX, name), encoding="utf-8") as handle:
         return handle.read()
 
 
-def _ofuscar(nombre):
-    resultado = obfuscate(InputDoc(prompt="", blocks=[Block(nombre, _leer(nombre))]), Options())
-    return resultado, resultado.doc.blocks[0].code
+def _obfuscate(name):
+    result = obfuscate(InputDoc(prompt="", blocks=[Block(name, _read(name))]), Options())
+    return result, result.doc.blocks[0].code
 
 
-class Registro(unittest.TestCase):
-    def test_extensiones(self):
+class Registry(unittest.TestCase):
+    def test_extensions(self):
         self.assertEqual(lenguajes.por_nombre_archivo("A.java").id, "java")
         self.assertEqual(lenguajes.por_nombre_archivo("build.gradle").id, "groovy")
         self.assertEqual(lenguajes.por_nombre_archivo("build.gradle.kts").id, "kotlin")
         self.assertEqual(lenguajes.por_nombre_archivo("A.kt").id, "kotlin")
 
-    def test_perfil_android_acepta(self):
+    def test_android_profile_accepts(self):
         self.assertEqual(
             perfiles.ANDROID.extensiones(),
             [".kt", ".kts", ".java", ".gradle", ".groovy", ".xml"],
         )
         self.assertFalse(perfiles.IOS.acepta("A.java"))
 
-    def test_listas_validas(self):
+    def test_valid_lists(self):
         self.assertEqual(check_allowlist(), [])
 
 
-class Lexer(unittest.TestCase):
-    def test_sin_perdida_y_comillas_simples(self):
-        fuente = "implementation 'a.b:c:1.0'\nx = '''m\nl'''\nf('it\'s')\n'sin cierre"
-        tokens = tokenize(fuente)
-        self.assertEqual("".join(t.text for t in tokens), fuente)
-        cadenas = [t.text for t in tokens if t.type == "STRING"]
-        self.assertEqual(cadenas[0], "'a.b:c:1.0'")
-        self.assertEqual(cadenas[1], "'''m\nl'''")
+class GroovyLexer(unittest.TestCase):
+    def test_lossless_and_single_quotes(self):
+        source = "implementation 'a.b:c:1.0'\nx = '''m\nl'''\nf('it\'s')\n'sin cierre"
+        tokens = tokenize(source)
+        self.assertEqual("".join(t.text for t in tokens), source)
+        strings = [t.text for t in tokens if t.type == "STRING"]
+        self.assertEqual(strings[0], "'a.b:c:1.0'")
+        self.assertEqual(strings[1], "'''m\nl'''")
 
 
-class GradleGroovy(unittest.TestCase):
-    def test_ofuscacion_y_vuelta(self):
-        resultado, codigo = _ofuscar("build.gradle")
-        for visible in ("implementation", "dependencies", "compileSdk", "defaultConfig", "def "):
-            self.assertIn(visible, codigo)
-        for oculto in ("petland", "tienda", "carrito", "tiendaUrl", "junit", "core-ktx"):
-            self.assertNotIn(oculto, codigo)
-        restaurado = restore_code(codigo, resultado.mapping, lenguajes.por_id("groovy"))
-        self.assertEqual(restaurado.text,
-                         _leer("build.gradle"))
+class GradleGroovyObfuscation(unittest.TestCase):
+    def test_obfuscation_and_round_trip(self):
+        result, code = _obfuscate("build.gradle")
+        for shown in ("implementation", "dependencies", "compileSdk", "defaultConfig", "def "):
+            self.assertIn(shown, code)
+        for hidden in ("petland", "store", "cart", "storeUrl", "junit", "core-ktx"):
+            self.assertNotIn(hidden, code)
+        restored = restore_code(code, result.mapping, lenguajes.por_id("groovy"))
+        self.assertEqual(restored.text,
+                         _read("build.gradle"))
 
-    def test_kts_conserva_dsl(self):
+    def test_kts_keeps_dsl(self):
         kts = 'plugins { id("com.android.application") }\ndependencies { implementation("a.b:c:1") }\n'
-        resultado = obfuscate(InputDoc(prompt="", blocks=[Block("build.gradle.kts", kts)]), Options())
-        codigo = resultado.doc.blocks[0].code
-        self.assertIn("plugins", codigo)
-        self.assertIn("implementation", codigo)
+        result = obfuscate(InputDoc(prompt="", blocks=[Block("build.gradle.kts", kts)]), Options())
+        code = result.doc.blocks[0].code
+        self.assertIn("plugins", code)
+        self.assertIn("implementation", code)
 
 
-class JavaOfuscado(unittest.TestCase):
-    def test_ofuscacion_y_vuelta(self):
-        resultado, codigo = _ofuscar("CarritoJava.java")
-        for visible in ("public class", "private static final int", "extends", "void", "@Override",
+class JavaObfuscation(unittest.TestCase):
+    def test_obfuscation_and_round_trip(self):
+        result, code = _obfuscate("CartActivityJava.java")
+        for shown in ("public class", "private static final int", "extends", "void", "@Override",
                         "findViewById", "Bundle", "TextView"):
-            self.assertIn(visible, codigo)
-        for oculto in ("CarritoJava", "MAX_PRODUCTOS", "mostrarAviso", "Productos", "Demasiados"):
-            self.assertNotIn(oculto, codigo)
-        restaurado = restore_code(codigo, resultado.mapping, lenguajes.por_id("java"))
-        self.assertEqual(restaurado.text,
-                         _leer("CarritoJava.java"))
+            self.assertIn(shown, code)
+        for hidden in ("CartActivityJava", "MAX_PRODUCTS", "showNotice", "Products", "Too many"):
+            self.assertNotIn(hidden, code)
+        restored = restore_code(code, result.mapping, lenguajes.por_id("java"))
+        self.assertEqual(restored.text,
+                         _read("CartActivityJava.java"))
 
 
 if __name__ == "__main__":
@@ -101,20 +101,20 @@ NODE = shutil.which("node")
 WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "codeveil", "web")
 
 
-@unittest.skipUnless(NODE, "node no esta instalado")
-class OrdenPorUso(unittest.TestCase):
-    def test_mas_usadas_primero_y_empate_estable(self):
+@unittest.skipUnless(NODE, "node is not installed")
+class SortByUsage(unittest.TestCase):
+    def test_most_used_first_and_stable_ties(self):
         script = (
             'const fs=require("fs"),vm=require("vm");const ctx={};vm.createContext(ctx);'
             'vm.runInContext(fs.readFileSync(process.argv[1],"utf8"),ctx);'
             'process.stdout.write(vm.runInContext(`JSON.stringify(['
-            'ordenarPorUso([".kt",".kts",".java",".gradle",".xml"],{".gradle":3,".java":1,".xml":1}),'
-            'ordenarPorUso([".kt",".xml"],{})])`,ctx));'
+            'sortByUsage([".kt",".kts",".java",".gradle",".xml"],{".gradle":3,".java":1,".xml":1}),'
+            'sortByUsage([".kt",".xml"],{})])`,ctx));'
         )
-        salida = subprocess.run(
+        output = subprocess.run(
             [NODE, "-e", script, os.path.join(WEB, "perfiles.js")],
             capture_output=True, text=True, timeout=30, check=True,
         )
-        self.assertEqual(json.loads(salida.stdout), [
+        self.assertEqual(json.loads(output.stdout), [
             [".gradle", ".java", ".xml", ".kt", ".kts"], [".kt", ".xml"],
         ])

@@ -1,6 +1,6 @@
-# DSL de Gradle (build.gradle / build.gradle.kts) y del plugin de Android:
-# bloques, propiedades y funciones habituales. Sin valor de privacidad;
-# ofuscarlas solo impide que la IA entienda el build.
+# Gradle DSL (build.gradle / build.gradle.kts) and Android plugin:
+# common blocks, properties and functions. No privacy value;
+# obfuscating them only keeps the AI from understanding the build.
 abortOnError
 allprojects
 androidTestImplementation

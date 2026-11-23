@@ -1,9 +1,9 @@
-"""Definicion de Java: reutiliza el lexer y el clasificador de Kotlin.
+"""Java language definition: reuses Kotlin's lexer and symbol classifier.
 
-Comentarios, strings, chars y text blocks (\"\"\") se tokenizan igual; los
-simbolos se clasifican con las mismas heuristicas (el kind solo decide el
-prefijo del alias). Las listas de la libreria estandar y de Android se
-comparten con Kotlin (data/base/kotlin) y solo las keywords son propias.
+Comments, strings, chars and text blocks (\"\"\") tokenize the same way;
+symbols are classified with the same heuristics (the kind only decides
+the alias prefix). Standard-library and Android lists are shared with
+Kotlin (data/base/kotlin); only the keywords are Java's own.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ JAVA = Language(
     import_tipos=frozenset(("static",)),
     comentario_linea="//",
     comentario_bloque=("/*", "*/"),
-    # Java no interpola; "$" es parte de los identificadores.
+    # Java has no interpolation; "$" is part of identifiers.
     interpolacion=re.compile(r"(?!)"),
     android=True,
 )

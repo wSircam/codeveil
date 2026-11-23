@@ -1,5 +1,5 @@
-# Keywords, tipos primitivos y literales de Java.
-# No se reportan como "dejados sin ofuscar".
+# Java keywords, primitive types and literals.
+# Not reported as "left unobfuscated".
 abstract
 assert
 boolean

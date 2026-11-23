@@ -1,5 +1,5 @@
-# Keywords y literales de Groovy (los de Java que Groovy comparte
-# mas def, in, trait, as, it). No se reportan como "dejados sin ofuscar".
+# Groovy keywords and literals (shared Java ones plus def, in, trait, as, it).
+# Not reported as "left unobfuscated".
 abstract
 as
 assert

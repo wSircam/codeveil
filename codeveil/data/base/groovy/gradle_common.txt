@@ -1,5 +1,5 @@
-# Palabras del DSL de Gradle que tambien son nombres corrientes de
-# codigo (api, main, test...): solo se conservan en scripts Groovy.
+# Gradle DSL words that are also common code names (api, main, test...):
+# kept only in Groovy scripts.
 android
 api
 apply

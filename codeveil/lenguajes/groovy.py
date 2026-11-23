@@ -1,9 +1,9 @@
-"""Definicion de Groovy (scripts de Gradle: .gradle).
+"""Groovy language definition (Gradle scripts: .gradle).
 
-El lexer es el de Kotlin con un anadido: los strings de comillas simples
-('...' y '''...''') son strings en Groovy, no chars; sin esto su contenido
-(por ejemplo 'com.libreria:nombre:1.0') se tokenizaria y se ofuscaria.
-Sin soporte: slashy strings (/.../) y dollar-slashy, ambiguos con la
+The lexer is Kotlin's plus one addition: single-quoted strings ('...'
+and '''...''') are strings in Groovy, not chars; without this their
+content (e.g. 'com.library:name:1.0') would be tokenized and obfuscated.
+Unsupported: slashy strings (/.../) and dollar-slashy, ambiguous with
 division.
 """
 
@@ -17,7 +17,7 @@ from . import Language
 
 
 def _skip_single(source: str, start: int) -> int:
-    """Fin de un string '...' (no cruza linea) o '''...''' (si)."""
+    """End of a '...' string (single line) or '''...''' (multi-line)."""
     length = len(source)
     if source.startswith("'''", start):
         end = source.find("'''", start + 3)
@@ -37,7 +37,7 @@ def _skip_single(source: str, start: int) -> int:
 
 
 def tokenize(source: str) -> list:
-    """Tokeniza sin perdida; sin lanzar excepciones."""
+    """Lossless tokenizer; never raises."""
     tokens = []
     position = 0
     length = len(source)
@@ -62,7 +62,7 @@ GROOVY = Language(
     listas=(
         ("keywords", "keywords.txt"),
         ("gradle", "gradle.txt"),
-        ("gradle", "gradle_comunes.txt"),
+        ("gradle", "gradle_common.txt"),
         ("java", "../kotlin/java.txt"),
         ("java", "../kotlin/java_miembros.txt"),
         ("android", "../kotlin/android.txt"),
