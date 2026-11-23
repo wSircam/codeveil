@@ -1,18 +1,18 @@
-package com.tienda.mascotas
+package com.shop.pets
 
 import javax.inject.Inject
 
-data class Mascota(val nombre: String, val edad: Int)
+data class Pet(val petName: String, val age: Int)
 
-class MascotaRepository @Inject constructor(private val api: MascotaApi) {
-    /** Busca mascotas por nombre */
-    fun buscarMascotas(nombre: String): List<Mascota> {
-        val url = "https://api.tienda.com/mascotas?nombre=$nombre"
-        println("hola buscando ${nombre.trim()} en $url")
-        return api.listar(nombre)
+class PetRepository @Inject constructor(private val api: PetApi) {
+    /** Searches pets by name */
+    fun searchPets(petName: String): List<Pet> {
+        val url = "https://api.shop.com/pets?name=$petName"
+        println("hello searching ${petName.trim()} in $url")
+        return api.fetchAll(petName)
     }
 
     companion object {
-        const val MAX_RESULTADOS = 50
+        const val MAX_RESULTS = 50
     }
 }

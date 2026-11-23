@@ -20,7 +20,7 @@ from unittest import mock
 from codeveil import proveedor as prov
 from codeveil.api import preview_turn_api, send_turn_api
 from codeveil.carpeta import Fragment
-from codeveil.lenguajes import perfiles
+from codeveil.languages import profiles
 from codeveil.chats import ChatError, ChatStore
 from codeveil.respuesta import partir, restaurar
 from codeveil.template import SISTEMA_API_FALLBACK, load_api_system
@@ -381,7 +381,7 @@ class TestSistemaApi(unittest.TestCase):
 
     def test_android_por_defecto(self):
         texto = load_api_system()
-        self.assertEqual(texto, load_api_system(perfiles.ANDROID))
+        self.assertEqual(texto, load_api_system(profiles.ANDROID))
         for esperado in ("Este chat es de Kotlin, Java, scripts de Gradle y layouts XML de Android.",
                          "(kotlin, java, groovy o xml)", "Archivo: Cls1.kt",
                          "res_id_N", "res_string_N", "res_layout_N", "resIdN",
@@ -393,7 +393,7 @@ class TestSistemaApi(unittest.TestCase):
         texto.encode("ascii")
 
     def test_ios_solo_swift(self):
-        texto = load_api_system(perfiles.IOS)
+        texto = load_api_system(profiles.IOS)
         for esperado in ("Este chat es de Swift.", "(swift)", "Archivo: Cls1.swift",
                          "NEW_Cls.swift", "STR_1"):
             self.assertIn(esperado, texto)
@@ -409,8 +409,8 @@ class TestSistemaApi(unittest.TestCase):
 
     def test_respaldo_lleno_por_perfil(self):
         with mock.patch("codeveil.template._read_file", return_value=None):
-            android = load_api_system(perfiles.ANDROID)
-            ios = load_api_system(perfiles.IOS)
+            android = load_api_system(profiles.ANDROID)
+            ios = load_api_system(profiles.IOS)
         self.assertIn("kotlin, java, groovy o xml", android)
         self.assertIn("res_id_N", android)
         self.assertIn("(swift)", ios)
@@ -474,25 +474,25 @@ class TestRespuesta(unittest.TestCase):
             "Si quieres, mandame los campos de Cls3.\n"
         )
         esperado_4_4 = (
-            "Para propagar el parametro idioma hay que tocar `buscarLibros` en LibroRepository "
-            "y `buscar` en LibroApi.\n"
+            "Para propagar el parametro idioma hay que tocar `searchBooks` en BookRepository "
+            "y `search` en BookApi.\n"
             "\n"
-            "En LibroRepository.kt:\n"
+            "En BookRepository.kt:\n"
             "\n"
             "```kotlin\n"
-            "fun buscarLibros(titulo: String, NEW_idioma: String): List<Libro> {\n"
-            '    println("hola buscando $titulo")\n'
-            "    return api.buscar(titulo, NEW_idioma)\n"
+            "fun searchBooks(title: String, NEW_idioma: String): List<Book> {\n"
+            '    println("hello searching $title")\n'
+            "    return api.search(title, NEW_idioma)\n"
             "}\n"
             "```\n"
             "\n"
-            "En LibroApi.kt:\n"
+            "En BookApi.kt:\n"
             "\n"
             "```kotlin\n"
-            'fun buscar(@Query("titulo") titulo: String, @Query("idioma") NEW_idioma: String): List<Libro>\n'
+            'fun search(@Query("title") title: String, @Query("idioma") NEW_idioma: String): List<Book>\n'
             "```\n"
             "\n"
-            "Si quieres, mandame los campos de Libro."
+            "Si quieres, mandame los campos de Book."
         )
         restaurada = restaurar(respuesta_4_3, mapping)
         self.assertEqual(restaurada["text"], esperado_4_4)

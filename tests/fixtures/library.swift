@@ -1,74 +1,74 @@
 import Foundation
 import UIKit
-import LibreriaKit
+import LibraryKit
 
-/// Servicio de la libreria: busca libros y prestamos.
-protocol LibroRepositorio {
-    func buscarLibros(titulo: String) async throws -> [Libro]
+/// Library service: looks up books and loans.
+protocol BookRepository {
+    func searchBooks(bookTitle: String) async throws -> [Book]
 }
 
-struct Libro: Codable, Identifiable {
+struct Book: Codable, Identifiable {
     let id: UUID
-    let titulo: String
-    var autorNombre: String?
-    static let MAX_PAGINAS = 900
-    static let vacio = Libro(id: UUID(), titulo: "", autorNombre: nil)
+    let bookTitle: String
+    var authorName: String?
+    static let MAX_PAGES = 900
+    static let blank = Book(id: UUID(), bookTitle: "", authorName: nil)
 }
 
-enum EstadoPrestamo {
-    case disponible, prestado(dias: Int), extraviado
-    case RESERVADO
+enum LoanStatus {
+    case inStock, lent(days: Int), lost
+    case RESERVED
 }
 
-typealias CatalogoLibros = [String: Libro]
+typealias BookCatalog = [String: Book]
 
-/* comentario /* anidado */ que se elimina */
-final class LibroServicio: NSObject, LibroRepositorio {
-    private let sesion: URLSession
-    private var cacheLibros: CatalogoLibros = [:]
+/* comment /* nested */ that gets removed */
+final class BookService: NSObject, BookRepository {
+    private let connection: URLSession
+    private var bookCache: BookCatalog = [:]
 
-    init(sesion: URLSession = .shared) {
-        self.sesion = sesion
+    init(connection: URLSession = .shared) {
+        self.connection = connection
         super.init()
     }
 
-    @objc func validarIsbn(_ isbn: String) -> Bool {
-        let url = "https://api.libreria.com/isbn/\(isbn)"
-        let patron = #"^\d{13}$"#
-        return isbn.count == 13 && !url.isEmpty && !patron.isEmpty
+    @objc func validateIsbn(_ isbn: String) -> Bool {
+        let url = "https://api.library.com/isbn/\(isbn)"
+        let pattern = #"^\d{13}$"#
+        return isbn.count == 13 && !url.isEmpty && !pattern.isEmpty
     }
 
-    func buscarLibros(titulo: String) async throws -> [Libro] {
-        guard let consulta = titulo.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
+    func searchBooks(bookTitle: String) async throws -> [Book] {
+        guard let searchTerm = bookTitle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
             return []
         }
-        //@ia revisar el manejo de LibroServicio cuando falla la red
-        let (datos, _) = try await sesion.data(from: URL(string: "https://api.libreria.com/buscar?q=\(consulta)")!)
-        let libros = try JSONDecoder().decode([Libro].self, from: datos)
-        for libro in libros where libro.autorNombre != nil {
-            cacheLibros[libro.titulo] = libro
+        //@ia review how BookService handles a network failure
+        let (payload, _) = try await connection.data(from: URL(string: "https://api.library.com/search?q=\(searchTerm)")!)
+        let books = try JSONDecoder().decode([Book].self, from: payload)
+        for book in books where book.authorName != nil {
+            bookCache[book.bookTitle] = book
         }
-        return libros
+        return books
     }
 
-    func resumen(_ libro: Libro) -> String {
-        let texto = """
-        Titulo: \(libro.titulo)
-        Autor: \(libro.autorNombre ?? "anonimo")
+    func summary(_ book: Book) -> String {
+        let rendered = """
+        Title: \(book.bookTitle)
+        Author: \(book.authorName ?? "anonymous")
         """
-        return texto
+        return rendered
     }
 }
 
-extension LibroServicio {
-    func contarDisponibles(_ estados: [EstadoPrestamo]) -> Int {
+extension BookService {
+    func countInStock(_ statuses: [LoanStatus]) -> Int {
         var total = 0
-        for estado in estados {
-            switch estado {
-            case .disponible:
+        for status in statuses {
+            switch status {
+            case .inStock:
                 total += 1
-            case .prestado(let dias) where dias > 30:
-                debugPrint(dias)
+            case .lent(let days) where days > 30:
+                debugPrint(days)
             default:
                 break
             }
@@ -78,7 +78,7 @@ extension LibroServicio {
         #endif
         if #available(iOS 15, *) {
             DispatchQueue.main.async { [weak self] in
-                self?.cacheLibros.removeAll()
+                self?.bookCache.removeAll()
             }
         }
         return total

@@ -1,7 +1,6 @@
-"""Tests de restore (08 E, parte de restauracion): ida y vuelta por
-tokens, NEW_, alias desconocidos, compuestos sospechosos, STR_n,
-nombres con espacios, codigo incompleto, espacio exacto y entradas
-raras."""
+"""Tests for restore: token round trip, NEW_, unknown aliases, suspicious
+compounds, STR_n, names with spaces, incomplete code, exact whitespace and
+odd inputs."""
 
 from __future__ import annotations
 
@@ -13,39 +12,39 @@ from codeveil.obfuscate import Block, InputDoc, obfuscate
 from codeveil.restore import restore_code, restore_filename, restore_prose
 from codeveil.textproc import Options
 
-TOKENS_IGNORADOS = ("WS", "COMMENT")
+IGNORED_TOKENS = ("WS", "COMMENT")
 
 
 def build_doc():
-    """Ejemplo dorado de 03 (4.2)."""
+    """Golden example."""
     return InputDoc(
         prompt=(
-            "`buscarLibros` en LibroRepository llama a `LibroApi.buscar`. "
-            "Quiero agregar un parametro idioma que viaje hasta la API."
+            "`searchBooks` in BookRepository calls `BookApi.search`. "
+            "I want to add a language parameter that travels to the API."
         ),
         blocks=[
             Block(
-                "LibroRepository.kt",
-                "package com.tienda.libros\n"
+                "BookRepository.kt",
+                "package com.shop.books\n"
                 "\n"
                 "import javax.inject.Inject\n"
                 "\n"
-                "class LibroRepository @Inject constructor(private val api: LibroApi) {\n"
-                "    // obtiene libros del servidor\n"
-                "    fun buscarLibros(titulo: String): List<Libro> {\n"
-                '        println("hola buscando $titulo")\n'
-                "        return api.buscar(titulo)\n"
+                "class BookRepository @Inject constructor(private val api: BookApi) {\n"
+                "    // gets books from the server\n"
+                "    fun searchBooks(title: String): List<Book> {\n"
+                '        println("hello searching $title")\n'
+                "        return api.search(title)\n"
                 "    }\n"
                 "}",
             ),
             Block(
-                "LibroApi.kt",
-                "package com.tienda.libros\n\n"
+                "BookApi.kt",
+                "package com.shop.books\n\n"
                 "import retrofit2.http.GET\n"
                 "import retrofit2.http.Query\n\n"
-                "interface LibroApi {\n"
-                '    @GET("libros/buscar")\n'
-                '    fun buscar(@Query("titulo") titulo: String): List<Libro>\n'
+                "interface BookApi {\n"
+                '    @GET("books/search")\n'
+                '    fun search(@Query("title") title: String): List<Book>\n'
                 "}",
             ),
         ],
@@ -53,46 +52,46 @@ def build_doc():
 
 
 def build_mapping():
-    """Mapa con fn1..fn10, Cls1/Cls2, STR_1..3, TERM_1 y archivos."""
+    """Map with fn1..fn10, Cls1/Cls2, STR_1..3, TERM_1 and files."""
     mapping = Mapping()
     for index in range(1, 11):
-        mapping.ensure_symbol("metodo%d" % index, "fn")
-    mapping.ensure_symbol("LibroRepository", "Cls")
-    mapping.ensure_symbol("LibroApi", "Cls")
-    mapping.ensure_symbol("nombre con espacio", "prop")
-    mapping.ensure_string('"hola mundo"')
-    mapping.ensure_string('"""linea 1\nlinea 2"""')
-    mapping.ensure_string('"total: $cantidad"')
-    mapping.ensure_term("tienda")
-    mapping.ensure_file("LibroRepository.kt", "Cls1.kt")
-    mapping.ensure_file("LibroApi.kt", "Cls2.kt")
+        mapping.ensure_symbol("method%d" % index, "fn")
+    mapping.ensure_symbol("BookRepository", "Cls")
+    mapping.ensure_symbol("BookApi", "Cls")
+    mapping.ensure_symbol("name with space", "prop")
+    mapping.ensure_string('"hello world"')
+    mapping.ensure_string('"""line 1\nline 2"""')
+    mapping.ensure_string('"total: $amount"')
+    mapping.ensure_term("shop")
+    mapping.ensure_file("BookRepository.kt", "Cls1.kt")
+    mapping.ensure_file("BookApi.kt", "Cls2.kt")
     mapping.ensure_file("build.gradle.kts", "File1.kts")
     return mapping
 
 
-def tokens_sin_ruido(text):
-    """Flujo (tipo, texto) sin WS ni COMMENT (08 E.3)."""
+def tokens_without_noise(text):
+    """Stream of (type, text) without WS or COMMENT."""
     return [
         (token.type, token.text)
         for token in tokenize(text)
-        if token.type not in TOKENS_IGNORADOS
+        if token.type not in IGNORED_TOKENS
     ]
 
 
-class TestIdaYVuelta(unittest.TestCase):
-    """08 E.3: restore_code(obfuscate(x)) coincide por tokens."""
+class TestRoundTrip(unittest.TestCase):
+    """restore_code(obfuscate(x)) matches token by token."""
 
     def setUp(self):
         self.doc = build_doc()
         self.result = obfuscate(self.doc, Options())
 
-    def test_bloques(self):
-        for original, ofuscado in zip(self.doc.blocks, self.result.doc.blocks):
-            restored = restore_code(ofuscado.code, self.result.mapping)
+    def test_blocks(self):
+        for original, obfuscated in zip(self.doc.blocks, self.result.doc.blocks):
+            restored = restore_code(obfuscated.code, self.result.mapping)
             self.assertEqual(
-                tokens_sin_ruido(original.code),
-                tokens_sin_ruido(restored.text),
-                "bloque %s" % ofuscado.filename,
+                tokens_without_noise(original.code),
+                tokens_without_noise(restored.text),
+                "block %s" % obfuscated.filename,
             )
 
     def test_prompt(self):
@@ -101,101 +100,101 @@ class TestIdaYVuelta(unittest.TestCase):
 
 
 class TestNew(unittest.TestCase):
-    """08 E.2: los NEW_ se listan y quedan tal cual."""
+    """NEW_ names are listed and stay as they are."""
 
-    def test_new_en_codigo(self):
+    def test_new_in_code(self):
         result = restore_code(
-            "val NEW_idioma = NEW_idioma\nNEW_idioma()",
+            "val NEW_language = NEW_language\nNEW_language()",
             build_mapping(),
         )
-        self.assertEqual(result.new_names, {"NEW_idioma": 3})
-        self.assertIn("NEW_idioma", result.text)
+        self.assertEqual(result.new_names, {"NEW_language": 3})
+        self.assertIn("NEW_language", result.text)
         self.assertEqual(result.unknown_aliases, [])
 
-    def test_new_en_prosa(self):
-        result = restore_prose("renombra NEW_idioma y NEW_otro", build_mapping())
-        self.assertEqual(result.new_names, {"NEW_idioma": 1, "NEW_otro": 1})
+    def test_new_in_prose(self):
+        result = restore_prose("rename NEW_language and NEW_other", build_mapping())
+        self.assertEqual(result.new_names, {"NEW_language": 1, "NEW_other": 1})
 
 
-class TestDesconocidos(unittest.TestCase):
-    """08 E.4: alias desconocido va a unknown_aliases sin cambios."""
+class TestUnknown(unittest.TestCase):
+    """An unknown alias goes to unknown_aliases unchanged."""
 
-    def test_en_codigo(self):
+    def test_in_code(self):
         result = restore_code("val x = fn99(x)", build_mapping())
         self.assertEqual(result.text, "val x = fn99(x)")
         self.assertEqual(result.unknown_aliases, ["fn99"])
 
-    def test_en_prosa(self):
-        result = restore_prose("revisa fn99", build_mapping())
+    def test_in_prose(self):
+        result = restore_prose("review fn99", build_mapping())
         self.assertEqual(result.unknown_aliases, ["fn99"])
 
-    def test_str_desconocido(self):
+    def test_unknown_str(self):
         result = restore_code('val s = "STR_9"', build_mapping())
         self.assertEqual(result.text, 'val s = "STR_9"')
         self.assertEqual(result.unknown_aliases, ["STR_9"])
 
 
-class TestCompuestos(unittest.TestCase):
-    """08 E.5: compuestos sospechosos con sugerencia; fn1 vs fn10."""
+class TestCompounds(unittest.TestCase):
+    """Suspicious compounds with a suggestion; fn1 vs fn10."""
 
-    def test_sospechosos(self):
+    def test_suspicious(self):
         result = restore_code("Cls2Impl getFn3 mockCls2", build_mapping())
         tokens = [entry["token"] for entry in result.suspicious]
         self.assertEqual(tokens, ["Cls2Impl", "getFn3", "mockCls2"])
         suggestions = {entry["token"]: entry["suggestion"] for entry in result.suspicious}
-        self.assertEqual(suggestions["Cls2Impl"], "LibroApiImpl")
-        self.assertEqual(suggestions["getFn3"], "getmetodo3")
-        self.assertEqual(suggestions["mockCls2"], "mockLibroApi")
+        self.assertEqual(suggestions["Cls2Impl"], "BookApiImpl")
+        self.assertEqual(suggestions["getFn3"], "getmethod3")
+        self.assertEqual(suggestions["mockCls2"], "mockBookApi")
         self.assertEqual(result.text, "Cls2Impl getFn3 mockCls2")
 
-    def test_fn1_y_fn10(self):
+    def test_fn1_and_fn10(self):
         result = restore_code("fn1 fn10 fn1", build_mapping())
-        self.assertEqual(result.text, "metodo1 metodo10 metodo1")
+        self.assertEqual(result.text, "method1 method10 method1")
         self.assertEqual(result.suspicious, [])
 
 
 class TestStrings(unittest.TestCase):
-    """08 E.6: STR_n completo, dentro de otro string y en comentarios."""
+    """Whole STR_n, inside another string and in comments."""
 
     def setUp(self):
         self.mapping = build_mapping()
 
-    def test_completo(self):
+    def test_whole(self):
         result = restore_code('val s = "STR_1"', self.mapping)
-        self.assertEqual(result.text, 'val s = "hola mundo"')
+        self.assertEqual(result.text, 'val s = "hello world"')
 
-    def test_raw_completo(self):
+    def test_whole_raw(self):
         result = restore_code('val s = "STR_2"', self.mapping)
-        self.assertEqual(result.text, 'val s = """linea 1\nlinea 2"""')
+        self.assertEqual(result.text, 'val s = """line 1\nline 2"""')
 
-    def test_dentro_de_otro(self):
+    def test_inside_another(self):
         result = restore_code('val s = "x STR_1 y"', self.mapping)
-        self.assertEqual(result.text, 'val s = "x hola mundo y"')
+        self.assertEqual(result.text, 'val s = "x hello world y"')
         self.assertEqual(result.warnings, [])
 
-    def test_interpolado_dentro_de_otro(self):
+    def test_interpolated_inside_another(self):
         result = restore_code('val s = "a STR_3 b"', self.mapping)
-        self.assertEqual(result.text, 'val s = "a total: $cantidad b"')
+        self.assertEqual(result.text, 'val s = "a total: $amount b"')
         self.assertEqual(len(result.warnings), 1)
-        self.assertIn("interpolacion", result.warnings[0])
+        self.assertIn("interpolation", result.warnings[0])
 
-    def test_en_comentario(self):
-        result = restore_code("//@ia revisa STR_1 y Cls1", self.mapping)
-        self.assertEqual(result.text, '//@ia revisa "hola mundo" y LibroRepository')
+    def test_in_comment(self):
+        result = restore_code("//@ia review STR_1 and Cls1", self.mapping)
+        self.assertEqual(result.text, '//@ia review "hello world" and BookRepository')
 
 
-class TestNombresConEspacios(unittest.TestCase):
-    """08 E.7: nombres con espacios se restauran entre backticks."""
+class TestNamesWithSpaces(unittest.TestCase):
+    """Names with spaces are restored between backticks."""
 
     def test_backticks(self):
         result = restore_code("val x = `prop1`", build_mapping())
-        self.assertEqual(result.text, "val x = `nombre con espacio`")
+        self.assertEqual(result.text, "val x = `name with space`")
 
 
-class TestCodigoIncompleto(unittest.TestCase):
-    """08 E.9: advertencias de codigo incompleto; `...` en string no cuenta."""
+class TestIncompleteCode(unittest.TestCase):
+    """Incomplete code warnings; `...` inside a string does not count."""
 
-    def test_advertencias(self):
+    def test_warnings(self):
         code = (
             "fun fn1(...) {\n"
             "...\n"
@@ -206,79 +205,79 @@ class TestCodigoIncompleto(unittest.TestCase):
             'val x = println("...")\n'
         )
         result = restore_code(code, build_mapping())
-        marcadas = [warning for warning in result.warnings if "linea" in warning]
-        self.assertEqual(len(marcadas), 5)
-        self.assertFalse(any("linea 7" in warning for warning in result.warnings))
+        flagged = [warning for warning in result.warnings if "line" in warning]
+        self.assertEqual(len(flagged), 5)
+        self.assertFalse(any("line 7" in warning for warning in result.warnings))
 
 
-class TestEspacioExacto(unittest.TestCase):
-    """08 E.12: el espacio en blanco se conserva exacto."""
+class TestExactWhitespace(unittest.TestCase):
+    """Whitespace is kept exactly."""
 
-    def test_espacios(self):
+    def test_spaces(self):
         original = "fn1 (  x,\n\t y )  \n\n  z"
         result = restore_code(original, build_mapping())
-        self.assertEqual(result.text, "metodo1 (  x,\n\t y )  \n\n  z")
+        self.assertEqual(result.text, "method1 (  x,\n\t y )  \n\n  z")
 
-    def test_sin_cambios_si_no_hay_alias(self):
+    def test_unchanged_without_aliases(self):
         original = "  a  +  b\n\tc"
         result = restore_code(original, build_mapping())
         self.assertEqual(result.text, original)
 
 
-class TestEntradasRaras(unittest.TestCase):
-    """08 E.11: vacio, solo texto, marcadores rotos: nunca excepcion."""
+class TestOddInputs(unittest.TestCase):
+    """Empty, only text, broken markers: never an exception."""
 
-    def test_raros(self):
-        raros = ["", "   \n\t", "solo texto suelto", "`Cls1", "fn1(", "\x00 fin"]
-        for text in raros:
+    def test_odd(self):
+        odd = ["", "   \n\t", "loose text only", "`Cls1", "fn1(", "\x00 end"]
+        for text in odd:
             for restore in (restore_code, restore_prose):
                 result = restore(text, build_mapping())
                 self.assertIsInstance(result.text, str)
 
 
 class TestRestoreProse(unittest.TestCase):
-    """Restauracion de prosa: alias, TERM_n, STR_n y NEW_."""
+    """Prose restoration: aliases, TERM_n, STR_n and NEW_."""
 
-    def test_prosa(self):
+    def test_prose(self):
         result = restore_prose(
-            "revisa Cls1 y TERM_1; usa STR_1", build_mapping()
+            "review Cls1 and TERM_1; use STR_1", build_mapping()
         )
         self.assertEqual(
-            result.text, 'revisa LibroRepository y tienda; usa "hola mundo"'
+            result.text, 'review BookRepository and shop; use "hello world"'
         )
 
 
 class TestRestoreFilename(unittest.TestCase):
-    """08 E.8 (parte de restauracion): nombres de archivo."""
+    """File names."""
 
     def setUp(self):
         self.mapping = build_mapping()
 
-    def test_alias_conocido(self):
-        self.assertEqual(restore_filename("Cls1.kt", self.mapping), "LibroRepository.kt")
-        self.assertEqual(restore_filename("Cls2.kt", self.mapping), "LibroApi.kt")
+    def test_known_alias(self):
+        self.assertEqual(restore_filename("Cls1.kt", self.mapping), "BookRepository.kt")
+        self.assertEqual(restore_filename("Cls2.kt", self.mapping), "BookApi.kt")
         self.assertEqual(restore_filename("File1.kts", self.mapping), "build.gradle.kts")
 
-    def test_marcador_de_duplicado(self):
+    def test_duplicate_marker(self):
         notes = []
         restored = restore_filename("Cls1.kt #2", self.mapping, notes)
-        self.assertEqual(restored, "LibroRepository.kt")
+        self.assertEqual(restored, "BookRepository.kt")
         self.assertEqual(len(notes), 1)
 
-    def test_sufijo_de_version(self):
+    def test_version_suffix(self):
         notes = []
         restored = restore_filename("Cls1__2.kt", self.mapping, notes)
-        self.assertEqual(restored, "LibroRepository.kt")
+        self.assertEqual(restored, "BookRepository.kt")
         self.assertEqual(len(notes), 1)
 
-    def test_archivo_nuevo(self):
-        self.assertEqual(restore_filename("NEW_Algo.kt", self.mapping), "NEW_Algo.kt")
+    def test_new_file(self):
+        self.assertEqual(restore_filename("NEW_Something.kt", self.mapping), "NEW_Something.kt")
 
-    def test_desconocido(self):
+    def test_unknown(self):
         notes = []
-        self.assertIsNone(restore_filename("Raro.txt", self.mapping, notes))
+        self.assertIsNone(restore_filename("Odd.txt", self.mapping, notes))
         self.assertEqual(len(notes), 1)
-        self.assertIn("desconocido", notes[0])
+        self.assertIn("unknown", notes[0])
 
 
 if __name__ == "__main__":

@@ -8,10 +8,10 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from codeveil import lenguajes
+from codeveil import languages
 from codeveil.checks import check_allowlist
-from codeveil.lenguajes import perfiles
-from codeveil.lenguajes.groovy import tokenize
+from codeveil.languages import profiles
+from codeveil.languages.groovy import tokenize
 from codeveil.obfuscate import Block, InputDoc, obfuscate
 from codeveil.restore import restore_code
 from codeveil.textproc import Options
@@ -31,17 +31,17 @@ def _obfuscate(name):
 
 class Registry(unittest.TestCase):
     def test_extensions(self):
-        self.assertEqual(lenguajes.por_nombre_archivo("A.java").id, "java")
-        self.assertEqual(lenguajes.por_nombre_archivo("build.gradle").id, "groovy")
-        self.assertEqual(lenguajes.por_nombre_archivo("build.gradle.kts").id, "kotlin")
-        self.assertEqual(lenguajes.por_nombre_archivo("A.kt").id, "kotlin")
+        self.assertEqual(languages.by_filename("A.java").id, "java")
+        self.assertEqual(languages.by_filename("build.gradle").id, "groovy")
+        self.assertEqual(languages.by_filename("build.gradle.kts").id, "kotlin")
+        self.assertEqual(languages.by_filename("A.kt").id, "kotlin")
 
     def test_android_profile_accepts(self):
         self.assertEqual(
-            perfiles.ANDROID.extensiones(),
+            profiles.ANDROID.extensions(),
             [".kt", ".kts", ".java", ".gradle", ".groovy", ".xml"],
         )
-        self.assertFalse(perfiles.IOS.acepta("A.java"))
+        self.assertFalse(profiles.IOS.accepts("A.java"))
 
     def test_valid_lists(self):
         self.assertEqual(check_allowlist(), [])
@@ -49,7 +49,7 @@ class Registry(unittest.TestCase):
 
 class GroovyLexer(unittest.TestCase):
     def test_lossless_and_single_quotes(self):
-        source = "implementation 'a.b:c:1.0'\nx = '''m\nl'''\nf('it\'s')\n'sin cierre"
+        source = "implementation 'a.b:c:1.0'\nx = '''m\nl'''\nf('it\'s')\n'unclosed"
         tokens = tokenize(source)
         self.assertEqual("".join(t.text for t in tokens), source)
         strings = [t.text for t in tokens if t.type == "STRING"]
@@ -64,7 +64,7 @@ class GradleGroovyObfuscation(unittest.TestCase):
             self.assertIn(shown, code)
         for hidden in ("petland", "store", "cart", "storeUrl", "junit", "core-ktx"):
             self.assertNotIn(hidden, code)
-        restored = restore_code(code, result.mapping, lenguajes.por_id("groovy"))
+        restored = restore_code(code, result.mapping, languages.by_id("groovy"))
         self.assertEqual(restored.text,
                          _read("build.gradle"))
 
@@ -84,7 +84,7 @@ class JavaObfuscation(unittest.TestCase):
             self.assertIn(shown, code)
         for hidden in ("CartActivityJava", "MAX_PRODUCTS", "showNotice", "Products", "Too many"):
             self.assertNotIn(hidden, code)
-        restored = restore_code(code, result.mapping, lenguajes.por_id("java"))
+        restored = restore_code(code, result.mapping, languages.by_id("java"))
         self.assertEqual(restored.text,
                          _read("CartActivityJava.java"))
 

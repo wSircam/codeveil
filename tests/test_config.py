@@ -174,12 +174,12 @@ class TestLoadConfig(_Home):
 
 class TestViewAccess(_Home):
     def nombres(self, datos):
-        from codeveil.android import acceso_vistas
+        from codeveil.android import view_access
 
         self.escribir(datos)
         with mock.patch.dict(os.environ, {"CODEVEIL_HOME": self.home}):
-            acceso_vistas._CONFIG["clave"] = None
-            return [p.nombre for p in acceso_vistas.activos()]
+            view_access._CONFIG["key"] = None
+            return [p.name for p in view_access.active()]
 
     def test_view_access_y_acceso_vistas(self):
         self.assertEqual(self.nombres({"view_access": ["find_view_by_id"]}), ["find_view_by_id"])

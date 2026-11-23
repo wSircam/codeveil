@@ -1,4 +1,4 @@
-"""Tests de la stdlib conservada, el import coherente y el alias de archivo."""
+"""Tests for the kept stdlib, the consistent import and the file alias."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from codeveil.obfuscate import Block, InputDoc, obfuscate
 from codeveil.restore import restore_filename
 from codeveil.textproc import Options
 
-CODIGO = """package com.game.unwitnessed.engine
+CODE = """package com.game.unwitnessed.engine
 import kotlinx.coroutines.*
 import java.util.concurrent.atomic.AtomicBoolean
 class LanternManager(private val maxCapacity: Float = 100f) {
@@ -37,117 +37,117 @@ fun updateLanternIntensity(currentLight: Float, targetLight: Float, deltaTime: F
 }
 """
 
-PROMPT = "Revisa LanternManager: puede lanzar ConcurrentModificationException."
+PROMPT = "Review LanternManager: it may throw ConcurrentModificationException."
 
 
-def _ofuscar(bloques, mapa=None, prompt=PROMPT):
-    doc = InputDoc(prompt, [Block(n, c) for n, c in bloques])
-    return obfuscate(doc, Options(), mapa)
+def _obfuscate(blocks, mapping=None, prompt=PROMPT):
+    doc = InputDoc(prompt, [Block(n, c) for n, c in blocks])
+    return obfuscate(doc, Options(), mapping)
 
 
-class TestStdlibConservada(unittest.TestCase):
+class TestKeptStdlib(unittest.TestCase):
     def setUp(self):
-        self.res = _ofuscar([("LanternManager.kt", CODIGO)])
-        self.codigo = self.res.doc.blocks[0].code
+        self.res = _obfuscate([("LanternManager.kt", CODE)])
+        self.code = self.res.doc.blocks[0].code
 
-    def test_nombres_estandar_quedan(self):
-        for nombre in ("add", "remove", "invoke", "compareAndSet", "coerceAtMost",
+    def test_standard_names_stay(self):
+        for name in ("add", "remove", "invoke", "compareAndSet", "coerceAtMost",
                        "isNaN", "get", "set", "delay", "launch"):
-            self.assertRegex(self.codigo, r"\.%s\(|\b%s\(" % (nombre, nombre), nombre)
-        self.assertIn("Math.exp(", self.codigo)
-        self.assertIn("AtomicBoolean(false)", self.codigo)
+            self.assertRegex(self.code, r"\.%s\(|\b%s\(" % (name, name), name)
+        self.assertIn("Math.exp(", self.code)
+        self.assertIn("AtomicBoolean(false)", self.code)
         self.assertIn("ConcurrentModificationException", self.res.doc.prompt)
 
-    def test_nombres_de_dominio_se_ofuscan(self):
-        for nombre in ("LanternManager", "currentFuel", "refuel", "addListener",
+    def test_domain_names_are_obfuscated(self):
+        for name in ("LanternManager", "currentFuel", "refuel", "addListener",
                        "removeListener", "startFuelDrain", "notifyListeners",
                        "updateLanternIntensity", "isDraining", "listeners"):
-            self.assertNotIn(nombre, self.codigo, nombre)
+            self.assertNotIn(name, self.code, name)
         self.assertNotIn("LanternManager", self.res.doc.prompt)
 
-    def test_tanda_de_stdlib_en_la_allowlist(self):
+    def test_stdlib_batch_in_the_allowlist(self):
         from codeveil.allowlist import Allowlist
 
         allow = Allowlist.load_default()
-        for nombre in ("addAll", "removeAll", "clear", "isFinite", "isInfinite",
+        for name in ("addAll", "removeAll", "clear", "isFinite", "isInfinite",
                        "coerceIn", "getAndSet", "incrementAndGet",
                        "CopyOnWriteArrayList", "ConcurrentHashMap",
                        "IllegalStateException", "IllegalArgumentException",
                        "NullPointerException", "IndexOutOfBoundsException",
                        "Job", "SupervisorJob", "CoroutineScope", "StateFlow",
                        "MutableStateFlow", "asStateFlow", "collect", "runBlocking"):
-            self.assertTrue(allow.keeps(nombre), nombre)
-        for dominio in ("Lantern", "Player", "Inventory", "Fuel", "score"):
-            self.assertFalse(allow.keeps(dominio), dominio)
+            self.assertTrue(allow.keeps(name), name)
+        for domain in ("Lantern", "Player", "Inventory", "Fuel", "score"):
+            self.assertFalse(allow.keeps(domain), domain)
 
 
-class TestImportCoherente(unittest.TestCase):
-    def test_import_conservado_deja_el_uso_igual(self):
-        codigo = (
+class TestConsistentImport(unittest.TestCase):
+    def test_kept_import_leaves_the_usage_the_same(self):
+        code = (
             "import java.util.concurrent.atomic.AtomicBoolean\n"
             "import com.google.gson.GsonBuilder\n"
             "class Foo { val a = AtomicBoolean(false); val g = GsonBuilder() }\n"
         )
-        res = _ofuscar([("Foo.kt", codigo)], prompt="hola")
-        salida = res.doc.blocks[0].code
-        self.assertIn("AtomicBoolean(false)", salida)
-        self.assertIn("GsonBuilder()", salida)
-        self.assertIn("import com.google.gson.GsonBuilder", salida)
+        res = _obfuscate([("Foo.kt", code)], prompt="hello")
+        output = res.doc.blocks[0].code
+        self.assertIn("AtomicBoolean(false)", output)
+        self.assertIn("GsonBuilder()", output)
+        self.assertIn("import com.google.gson.GsonBuilder", output)
 
-    def test_import_propio_no_se_conserva(self):
-        codigo = "import com.game.Lantern\nclass Foo { val a = Lantern() }\n"
-        salida = _ofuscar([("Foo.kt", codigo)], prompt="x").doc.blocks[0].code
-        self.assertNotIn("Lantern", salida)
+    def test_own_import_is_not_kept(self):
+        code = "import com.game.Lantern\nclass Foo { val a = Lantern() }\n"
+        output = _obfuscate([("Foo.kt", code)], prompt="x").doc.blocks[0].code
+        self.assertNotIn("Lantern", output)
 
-    def test_termino_sensible_gana_al_import(self):
-        codigo = "import java.util.Secreto\nclass Foo { val a = Secreto() }\n"
-        doc = InputDoc("x", [Block("Foo.kt", codigo)], terms=["Secreto"])
-        salida = obfuscate(doc, Options()).doc.blocks[0].code
-        self.assertNotIn("Secreto()", salida)
+    def test_sensitive_term_wins_over_the_import(self):
+        code = "import java.util.Secret\nclass Foo { val a = Secret() }\n"
+        doc = InputDoc("x", [Block("Foo.kt", code)], terms=["Secret"])
+        output = obfuscate(doc, Options()).doc.blocks[0].code
+        self.assertNotIn("Secret()", output)
 
 
-class TestAliasDeArchivo(unittest.TestCase):
-    def test_archivo_sin_clase_homonima_usa_file(self):
-        res = _ofuscar([("lanternManager.kt", CODIGO)])
-        nombre = res.doc.blocks[0].filename
-        self.assertRegex(nombre, r"^File\d+\.kt$")
-        self.assertEqual(res.mapping.files["lanternManager.kt"], nombre)
-        # No consume un alias de simbolo.
+class TestFileAlias(unittest.TestCase):
+    def test_file_without_a_same_name_class_uses_file(self):
+        res = _obfuscate([("lanternManager.kt", CODE)])
+        name = res.doc.blocks[0].filename
+        self.assertRegex(name, r"^File\d+\.kt$")
+        self.assertEqual(res.mapping.files["lanternManager.kt"], name)
+        # It does not consume a symbol alias.
         self.assertNotIn("lanternManager", res.mapping.symbols)
 
-    def test_archivo_con_clase_homonima_reusa_alias_de_clase(self):
-        res = _ofuscar([("LanternManager.kt", CODIGO)])
-        alias_clase = res.mapping.symbols["LanternManager"]["alias"]
-        self.assertEqual(res.doc.blocks[0].filename, alias_clase + ".kt")
+    def test_file_with_a_same_name_class_reuses_the_class_alias(self):
+        res = _obfuscate([("LanternManager.kt", CODE)])
+        class_alias = res.mapping.symbols["LanternManager"]["alias"]
+        self.assertEqual(res.doc.blocks[0].filename, class_alias + ".kt")
         self.assertRegex(res.doc.blocks[0].filename, r"^Cls\d+\.kt$")
 
-    def test_dos_archivos_sin_clase_tienen_file_distintos(self):
-        res = _ofuscar([("a_utils.kt", "fun uno() {}"), ("b_utils.kt", "fun dos() {}")])
-        nombres = [b.filename for b in res.doc.blocks]
-        self.assertEqual(nombres, ["File1.kt", "File2.kt"])
+    def test_two_files_without_a_class_get_different_file_aliases(self):
+        res = _obfuscate([("a_utils.kt", "fun one() {}"), ("b_utils.kt", "fun two() {}")])
+        names = [b.filename for b in res.doc.blocks]
+        self.assertEqual(names, ["File1.kt", "File2.kt"])
 
-    def test_restaura_nombre_de_archivo(self):
-        res = _ofuscar([("lanternManager.kt", CODIGO), ("LanternManager.kt", CODIGO)])
-        for original, bloque in zip(("lanternManager.kt", "LanternManager.kt"),
-                                    res.doc.blocks):
-            self.assertEqual(restore_filename(bloque.filename, res.mapping), original)
+    def test_restores_the_file_name(self):
+        res = _obfuscate([("lanternManager.kt", CODE), ("LanternManager.kt", CODE)])
+        for original, block in zip(("lanternManager.kt", "LanternManager.kt"),
+                                   res.doc.blocks):
+            self.assertEqual(restore_filename(block.filename, res.mapping), original)
 
-    def test_mapa_viejo_conserva_alias_guardado(self):
-        # Mapa guardado antes del cambio: el archivo usaba un alias prop.
-        viejo = Mapping()
-        viejo.symbols["lanternManager"] = {"alias": "prop8", "kind": "prop"}
-        viejo.counters["prop"] = 8
-        viejo.files["lanternManager.kt"] = "prop8.kt"
-        recargado = Mapping.from_json(viejo.to_json())
-        res = _ofuscar([("lanternManager.kt", CODIGO)], recargado)
+    def test_old_map_keeps_the_stored_alias(self):
+        # Map stored before the change: the file used a prop alias.
+        old = Mapping()
+        old.symbols["lanternManager"] = {"alias": "prop8", "kind": "prop"}
+        old.counters["prop"] = 8
+        old.files["lanternManager.kt"] = "prop8.kt"
+        reloaded = Mapping.from_json(old.to_json())
+        res = _obfuscate([("lanternManager.kt", CODE)], reloaded)
         self.assertEqual(res.doc.blocks[0].filename, "prop8.kt")
         self.assertEqual(restore_filename("prop8.kt", res.mapping), "lanternManager.kt")
         self.assertEqual(res.mapping.counters["File"], 0)
 
-    def test_alias_file_no_choca_con_alias_de_simbolo(self):
-        res = _ofuscar([("util.kt", "fun uno() {}\nval File1 = 3")])
-        nombres = {e["alias"] for e in res.mapping.symbols.values()}
-        self.assertNotIn(res.doc.blocks[0].filename[:-3], nombres)
+    def test_file_alias_does_not_clash_with_a_symbol_alias(self):
+        res = _obfuscate([("util.kt", "fun one() {}\nval File1 = 3")])
+        names = {e["alias"] for e in res.mapping.symbols.values()}
+        self.assertNotIn(res.doc.blocks[0].filename[:-3], names)
 
 
 if __name__ == "__main__":

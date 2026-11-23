@@ -1,6 +1,6 @@
-"""Tests de la abstraccion por lenguaje y de Swift de punta a punta (etapa 9).
+"""Tests for the per-language abstraction and for Swift end to end.
 
-Dominios ficticios: una libreria y una tienda de mascotas.
+Fictional domains: a library and a pet shop.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ import re
 import tempfile
 import unittest
 
-from codeveil import lenguajes
+from codeveil import languages
 from codeveil.allowlist import Allowlist
 from codeveil.api import preview_turn_api
 from codeveil.carpeta import Fragment
@@ -23,7 +23,7 @@ from codeveil.server import crear_servidor
 from codeveil.textproc import Options
 
 FIXTURES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
-# Nombres declarados en Swift (tipos, funciones, propiedades y casos).
+# Names declared in Swift (types, functions, properties and cases).
 DECLARED_RE = re.compile(
     r"\b(?:class|struct|enum|protocol|typealias|func|let|var|case)\s+([A-Za-z_][A-Za-z0-9_]*)"
 )
@@ -39,46 +39,46 @@ def _swift_fixtures() -> list:
     return sorted(n for n in os.listdir(FIXTURES_DIR) if n.endswith(".swift"))
 
 
-def _ofuscar(blocks, prompt=""):
+def _obfuscate(blocks, prompt=""):
     return obfuscate(InputDoc(prompt=prompt, blocks=blocks), Options())
 
 
-class Registro(unittest.TestCase):
-    def test_por_extension(self):
-        self.assertEqual(lenguajes.por_nombre_archivo("A.kt").id, "kotlin")
-        self.assertEqual(lenguajes.por_nombre_archivo("build.KTS").id, "kotlin")
-        self.assertEqual(lenguajes.por_nombre_archivo("Libro.swift").id, "swift")
-        self.assertEqual(lenguajes.por_nombre_archivo("SinExtension").id, "kotlin")
-        self.assertIsNone(lenguajes.por_nombre_archivo("script.py"))
-        self.assertIsNone(lenguajes.por_nombre_archivo("Vista.m"))
+class Registry(unittest.TestCase):
+    def test_by_extension(self):
+        self.assertEqual(languages.by_filename("A.kt").id, "kotlin")
+        self.assertEqual(languages.by_filename("build.KTS").id, "kotlin")
+        self.assertEqual(languages.by_filename("Book.swift").id, "swift")
+        self.assertEqual(languages.by_filename("NoExtension").id, "kotlin")
+        self.assertIsNone(languages.by_filename("script.py"))
+        self.assertIsNone(languages.by_filename("View.m"))
 
-    def test_para_config(self):
-        config = lenguajes.para_config()
+    def test_for_config(self):
+        config = languages.for_config()
         self.assertEqual(config[0], {"id": "kotlin", "extensiones": [".kt", ".kts"]})
         self.assertIn({"id": "swift", "extensiones": [".swift"]}, config)
 
-    def test_api_config_entrega_lenguajes(self):
+    def test_api_config_delivers_languages(self):
         with tempfile.TemporaryDirectory() as home:
-            servidor = crear_servidor(home, {"workspace_root": os.path.join(home, "w")}, puerto=0)
+            server = crear_servidor(home, {"workspace_root": os.path.join(home, "w")}, puerto=0)
             try:
-                datos = servidor.app.config_json()
+                data = server.app.config_json()
             finally:
-                servidor.server_close()
-        self.assertEqual(datos["lenguajes"], lenguajes.para_config())
+                server.server_close()
+        self.assertEqual(data["lenguajes"], languages.for_config())
 
-    def test_listas_validas(self):
+    def test_valid_lists(self):
         self.assertEqual(check_allowlist(), [])
 
-    def test_kotlin_log_y_big(self):
+    def test_kotlin_log_and_big(self):
         base = Allowlist.load_default()
         self.assertEqual(base.category_of("Log"), "android")
         self.assertEqual(base.category_of("BigDecimal"), "kotlin")
         self.assertEqual(base.category_of("BigInteger"), "kotlin")
 
-    def test_allowlist_por_lenguaje(self):
+    def test_allowlist_per_language(self):
         base = Allowlist.load_default()
         self.assertFalse(base.keeps("guard"))
-        swift = base.con_lenguajes(("swift",))
+        swift = base.with_languages(("swift",))
         self.assertTrue(swift.keeps("guard"))
         self.assertTrue(swift.keeps("URLSession"))
         self.assertEqual(swift.category_of("UIViewController"), "apple")
@@ -86,137 +86,137 @@ class Registro(unittest.TestCase):
         self.assertFalse(swift.keeps("Intent"))
 
 
-class SwiftOfuscado(unittest.TestCase):
-    def test_ejemplo_del_problema(self):
-        code = '@objc func validarIsbn(_ isbn: String) -> Bool { let url = "https://x.com/a" }'
-        result = _ofuscar([Block("Validador.swift", code)])
+class SwiftObfuscation(unittest.TestCase):
+    def test_problem_example(self):
+        code = '@objc func validateIsbn(_ isbn: String) -> Bool { let url = "https://x.com/a" }'
+        result = _obfuscate([Block("Validator.swift", code)])
         self.assertEqual(
             result.doc.blocks[0].code,
             '@objc func fn1(_ prop1: String) -> Bool { let url = "STR_1" }',
         )
         self.assertEqual(result.report.errors, [])
 
-    def test_fixtures_roundtrip_y_keywords(self):
+    def test_fixtures_roundtrip_and_keywords(self):
         for name in _swift_fixtures():
             with self.subTest(fixture=name):
                 code = _fixture(name)
-                result = _ofuscar([Block(name, code)])
-                salida = result.doc.blocks[0].code
+                result = _obfuscate([Block(name, code)])
+                output = result.doc.blocks[0].code
                 failure = check_roundtrip(
-                    code, salida, result.mapping, lenguajes.por_id("swift")
+                    code, output, result.mapping, languages.by_id("swift")
                 )
                 self.assertIsNone(failure)
                 self.assertEqual(result.report.errors, [])
                 for keyword in SWIFT_KEYWORDS:
                     if re.search(r"\b%s\b" % keyword, code):
-                        self.assertRegex(salida, r"\b%s\b" % keyword)
+                        self.assertRegex(output, r"\b%s\b" % keyword)
 
-    def test_ningun_nombre_declarado_no_permitido_en_la_salida(self):
-        allow = Allowlist.load_default(lenguajes_activos=("swift",))
+    def test_no_disallowed_declared_name_in_the_output(self):
+        allow = Allowlist.load_default(active_languages=("swift",))
         for name in _swift_fixtures():
             code = _fixture(name)
-            result = _ofuscar([Block(name, code)])
-            salida = result.doc.blocks[0].code
-            declarados = set(DECLARED_RE.findall(code))
-            self.assertGreater(len(declarados), 5)
-            for declarado in sorted(declarados):
-                if allow.keeps(declarado):
+            result = _obfuscate([Block(name, code)])
+            output = result.doc.blocks[0].code
+            declared = set(DECLARED_RE.findall(code))
+            self.assertGreater(len(declared), 5)
+            for declared_name in sorted(declared):
+                if allow.keeps(declared_name):
                     continue
-                with self.subTest(fixture=name, alias=result.mapping.alias_of(declarado)):
-                    self.assertNotRegex(salida, r"\b%s\b" % re.escape(declarado))
+                with self.subTest(fixture=name, alias=result.mapping.alias_of(declared_name)):
+                    self.assertNotRegex(output, r"\b%s\b" % re.escape(declared_name))
 
-    def test_import_de_modulos(self):
-        code = "import Foundation\nimport UIKit\nimport LibreriaKit\nimport struct Estantes.Repisa\n"
-        salida = _ofuscar([Block("A.swift", code)]).doc.blocks[0].code
+    def test_module_imports(self):
+        code = "import Foundation\nimport UIKit\nimport LibraryKit\nimport struct Shelves.Shelf\n"
+        output = _obfuscate([Block("A.swift", code)]).doc.blocks[0].code
         self.assertEqual(
-            salida,
+            output,
             "import Foundation\nimport UIKit\nimport pkg1\nimport struct pkg2.Cls1\n",
         )
 
-    def test_interpolacion_reemplazada_completa(self):
-        result = _ofuscar([Block("A.swift", 'let saludo = "Hola \\(nombreLector)"')])
+    def test_interpolation_is_replaced_whole(self):
+        result = _obfuscate([Block("A.swift", 'let greeting = "Hello \\(readerName)"')])
         self.assertEqual(result.doc.blocks[0].code, 'let prop1 = "STR_1"')
         self.assertEqual(result.report.strings_interpolated, 1)
         self.assertIn(
-            "advertencia: strings con interpolacion reemplazados completos",
+            "warning: strings with interpolation replaced whole",
             result.report.warnings,
         )
 
-    def test_string_sin_letras_se_conserva(self):
-        code = 'let separador = ", "\nlet raw = #"-"#'
-        salida = _ofuscar([Block("A.swift", code)]).doc.blocks[0].code
-        self.assertEqual(salida, 'let prop1 = ", "\nlet prop2 = #"-"#')
+    def test_string_without_letters_is_kept(self):
+        code = 'let divider = ", "\nlet raw = #"-"#'
+        output = _obfuscate([Block("A.swift", code)]).doc.blocks[0].code
+        self.assertEqual(output, 'let prop1 = ", "\nlet prop2 = #"-"#')
 
-    def test_comentarios(self):
-        code = "/* a /* b */ */\nstruct Libro {}\nlet x = 1 // nota\n//@ia revisar Libro"
-        salida = _ofuscar([Block("A.swift", code)]).doc.blocks[0].code
-        self.assertEqual(salida, "struct Cls1 {}\nlet x = 1\n//@ia revisar Cls1")
+    def test_comments(self):
+        code = "/* a /* b */ */\nstruct Book {}\nlet x = 1 // note\n//@ia review Book"
+        output = _obfuscate([Block("A.swift", code)]).doc.blocks[0].code
+        self.assertEqual(output, "struct Cls1 {}\nlet x = 1\n//@ia review Cls1")
 
-    def test_kotlin_no_se_deja_en_swift(self):
-        salida = _ofuscar([Block("A.swift", "let intent = Intent()")]).doc.blocks[0].code
-        self.assertNotIn("Intent", salida)
+    def test_kotlin_is_not_kept_in_swift(self):
+        output = _obfuscate([Block("A.swift", "let intent = Intent()")]).doc.blocks[0].code
+        self.assertNotIn("Intent", output)
 
 
-class Mezcla(unittest.TestCase):
-    KOTLIN = "class LibroRepository(val api: LibroApi) {\n    fun buscarLibro(): Libro = api.libro()\n}"
-    SWIFT = "struct Libro {\n    let titulo: String\n}\nfunc buscarLibro() -> Libro? { nil }"
+class Mixed(unittest.TestCase):
+    KOTLIN = "class BookRepository(val api: BookApi) {\n    fun searchBook(): Book = api.book()\n}"
+    SWIFT = "struct Book {\n    let bookTitle: String\n}\nfunc searchBook() -> Book? { nil }"
 
-    def test_mapa_compartido(self):
-        result = _ofuscar(
-            [Block("LibroRepository.kt", self.KOTLIN), Block("Libro.swift", self.SWIFT)],
-            prompt="Revisa Libro",
+    def test_shared_map(self):
+        result = _obfuscate(
+            [Block("BookRepository.kt", self.KOTLIN), Block("Book.swift", self.SWIFT)],
+            prompt="Review Book",
         )
         kotlin, swift = result.doc.blocks
-        alias = result.mapping.alias_of("Libro")
+        alias = result.mapping.alias_of("Book")
         self.assertIn(alias, kotlin.code)
         self.assertIn("struct %s" % alias, swift.code)
         self.assertEqual(swift.filename, alias + ".swift")
-        fn = result.mapping.alias_of("buscarLibro")
+        fn = result.mapping.alias_of("searchBook")
         self.assertIn("fun %s()" % fn, kotlin.code)
         self.assertIn("func %s()" % fn, swift.code)
-        self.assertEqual(result.doc.prompt, "Revisa %s" % alias)
+        self.assertEqual(result.doc.prompt, "Review %s" % alias)
         self.assertIsNone(check_roundtrip(self.KOTLIN, kotlin.code, result.mapping))
         self.assertIsNone(
-            check_roundtrip(self.SWIFT, swift.code, result.mapping, lenguajes.por_id("swift"))
+            check_roundtrip(self.SWIFT, swift.code, result.mapping, languages.by_id("swift"))
         )
         self.assertEqual(result.report.errors, [])
 
-    def test_respuesta_por_lenguaje(self):
-        result = _ofuscar([Block("Libro.swift", 'let r = #"a"#\nstruct Libro {}')])
+    def test_answer_per_language(self):
+        result = _obfuscate([Block("Book.swift", 'let r = #"a"#\nstruct Book {}')])
         swift = result.doc.blocks[0].code
-        texto = "Cambio:\n```swift\n%s\n```\nArchivo: %s\n```\n%s\n```" % (
+        text = "Change:\n```swift\n%s\n```\nArchivo: %s\n```\n%s\n```" % (
             swift, result.doc.blocks[0].filename, swift,
         )
-        restaurado = restaurar(texto, result.mapping)
-        codigos = [s["code"] for s in restaurado["segmentos"] if s["tipo"] == "codigo"]
-        self.assertEqual(codigos, ['let r = #"a"#\nstruct Libro {}'] * 2)
+        restored = restaurar(text, result.mapping)
+        codes = [s["code"] for s in restored["segmentos"] if s["tipo"] == "codigo"]
+        self.assertEqual(codes, ['let r = #"a"#\nstruct Book {}'] * 2)
 
 
-class ExtensionDesconocida(unittest.TestCase):
-    def test_obfuscate_rechaza_el_bloque(self):
-        result = _ofuscar([Block("script.py", "secreto = 1"), Block("A.kt", "class A")])
+class UnknownExtension(unittest.TestCase):
+    def test_obfuscate_rejects_the_block(self):
+        result = _obfuscate([Block("script.py", "secret = 1"), Block("A.kt", "class A")])
         self.assertEqual(len(result.doc.blocks), 1)
         self.assertEqual(
             result.report.errors,
-            ["extension no soportada: .py (soportadas: .kt, .kts, .java, .gradle, .groovy, .swift, .xml)"],
+            ["unsupported extension: .py (supported: .kt, .kts, .java, .gradle, .groovy, .swift, .xml)"],
         )
-        self.assertNotIn("secreto", result.doc.blocks[0].code)
+        self.assertNotIn("secret", result.doc.blocks[0].code)
 
-    def test_envio_api_rechazado(self):
+    def test_api_submission_rejected(self):
         with tempfile.TemporaryDirectory() as home:
-            chat = ChatStore(home).create("prueba", "objetivo", "api", [])
+            chat = ChatStore(home).create("test", "goal", "api", [])
             with self.assertRaises(ChatError) as error:
-                preview_turn_api(chat, "hola", [Fragment("vista.m", "@interface X @end")])
-            self.assertIn("extension no soportada: .m", str(error.exception))
+                preview_turn_api(chat, "hello", [Fragment("View.m", "@interface X @end")])
+            self.assertIn("unsupported extension: .m", str(error.exception))
 
-    def test_envio_api_swift(self):
+    def test_api_swift_submission(self):
         with tempfile.TemporaryDirectory() as home:
-            chat = ChatStore(home).create("prueba", "objetivo", "api", [], "ios")
-            previa = preview_turn_api(
-                chat, "revisa", [Fragment("Libro.swift", "struct Libro { let titulo: String }")]
+            chat = ChatStore(home).create("test", "goal", "api", [], "ios")
+            preview = preview_turn_api(
+                chat, "review", [Fragment("Book.swift", "struct Book { let bookTitle: String }")]
             )
-            self.assertTrue(previa.ok, previa.error)
-            self.assertIn("```swift\nstruct Cls1 { let prop1: String }\n```", previa.texto)
+            self.assertTrue(preview.ok, preview.error)
+            self.assertIn("```swift\nstruct Cls1 { let prop1: String }\n```", preview.texto)
 
 
 if __name__ == "__main__":

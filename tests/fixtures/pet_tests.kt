@@ -1,10 +1,10 @@
-class MascotaRepositoryTest {
-    private val api: MascotaApi = mock()
+class PetRepositoryTest {
+    private val api: PetApi = mock()
 
     @Test
-    fun `devuelve vacio cuando no hay mascotas`() {
-        whenever(api.listar("x")).thenReturn(emptyList())
-        val repo = MascotaRepository(api)
-        assertTrue(repo.buscarMascotas("x").isEmpty())
+    fun `returns empty when there are no pets`() {
+        whenever(api.fetchAll("x")).thenReturn(emptyList())
+        val repo = PetRepository(api)
+        assertTrue(repo.searchPets("x").isEmpty())
     }
 }

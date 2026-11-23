@@ -1,4 +1,4 @@
-"""Test ASCII estricto: ningun byte mayor a 127 en todo el repo."""
+"""Strict ASCII test: no byte above 127 anywhere in the repo."""
 
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ SKIPPED_DIR_NAMES = {"__pycache__", ".git"}
 
 
 class TestAscii(unittest.TestCase):
-    """Todo archivo del repo contiene solo bytes ASCII."""
+    """Every file in the repo contains only ASCII bytes."""
 
     def test_all_files_are_ascii(self) -> None:
-        """Ningun archivo escaneado contiene bytes mayores a 127."""
+        """No scanned file contains bytes above 127."""
         offenders: list[str] = []
         for file_path in sorted(REPO_ROOT.rglob("*")):
             if not file_path.is_file():

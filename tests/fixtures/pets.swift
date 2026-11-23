@@ -1,64 +1,64 @@
 import SwiftUI
 import Combine
-@testable import TiendaMascotasCore
+@testable import ShopPetsCore
 
-// Vista de la tienda de mascotas.
-final class MascotasViewModel: ObservableObject {
-    @Published var mascotas: [Mascota] = []
-    @Published private(set) var cargando = false
-    private var suscripciones = Set<AnyCancellable>()
-    private let servicioMascotas: ServicioMascotas
+// Pet shop view.
+final class PetsViewModel: ObservableObject {
+    @Published var pets: [Pet] = []
+    @Published private(set) var isLoading = false
+    private var subscriptions = Set<AnyCancellable>()
+    private let petService: PetService
 
-    init(servicioMascotas: ServicioMascotas) {
-        self.servicioMascotas = servicioMascotas
+    init(petService: PetService) {
+        self.petService = petService
     }
 
-    func cargarMascotas(especie: String) {
-        cargando = true
-        servicioMascotas.listar(especie: especie)
+    func loadPets(species: String) {
+        isLoading = true
+        petService.fetchAll(species: species)
             .receive(on: DispatchQueue.main)
             .sink(receiveCompletion: { [weak self] _ in
-                self?.cargando = false
-            }, receiveValue: { [weak self] lista in
-                self?.mascotas = lista.filter { $0.edadMeses >= 2 }
+                self?.isLoading = false
+            }, receiveValue: { [weak self] entries in
+                self?.pets = entries.filter { $0.ageMonths >= 2 }
             })
-            .store(in: &suscripciones)
+            .store(in: &subscriptions)
     }
 }
 
-struct Mascota: Identifiable, Hashable {
+struct Pet: Identifiable, Hashable {
     let id = UUID()
-    var nombreMascota: String
-    var edadMeses: Int
-    var precio: Decimal
+    var petName: String
+    var ageMonths: Int
+    var price: Decimal
 
-    var `default`: Bool { edadMeses == 0 }
+    var `default`: Bool { ageMonths == 0 }
 }
 
-protocol ServicioMascotas {
-    func listar(especie: String) -> AnyPublisher<[Mascota], Error>
+protocol PetService {
+    func fetchAll(species: String) -> AnyPublisher<[Pet], Error>
 }
 
-struct ListaMascotasView: View {
-    @StateObject var modelo: MascotasViewModel
-    @State private var especieElegida = "perro"
+struct PetListView: View {
+    @StateObject var viewModel: PetsViewModel
+    @State private var chosenSpecies = "dog"
 
     var body: some View {
         NavigationStack {
-            List(modelo.mascotas) { mascota in
+            List(viewModel.pets) { pet in
                 HStack {
-                    Text(mascota.nombreMascota)
+                    Text(pet.petName)
                     Spacer()
-                    Text("\(mascota.edadMeses) meses")
+                    Text("\(pet.ageMonths) months")
                 }
             }
-            .navigationTitle("Mascotas")
-            .onAppear { modelo.cargarMascotas(especie: especieElegida) }
+            .navigationTitle("Pets")
+            .onAppear { viewModel.loadPets(species: chosenSpecies) }
         }
     }
 }
 
-let plantillaTicket = ##"""
-Ticket "#\##(1)" de la tienda
+let ticketTemplate = ##"""
+Ticket "#\##(1)" from the shop
 """##
-let cuentaHex = 0x1F + 0b101 + 0o17 + 1_000 + Int(2.5e3)
+let hexTotal = 0x1F + 0b101 + 0o17 + 1_000 + Int(2.5e3)

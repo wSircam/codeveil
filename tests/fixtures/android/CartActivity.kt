@@ -1,29 +1,29 @@
-package com.petland.carrito
+package com.petland.cart
 
 import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import com.petland.R
-import com.petland.databinding.ActivityCarritoBinding
+import com.petland.databinding.ActivityCartBinding
 
-class CarritoActivity : AppCompatActivity() {
+class CartActivity : AppCompatActivity() {
 
-    private lateinit var binding: ActivityCarritoBinding
+    private lateinit var binding: ActivityCartBinding
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        binding = ActivityCarritoBinding.inflate(layoutInflater)
+        binding = ActivityCartBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.tvNombreMascota.text = getString(R.string.titulo_carrito)
-        mostrarAviso(3)
+        binding.tvPetName.text = getString(R.string.cart_title)
+        showStockNotice(3)
     }
 
-    private fun mostrarAviso(unidades: Int) {
-        // Solo se avisa con pocas unidades
-        binding.tvAvisoStock.visibility = if (unidades < 5) View.VISIBLE else View.GONE
+    private fun showStockNotice(units: Int) {
+        // Only warn when few units are left
+        binding.tvStockNotice.visibility = if (units < 5) View.VISIBLE else View.GONE
     }
 
-    fun alPulsarPagar(vista: View) {
-        binding.tarjetaMascota.isEnabled = false
+    fun onPayClicked(rootView: View) {
+        binding.petCard.isEnabled = false
     }
 }

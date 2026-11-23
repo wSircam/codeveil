@@ -1,4 +1,4 @@
-package com.petland.detalle
+package com.petland.detail
 
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -9,22 +9,22 @@ import android.widget.TextView
 import androidx.fragment.app.Fragment
 import com.petland.R
 
-class DetalleFragment : Fragment() {
+class DetailFragment : Fragment() {
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View? = inflater.inflate(R.layout.fragment_detalle, container, false)
+    ): View? = inflater.inflate(R.layout.fragment_detail, container, false)
 
-    override fun onViewCreated(vista: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(vista, savedInstanceState)
-        val nombre = vista.findViewById<TextView>(R.id.tv_nombre_mascota)
-        val pagar: Button = vista.findViewById(R.id.btn_pagar)
-        nombre.setText(R.string.titulo_carrito)
-        pagar.setOnClickListener { nombre.visibility = View.GONE }
-        if (vista.id == android.R.id.content) {
-            pagar.setBackgroundResource(R.drawable.fondo_boton)
+    override fun onViewCreated(rootView: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(rootView, savedInstanceState)
+        val petName = rootView.findViewById<TextView>(R.id.tv_pet_name)
+        val payButton: Button = rootView.findViewById(R.id.btn_pay)
+        petName.setText(R.string.cart_title)
+        payButton.setOnClickListener { petName.visibility = View.GONE }
+        if (rootView.id == android.R.id.content) {
+            payButton.setBackgroundResource(R.drawable.button_background)
         }
     }
 }

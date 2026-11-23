@@ -1,49 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pantalla del carrito de la tienda de mascotas -->
+<!-- Cart screen of the pet shop -->
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:padding="16dp"
-    tools:context=".carrito.CarritoActivity">
+    tools:context=".cart.CartActivity">
 
     <TextView
-        android:id="@+id/tv_nombre_mascota"
+        android:id="@+id/tv_pet_name"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="@string/titulo_carrito"
+        android:text="@string/cart_title"
         android:textSize="18sp"
-        android:textColor="@color/morado_tienda"
+        android:textColor="@color/shop_purple"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
     <TextView
-        android:id="@+id/tv_aviso_stock"
+        android:id="@+id/tv_stock_notice"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:text="Quedan pocas unidades"
+        android:text="Few units left"
         android:visibility="gone"
-        tools:text="Aviso de ejemplo"
-        app:layout_constraintTop_toBottomOf="@id/tv_nombre_mascota" />
+        tools:text="Sample notice"
+        app:layout_constraintTop_toBottomOf="@id/tv_pet_name" />
 
-    <!--@ia la TarjetaMascota muestra la foto de la mascota -->
-    <com.petland.ui.TarjetaMascota
-        android:id="@+id/tarjeta_mascota"
+    <!--@ia the PetCard shows the photo of the pet -->
+    <com.petland.ui.PetCard
+        android:id="@+id/pet_card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:contentDescription="Foto de la mascota"
-        app:colorBorde="@color/morado_tienda"
-        app:layout_constraintTop_toBottomOf="@id/tv_aviso_stock" />
+        android:contentDescription="Photo of the pet"
+        app:borderColor="@color/shop_purple"
+        app:layout_constraintTop_toBottomOf="@id/tv_stock_notice" />
 
     <Button
-        android:id="@+id/btn_pagar"
+        android:id="@+id/btn_pay"
         style="@style/Widget.MaterialComponents.Button.OutlinedButton"
         android:layout_width="wrap_content"
         android:layout_height="48dp"
-        android:hint="Pagar ahora"
-        android:onClick="alPulsarPagar"
-        android:background="@drawable/fondo_boton"
+        android:hint="Pay now"
+        android:onClick="onPayClicked"
+        android:background="@drawable/button_background"
         app:layout_constraintBottom_toBottomOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

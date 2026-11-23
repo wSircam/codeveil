@@ -23,7 +23,7 @@ from codeveil import api  # noqa: E402
 from codeveil.api import TITULO_RESUMEN, preview_turn_api, send_turn_api  # noqa: E402
 from codeveil.carpeta import Fragment  # noqa: E402
 from codeveil.template import load_api_resumen  # noqa: E402
-from codeveil.views import chat_view, tokens_chat  # noqa: E402
+from codeveil.views import chat_view, chat_tokens  # noqa: E402
 
 RESUMEN_IA = (
     "## Objetivo\n"
@@ -172,7 +172,7 @@ class TestResumen(BaseResumen):
         self.assertEqual(resultado.tokens, {"entrada": 100, "salida": 20})
         self.assertEqual(resultado.tokens_resumen, {"entrada": 300, "salida": 40})
         self.assertEqual(self.chat.turns[-2].meta["tokens_resumen"], {"entrada": 300, "salida": 40})
-        total = tokens_chat(self.chat)
+        total = chat_tokens(self.chat)
         self.assertEqual(total, {"entrada": 3 * 100 + 300, "salida": 3 * 20 + 40, "parcial": False})
         vista = chat_view(self.chat)
         self.assertEqual(vista["tokens"], total)
@@ -182,7 +182,7 @@ class TestResumen(BaseResumen):
         self.dos_turnos()
         self.assertTrue(self.enviar(self.falso, "", [], rebuild=True, resumen=True).ok)
         del self.chat.turns[-2].meta["tokens_resumen"]
-        self.assertTrue(tokens_chat(self.chat)["parcial"])
+        self.assertTrue(chat_tokens(self.chat)["parcial"])
 
     def test_vista_restaurada_sin_alias(self):
         self.dos_turnos()

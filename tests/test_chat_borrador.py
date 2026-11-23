@@ -53,7 +53,7 @@ class TestBorrador(BaseServidorApi):
 
     def test_perfil_ios_y_extension_fuera_del_perfil(self):
         mal = self.post("/api/chats/nuevo/enviar", dict(ENTRADA, perfil="ios"), esperado=400)
-        self.assertIn("este chat es iOS (Swift)", mal["error"])
+        self.assertIn("this chat is iOS (Swift)", mal["error"])
         self.assertEqual(self.chats_en_disco(), [])
         datos = self.post("/api/chats/nuevo/enviar", dict(
             ENTRADA, perfil="ios", message="revisa Tienda", fragments=[SWIFT]))

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="titulo_carrito">Tu carrito de mascotas</string>
-    <string name="app_name">Tienda Petland</string>
-    <color name="morado_tienda">#6A1B9A</color>
-    <dimen name="margen_tarjeta">12dp</dimen>
+    <string name="cart_title">Your pet cart</string>
+    <string name="app_name">Petland Shop</string>
+    <color name="shop_purple">#6A1B9A</color>
+    <dimen name="card_margin">12dp</dimen>
     <style name="Theme.Petland" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/morado_tienda</item>
-        <item name="android:windowBackground">@drawable/fondo_boton</item>
+        <item name="colorPrimary">@color/shop_purple</item>
+        <item name="android:windowBackground">@drawable/button_background</item>
     </style>
-    <declare-styleable name="TarjetaMascota">
-        <attr name="colorBorde" format="color" />
+    <declare-styleable name="PetCard">
+        <attr name="borderColor" format="color" />
     </declare-styleable>
 </resources>

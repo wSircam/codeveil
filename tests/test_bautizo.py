@@ -28,7 +28,7 @@ from codeveil.report import check_roundtrip  # noqa: E402
 from codeveil.respuesta import es_pedido, pedidos  # noqa: E402
 from codeveil.restore import restore_filename, restore_prose  # noqa: E402
 from codeveil.server import WEB_DIR  # noqa: E402
-from codeveil.views import _cambios, bloque_view, chat_view  # noqa: E402
+from codeveil.views import _changes, block_view, chat_view  # noqa: E402
 
 NODE = shutil.which("node")
 
@@ -46,19 +46,19 @@ class TestMapping(unittest.TestCase):
     def test_bautizar_y_serializar(self):
         mapping = Mapping()
         mapping.ensure_symbol("Mascota", "Cls")
-        mapping.bautizar("edadMinima", "NEW_edad", "prop")
-        self.assertEqual(mapping.bautizados(), {"NEW_edad": "edadMinima"})
+        mapping.assign_new_name("edadMinima", "NEW_edad", "prop")
+        self.assertEqual(mapping.assigned_new_names(), {"NEW_edad": "edadMinima"})
         self.assertEqual(mapping.alias_of("edadMinima"), "NEW_edad")
         self.assertEqual(mapping.ensure_symbol("edadMinima", "prop"), "NEW_edad")
         cargado = Mapping.from_json(mapping.to_json())
-        self.assertEqual(cargado.bautizados(), {"NEW_edad": "edadMinima"})
+        self.assertEqual(cargado.assigned_new_names(), {"NEW_edad": "edadMinima"})
         # Los contadores no se mueven: NEW_edad no es un alias numerado.
         self.assertEqual(cargado.counters["prop"], 0)
 
     def test_restaurar_prosa_y_archivo(self):
         mapping = Mapping()
-        mapping.bautizar("edadMinima", "NEW_edad", "prop")
-        mapping.bautizar("Validador", "NEW_Validador", "Cls")
+        mapping.assign_new_name("edadMinima", "NEW_edad", "prop")
+        mapping.assign_new_name("Validador", "NEW_Validador", "Cls")
         restaurado = restore_prose("usa NEW_edad y NEW_otro", mapping)
         self.assertEqual(restaurado.text, "usa edadMinima y NEW_otro")
         self.assertEqual(restaurado.new_names, {"NEW_otro": 1})
@@ -67,7 +67,7 @@ class TestMapping(unittest.TestCase):
 
     def test_ida_y_vuelta_con_new_sin_renombrar(self):
         mapping = Mapping()
-        mapping.bautizar("edadMinima", "NEW_edad", "prop")
+        mapping.assign_new_name("edadMinima", "NEW_edad", "prop")
         self.assertIsNone(check_roundtrip("val x = NEW_edad", "val x = NEW_edad", mapping))
         self.assertIsNone(check_roundtrip("val x = edadMinima", "val x = NEW_edad", mapping))
         self.assertIsNotNone(check_roundtrip("val x = otra", "val x = NEW_edad", mapping))
@@ -172,7 +172,7 @@ class TestBloqueView(BaseApi):
         vista = chat_view(self.chat)
         self.assertNotIn("origin", vista["blocks"][0])
         self.assertEqual(vista["blocks"][0]["versiones"], 2)
-        datos = bloque_view(self.chat, vista["blocks"][0]["block_id"])
+        datos = block_view(self.chat, vista["blocks"][0]["block_id"])
         self.assertEqual(datos["filename_real"], "MascotaRepositorio.kt")
         v1, v2 = datos["versiones"]
         self.assertEqual((v1["n"], v1["mensaje"], v2["n"], v2["mensaje"]), (1, 1, 2, 2))
@@ -188,12 +188,12 @@ class TestBloqueView(BaseApi):
 
     def test_bloque_desconocido(self):
         with self.assertRaises(ChatError):
-            bloque_view(self.chat, "b99")
+            block_view(self.chat, "b99")
 
     def test_cambios_resume_lineas_iguales(self):
         viejo = "\n".join("l%d" % n for n in range(20))
         nuevo = viejo.replace("l10", "X")
-        cambios = _cambios(viejo, nuevo)
+        cambios = _changes(viejo, nuevo)
         self.assertEqual(cambios[0], {"tipo": "salto", "text": "7 lineas iguales"})
         self.assertEqual([c["tipo"] for c in cambios].count("menos"), 1)
         self.assertEqual(cambios[-1], {"tipo": "salto", "text": "6 lineas iguales"})
