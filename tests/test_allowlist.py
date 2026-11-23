@@ -79,7 +79,7 @@ class TestNombresAndroidComunes(unittest.TestCase):
         for name in ("tvNombre", "mostrarAviso", "CarritoActivity", "calcularTotal"):
             self.assertFalse(allow.keeps(name), name)
 
-    def test_termino_sensible_gana(self) -> None:
+    def test_sensitive_term_wins(self) -> None:
         allow = Allowlist.load_default(terms=("text",)).con_lenguajes(["kotlin"])
         self.assertFalse(allow.keeps("setText"))
 
@@ -94,7 +94,7 @@ class TestPrioridadKeeps(unittest.TestCase):
             terms=("tienda",),
         )
 
-    def test_force_obfuscate_gana_a_lista(self) -> None:
+    def test_force_obfuscate_wins_a_lista(self) -> None:
         self.assertFalse(self.allow.keeps("String"))
 
     def test_termino_gana_a_extra_keep(self) -> None:
@@ -231,3 +231,31 @@ class TestCasosBorde(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCommonNames(unittest.TestCase):
+    """Generic low-value names are kept; domain names are obfuscated."""
+
+    def setUp(self) -> None:
+        self.allow = Allowlist.load_default()
+
+    def test_generic_names_are_kept(self) -> None:
+        for name in ("add", "get", "set", "size", "remove", "count"):
+            self.assertTrue(self.allow.keeps(name), name)
+        self.assertEqual(self.allow.category_of("callback"), "common")
+
+    def test_domain_names_are_obfuscated(self) -> None:
+        for name in ("LibroRepository", "calcularDescuento", "getPrecio"):
+            self.assertFalse(self.allow.keeps(name), name)
+
+    def test_applies_to_swift(self) -> None:
+        swift = Allowlist.load_default(lenguajes_activos=("swift",))
+        self.assertTrue(swift.keeps("size"))
+
+    def test_sensitive_term_wins(self) -> None:
+        allow = Allowlist.load_default(terms=("size",))
+        self.assertFalse(allow.keeps("size"))
+
+    def test_force_obfuscate_wins(self) -> None:
+        allow = Allowlist.load_default(force_obfuscate=("get",))
+        self.assertFalse(allow.keeps("get"))
