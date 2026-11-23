@@ -2,7 +2,8 @@
 
 Lo que esta en la allowlist se deja igual; todo lo demas se ofusca.
 Orden de decision de keeps(name) (04 B): el termino sensible gana a todo,
-luego force_obfuscate, luego los nombres NEW_, luego las listas, luego los
+luego force_obfuscate, luego los nombres NEW_, luego las listas (incluida la de nombres
+comunes/genericos), luego los
 nombres cortos.
 
 Las listas base son por lenguaje (data/base/<lenguaje>/, ver
@@ -23,7 +24,7 @@ from . import lenguajes
 NEW_NAME_RE = re.compile(r"^NEW_[A-Za-z0-9_]+$")
 
 # Listas comunes a todos los lenguajes, en orden de busqueda.
-_COMMON_CATEGORIES = ("equipo", "usuario")
+_COMMON_CATEGORIES = ("comun", "equipo", "usuario")
 
 
 def _read_names(path: str) -> list:
@@ -105,6 +106,11 @@ class Allowlist:
                     _read_names(os.path.join(folder, lenguaje.prefijos_paquete))
                 )
         lists = {}
+        # Nombres genericos de bajo valor (data/base/comunes.txt): todos los lenguajes.
+        lists["comun"] = {
+            name: "comun"
+            for name in _read_names(os.path.join(data_dir, "base", "comunes.txt"))
+        }
         equipo_names = {}
         for equipo in equipos:
             path = os.path.join(data_dir, "equipos", str(equipo) + ".txt")

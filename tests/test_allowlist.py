@@ -231,3 +231,31 @@ class TestCasosBorde(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestNombresComunes(unittest.TestCase):
+    """Los nombres genericos de bajo valor no se ofuscan; los de dominio si."""
+
+    def setUp(self) -> None:
+        self.allow = Allowlist.load_default()
+
+    def test_genericos_se_dejan(self) -> None:
+        for name in ("add", "get", "set", "size", "remove", "count"):
+            self.assertTrue(self.allow.keeps(name), name)
+        self.assertEqual(self.allow.category_of("callback"), "comun")
+
+    def test_dominio_se_ofusca(self) -> None:
+        for name in ("LibroRepository", "calcularDescuento", "getPrecio"):
+            self.assertFalse(self.allow.keeps(name), name)
+
+    def test_aplica_a_swift(self) -> None:
+        swift = Allowlist.load_default(lenguajes_activos=("swift",))
+        self.assertTrue(swift.keeps("size"))
+
+    def test_termino_sensible_gana(self) -> None:
+        allow = Allowlist.load_default(terms=("size",))
+        self.assertFalse(allow.keeps("size"))
+
+    def test_force_obfuscate_gana(self) -> None:
+        allow = Allowlist.load_default(force_obfuscate=("get",))
+        self.assertFalse(allow.keeps("get"))
