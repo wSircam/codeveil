@@ -467,7 +467,7 @@ class TestPreview(ServerBase):
         self.assert_error(body, ErrorCode.COLLECT_FOLDER_ONLY)
 
     def test_invalid_mode(self):
-        status, _, body = self.post("/api/chats", {"title": "t", "mode": "carpeta"})
+        status, _, body = self.post("/api/chats", {"title": "t", "mode": "carpeta"})  # allow-spanish: old value must be rejected
         self.assertEqual(status, 400)
         self.assert_error(body, ErrorCode.INVALID_CHAT_MODE)
 

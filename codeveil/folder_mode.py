@@ -743,7 +743,7 @@ def _scan_written_text(text: str, work, message_text: str, report, prose_report)
             _add_once(report.errors, MSG_NAME)
 
 
-def _write_turn_files(work, plans, workspace_path, prompt_md, config, turno) -> list:
+def _write_turn_files(work, plans, workspace_path, prompt_md, config, turn_number) -> list:
     """Writes fragment files and control files."""
     written = []
     for plan in plans:
@@ -756,13 +756,13 @@ def _write_turn_files(work, plans, workspace_path, prompt_md, config, turno) -> 
                 file_alias=plan["file_alias"],
             )
             work.blocks.append(record)
-            record.add_version("human", plan["code"], turno)
+            record.add_version("human", plan["code"], turn_number)
             atomic_write_text(target, plan["code"])
             written.append(plan["file_alias"])
         elif plan["action"] == "write":
             record = plan["record"]
             record.deleted = False
-            record.add_version("human", plan["code"], turno)
+            record.add_version("human", plan["code"], turn_number)
             atomic_write_text(target, plan["code"])
             written.append(plan["file_alias"])
         elif plan["action"] == "ai":
@@ -770,7 +770,7 @@ def _write_turn_files(work, plans, workspace_path, prompt_md, config, turno) -> 
             current = _read_if_exists(target)
             if current is None:
                 current = record.last_version().obf_text
-            record.add_version("ai", current, turno)
+            record.add_version("ai", current, turn_number)
     instructions = load_folder_instructions()
     atomic_write_text(os.path.join(workspace_path, "INSTRUCTIONS.md"), instructions)
     written.append("INSTRUCTIONS.md")

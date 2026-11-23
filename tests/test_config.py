@@ -75,7 +75,7 @@ class TestLoadConfig(_Home):
             self.assertEqual(config[key], value, key)
 
     def test_old_spanish_keys_are_ignored(self):
-        config = self.load({"puerto": 1, "dias": 9, "proveedores": [{"nombre": "x"}]})
+        config = self.load({"puerto": 1, "dias": 9, "proveedores": [{"nombre": "x"}]})  # allow-spanish: old keys must be ignored
         self.assertEqual(config["port"], 8765)
         self.assertEqual(config["chat_archive_after_days"], 7)
         self.assertEqual(config["providers"], [])

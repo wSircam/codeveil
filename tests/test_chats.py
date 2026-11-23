@@ -163,7 +163,7 @@ class TestChatStore(ChatTestBase):
             self.store.create("t", "g", "other", [])
         self.assertEqual(caught.exception.code, ErrorCode.INVALID_CHAT_MODE)
         with self.assertRaises(ChatError):
-            self.store.create("t", "g", "carpeta", [])
+            self.store.create("t", "g", "carpeta", [])  # allow-spanish: old value must be rejected
 
 
 class TestDelete(ChatTestBase):
