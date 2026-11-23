@@ -12,11 +12,23 @@ strings, comments and domain terms) with neutral aliases, sends the veiled
 version to the model, and then restores the model's answer back to your
 original names using the chat's alias map.
 
+```mermaid
+sequenceDiagram
+    autonumber
+    actor You
+    participant CV as codeveil (local)
+    participant AI as AI model
+
+    You->>CV: Code snippet with real names
+    Note over CV: Veil identifiers, strings,<br/>comments and domain terms<br/>(alias map saved per chat)
+    CV->>AI: Neutral code with aliases
+    AI-->>CV: Answer using aliases
+    Note over CV: Restore aliases<br/>and run the leak report
+    CV-->>You: Answer with your real names
 ```
-your code  --veil-->  neutral code  ------->  AI model
-                                                |
-your names <--restore--  answer with aliases <--+
-```
+
+Your real names never leave your machine: only the veiled version reaches the
+model, and the alias map stays local.
 
 ## Features
 
@@ -95,3 +107,8 @@ change the output.
 See [CONTRIBUTING.md](CONTRIBUTING.md), especially the rules for proposing new
 allowlist words: anything added there stops being veiled for every user, so the
 review is strict.
+
+## License
+
+[MIT](LICENSE): free to use, copy, modify and distribute, including in
+commercial projects, as long as the copyright notice (credit) is kept.
