@@ -50,8 +50,8 @@ async function revisar() {
   $("panel-derecho").scrollTo({ top: 0 });
   $("previa-nota").textContent =
     "Texto final que se le mandara a la IA, ya ofuscado. Revisalo antes de enviar.";
-  estado.previaTexto = datos.markdown || "";
-  renderSegmentos(datos);
+  estado.previewText = datos.markdown || "";
+  renderSegments(datos);
   renderRevision(datos.report, "previa-revision");
   precargarTerminos();
   buscarTerminos();
@@ -75,38 +75,38 @@ async function revisar() {
   }
 }
 
-/* Segmentos del texto final: header (system, igual siempre), mensajes
-   previos y mensaje nuevo (el ultimo). Sin lista de mensajes (modo
-   carpeta) todo va como mensaje nuevo. Pura: [{clave, titulo, texto, abierto}]. */
-function segmentosPrevia(datos) {
-  var mensajes = datos.mensajes || [];
-  if (!mensajes.length) {
-    return [{ clave: "nuevo", titulo: "mensaje nuevo", texto: datos.markdown || "", abierto: true }];
+/* Segments of the final text: header (system, always the same), previous
+   messages and new message (the last one). Without a message list (folder
+   mode) everything is the new message. Pure: [{key, title, text, open}]. */
+function previewSegments(data) {
+  var messages = data.mensajes || [];
+  if (!messages.length) {
+    return [{ key: "new", title: "mensaje nuevo", text: data.markdown || "", open: true }];
   }
-  var previos = mensajes.slice(0, -1).map(function (m) {
+  var previous = messages.slice(0, -1).map(function (m) {
     return "=== " + m.role + " ===\n" + m.content;
   }).join("\n\n");
-  var ultimo = mensajes[mensajes.length - 1];
-  var segmentos = [{ clave: "header", titulo: "header", texto: datos.sistema || "", abierto: false }];
-  if (previos) {
-    segmentos.push({ clave: "previos", titulo: "mensajes previos", texto: previos, abierto: false });
+  var last = messages[messages.length - 1];
+  var segments = [{ key: "header", title: "header", text: data.sistema || "", open: false }];
+  if (previous) {
+    segments.push({ key: "previous", title: "mensajes previos", text: previous, open: false });
   }
-  segmentos.push({ clave: "nuevo", titulo: "mensaje nuevo", texto: ultimo.content || "", abierto: true });
-  return segmentos;
+  segments.push({ key: "new", title: "mensaje nuevo", text: last.content || "", open: true });
+  return segments;
 }
 
-function renderSegmentos(datos) {
-  var contenedor = $("previa-segmentos");
-  contenedor.textContent = "";
-  segmentosPrevia(datos).forEach(function (seg) {
-    var detalle = crear("details", "", "previa-segmento");
-    detalle.open = seg.abierto;
-    var resumen = crear("summary", "", "previa-resumen");
-    resumen.appendChild(crear("span", "<" + seg.titulo + ">", "mono"));
-    resumen.appendChild(crear("span", formatearMiles(seg.texto.length) + " car.", "nota previa-conteo"));
-    detalle.appendChild(resumen);
-    detalle.appendChild(crear("pre", seg.texto, "mono bloque-texto"));
-    contenedor.appendChild(detalle);
+function renderSegments(data) {
+  var container = $("preview-segments");
+  container.textContent = "";
+  previewSegments(data).forEach(function (seg) {
+    var details = crear("details", "", "preview-segment");
+    details.open = seg.open;
+    var summary = crear("summary", "", "preview-summary");
+    summary.appendChild(crear("span", "<" + seg.title + ">", "mono"));
+    summary.appendChild(crear("span", formatearMiles(seg.text.length) + " car.", "nota preview-count"));
+    details.appendChild(summary);
+    details.appendChild(crear("pre", seg.text, "mono bloque-texto"));
+    container.appendChild(details);
   });
 }
 
@@ -125,7 +125,7 @@ function precargarTerminos() {
 function buscarTerminos() {
   var lista = $("previa-coincidencias");
   lista.textContent = "";
-  var texto = estado.previaTexto || "";
+  var texto = estado.previewText || "";
   if (!texto) { return; }
   var minusculas = texto.toLowerCase();
   var total = 0;

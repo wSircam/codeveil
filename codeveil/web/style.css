@@ -121,8 +121,8 @@ h4 { font-size: 0.85rem; margin: 14px 0 6px; color: var(--suave); }
    (recortadas por overflow) en vez de aplastar su contenido. */
 .layout {
   --ancho-menu: 264px;
-  --ancho-panel-elegido: 480px;
-  --ancho-panel: var(--ancho-panel-elegido);
+  --panel-width-chosen: 480px;
+  --ancho-panel: var(--panel-width-chosen);
   flex: 1;
   display: grid;
   grid-template-columns: var(--ancho-menu) minmax(0, 1fr) var(--ancho-panel);
@@ -172,7 +172,7 @@ body.panel-oculto .layout { --ancho-panel: 0px; }
   grid-column: 3;
   grid-row: 1;
   justify-self: start;
-  width: var(--ancho-panel-elegido);
+  width: var(--panel-width-chosen);
   position: relative;
   background: var(--panel);
   border-left: 1px solid var(--borde);
@@ -212,7 +212,7 @@ body.panel-oculto .zona-panel { visibility: hidden; }
     bottom: 0;
     right: 0;
     z-index: 5;
-    width: min(var(--ancho-panel-elegido), calc(100vw - 32px));
+    width: min(var(--panel-width-chosen), calc(100vw - 32px));
     box-shadow: 0 0 0 100vmax var(--velo), -4px 0 18px var(--sombra);
   }
   body.panel-oculto .zona-panel {
@@ -838,8 +838,8 @@ h5.md-titulo { font-size: 0.85rem; }
 /* Vista previa (panel derecho)                                        */
 /* ------------------------------------------------------------------ */
 
-/* Asa para arrastrar el borde izquierdo del panel. */
-.panel-asa {
+/* Handle to drag the left edge of the panel. */
+.panel-handle {
   position: sticky;
   top: 0;
   float: left;
@@ -850,12 +850,12 @@ h5.md-titulo { font-size: 0.85rem; }
   z-index: 2;
   touch-action: none;
 }
-.panel-asa:hover, .panel-asa:focus-visible, body.redimensionando .panel-asa { background: var(--acento); }
-body.redimensionando { cursor: col-resize; user-select: none; }
-body.redimensionando .layout { transition: none !important; }
+.panel-handle:hover, .panel-handle:focus-visible, body.resizing .panel-handle { background: var(--acento); }
+body.resizing { cursor: col-resize; user-select: none; }
+body.resizing .layout { transition: none !important; }
 
-.previa-segmento { margin-bottom: 8px; }
-.previa-resumen {
+.preview-segment { margin-bottom: 8px; }
+.preview-summary {
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -863,8 +863,8 @@ body.redimensionando .layout { transition: none !important; }
   font-size: 0.85rem;
   padding: 4px 0;
 }
-.previa-resumen > .mono { flex: 1; text-align: left; }
-.previa-conteo { margin: 0; }
+.preview-summary > .mono { flex: 1; text-align: left; }
+.preview-count { margin: 0; }
 
 .panel-previa { border: 1px solid var(--acento); margin-bottom: 12px; }
 

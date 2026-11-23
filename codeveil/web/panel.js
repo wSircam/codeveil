@@ -344,61 +344,61 @@ function listaPlegable(panel, titulo, items) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Ancho del panel derecho: se arrastra el borde y se recuerda         */
+/* Right panel width: drag the edge, the width is remembered           */
 /* ------------------------------------------------------------------ */
 
-var CLAVE_ANCHO_PANEL = "codeveil.panel.ancho";
-var ANCHO_PANEL_MIN = 300;
+var PANEL_WIDTH_KEY = "codeveil.panel.width";
+var PANEL_WIDTH_MIN = 300;
 
-/* Ancho valido (pura): entre el minimo y la mitad de la ventana. */
-function acotarAnchoPanel(ancho, ventana) {
-  var maximo = Math.max(ANCHO_PANEL_MIN, Math.floor(ventana / 2));
-  return Math.min(maximo, Math.max(ANCHO_PANEL_MIN, Math.round(ancho)));
+/* Valid width (pure): between the minimum and half the window. */
+function clampPanelWidth(width, windowWidth) {
+  var max = Math.max(PANEL_WIDTH_MIN, Math.floor(windowWidth / 2));
+  return Math.min(max, Math.max(PANEL_WIDTH_MIN, Math.round(width)));
 }
 
-function iniciarAnchoPanel() {
-  var asa = $("panel-asa");
+function initPanelWidth() {
+  var handle = $("panel-handle");
   var layout = document.querySelector(".layout");
-  var actual = 0;
-  var guardado = 0;
-  try { guardado = Number(window.localStorage.getItem(CLAVE_ANCHO_PANEL)) || 0; } catch (error) { guardado = 0; }
-  var fijar = function (ancho, guardar) {
-    actual = acotarAnchoPanel(ancho, window.innerWidth);
-    layout.style.setProperty("--ancho-panel-elegido", actual + "px");
-    if (guardar) {
-      try { window.localStorage.setItem(CLAVE_ANCHO_PANEL, String(actual)); } catch (error) { /* opcional */ }
+  var current = 0;
+  var saved = 0;
+  try { saved = Number(window.localStorage.getItem(PANEL_WIDTH_KEY)) || 0; } catch (error) { saved = 0; }
+  var setWidth = function (width, persist) {
+    current = clampPanelWidth(width, window.innerWidth);
+    layout.style.setProperty("--panel-width-chosen", current + "px");
+    if (persist) {
+      try { window.localStorage.setItem(PANEL_WIDTH_KEY, String(current)); } catch (error) { /* optional */ }
     }
   };
-  if (guardado) { fijar(guardado, false); }
-  var anchoVigente = function () { return actual || $("panel-derecho").getBoundingClientRect().width; };
-  asa.addEventListener("pointerdown", function (evento) {
-    evento.preventDefault();
-    asa.setPointerCapture(evento.pointerId);
-    document.body.classList.add("redimensionando");
-    var inicioX = evento.clientX;
-    var inicioAncho = anchoVigente();
-    var mover = function (e) { fijar(inicioAncho + (inicioX - e.clientX), false); };
-    var soltar = function () {
-      asa.removeEventListener("pointermove", mover);
-      asa.removeEventListener("pointerup", soltar);
-      asa.removeEventListener("pointercancel", soltar);
-      document.body.classList.remove("redimensionando");
-      fijar(actual, true);
+  if (saved) { setWidth(saved, false); }
+  var currentWidth = function () { return current || $("panel-derecho").getBoundingClientRect().width; };
+  handle.addEventListener("pointerdown", function (event) {
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    document.body.classList.add("resizing");
+    var startX = event.clientX;
+    var startWidth = currentWidth();
+    var move = function (e) { setWidth(startWidth + (startX - e.clientX), false); };
+    var release = function () {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", release);
+      handle.removeEventListener("pointercancel", release);
+      document.body.classList.remove("resizing");
+      setWidth(current, true);
     };
-    asa.addEventListener("pointermove", mover);
-    asa.addEventListener("pointerup", soltar);
-    asa.addEventListener("pointercancel", soltar);
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", release);
+    handle.addEventListener("pointercancel", release);
   });
-  asa.addEventListener("keydown", function (evento) {
-    var paso = evento.key === "ArrowLeft" ? 20 : evento.key === "ArrowRight" ? -20 : 0;
-    if (!paso) { return; }
-    evento.preventDefault();
-    fijar(anchoVigente() + paso, true);
+  handle.addEventListener("keydown", function (event) {
+    var step = event.key === "ArrowLeft" ? 20 : event.key === "ArrowRight" ? -20 : 0;
+    if (!step) { return; }
+    event.preventDefault();
+    setWidth(currentWidth() + step, true);
   });
-  // Doble clic: vuelve al ancho por defecto.
-  asa.addEventListener("dblclick", function () {
-    actual = 0;
-    layout.style.removeProperty("--ancho-panel-elegido");
-    try { window.localStorage.removeItem(CLAVE_ANCHO_PANEL); } catch (error) { /* opcional */ }
+  // Double click: back to the default width.
+  handle.addEventListener("dblclick", function () {
+    current = 0;
+    layout.style.removeProperty("--panel-width-chosen");
+    try { window.localStorage.removeItem(PANEL_WIDTH_KEY); } catch (error) { /* optional */ }
   });
 }
