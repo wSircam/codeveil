@@ -1,4 +1,4 @@
-"""Tests de la etapa 0: version del paquete y CLI."""
+"""Tests for the package version and the CLI."""
 
 from __future__ import annotations
 
@@ -12,14 +12,14 @@ from codeveil.__main__ import main
 
 
 class TestVersion(unittest.TestCase):
-    """La version declarada es la esperada y la CLI la imprime."""
+    """The declared version is the expected one and the CLI prints it."""
 
     def test_version_value(self) -> None:
         """VERSION es 0.1.0."""
         self.assertEqual(VERSION, "0.1.0")
 
     def test_cli_version(self) -> None:
-        """--version imprime la version y sale con codigo 0."""
+        """--version prints the version and exits with code 0."""
         buffer = io.StringIO()
         with mock.patch("sys.stdout", buffer), mock.patch("sys.stderr", buffer):
             with self.assertRaises(SystemExit) as context:

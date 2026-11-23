@@ -1,17 +1,17 @@
-"""Ofuscacion de bloques (04 D): obfuscate.
+"""Block obfuscation: obfuscate.
 
-Recibe un InputDoc (prompt, bloques, terminos) y produce el documento
-ofuscado. Orden de recorrido (determina los numeros de alias):
-1) terminos sensibles (TERM_n en el orden dado), 2) por cada bloque:
-primero el nombre de archivo y luego sus tokens de izquierda a derecha,
-3) el prompt.
+Takes an InputDoc (prompt, blocks, terms) and produces the obfuscated
+document. Traversal order (it determines the alias numbers):
+1) sensitive terms (TERM_n in the given order), 2) for each block:
+first the file name and then its tokens from left to right, 3) the
+prompt.
 
-Reglas por token: IDENT se reemplaza por su alias (salvo allowlist y
-NEW_); STRING con letras o digitos se reemplaza por "STR_n"; COMMENT se
-elimina salvo los que empiezan con el marcador, que se procesan como
-prosa; CHAR, NUMBER, PUNCT y WS quedan igual. package e import se
-procesan como sentencia. Cada comentario eliminado deja un centinela;
-las lineas que solo tenian centinelas desaparecen.
+Rules per token: IDENT is replaced by its alias (except allowlist and
+NEW_); STRING with letters or digits is replaced by "STR_n"; COMMENT is
+removed except those starting with the marker, which are processed as
+prose; CHAR, NUMBER, PUNCT and WS stay as they are. package and import
+are processed as a statement. Each removed comment leaves a sentinel;
+lines that only had sentinels disappear.
 """
 
 from __future__ import annotations
@@ -19,13 +19,13 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from . import lenguajes
+from . import languages
 from .allowlist import Allowlist
-from .android import codigo
+from .android import code as android_code
 from .lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_STRING
 from .mapping import Mapping
 from .report import scan_leaks
-from .sentencias import (
+from .statements import (
     imported_kept_names,
     is_statement,
     kind_of,
@@ -35,9 +35,9 @@ from .sentencias import (
 from .symbols import merge_symbols
 from .textproc import Options, Report, _shape_kind, transform_prose
 
-# Nombres de archivo reservados (03, seccion 1).
+# Reserved file names.
 RESERVED_FILENAMES = frozenset(("prompt", "notes", "request"))
-# Centinela que reemplaza a cada comentario eliminado (04 D).
+# Sentinel that replaces every removed comment.
 SENTINEL = "\x00"
 
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -47,7 +47,7 @@ ESCAPE_RE = re.compile(r"\\.")
 
 @dataclass
 class Block:
-    """Un fragmento de codigo con su nombre de archivo (02)."""
+    """A code fragment with its file name."""
 
     filename: str
     code: str
@@ -55,7 +55,7 @@ class Block:
 
 @dataclass
 class InputDoc:
-    """Documento de entrada: prompt, bloques y terminos (02)."""
+    """Input document: prompt, blocks and terms."""
 
     prompt: str
     blocks: list
@@ -64,7 +64,7 @@ class InputDoc:
 
 @dataclass
 class ObfuscationResult:
-    """Resultado de obfuscate (02). El markdown llega en la etapa 7."""
+    """Result of obfuscate. The markdown is filled in later."""
 
     doc: "InputDoc"
     markdown: str
@@ -73,24 +73,24 @@ class ObfuscationResult:
 
 
 def _normalize(text: str) -> str:
-    """Normaliza saltos de linea a \\n (02, regla 5)."""
+    """Normalize line breaks to \\n."""
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _strip_backticks(text: str) -> str:
-    """Quita backticks de los extremos de un IDENT."""
+    """Remove the backticks at both ends of an IDENT."""
     if len(text) >= 2 and text.startswith("`") and text.endswith("`"):
         return text[1:-1]
     return text
 
 
 def _is_identifier(text: str) -> bool:
-    """True si text es un identificador simple valido."""
+    """True if text is a valid simple identifier."""
     return IDENT_RE.match(text) is not None
 
 
 def _split_filename(filename: str):
-    """Parte Stem.ext; sin extension la ext es .kt (04 D.6)."""
+    """Split Stem.ext; without an extension the ext is .kt."""
     index = filename.rfind(".")
     if index <= 0:
         return filename, ".kt"
@@ -98,7 +98,7 @@ def _split_filename(filename: str):
 
 
 def _string_keep(body: str) -> bool:
-    """True si el string se deja igual (04 D, regla de strings)."""
+    """True if the string is left as is."""
     if "$" in body:
         return False
     stripped = ESCAPE_RE.sub("", body)
@@ -106,13 +106,13 @@ def _string_keep(body: str) -> bool:
 
 
 def _add_once(items: list, value: str) -> None:
-    """Agrega value si no esta (orden de primera aparicion)."""
+    """Add value if it is not there (first appearance order)."""
     if value not in items:
         items.append(value)
 
 
 def _add_kept(report: Report, allowlist, name: str) -> None:
-    """Registra un nombre dejado sin ofuscar en report.kept."""
+    """Record a name left unobfuscated in report.kept."""
     category = allowlist.category_of(name)
     if not category or category == "keywords":
         return
@@ -121,18 +121,18 @@ def _add_kept(report: Report, allowlist, name: str) -> None:
 
 
 # ----------------------------------------------------------------------
-# Cuerpo de un bloque (04 D.4, D.6 y reglas de strings y comentarios)
+# Body of a block (token rules, strings and comments)
 # ----------------------------------------------------------------------
 
 
-def _render_string(text: str, mapping, report, lenguaje) -> str:
-    """Aplica la regla de strings (04 D): conservar o reemplazar por STR_n.
+def _render_string(text: str, mapping, report, language) -> str:
+    """Apply the string rule: keep or replace by STR_n.
 
-    Un string con interpolacion (Kotlin $x y ${}, Swift \\( )) se
-    reemplaza completo y se cuenta en strings_interpolated.
+    A string with interpolation (Kotlin $x and ${}, Swift \\( )) is
+    replaced whole and counted in strings_interpolated.
     """
-    body = lenguajes.cuerpo_string(text)
-    interpolated = lenguaje.interpolacion.search(body) is not None
+    body = languages.string_body(text)
+    interpolated = language.interpolation.search(body) is not None
     if _string_keep(body) and not interpolated:
         return text
     alias = mapping.ensure_string(text)
@@ -142,10 +142,10 @@ def _render_string(text: str, mapping, report, lenguaje) -> str:
     return '"%s"' % alias
 
 
-def _render_comment(text, marker, mapping, allowlist, options, report, lenguaje) -> str:
-    """Comentario: prosa si empieza con el marcador; centinela si no."""
-    line_prefix = lenguaje.comentario_linea + marker
-    opening, closing = lenguaje.comentario_bloque
+def _render_comment(text, marker, mapping, allowlist, options, report, language) -> str:
+    """Comment: prose if it starts with the marker; sentinel otherwise."""
+    line_prefix = language.line_comment + marker
+    opening, closing = language.block_comment
     block_prefix = opening + marker
     if text.startswith(line_prefix):
         body = text[len(line_prefix):]
@@ -164,7 +164,7 @@ def _render_comment(text, marker, mapping, allowlist, options, report, lenguaje)
 
 
 def _clean_sentinels(text: str) -> str:
-    """Elimina lineas solo con centinelas y limpia las demas (04 D)."""
+    """Remove lines with only sentinels and clean the others."""
     if SENTINEL not in text:
         return text
     kept = []
@@ -177,25 +177,25 @@ def _clean_sentinels(text: str) -> str:
     return "\n".join(kept)
 
 
-def _obfuscate_code(tokens, mapping, allowlist, options, report, symbols, lenguaje,
+def _obfuscate_code(tokens, mapping, allowlist, options, report, symbols, language,
                     ctx=None) -> str:
-    """Ofusca los tokens de un bloque uno por uno (04 D.4 a D.6).
+    """Obfuscate the tokens of a block one by one.
 
-    ctx (contexto de Android, 04_I) agrega R.<tipo>.<nombre> y los plugins
-    de acceso a vistas en los lenguajes con android=True.
+    ctx (Android context) adds R.<type>.<name> and the view access
+    plugins in the languages with android=True.
     """
     out = []
     index = 0
     total = len(tokens)
-    android = codigo.Kotlin(ctx) if ctx is not None and lenguaje.android else None
+    android = android_code.Kotlin(ctx) if ctx is not None and language.android else None
     hook = android.ident_import if android is not None else None
     while index < total:
         token = tokens[index]
-        if is_statement(tokens, index, lenguaje):
+        if is_statement(tokens, index, language):
             end = statement_end(tokens, index)
             out.append(
                 render_pkg_import(
-                    tokens, index, end, mapping, allowlist, symbols, lenguaje, hook
+                    tokens, index, end, mapping, allowlist, symbols, language, hook
                 )
             )
             index = end
@@ -216,12 +216,12 @@ def _obfuscate_code(tokens, mapping, allowlist, options, report, symbols, lengua
             else:
                 out.append(mapping.ensure_symbol(name, kind_of(symbols, name)))
         elif token.type == TOKEN_STRING:
-            out.append(_render_string(token.text, mapping, report, lenguaje))
+            out.append(_render_string(token.text, mapping, report, language))
         elif token.type == TOKEN_COMMENT:
             out.append(
                 _render_comment(
                     token.text, options.comment_marker, mapping, allowlist,
-                    options, report, lenguaje,
+                    options, report, language,
                 )
             )
         else:
@@ -231,14 +231,14 @@ def _obfuscate_code(tokens, mapping, allowlist, options, report, symbols, lengua
 
 
 # ----------------------------------------------------------------------
-# Nombres de archivo (04 D.6)
+# File names
 # ----------------------------------------------------------------------
 
 
 def _obfuscate_filename(filename, mapping, allowlist, symbols) -> str:
-    """Nombre de archivo ofuscado: alias.ext o File_n.ext (04 D.6)."""
+    """Obfuscated file name: alias.ext or File_n.ext."""
     stem, ext = _split_filename(filename)
-    # Un mapa viejo ya guardo el nombre: se respeta tal cual (no se migra).
+    # An existing map already stored the name: it is respected as is.
     existing = mapping.files.get(filename)
     if existing is not None:
         return existing
@@ -246,9 +246,9 @@ def _obfuscate_filename(filename, mapping, allowlist, symbols) -> str:
         if allowlist.keeps(stem):
             return filename
         entry = symbols.get(stem)
-        # Solo si el archivo se llama como una clase declarada se reutiliza
-        # el alias de la clase (Cls1.kt); si no, el archivo tiene su propio
-        # alias FileN y no consume un alias de simbolo (prop8.kt).
+        # The class alias is reused only if the file is named after a
+        # declared class (Cls1.kt); otherwise the file has its own FileN
+        # alias and does not consume a symbol alias (prop8.kt).
         if entry is not None and entry[0] >= 4 and entry[1] == "Cls":
             obfuscated = mapping.ensure_symbol(stem, "Cls") + ext
             return mapping.ensure_file(filename, obfuscated)
@@ -256,21 +256,21 @@ def _obfuscate_filename(filename, mapping, allowlist, symbols) -> str:
     return mapping.ensure_file(filename, obfuscated)
 
 
-def _block_filename(block, lenguaje, tokens, ctx, mapping, allowlist, symbols) -> str:
-    """Nombre ofuscado de un bloque: el del lenguaje (XML: alias del
-    recurso, 04_I) o el general de 04 D.6."""
-    if lenguaje.ofuscar_nombre is not None:
-        return lenguaje.ofuscar_nombre(block.filename, tokens, ctx)
+def _block_filename(block, language, tokens, ctx, mapping, allowlist, symbols) -> str:
+    """Obfuscated name of a block: the language one (XML: resource
+    alias) or the general one."""
+    if language.obfuscate_name is not None:
+        return language.obfuscate_name(block.filename, tokens, ctx)
     return _obfuscate_filename(block.filename, mapping, allowlist, symbols)
 
 
 # ----------------------------------------------------------------------
-# obfuscate (04 D, pasos 1 a 6)
+# obfuscate
 # ----------------------------------------------------------------------
 
 
 def _valid_terms(terms, mapping, report) -> list:
-    """Terminos validos deduplicados; los invalidos dan error una vez."""
+    """Valid terms without duplicates; invalid ones give an error once."""
     unique = []
     for term in terms:
         term = (term or "").strip()
@@ -279,12 +279,12 @@ def _valid_terms(terms, mapping, report) -> list:
     valid = []
     for term in unique:
         if len(term) < 3:
-            message = "termino sensible invalido: largo %d (minimo 3)" % len(term)
+            message = "invalid sensitive term: length %d (minimum 3)" % len(term)
             if message not in report.errors:
                 report.errors.append(message)
             continue
         if mapping.is_alias(term):
-            message = "termino sensible invalido: tiene forma de alias"
+            message = "invalid sensitive term: has the shape of an alias"
             if message not in report.errors:
                 report.errors.append(message)
             continue
@@ -293,43 +293,43 @@ def _valid_terms(terms, mapping, report) -> list:
 
 
 def _validate_blocks(doc, report):
-    """Normaliza y valida los bloques (04 D.1); asigna lenguaje a cada uno.
+    """Normalize and validate the blocks; assign a language to each.
 
-    Un nombre invalido o una extension sin lenguaje dan error y el bloque
-    no se ofusca (nunca a ciegas).
+    An invalid name or an extension without a language gives an error and
+    the block is not obfuscated (never blindly).
     """
     valid_blocks = []
     langs = []
     for block in doc.blocks:
         filename = (block.filename or "").strip()
         if not filename or filename.lower() in RESERVED_FILENAMES:
-            report.errors.append("bloque con nombre de archivo invalido")
+            report.errors.append("block with an invalid file name")
             continue
-        lenguaje = lenguajes.por_nombre_archivo(filename)
-        if lenguaje is None:
-            _add_once(report.errors, lenguajes.mensaje_no_soportada(filename))
+        language = languages.by_filename(filename)
+        if language is None:
+            _add_once(report.errors, languages.unsupported_message(filename))
             continue
         valid_blocks.append(Block(filename, _normalize(block.code or "")))
-        langs.append(lenguaje)
+        langs.append(language)
     return valid_blocks, langs
 
 
 def _activate(allowlist, langs):
-    """Allowlist con los lenguajes del envio activos (mas los explicitos)."""
-    ids = list(allowlist.lenguajes_explicitos)
-    for lenguaje in langs:
-        if lenguaje.id not in ids:
-            ids.append(lenguaje.id)
+    """Allowlist with the languages of the submission active (plus the explicit ones)."""
+    ids = list(allowlist.explicit_languages)
+    for language in langs:
+        if language.id not in ids:
+            ids.append(language.id)
     if not ids:
         return allowlist
-    return allowlist.con_lenguajes(ids)
+    return allowlist.with_languages(ids)
 
 
 def _scan_blocks(valid_blocks, langs, all_tokens) -> dict:
-    """Escaneo previo de todos los bloques mas los stems (04 D.2)."""
+    """Pre-scan of all the blocks plus the stems."""
     symbols = {}
-    for block, lenguaje, tokens in zip(valid_blocks, langs, all_tokens):
-        found = lenguaje.scan_symbols(tokens)
+    for block, language, tokens in zip(valid_blocks, langs, all_tokens):
+        found = language.scan_symbols(tokens)
         symbols = merge_symbols(symbols, found)
         stem, _ = _split_filename(block.filename)
         if _is_identifier(stem):
@@ -338,7 +338,7 @@ def _scan_blocks(valid_blocks, langs, all_tokens) -> dict:
 
 
 def _reserve(mapping, allowlist, symbols, valid_blocks, all_tokens, prompt) -> None:
-    """Reserva: IDENT que keeps, nombres originales y keeps del prompt."""
+    """Reservation: IDENTs that are kept, original names and kept words of the prompt."""
     reserved = set(symbols.keys())
     for block, tokens in zip(valid_blocks, all_tokens):
         for token in tokens:
@@ -357,8 +357,8 @@ def _reserve(mapping, allowlist, symbols, valid_blocks, all_tokens, prompt) -> N
 
 
 def _finish_report(report, mapping, initial_counters, initial_resources) -> None:
-    """Reporte final: kept ordenado y conteos por tipo de alias (los de
-    recursos de Android como res_<tipo>, 04_I)."""
+    """Final report: sorted kept and counts per alias type (Android
+    resources as res_<type>)."""
     for category in sorted(report.kept):
         report.kept[category] = sorted(report.kept[category])
     counts = {}
@@ -366,21 +366,21 @@ def _finish_report(report, mapping, initial_counters, initial_resources) -> None
         delta = mapping.counters[prefix] - initial_counters.get(prefix, 0)
         if delta > 0:
             counts[prefix] = delta
-    for tipo in sorted(mapping.recursos.contadores):
-        delta = mapping.recursos.contadores[tipo] - initial_resources.get(tipo, 0)
+    for res_type in sorted(mapping.resources.counters):
+        delta = mapping.resources.counters[res_type] - initial_resources.get(res_type, 0)
         if delta > 0:
-            counts["res_" + tipo] = delta
+            counts["res_" + res_type] = delta
     report.counts = counts
 
 
 def obfuscate(doc, options, mapping=None, allowlist=None):
-    """Ofusca un documento completo (04 D). Devuelve ObfuscationResult.
+    """Obfuscate a whole document. Returns an ObfuscationResult.
 
-    Si mapping es None se crea uno nuevo; si se pasa uno existente, los
-    alias existentes se conservan y los contadores continuan. Si
-    allowlist es None se carga la por defecto con las opciones dadas.
-    Cada bloque usa el lexer y la clasificacion del lenguaje de su
-    extension; la allowlist activa los lenguajes de todos los bloques.
+    If mapping is None a new one is created; if an existing one is
+    passed, the existing aliases are kept and the counters continue. If
+    allowlist is None the default one is loaded with the given options.
+    Each block uses the lexer and classification of the language of its
+    extension; the allowlist activates the languages of all the blocks.
     """
     if mapping is None:
         mapping = Mapping()
@@ -396,53 +396,53 @@ def obfuscate(doc, options, mapping=None, allowlist=None):
             max_short_len=options.max_short_len,
         )
     initial_counters = dict(mapping.counters)
-    initial_resources = dict(mapping.recursos.contadores)
+    initial_resources = dict(mapping.resources.counters)
 
-    # 1. Normaliza saltos de linea y valida nombres de bloque (04 D.1).
+    # 1. Normalize line breaks and validate block names.
     prompt = _normalize(doc.prompt or "")
     valid_blocks, langs = _validate_blocks(doc, report)
     allowlist = _activate(allowlist, langs)
 
-    # 2 y 3. Escaneo previo y reserva de nombres.
-    # Cada bloque se tokeniza una sola vez y los tokens se reutilizan.
+    # 2 and 3. Pre-scan and name reservation.
+    # Each block is tokenized once and the tokens are reused.
     all_tokens = [
-        lenguaje.tokenize(block.code) for block, lenguaje in zip(valid_blocks, langs)
+        language.tokenize(block.code) for block, language in zip(valid_blocks, langs)
     ]
-    allowlist = codigo.ampliar_allowlist(allowlist, langs, all_tokens)
-    # Un import conservado por prefijo de paquete deja su nombre igual en el cuerpo.
-    allowlist = allowlist.con_extra(
+    allowlist = android_code.extend_allowlist(allowlist, langs, all_tokens)
+    # An import kept because of a package prefix leaves its name as is in the body.
+    allowlist = allowlist.with_extra(
         "import", imported_kept_names(all_tokens, langs, allowlist)
     )
     symbols = _scan_blocks(valid_blocks, langs, all_tokens)
     _reserve(mapping, allowlist, symbols, valid_blocks, all_tokens, prompt)
-    ctx = codigo.crear_contexto(
+    ctx = android_code.create_context(
         mapping, allowlist, symbols, options, report, valid_blocks, langs, all_tokens
     )
 
-    # 1 del orden de recorrido: terminos sensibles en el orden dado.
+    # First in the traversal order: sensitive terms in the given order.
     for term in _valid_terms(doc.terms, mapping, report):
         mapping.ensure_term(term)
 
-    # 4 a 6. Por cada bloque: nombre de archivo y luego tokens.
+    # 4 to 6. For each block: file name and then tokens.
     obfuscated_blocks = []
     seen_filenames = {}
-    for block, lenguaje, tokens in zip(valid_blocks, langs, all_tokens):
+    for block, language, tokens in zip(valid_blocks, langs, all_tokens):
         obfuscated_name = _block_filename(
-            block, lenguaje, tokens, ctx, mapping, allowlist, symbols
+            block, language, tokens, ctx, mapping, allowlist, symbols
         )
         seen = seen_filenames.get(block.filename, 0) + 1
         seen_filenames[block.filename] = seen
         if seen > 1:
             obfuscated_name = "%s #%d" % (obfuscated_name, seen)
         obfuscated_code = (
-            lenguaje.ofuscar_bloque(tokens, ctx) if lenguaje.ofuscar_bloque
+            language.obfuscate_block(tokens, ctx) if language.obfuscate_block
             else _obfuscate_code(
-                tokens, mapping, allowlist, options, report, symbols, lenguaje, ctx
+                tokens, mapping, allowlist, options, report, symbols, language, ctx
             )
         )
         obfuscated_blocks.append(Block(obfuscated_name, obfuscated_code))
 
-    # 3 del orden de recorrido: el prompt al final.
+    # Last in the traversal order: the prompt.
     obfuscated_prompt = transform_prose(
         prompt, mapping, allowlist, options, report
     )
@@ -450,7 +450,7 @@ def obfuscate(doc, options, mapping=None, allowlist=None):
         if allowlist.keeps(word):
             _add_kept(report, allowlist, word)
 
-    # declared_but_kept: declaraciones (class/fun) dejadas por allowlist.
+    # declared_but_kept: declarations (class/fun) left by the allowlist.
     for name, entry in sorted(symbols.items()):
         if entry[0] == 4 and allowlist.keeps(name):
             _add_once(report.declared_but_kept, name)
@@ -461,7 +461,7 @@ def obfuscate(doc, options, mapping=None, allowlist=None):
         prompt=obfuscated_prompt, blocks=obfuscated_blocks, terms=list(doc.terms)
     )
 
-    # Escaneo de fugas y advertencias sobre el texto final (04 F).
+    # Leak scan and warnings over the final text.
     original_doc = InputDoc(
         prompt=prompt, blocks=valid_blocks, terms=list(doc.terms)
     )

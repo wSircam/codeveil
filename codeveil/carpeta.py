@@ -34,8 +34,8 @@ from .chats import (
     normalize_text,
     now_iso,
 )
-from . import lenguajes
-from .lenguajes import perfiles
+from . import languages
+from .languages import profiles
 from .lexer import TOKEN_IDENT, tokenize
 from .obfuscate import Block, InputDoc, obfuscate
 from .report import (
@@ -207,17 +207,17 @@ def _build_allowlist(chat, options: Options, fragments=()):
     """
     from .allowlist import Allowlist
 
-    perfil = perfiles.de_chat(chat)
+    perfil = profiles.for_chat(chat)
     nombres = [r.filename_real for r in chat.blocks if not r.deleted]
     nombres += [fragment.filename for fragment in fragments or ()]
-    nombres = [nombre for nombre in nombres if perfil.acepta(nombre)]
+    nombres = [nombre for nombre in nombres if perfil.accepts(nombre)]
     return Allowlist.load_default(
         terms=tuple(chat.terms),
         extra_keep=options.extra_keep,
         force_obfuscate=options.force_obfuscate,
         keep_short_names=options.keep_short_names,
         max_short_len=options.max_short_len,
-        lenguajes_activos=lenguajes.ids_de_archivos(nombres),
+        active_languages=languages.ids_for_files(nombres),
     )
 
 
@@ -292,17 +292,17 @@ def _validate_envio(chat, message: str, fragments: list) -> str:
     message = message or ""
     if not message.strip() and not fragments:
         raise ChatError("envio vacio: falta el mensaje y los fragmentos")
-    perfil = perfiles.de_chat(chat)
+    perfil = profiles.for_chat(chat)
     existing_keys = {
         (record.filename_real, record.label) for record in chat.blocks
         if not record.deleted
     }
     for fragment in fragments or []:
         _validate_name(fragment.filename, "nombre de archivo")
-        if lenguajes.por_nombre_archivo(fragment.filename) is None:
-            raise ChatError(lenguajes.mensaje_no_soportada(fragment.filename))
-        if not perfil.acepta(fragment.filename):
-            raise ChatError(perfil.mensaje_no_permitida(fragment.filename))
+        if languages.by_filename(fragment.filename) is None:
+            raise ChatError(languages.unsupported_message(fragment.filename))
+        if not perfil.accepts(fragment.filename):
+            raise ChatError(perfil.not_allowed_message(fragment.filename))
         _validate_name(fragment.label or "", "etiqueta", allow_empty=True)
         mode = fragment.mode or "auto"
         if mode not in ("auto", "update", "new"):
@@ -343,7 +343,7 @@ def _compose_turn(
     for fragment, obf_block in zip(fragments, result.doc.blocks):
         failure = check_roundtrip(
             fragment.code, obf_block.code, work.mapping,
-            lenguajes.para_archivo(fragment.filename),
+            languages.for_file(fragment.filename),
         )
         if failure is not None:
             raise ChatError(failure)
@@ -833,7 +833,7 @@ def collect_changes(chat, config: dict = None, store=None) -> CollectResult:
                 )
             )
             continue
-        lenguaje = lenguajes.para_archivo(record.filename_real)
+        lenguaje = languages.for_file(record.filename_real)
         before = restore_code(last.obf_text if last else "", chat.mapping, lenguaje)
         after = restore_code(text, chat.mapping, lenguaje)
         _accumulate(result, after)
@@ -866,7 +866,7 @@ def collect_changes(chat, config: dict = None, store=None) -> CollectResult:
                 file_alias=name,
                 is_new=True,
             )
-            after = restore_code(text, chat.mapping, lenguajes.para_archivo(name))
+            after = restore_code(text, chat.mapping, languages.for_file(name))
             _accumulate(result, after)
             record.add_version("ia", text, version_turn)
             chat.blocks.append(record)

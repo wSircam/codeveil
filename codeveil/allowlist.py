@@ -1,16 +1,15 @@
-"""Allowlist: decide que nombres se dejan sin ofuscar.
+"""Allowlist: decides which names are left unobfuscated.
 
-Lo que esta en la allowlist se deja igual; todo lo demas se ofusca.
-Orden de decision de keeps(name) (04 B): el termino sensible gana a todo,
-luego force_obfuscate, luego los nombres NEW_, luego las listas (incluida la de nombres
-genericos, common), luego los
-nombres cortos.
+What is in the allowlist stays as is; everything else is obfuscated.
+Decision order of keeps(name): a sensitive term beats everything, then
+force_obfuscate, then NEW_ names, then the lists (including the generic
+names list, common), then short names.
 
-Las listas base son por lenguaje (data/base/<lenguaje>/, ver
-codeveil/lenguajes). Una Allowlist tiene lenguajes activos: solo sus
-listas base cuentan. Sin lenguajes explicitos el activo es Kotlin;
-obfuscate activa los lenguajes de los bloques del envio (todos juntos,
-para que un nombre tenga una sola decision en todo el envio).
+The base lists are per language (data/base/<language>/, see
+codeveil/languages). An Allowlist has active languages: only their base
+lists count. Without explicit languages the active one is Kotlin;
+obfuscate activates the languages of the blocks of the submission (all
+together, so that a name gets a single decision across the submission).
 """
 
 from __future__ import annotations
@@ -19,16 +18,16 @@ import copy
 import os
 import re
 
-from . import lenguajes
+from . import languages
 
 NEW_NAME_RE = re.compile(r"^NEW_[A-Za-z0-9_]+$")
 
-# Listas comunes a todos los lenguajes, en orden de busqueda.
-_COMMON_CATEGORIES = ("common", "equipo", "usuario")
+# Lists common to all languages, in lookup order.
+_COMMON_CATEGORIES = ("common", "team", "user")
 
 
 def _read_names(path: str) -> list:
-    """Lee un nombre por linea; ignora vacias y comentarios. Nunca lanza."""
+    """Read one name per line; ignore blanks and comments. Never raises."""
     try:
         with open(path, "r", encoding="utf-8") as handle:
             lines = handle.read().splitlines()
@@ -44,7 +43,7 @@ def _read_names(path: str) -> list:
 
 
 class Allowlist:
-    """Listas de nombres que se dejan sin ofuscar, con su categoria."""
+    """Lists of names left unobfuscated, with their category."""
 
     def __init__(
         self,
@@ -56,54 +55,54 @@ class Allowlist:
         keep_short_names: bool = True,
         max_short_len: int = 2,
         base: dict = None,
-        lenguajes_activos: tuple = (),
+        active_languages: tuple = (),
     ) -> None:
-        """Constructor interno; usar load_default para cargar desde data/.
+        """Internal constructor; use load_default to load from data/.
 
-        lists: listas comunes {categoria: {nombre: categoria}} (equipo,
-        usuario). base: {lenguaje: ((categoria, {nombre: categoria}), ...)}
-        en orden de busqueda. package_prefixes: {lenguaje: (prefijos)}.
+        lists: lists common to all languages {category: {name: category}}
+        (team, user). base: {language: ((category, {name: category}), ...)}
+        in lookup order. package_prefixes: {language: (prefixes)}.
         """
         self._lists = lists if lists is not None else {}
         self._base = base if base is not None else {}
         self._package_prefixes = package_prefixes if package_prefixes is not None else {}
-        self._explicit = tuple(lenguajes_activos)
-        # Terminos tal como se dieron (para el mapa) y en minusculas para
-        # la comparacion sin distinguir mayusculas de keeps.
+        self._explicit = tuple(active_languages)
+        # Terms as given (for the map) and lowercase for the
+        # case-insensitive comparison in keeps.
         self._terms_original = tuple(terms)
         self._terms = tuple(term.lower() for term in terms)
         self._force_obfuscate = frozenset(force_obfuscate)
         self._extra_keep = frozenset(extra_keep)
         self._keep_short_names = keep_short_names
         self._max_short_len = max_short_len
-        # Nombres agregados por los plugins de acceso a vistas (04 I).
+        # Names added by the view access plugins.
         self._plugin = {}
 
     @classmethod
     def load_default(
         cls,
-        equipos=(),
+        teams=(),
         extra_keep=(),
         force_obfuscate=(),
         terms=(),
         home=None,
         keep_short_names: bool = True,
         max_short_len: int = 2,
-        lenguajes_activos=(),
+        active_languages=(),
     ) -> "Allowlist":
-        """Carga data/base/<lenguaje>, data/equipos y home/usuario.txt."""
+        """Load data/base/<language>, data/teams and home/usuario.txt."""
         data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
         base = {}
         prefixes = {}
-        for lenguaje in lenguajes.todos():
-            folder = os.path.join(data_dir, "base", lenguaje.datos)
-            base[lenguaje.id] = tuple(
+        for language in languages.all_languages():
+            folder = os.path.join(data_dir, "base", language.data_dir)
+            base[language.id] = tuple(
                 (category, {name: category for name in _read_names(os.path.join(folder, filename))})
-                for category, filename in lenguaje.listas
+                for category, filename in language.lists
             )
-            if lenguaje.prefijos_paquete:
-                prefixes[lenguaje.id] = tuple(
-                    _read_names(os.path.join(folder, lenguaje.prefijos_paquete))
+            if language.package_prefixes:
+                prefixes[language.id] = tuple(
+                    _read_names(os.path.join(folder, language.package_prefixes))
                 )
         lists = {}
         # Generic low-value names (data/base/common.txt): all languages.
@@ -111,18 +110,20 @@ class Allowlist:
             name: "common"
             for name in _read_names(os.path.join(data_dir, "base", "common.txt"))
         }
-        equipo_names = {}
-        for equipo in equipos:
-            path = os.path.join(data_dir, "equipos", str(equipo) + ".txt")
+        team_names = {}
+        for team in teams:
+            path = os.path.join(data_dir, "teams", str(team) + ".txt")
             for name in _read_names(path):
-                equipo_names.setdefault(name, "equipo")
-        lists["equipo"] = equipo_names
-        usuario_names = {}
+                team_names.setdefault(name, "team")
+        lists["team"] = team_names
+        user_names = {}
         if home:
-            usuario_path = os.path.join(str(home), "usuario.txt")
-            for name in _read_names(usuario_path):
-                usuario_names.setdefault(name, "usuario")
-        lists["usuario"] = usuario_names
+            # The user list file name is part of the on-disk settings
+            # protocol written by ajustes.py.
+            user_path = os.path.join(str(home), "usuario.txt")
+            for name in _read_names(user_path):
+                user_names.setdefault(name, "user")
+        lists["user"] = user_names
         return cls(
             lists=lists,
             package_prefixes=prefixes,
@@ -132,37 +133,37 @@ class Allowlist:
             keep_short_names=keep_short_names,
             max_short_len=max_short_len,
             base=base,
-            lenguajes_activos=lenguajes_activos,
+            active_languages=active_languages,
         )
 
     @property
-    def lenguajes_explicitos(self) -> tuple:
-        """Lenguajes activados explicitamente (vacio: Kotlin por defecto)."""
+    def explicit_languages(self) -> tuple:
+        """Explicitly activated languages (empty: Kotlin by default)."""
         return self._explicit
 
     @property
-    def lenguajes(self) -> tuple:
-        """Lenguajes activos: los explicitos o Kotlin por defecto."""
-        return self._explicit or (lenguajes.DEFECTO,)
+    def languages(self) -> tuple:
+        """Active languages: the explicit ones or Kotlin by default."""
+        return self._explicit or (languages.DEFAULT,)
 
-    def con_lenguajes(self, ids) -> "Allowlist":
-        """Copia que comparte las listas con otros lenguajes activos."""
-        copia = copy.copy(self)
-        copia._explicit = tuple(ids)
-        return copia
+    def with_languages(self, ids) -> "Allowlist":
+        """Copy that shares the lists, with other active languages."""
+        clone = copy.copy(self)
+        clone._explicit = tuple(ids)
+        return clone
 
-    def con_extra(self, categoria: str, nombres) -> "Allowlist":
-        """Copia que ademas deja los nombres dados (con esa categoria)."""
-        copia = copy.copy(self)
-        copia._plugin = dict(self._plugin)
-        for nombre in nombres:
-            copia._plugin.setdefault(nombre, categoria)
-        return copia
+    def with_extra(self, category: str, names) -> "Allowlist":
+        """Copy that also keeps the given names (with that category)."""
+        clone = copy.copy(self)
+        clone._plugin = dict(self._plugin)
+        for name in names:
+            clone._plugin.setdefault(name, category)
+        return clone
 
     def _in_lists(self, name: str) -> str | None:
-        """Categoria de la primera lista que contiene el nombre, o None."""
-        for lenguaje in self.lenguajes:
-            for category, names in self._base.get(lenguaje, ()):
+        """Category of the first list that contains the name, or None."""
+        for language in self.languages:
+            for category, names in self._base.get(language, ()):
                 if name in names:
                     return category
         for category in _COMMON_CATEGORIES:
@@ -176,11 +177,11 @@ class Allowlist:
 
     @property
     def terms(self) -> tuple:
-        """Terminos sensibles tal como se dieron (con su caso original)."""
+        """Sensitive terms as given (with their original case)."""
         return self._terms_original
 
     def keeps(self, name: str) -> bool:
-        """True si el nombre se deja sin ofuscar (04 B, orden de decision)."""
+        """True if the name is left unobfuscated (see the decision order)."""
         if not name:
             return False
         lowered = name.lower()
@@ -198,21 +199,21 @@ class Allowlist:
         return False
 
     def keeps_package(self, dotted: str) -> bool:
-        """True si la ruta de paquete empieza con un prefijo permitido."""
+        """True if the package path starts with an allowed prefix."""
         candidate = dotted + "."
-        for lenguaje in self.lenguajes:
-            for prefix in self._package_prefixes.get(lenguaje, ()):
+        for language in self.languages:
+            for prefix in self._package_prefixes.get(language, ()):
                 if candidate.startswith(prefix):
                     return True
         return False
 
     def category_of(self, name: str) -> str | None:
-        """Categoria del nombre para el reporte, o None si se ofusca."""
+        """Category of the name for the report, or None if it is obfuscated."""
         if NEW_NAME_RE.match(name):
-            return "nuevo"
+            return "new"
         category = self._in_lists(name)
         if category is not None:
             return category
         if self._keep_short_names and len(name) <= self._max_short_len:
-            return "corto"
+            return "short"
         return None

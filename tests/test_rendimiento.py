@@ -341,7 +341,7 @@ class TestScanLeaksConTokens(unittest.TestCase):
     """Pasar los tokens ya calculados no cambia el resultado."""
 
     def test_con_y_sin_tokens(self):
-        from codeveil import lenguajes
+        from codeveil import languages
         from codeveil.allowlist import Allowlist
 
         doc = InputDoc(
@@ -354,10 +354,10 @@ class TestScanLeaksConTokens(unittest.TestCase):
         )
         resultado = obfuscate(doc, Options())
         allowlist = Allowlist.load_default(
-            terms=("tienda",), lenguajes_activos=("kotlin", "swift")
+            terms=("tienda",), active_languages=("kotlin", "swift")
         )
         tokens = [
-            lenguajes.por_nombre_archivo(b.filename).tokenize(b.code) for b in doc.blocks
+            languages.by_filename(b.filename).tokenize(b.code) for b in doc.blocks
         ]
         # Un texto con fuga a proposito: el original viaja en el prompt.
         fuga = InputDoc(prompt="aqui MascotaRepo y etiqueta", blocks=resultado.doc.blocks)
@@ -367,7 +367,7 @@ class TestScanLeaksConTokens(unittest.TestCase):
             scan_leaks(doc, fuga, resultado.mapping, allowlist, reporte, *extra)
             reportes.append((reporte.errors, reporte.warnings))
         self.assertEqual(reportes[0], reportes[1])
-        self.assertIn("fuga: nombre original en la salida", reportes[0][0][0])
+        self.assertIn("leak: original name in the output", reportes[0][0][0])
         self.assertEqual(
             original_names(doc, allowlist), original_names(doc, allowlist, tokens)
         )

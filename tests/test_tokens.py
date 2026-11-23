@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from codeveil.chats import Turn
 from codeveil.proveedor import extraer_uso
 from codeveil.server import WEB_DIR
-from codeveil.views import api_result_view, chat_view, tokens_chat
+from codeveil.views import api_result_view, chat_view, chat_tokens
 
 from test_api import BaseApi
 
@@ -115,8 +115,8 @@ class TestTotalDelChat(unittest.TestCase):
         return SimpleNamespace(turns=turnos)
 
     def test_vacio_es_none(self):
-        self.assertIsNone(tokens_chat(self.chat([])))
-        self.assertIsNone(tokens_chat(self.chat([turno(1, "mensaje"), turno(2, "respuesta")])))
+        self.assertIsNone(chat_tokens(self.chat([])))
+        self.assertIsNone(chat_tokens(self.chat([turno(1, "mensaje"), turno(2, "respuesta")])))
 
     def test_mixto(self):
         chat = self.chat([
@@ -124,16 +124,16 @@ class TestTotalDelChat(unittest.TestCase):
             turno(3, "mensaje"), turno(4, "respuesta"),
             turno(5, "mensaje"), turno(6, "respuesta", {"entrada": 30, "salida": 3}),
         ])
-        self.assertEqual(tokens_chat(chat), {"entrada": 40, "salida": 5, "parcial": True})
+        self.assertEqual(chat_tokens(chat), {"entrada": 40, "salida": 5, "parcial": True})
 
     def test_completo_no_es_parcial(self):
         chat = self.chat([turno(1, "respuesta", {"entrada": 1, "salida": 0})])
-        self.assertEqual(tokens_chat(chat), {"entrada": 1, "salida": 0, "parcial": False})
+        self.assertEqual(chat_tokens(chat), {"entrada": 1, "salida": 0, "parcial": False})
 
     def test_dato_corrupto_no_cuenta(self):
         chat = self.chat([turno(1, "respuesta", {"entrada": "9", "salida": 1}),
                           turno(2, "respuesta", "raro")])
-        self.assertIsNone(tokens_chat(chat))
+        self.assertIsNone(chat_tokens(chat))
 
 
 SCRIPT_NODE = r"""

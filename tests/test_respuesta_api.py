@@ -51,8 +51,8 @@ class TestAvisosRestauracion(BaseApi):
         avisos = resultado.respuesta["avisos"]
         self.assertIn("alias desconocido: Cls9", avisos)
         self.assertIn("nombre compuesto: Cls1Impl (quizas MascotaRepositorioImpl)", avisos)
-        self.assertIn("archivo desconocido: Cls7.kt", avisos)
-        self.assertTrue(any(a.startswith("Cls7.kt: codigo incompleto (linea 2)") for a in avisos), avisos)
+        self.assertIn("unknown file: Cls7.kt", avisos)
+        self.assertTrue(any(a.startswith("Cls7.kt: incomplete code (line 2)") for a in avisos), avisos)
         self.assertIn("bloque de codigo: alias desconocido: Cls9", avisos)
         # Sin duplicados (Cls9 aparece dos veces en la prosa).
         self.assertEqual(len(avisos), len(set(avisos)))

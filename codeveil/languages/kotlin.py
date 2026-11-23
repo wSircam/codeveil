@@ -1,0 +1,47 @@
+"""Kotlin definition: the first instance of the per-language format.
+
+The lexer (codeveil/lexer.py) and the classification
+(codeveil/symbols.py) are the original ones; here only the data that
+used to be hardcoded in the code and in data/base is declared.
+"""
+
+from __future__ import annotations
+
+import re
+
+from ..lexer import tokenize
+from ..symbols import scan_symbols
+from . import Language
+
+KOTLIN = Language(
+    id="kotlin",
+    extensions=(".kt", ".kts"),
+    fence_tags=("kotlin", "kt", "kts"),
+    tokenize=tokenize,
+    scan_symbols=scan_symbols,
+    data_dir="kotlin",
+    lists=(
+        ("keywords", "keywords.txt"),
+        ("kotlin", "kotlin.txt"),
+        ("kotlin", "kotlin_members.txt"),
+        ("kotlin", "stdlib.txt"),
+        ("kotlin", "stdlib_members.txt"),
+        ("java", "java.txt"),
+        ("java", "java_members.txt"),
+        ("android", "android.txt"),
+        ("android", "android_members.txt"),
+        ("libs", "libs.txt"),
+        ("gradle", "../groovy/gradle.txt"),
+    ),
+    package_prefixes="package_prefixes.txt",
+    path_statements=("package", "import"),
+    first_segments=frozenset(("com", "org", "io", "net", "mx", "dev", "app")),
+    import_by_allowlist=False,
+    import_kinds=frozenset(),
+    line_comment="//",
+    block_comment=("/*", "*/"),
+    # $ followed by a letter or a brace.
+    interpolation=re.compile(r"\$[A-Za-z{]"),
+    # R.<type>.<name> and view access.
+    android=True,
+)

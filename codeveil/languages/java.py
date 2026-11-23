@@ -1,0 +1,42 @@
+"""Java language definition: reuses Kotlin's lexer and symbol classifier.
+
+Comments, strings, chars and text blocks (\"\"\") tokenize the same way;
+symbols are classified with the same heuristics (the kind only decides
+the alias prefix). Standard-library and Android lists are shared with
+Kotlin (data/base/kotlin); only the keywords are Java's own.
+"""
+
+from __future__ import annotations
+
+import re
+
+from ..lexer import tokenize
+from ..symbols import scan_symbols
+from . import Language
+
+JAVA = Language(
+    id="java",
+    extensions=(".java",),
+    fence_tags=("java",),
+    tokenize=tokenize,
+    scan_symbols=scan_symbols,
+    data_dir="java",
+    lists=(
+        ("keywords", "keywords.txt"),
+        ("java", "../kotlin/java.txt"),
+        ("java", "../kotlin/java_members.txt"),
+        ("android", "../kotlin/android.txt"),
+        ("android", "../kotlin/android_members.txt"),
+        ("libs", "../kotlin/libs.txt"),
+    ),
+    package_prefixes="../kotlin/package_prefixes.txt",
+    path_statements=("package", "import"),
+    first_segments=frozenset(("com", "org", "io", "net", "mx", "dev", "app")),
+    import_by_allowlist=False,
+    import_kinds=frozenset(("static",)),
+    line_comment="//",
+    block_comment=("/*", "*/"),
+    # Java has no interpolation; "$" is part of identifiers.
+    interpolation=re.compile(r"(?!)"),
+    android=True,
+)

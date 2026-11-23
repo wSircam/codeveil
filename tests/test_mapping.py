@@ -1,4 +1,4 @@
-"""Tests de mapping.py (08 B, items 7, 8 y 9)."""
+"""Tests for mapping.py."""
 
 from __future__ import annotations
 
@@ -9,15 +9,15 @@ from codeveil.mapping import Mapping
 
 
 class TestEnsureSymbol(unittest.TestCase):
-    """Item 7 de 08 B: idempotencia, contadores y reserve."""
+    """Idempotence, counters and reserve."""
 
-    def test_mismo_nombre_mismo_alias(self) -> None:
+    def test_same_name_same_alias(self) -> None:
         mapping = Mapping()
-        first = mapping.ensure_symbol("LibroRepository", "Cls")
-        second = mapping.ensure_symbol("LibroRepository", "Cls")
+        first = mapping.ensure_symbol("BookRepository", "Cls")
+        second = mapping.ensure_symbol("BookRepository", "Cls")
         self.assertEqual(first, second)
 
-    def test_contadores_empiezan_en_1(self) -> None:
+    def test_counters_start_at_1(self) -> None:
         mapping = Mapping()
         self.assertEqual(mapping.ensure_symbol("A", "Cls"), "Cls1")
         self.assertEqual(mapping.ensure_symbol("B", "Cls"), "Cls2")
@@ -26,87 +26,87 @@ class TestEnsureSymbol(unittest.TestCase):
         self.assertEqual(mapping.ensure_symbol("MAX", "CONST"), "CONST_1")
         self.assertEqual(mapping.ensure_symbol("com", "pkg"), "pkg1")
 
-    def test_const_formato(self) -> None:
+    def test_const_format(self) -> None:
         mapping = Mapping()
         self.assertEqual(mapping.ensure_symbol("MAX", "CONST"), "CONST_1")
         self.assertEqual(mapping.ensure_symbol("MIN", "CONST"), "CONST_2")
 
-    def test_ensure_string_idempotente(self) -> None:
+    def test_ensure_string_idempotent(self) -> None:
         mapping = Mapping()
-        first = mapping.ensure_string('"hola"')
-        second = mapping.ensure_string('"hola"')
+        first = mapping.ensure_string('"hello"')
+        second = mapping.ensure_string('"hello"')
         self.assertEqual(first, second)
         self.assertEqual(first, "STR_1")
 
-    def test_ensure_term_idempotente(self) -> None:
-        mapping = mapping = Mapping()
+    def test_ensure_term_idempotent(self) -> None:
+        mapping = Mapping()
         first = mapping.ensure_term("Banamex")
         second = mapping.ensure_term("Banamex")
         self.assertEqual(first, second)
         self.assertEqual(first, "TERM_1")
 
-    def test_ensure_file_idempotente(self) -> None:
+    def test_ensure_file_idempotent(self) -> None:
         mapping = Mapping()
-        first = mapping.ensure_file("LibroRepository.kt", "Cls1.kt")
-        second = mapping.ensure_file("LibroRepository.kt", "Cls1.kt")
+        first = mapping.ensure_file("BookRepository.kt", "Cls1.kt")
+        second = mapping.ensure_file("BookRepository.kt", "Cls1.kt")
         self.assertEqual(first, second)
-        self.assertEqual(mapping.files["LibroRepository.kt"], "Cls1.kt")
+        self.assertEqual(mapping.files["BookRepository.kt"], "Cls1.kt")
 
-    def test_reserve_salta_alias(self) -> None:
+    def test_reserve_skips_alias(self) -> None:
         mapping = Mapping()
         mapping.reserve({"fn1"})
         self.assertEqual(mapping.ensure_symbol("x", "fn"), "fn2")
 
-    def test_reserve_no_afecta_otros_prefijos(self) -> None:
+    def test_reserve_does_not_affect_other_prefixes(self) -> None:
         mapping = Mapping()
         mapping.reserve({"fn1"})
         self.assertEqual(mapping.ensure_symbol("A", "Cls"), "Cls1")
 
 
 class TestBackticks(unittest.TestCase):
-    """Item 9 de 08 B: nombre con espacios entre backticks."""
+    """Name with spaces between backticks."""
 
-    def test_nombre_con_espacios(self) -> None:
+    def test_name_with_spaces(self) -> None:
         mapping = Mapping()
-        alias = mapping.ensure_symbol("`devuelve vacio`", "fn")
+        alias = mapping.ensure_symbol("`returns empty`", "fn")
         self.assertEqual(alias, "fn1")
-        self.assertEqual(mapping.original_of("fn1"), "devuelve vacio")
+        self.assertEqual(mapping.original_of("fn1"), "returns empty")
 
-    def test_clave_sin_backticks(self) -> None:
+    def test_key_without_backticks(self) -> None:
         mapping = Mapping()
         mapping.ensure_symbol("`foo`", "fn")
-        # El mismo nombre sin backticks reutiliza el alias.
+        # The same name without backticks reuses the alias.
         self.assertEqual(mapping.ensure_symbol("foo", "fn"), "fn1")
 
 
 class TestJsonRoundtrip(unittest.TestCase):
-    """Item 8 de 08 B: to_json / from_json sin perdida."""
+    """Lossless to_json / from_json."""
 
-    def test_ida_y_vuelta(self) -> None:
+    def test_round_trip(self) -> None:
         mapping = Mapping()
-        mapping.ensure_symbol("LibroRepository", "Cls")
-        mapping.ensure_symbol("buscar", "fn")
+        mapping.ensure_symbol("BookRepository", "Cls")
+        mapping.ensure_symbol("search", "fn")
         mapping.ensure_symbol("MAX", "CONST")
-        mapping.ensure_string('"hola"')
+        mapping.ensure_string('"hello"')
         mapping.ensure_term("Banamex")
-        mapping.ensure_file("LibroRepository.kt", "Cls1.kt")
+        mapping.ensure_file("BookRepository.kt", "Cls1.kt")
 
         restored = Mapping.from_json(mapping.to_json())
-        self.assertEqual(restored.alias_of("LibroRepository"), "Cls1")
-        self.assertEqual(restored.symbols["buscar"]["kind"], "fn")
-        self.assertEqual(restored.string_of("STR_1"), '"hola"')
+        self.assertEqual(restored.alias_of("BookRepository"), "Cls1")
+        self.assertEqual(restored.symbols["search"]["kind"], "fn")
+        self.assertEqual(restored.string_of("STR_1"), '"hello"')
         self.assertEqual(restored.term_of("TERM_1"), "Banamex")
-        self.assertEqual(restored.files["LibroRepository.kt"], "Cls1.kt")
+        self.assertEqual(restored.files["BookRepository.kt"], "Cls1.kt")
 
-    def test_contadores_continuan(self) -> None:
+    def test_counters_continue(self) -> None:
         mapping = Mapping()
         mapping.ensure_symbol("A", "Cls")
         mapping.ensure_symbol("B", "Cls")
         restored = Mapping.from_json(mapping.to_json())
-        # El siguiente alias Cls es Cls3.
+        # The next Cls alias is Cls3.
         self.assertEqual(restored.ensure_symbol("C", "Cls"), "Cls3")
 
-    def test_json_tiene_version(self) -> None:
+    def test_json_has_version(self) -> None:
         mapping = Mapping()
         data = json.loads(mapping.to_json())
         self.assertEqual(data["version"], 1)

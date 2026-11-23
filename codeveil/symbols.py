@@ -1,23 +1,23 @@
-"""Clasificacion de simbolos Kotlin (04, seccion C).
+"""Kotlin symbol classification.
 
-scan_symbols recibe los tokens del lexer y devuelve nombre -> (prioridad, kind)
-para cada IDENT, conservando la mayor prioridad (empate: el primero visto).
-El kind solo decide el prefijo del alias; un error de clasificacion no rompe
-nada, asi que las reglas son heuristicas y simples.
+scan_symbols takes the lexer tokens and returns name -> (priority, kind)
+for every IDENT, keeping the highest priority (tie: the first seen).
+The kind only decides the alias prefix; a misclassification breaks
+nothing, so the rules are simple heuristics.
 """
 
 from __future__ import annotations
 
 from codeveil.lexer import TOKEN_IDENT, TOKEN_PUNCT
 
-# Prioridades de 04 C: mayor gana; empate queda el primero visto.
+# Priorities: the higher wins; on a tie the first seen stays.
 PRIORITY_DECL = 4
 PRIORITY_PROP = 3
 PRIORITY_CALL = 2
 PRIORITY_SHAPE = 1
 PRIORITY_PKG = 0
 
-# Kinds de simbolo (solo deciden el prefijo del alias).
+# Symbol kinds (they only decide the alias prefix).
 KIND_CLS = "Cls"
 KIND_FN = "fn"
 KIND_PROP = "prop"
@@ -28,10 +28,10 @@ DECLARATION_KEYWORDS = ("class", "interface", "object", "typealias")
 
 
 def scan_symbols(tokens: list) -> dict:
-    """Clasifica cada IDENT: nombre -> (prioridad, kind).
+    """Classify every IDENT: name -> (priority, kind).
 
-    Trabaja sobre tokens significativos (ignora WS y COMMENT). Los backticks
-    se quitan del nombre para la clave. Nunca lanza excepcion.
+    Works over significant tokens (ignores WS and COMMENT). Backticks are
+    removed from the name for the key. Never raises.
     """
     try:
         significant = [t for t in tokens if t.type not in ("WS", "COMMENT")]
@@ -52,7 +52,7 @@ def scan_symbols(tokens: list) -> dict:
 
 
 def merge_symbols(a: dict, b: dict) -> dict:
-    """Une dos resultados conservando la mayor prioridad (empate: gana a)."""
+    """Merge two results keeping the highest priority (tie: a wins)."""
     merged = dict(a)
     for name, entry in b.items():
         previous = merged.get(name)
@@ -62,14 +62,14 @@ def merge_symbols(a: dict, b: dict) -> dict:
 
 
 def _strip_backticks(text: str) -> str:
-    """Quita backticks de un IDENT; devuelve "" si no queda nombre."""
+    """Remove backticks from an IDENT; returns "" if no name is left."""
     if text.startswith("`") and text.endswith("`") and len(text) >= 2:
         return text[1:-1]
     return text
 
 
 def _classify(significant: list, index: int, name: str):
-    """Clasifica el IDENT en significant[index] segun la tabla de 04 C."""
+    """Classify the IDENT at significant[index]."""
     if _is_package_or_import_segment(significant, index):
         return PRIORITY_PKG, KIND_PKG
     if _is_double_colon_class(significant, index):
@@ -94,11 +94,12 @@ def _classify(significant: list, index: int, name: str):
 
 
 def _is_package_or_import_segment(significant: list, index: int) -> bool:
-    """True si el IDENT es un segmento de package/import (no ultimo del import).
+    """True if the IDENT is a package/import segment (not the last of the import).
 
-    La ruta debe alternar IDENT y PUNCT . hasta llegar al keyword. El
-    ultimo segmento de un import no cuenta (se trata como IDENT normal):
-    se detecta con el token inmediato, no buscando en todo el resto.
+    The route must alternate IDENT and PUNCT . until it reaches the
+    keyword. The last segment of an import does not count (it is treated
+    as a normal IDENT): it is detected with the immediate token, not by
+    searching the whole rest.
     """
     back = index - 1
     while back >= 0:
@@ -111,10 +112,10 @@ def _is_package_or_import_segment(significant: list, index: int) -> bool:
         if token.text in ("package", "import"):
             if token.text == "package":
                 return True
-            # El ultimo segmento del import se trata como IDENT normal.
+            # The last segment of the import is treated as a normal IDENT.
             after = significant[index + 1] if index + 1 < len(significant) else None
             return after is not None and after.type == TOKEN_PUNCT and after.text == "."
-        # Segmento intermedio: debe estar precedido por el keyword o por .
+        # Intermediate segment: it must be preceded by the keyword or by .
         before = significant[back - 1] if back > 0 else None
         if before is not None and before.type == TOKEN_PUNCT and before.text == ".":
             back -= 1
@@ -131,7 +132,7 @@ def _is_package_or_import_segment(significant: list, index: int) -> bool:
 
 
 def _is_declaration_name(significant: list, index: int) -> bool:
-    """IDENT despues de class/interface/object/typealias (previo no es :: ni .)."""
+    """IDENT after class/interface/object/typealias (the previous one is not :: or .)."""
     previous = significant[index - 1] if index > 0 else None
     if previous is None or previous.type != TOKEN_IDENT:
         return False
@@ -148,7 +149,7 @@ def _is_declaration_name(significant: list, index: int) -> bool:
 
 
 def _is_dotted_access(significant: list, index: int) -> bool:
-    """True si el IDENT anterior es un punto (acceso X.y o import X.y)."""
+    """True if the previous token is a dot (access X.y or import X.y)."""
     previous = significant[index - 1] if index > 0 else None
     return (
         previous is not None
@@ -158,10 +159,10 @@ def _is_dotted_access(significant: list, index: int) -> bool:
 
 
 def _is_double_colon_class(significant: list, index: int) -> bool:
-    """True si el IDENT es el `class` de una referencia X::class.
+    """True if the IDENT is the `class` of a reference X::class.
 
-    El lexer emite :: como dos PUNCT de un caracter, asi que se ven los
-    dos tokens anteriores.
+    The lexer emits :: as two one-character PUNCT, so the two previous
+    tokens are checked.
     """
     if significant[index].text != "class":
         return False
@@ -177,8 +178,8 @@ def _is_double_colon_class(significant: list, index: int) -> bool:
 
 
 def _is_function_declaration_name(significant: list, index: int) -> bool:
-    """fun [genericos] IDENT (. IDENT)* ( -> el ultimo es fn, receptores Cls."""
-    # Caso directo: fun foo(
+    """fun [generics] IDENT (. IDENT)* ( -> the last is fn, receivers Cls."""
+    # Direct case: fun foo(
     previous = significant[index - 1] if index > 0 else None
     if (
         previous is not None
@@ -188,7 +189,7 @@ def _is_function_declaration_name(significant: list, index: int) -> bool:
         after = significant[index + 1] if index + 1 < len(significant) else None
         if after is not None and after.type == TOKEN_PUNCT and after.text == "(":
             return True
-        # fun <T> foo( : el nombre viene despues de > balanceado.
+        # fun <T> foo( : the name comes after a balanced >.
         if after is not None and after.type == TOKEN_PUNCT and after.text == "<":
             depth = 0
             for token in significant[index + 1 :]:
@@ -202,10 +203,10 @@ def _is_function_declaration_name(significant: list, index: int) -> bool:
                 elif token.type == TOKEN_IDENT and depth == 0:
                     return True
         return False
-    # Caso con receptor: fun Receptor.nombre( o fun <T> Receptor.nombre(
+    # Case with a receiver: fun Receiver.name( or fun <T> Receiver.name(
     if _is_dotted_access(significant, index):
         back = index - 2
-        # Salta una cadena Receptor.sub (por ejemplo fun A.B.nombre().
+        # Skip a Receiver.sub chain (for example fun A.B.name().
         while back >= 0:
             token = significant[back]
             if token.type == TOKEN_IDENT:
@@ -227,7 +228,7 @@ def _is_function_declaration_name(significant: list, index: int) -> bool:
             after = significant[index + 1] if index + 1 < len(significant) else None
             if after is not None and after.type == TOKEN_PUNCT and after.text == "(":
                 return True
-    # Caso con genericos: fun <T> foo( -> el IDENT viene tras >.
+    # Case with generics: fun <T> foo( -> the IDENT comes after >.
     if (
         previous is not None
         and previous.type == TOKEN_PUNCT
@@ -255,11 +256,11 @@ def _is_function_declaration_name(significant: list, index: int) -> bool:
 
 
 def _is_receiver_name(significant: list, index: int) -> bool:
-    """True si el IDENT es receptor de una extension: fun Receptor.nombre(.
+    """True if the IDENT is the receiver of an extension: fun Receiver.name(.
 
-    El receptor se clasifica Cls con prioridad de llamada (2).
+    The receiver is classified Cls with call priority (2).
     """
-    # Busca hacia atras el "fun" saltando genericos balanceados.
+    # Search backwards for "fun" skipping balanced generics.
     back = index - 1
     if back < 0:
         return False
@@ -279,20 +280,20 @@ def _is_receiver_name(significant: list, index: int) -> bool:
         return False
     if significant[back].text != "fun":
         return False
-    # El receptor es el IDENT inmediato anterior a este (o la cadena X.Y).
+    # The receiver is the immediate IDENT before this one (or the chain X.Y).
     return True
 
 
 def _is_property_declaration_name(significant: list, index: int) -> bool:
-    """IDENT despues de val/var (con genericos opcionales; en Tipo.nombre el ultimo).
+    """IDENT after val/var (with optional generics; in Type.name the last one).
 
-    La destructuracion val (a, b) se cubre: cada IDENT del parentesis es prop.
+    Destructuring val (a, b) is covered: every IDENT in the parentheses is prop.
     """
     previous = significant[index - 1] if index > 0 else None
     if previous is None:
         return False
     if previous.type == TOKEN_IDENT and previous.text in ("val", "var"):
-        # const val X: la forma CONST gana (08 B item 4).
+        # const val X: the CONST shape wins.
         before = significant[index - 2] if index > 1 else None
         if (
             before is not None
@@ -301,15 +302,15 @@ def _is_property_declaration_name(significant: list, index: int) -> bool:
         ):
             return False
         return True
-    # Destructuracion val (a, b): el IDENT esta dentro de un parentesis
-    # que abre justo despues de val/var.
+    # Destructuring val (a, b): the IDENT is inside a parenthesis that
+    # opens right after val/var.
     if previous.type == TOKEN_PUNCT and previous.text in ("(", ","):
         return _inside_destructuring_parentheses(significant, index)
     return False
 
 
 def _inside_destructuring_parentheses(significant: list, index: int) -> bool:
-    """True si el IDENT esta dentro de ( ... ) que sigue a val/var."""
+    """True if the IDENT is inside ( ... ) following val/var."""
     depth = 0
     for back in range(index - 1, -1, -1):
         token = significant[back]
@@ -331,7 +332,7 @@ def _inside_destructuring_parentheses(significant: list, index: int) -> bool:
 
 
 def _is_call_target(significant: list, index: int) -> bool:
-    """True si el IDENT esta seguido de ( y no es una declaracion."""
+    """True if the IDENT is followed by ( and is not a declaration."""
     after = significant[index + 1] if index + 1 < len(significant) else None
     if after is None or after.type != TOKEN_PUNCT or after.text != "(":
         return False
@@ -339,7 +340,7 @@ def _is_call_target(significant: list, index: int) -> bool:
 
 
 def _is_const_shape(name: str) -> bool:
-    """True si el nombre tiene forma CONST (todo mayusculas con digitos y _)."""
+    """True if the name has the CONST shape (all uppercase with digits and _)."""
     if not name or not name[0].isupper():
         return False
     return all(c.isupper() or c.isdigit() or c == "_" for c in name)

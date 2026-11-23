@@ -1,4 +1,4 @@
-"""Tests del lexer (08, seccion A)."""
+"""Lexer tests."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def token_texts(tokens):
 
 
 class LosslessPropertyTest(unittest.TestCase):
-    """La salida concatenada reproduce la entrada exacta."""
+    """The concatenated output reproduces the exact input."""
 
     def test_lossless_on_each_fixture(self) -> None:
         for fixture_path in sorted(FIXTURES_DIR.glob("*.kt")):
@@ -65,15 +65,15 @@ class LosslessPropertyTest(unittest.TestCase):
 
 class CommentTest(unittest.TestCase):
     def test_line_comment_excludes_newline(self) -> None:
-        tokens = tokenize("// hola\nx")
+        tokens = tokenize("// hello\nx")
         self.assertEqual(token_types(tokens), [TOKEN_COMMENT, TOKEN_WS, TOKEN_IDENT])
-        self.assertEqual(token_texts(tokens)[0], "// hola")
+        self.assertEqual(token_texts(tokens)[0], "// hello")
         self.assertEqual(token_texts(tokens)[1], "\n")
 
     def test_block_comment(self) -> None:
-        tokens = tokenize("/* uno */x")
+        tokens = tokenize("/* one */x")
         self.assertEqual(token_types(tokens), [TOKEN_COMMENT, TOKEN_IDENT])
-        self.assertEqual(token_texts(tokens)[0], "/* uno */")
+        self.assertEqual(token_texts(tokens)[0], "/* one */")
 
     def test_nested_block_comment(self) -> None:
         tokens = tokenize("/* a /* b */ c */x")
@@ -81,9 +81,9 @@ class CommentTest(unittest.TestCase):
         self.assertEqual(token_texts(tokens)[0], "/* a /* b */ c */")
 
     def test_unclosed_block_comment_reaches_end(self) -> None:
-        tokens = tokenize("/* sin cerrar")
+        tokens = tokenize("/* unclosed")
         self.assertEqual(token_types(tokens), [TOKEN_COMMENT])
-        self.assertEqual(token_texts(tokens)[0], "/* sin cerrar")
+        self.assertEqual(token_texts(tokens)[0], "/* unclosed")
 
     def test_kdoc_is_comment(self) -> None:
         tokens = tokenize("/** doc */\n")
@@ -108,26 +108,26 @@ class StringTest(unittest.TestCase):
         self.assertEqual(token_texts(tokens)[0], '"${mapOf("a" to 1)["a"]}"')
 
     def test_multiline_raw_string_with_loose_quotes(self) -> None:
-        source = '"""linea "con" comillas\nmas texto"""'
+        source = '"""line "with" quotes\nmore text"""'
         tokens = tokenize(source)
         self.assertEqual(token_types(tokens), [TOKEN_STRING])
         self.assertEqual(token_texts(tokens)[0], source)
 
     def test_raw_string_closing_with_four_quotes(self) -> None:
-        source = '"""contenido""""'
+        source = '"""content""""'
         tokens = tokenize(source)
         self.assertEqual(token_types(tokens), [TOKEN_STRING])
-        self.assertEqual(token_texts(tokens)[0], '"""contenido""""')
+        self.assertEqual(token_texts(tokens)[0], '"""content""""')
 
     def test_unclosed_normal_string_stops_before_newline(self) -> None:
-        tokens = tokenize('"sin cerrar\nx')
+        tokens = tokenize('"unclosed\nx')
         self.assertEqual(token_types(tokens), [TOKEN_STRING, TOKEN_WS, TOKEN_IDENT])
-        self.assertEqual(token_texts(tokens)[0], '"sin cerrar')
+        self.assertEqual(token_texts(tokens)[0], '"unclosed')
 
     def test_simple_interpolation_stays_inside_token(self) -> None:
-        tokens = tokenize('"hola $nombre"')
+        tokens = tokenize('"hello $name"')
         self.assertEqual(token_types(tokens), [TOKEN_STRING])
-        self.assertEqual(token_texts(tokens)[0], '"hola $nombre"')
+        self.assertEqual(token_texts(tokens)[0], '"hello $name"')
 
 
 class CharLiteralTest(unittest.TestCase):

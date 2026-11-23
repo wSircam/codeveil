@@ -1,4 +1,4 @@
-"""Tests de transform_prose (08 C, casos que aplican solo a prosa)."""
+"""Tests for transform_prose (the cases that apply only to prose)."""
 
 from __future__ import annotations
 
@@ -10,23 +10,23 @@ from codeveil.textproc import Options, Report, transform_prose
 
 
 def build_allowlist(terms=()):
-    """Allowlist con las listas base del repo y terminos dados."""
+    """Allowlist with the repo base lists and the given terms."""
     return Allowlist.load_default(terms=terms)
 
 
 def build_mapping():
-    """Mapa con los simbolos del fixture ficticio de libros."""
+    """Map with the symbols of the fictional books fixture."""
     mapping = Mapping()
-    mapping.ensure_symbol("LibroRepository", "Cls")
-    mapping.ensure_symbol("LibroApi", "Cls")
-    mapping.ensure_symbol("buscarLibros", "fn")
-    mapping.ensure_symbol("buscar", "fn")
-    mapping.ensure_symbol("nombre", "prop")
+    mapping.ensure_symbol("BookRepository", "Cls")
+    mapping.ensure_symbol("BookApi", "Cls")
+    mapping.ensure_symbol("searchBooks", "fn")
+    mapping.ensure_symbol("search", "fn")
+    mapping.ensure_symbol("price", "prop")
     return mapping
 
 
-class TestPalabrasDelPrompt(unittest.TestCase):
-    """08 C.6: reglas del prompt."""
+class TestPromptWords(unittest.TestCase):
+    """Prompt rules."""
 
     def setUp(self):
         self.mapping = build_mapping()
@@ -34,150 +34,150 @@ class TestPalabrasDelPrompt(unittest.TestCase):
         self.report = Report()
         self.options = Options()
 
-    def test_palabra_en_backticks_se_reemplaza(self):
+    def test_word_in_backticks_is_replaced(self):
         result = transform_prose(
-            "revisa `buscarLibros`", self.mapping, self.allowlist,
+            "review `searchBooks`", self.mapping, self.allowlist,
             self.options, self.report,
         )
-        self.assertEqual(result, "revisa `fn1`")
+        self.assertEqual(result, "review `fn1`")
 
-    def test_camelcase_sin_backticks_se_reemplaza(self):
+    def test_camelcase_without_backticks_is_replaced(self):
         result = transform_prose(
-            "buscarLibros llama a la api", self.mapping, self.allowlist,
+            "searchBooks calls the api", self.mapping, self.allowlist,
             self.options, self.report,
         )
-        self.assertEqual(result, "fn1 llama a la api")
+        self.assertEqual(result, "fn1 calls the api")
 
-    def test_palabra_comun_en_mapa_sin_backticks_se_deja(self):
+    def test_common_word_in_map_without_backticks_is_left(self):
         result = transform_prose(
-            "el nombre del campo", self.mapping, self.allowlist,
+            "the price of the field", self.mapping, self.allowlist,
             self.options, self.report,
         )
-        self.assertEqual(result, "el nombre del campo")
-        self.assertIn("nombre", self.report.plain_words_matching)
+        self.assertEqual(result, "the price of the field")
+        self.assertIn("price", self.report.plain_words_matching)
 
-    def test_palabra_en_mapa_seguida_de_parentesis_se_reemplaza(self):
+    def test_word_in_map_followed_by_parenthesis_is_replaced(self):
         result = transform_prose(
-            "cuando buscar( falla", self.mapping, self.allowlist,
+            "when search( fails", self.mapping, self.allowlist,
             self.options, self.report,
         )
-        self.assertEqual(result, "cuando fn2( falla")
+        self.assertEqual(result, "when fn2( fails")
 
-    def test_camelcase_nuevo_va_al_mapa(self):
+    def test_new_camelcase_goes_to_the_map(self):
         result = transform_prose(
-            "hay que validarCupo antes", self.mapping, self.allowlist,
+            "we must validateQuota first", self.mapping, self.allowlist,
             self.options, self.report,
         )
-        self.assertNotEqual(result, "hay que validarCupo antes")
-        self.assertIn("validarCupo", self.report.new_in_prompt)
-        self.assertIsNotNone(self.mapping.alias_of("validarCupo"))
+        self.assertNotEqual(result, "we must validateQuota first")
+        self.assertIn("validateQuota", self.report.new_in_prompt)
+        self.assertIsNotNone(self.mapping.alias_of("validateQuota"))
 
-    def test_api_no_se_trata_como_identificador(self):
+    def test_api_is_not_treated_as_an_identifier(self):
         result = transform_prose(
-            "la API responde", self.mapping, self.allowlist,
+            "the API responds", self.mapping, self.allowlist,
             self.options, self.report,
         )
-        self.assertEqual(result, "la API responde")
+        self.assertEqual(result, "the API responds")
         self.assertEqual(self.report.new_in_prompt, [])
         self.assertIsNone(self.mapping.alias_of("API"))
 
-    def test_backticks_se_conservan(self):
+    def test_backticks_are_kept(self):
         result = transform_prose(
-            "`LibroRepository` y `LibroApi`", self.mapping, self.allowlist,
+            "`BookRepository` and `BookApi`", self.mapping, self.allowlist,
             self.options, self.report,
         )
-        self.assertEqual(result, "`Cls1` y `Cls2`")
+        self.assertEqual(result, "`Cls1` and `Cls2`")
 
-    def test_alias_existente_no_se_reprocesa(self):
+    def test_existing_alias_is_not_reprocessed(self):
         result = transform_prose(
-            "Cls1 usa fn1 y STR_1", self.mapping, self.allowlist,
+            "Cls1 uses fn1 and STR_1", self.mapping, self.allowlist,
             self.options, self.report,
         )
-        self.assertEqual(result, "Cls1 usa fn1 y STR_1")
+        self.assertEqual(result, "Cls1 uses fn1 and STR_1")
 
-    def test_palabra_en_mapa_en_backticks_sin_forma_se_reemplaza(self):
+    def test_word_in_map_in_backticks_without_shape_is_replaced(self):
         result = transform_prose(
-            "el `nombre` del parametro", self.mapping, self.allowlist,
+            "the `price` of the parameter", self.mapping, self.allowlist,
             self.options, self.report,
         )
-        self.assertEqual(result, "el `prop1` del parametro")
+        self.assertEqual(result, "the `prop1` of the parameter")
 
-    def test_palabra_en_backticks_nueva_larga_se_agrega(self):
+    def test_new_long_word_in_backticks_is_added(self):
         result = transform_prose(
-            "agrega `idioma` al metodo", self.mapping, self.allowlist,
+            "add `locale` to the method", self.mapping, self.allowlist,
             self.options, self.report,
         )
-        self.assertNotIn("idioma", result)
-        self.assertIn("idioma", self.report.new_in_prompt)
-        self.assertIsNotNone(self.mapping.alias_of("idioma"))
+        self.assertNotIn("locale", result)
+        self.assertIn("locale", self.report.new_in_prompt)
+        self.assertIsNotNone(self.mapping.alias_of("locale"))
 
-    def test_palabra_corta_en_backticks_se_deja(self):
+    def test_short_word_in_backticks_is_left(self):
         result = transform_prose(
-            "usa `id` como campo", self.mapping, self.allowlist,
+            "use `id` as a field", self.mapping, self.allowlist,
             self.options, self.report,
         )
         self.assertIn("`id`", result)
         self.assertEqual(self.report.new_in_prompt, [])
 
 
-class TestTerminos(unittest.TestCase):
-    """08 C.5 (parte de prosa): terminos sensibles en el prompt."""
+class TestTerms(unittest.TestCase):
+    """Sensitive terms in the prompt."""
 
     def setUp(self):
         self.mapping = Mapping()
         self.options = Options()
 
-    def test_termino_en_prompt_con_distinto_caso(self):
-        allowlist = Allowlist.load_default(terms=("tienda",))
+    def test_term_in_prompt_with_different_case(self):
+        allowlist = Allowlist.load_default(terms=("shop",))
         report = Report()
         result = transform_prose(
-            "la Tienda y la TIENDA venden", self.mapping, allowlist,
+            "the Shop and the SHOP sell", self.mapping, allowlist,
             self.options, report,
         )
-        self.assertEqual(result, "la TERM_1 y la TERM_1 venden")
-        self.assertEqual(self.mapping.terms.get("tienda"), "TERM_1")
+        self.assertEqual(result, "the TERM_1 and the TERM_1 sell")
+        self.assertEqual(self.mapping.terms.get("shop"), "TERM_1")
 
-    def test_termino_corto_da_error_claro(self):
+    def test_short_term_gives_a_clear_error(self):
         allowlist = Allowlist.load_default(terms=("ab",))
         report = Report()
         result = transform_prose(
-            "texto con ab dentro", self.mapping, allowlist,
+            "text with ab inside", self.mapping, allowlist,
             self.options, report,
         )
-        self.assertEqual(result, "texto con ab dentro")
+        self.assertEqual(result, "text with ab inside")
         self.assertEqual(len(report.errors), 1)
-        self.assertIn("largo 2", report.errors[0])
+        self.assertIn("length 2", report.errors[0])
 
-    def test_termino_con_forma_de_alias_da_error(self):
+    def test_term_with_alias_shape_gives_an_error(self):
         allowlist = Allowlist.load_default(terms=("Cls1",))
         report = Report()
         result = transform_prose(
-            "menciona Cls1 en el texto", self.mapping, allowlist,
+            "mentions Cls1 in the text", self.mapping, allowlist,
             self.options, report,
         )
-        self.assertEqual(result, "menciona Cls1 en el texto")
+        self.assertEqual(result, "mentions Cls1 in the text")
         self.assertEqual(len(report.errors), 1)
 
-    def test_termino_mas_largo_gana(self):
-        allowlist = Allowlist.load_default(terms=("tienda", "tienda mascotas"))
+    def test_longest_term_wins(self):
+        allowlist = Allowlist.load_default(terms=("shop", "shop pets"))
         report = Report()
         result = transform_prose(
-            "visita Tienda Mascotas hoy", self.mapping, allowlist,
+            "visit Shop Pets today", self.mapping, allowlist,
             self.options, report,
         )
         self.assertIn("TERM_2", result)
         self.assertNotIn("TERM_1", result)
 
-    def test_termino_no_cita_el_termino_en_el_error(self):
+    def test_error_does_not_quote_the_term(self):
         allowlist = Allowlist.load_default(terms=("xy",))
         report = Report()
-        transform_prose("hola", self.mapping, allowlist, self.options, report)
+        transform_prose("hello", self.mapping, allowlist, self.options, report)
         for message in report.errors:
             self.assertNotIn("xy", message)
 
 
-class TestMayusculaEnMapa(unittest.TestCase):
-    """Bug 1: palabra del mapa que empieza con mayuscula se reemplaza."""
+class TestCapitalInMap(unittest.TestCase):
+    """A map word that starts with a capital is replaced."""
 
     def setUp(self):
         self.mapping = Mapping()
@@ -186,16 +186,16 @@ class TestMayusculaEnMapa(unittest.TestCase):
         self.allowlist = Allowlist.load_default()
         self.options = Options()
 
-    def test_pascal_simple_en_mapa_se_reemplaza(self):
+    def test_simple_pascal_in_map_is_replaced(self):
         report = Report()
         result = transform_prose(
-            "Revisa Payment antes", self.mapping, self.allowlist,
+            "Review Payment first", self.mapping, self.allowlist,
             self.options, report,
         )
-        self.assertEqual(result, "Revisa Cls1 antes")
+        self.assertEqual(result, "Review Cls1 first")
         self.assertEqual(report.plain_words_matching, [])
 
-    def test_pascal_al_inicio_y_con_puntuacion(self):
+    def test_pascal_at_the_start_and_with_punctuation(self):
         report = Report()
         result = transform_prose(
             "Payment. (Payment), Payment!", self.mapping, self.allowlist,
@@ -203,140 +203,140 @@ class TestMayusculaEnMapa(unittest.TestCase):
         )
         self.assertEqual(result, "Cls1. (Cls1), Cls1!")
 
-    def test_minuscula_en_mapa_se_deja_y_advierte(self):
+    def test_lowercase_in_map_is_left_with_a_warning(self):
         report = Report()
         result = transform_prose(
-            "el amount del Payment", self.mapping, self.allowlist,
+            "the amount of the Payment", self.mapping, self.allowlist,
             self.options, report,
         )
-        self.assertEqual(result, "el amount del Cls1")
+        self.assertEqual(result, "the amount of the Cls1")
         self.assertEqual(report.plain_words_matching, ["amount"])
 
-    def test_mayuscula_fuera_del_mapa_se_deja(self):
+    def test_capital_outside_the_map_is_left(self):
         report = Report()
         result = transform_prose(
-            "Quiero revisar Payment", self.mapping, self.allowlist,
+            "Please review Payment", self.mapping, self.allowlist,
             self.options, report,
         )
-        self.assertEqual(result, "Quiero revisar Cls1")
+        self.assertEqual(result, "Please review Cls1")
         self.assertEqual(report.new_in_prompt, [])
-        self.assertIsNone(self.mapping.alias_of("Quiero"))
+        self.assertIsNone(self.mapping.alias_of("Please"))
 
-    def test_allowlist_tiene_prioridad(self):
-        # Aunque estuviera en el mapa, una palabra que keeps() deja se deja.
+    def test_allowlist_has_priority(self):
+        # Even if it were in the map, a word that keeps() leaves is left.
         self.mapping.ensure_symbol("String", "Cls")
         report = Report()
         result = transform_prose(
-            "usa String aqui", self.mapping, self.allowlist,
+            "use String here", self.mapping, self.allowlist,
             self.options, report,
         )
-        self.assertEqual(result, "usa String aqui")
+        self.assertEqual(result, "use String here")
 
 
-class TestTerminosAntesQuePalabras(unittest.TestCase):
-    """Bug 2: los terminos sensibles se aplican antes del paso de palabras."""
+class TestTermsBeforeWords(unittest.TestCase):
+    """Sensitive terms are applied before the word pass."""
 
     def setUp(self):
         self.mapping = Mapping()
         self.options = Options()
 
-    def test_termino_camelcase_va_a_term(self):
+    def test_camelcase_term_goes_to_term(self):
         allowlist = Allowlist.load_default(terms=("AcmeBank", "SPEI"))
         report = Report()
         self.mapping.ensure_term("AcmeBank")
         self.mapping.ensure_term("SPEI")
         result = transform_prose(
-            "Problema en AcmeBank con SPEI", self.mapping, allowlist,
+            "Problem in AcmeBank with SPEI", self.mapping, allowlist,
             self.options, report,
         )
-        self.assertEqual(result, "Problema en TERM_1 con TERM_2")
+        self.assertEqual(result, "Problem in TERM_1 with TERM_2")
         self.assertEqual(report.new_in_prompt, [])
         self.assertEqual(self.mapping.symbols, {})
 
-    def test_termino_en_backticks(self):
+    def test_term_in_backticks(self):
         allowlist = Allowlist.load_default(terms=("AcmeBank",))
         report = Report()
         result = transform_prose(
-            "revisa `AcmeBank` y acmebank", self.mapping, allowlist,
+            "review `AcmeBank` and acmebank", self.mapping, allowlist,
             self.options, report,
         )
-        self.assertEqual(result, "revisa `TERM_1` y TERM_1")
+        self.assertEqual(result, "review `TERM_1` and TERM_1")
         self.assertEqual(report.new_in_prompt, [])
 
-    def test_identificador_que_contiene_termino_se_ofusca(self):
+    def test_identifier_containing_a_term_is_obfuscated(self):
         allowlist = Allowlist.load_default(terms=("AcmeBank",))
         self.mapping.ensure_term("AcmeBank")
         self.mapping.ensure_symbol("AcmeBankClient", "Cls")
         report = Report()
         result = transform_prose(
-            "AcmeBankClient llama a AcmeBank", self.mapping, allowlist,
+            "AcmeBankClient calls AcmeBank", self.mapping, allowlist,
             self.options, report,
         )
-        self.assertEqual(result, "Cls1 llama a TERM_1")
+        self.assertEqual(result, "Cls1 calls TERM_1")
 
-    def test_termino_que_coincide_con_simbolo_del_mapa(self):
+    def test_term_that_matches_a_map_symbol(self):
         allowlist = Allowlist.load_default(terms=("Payment",))
         self.mapping.ensure_term("Payment")
         self.mapping.ensure_symbol("Payment", "Cls")
         report = Report()
         result = transform_prose(
-            "revisa Payment", self.mapping, allowlist, self.options, report,
+            "review Payment", self.mapping, allowlist, self.options, report,
         )
-        self.assertEqual(result, "revisa TERM_1")
+        self.assertEqual(result, "review TERM_1")
 
 
-class TestNewEnProsa(unittest.TestCase):
-    """08 C.13 (parte de prosa): NEW_ en el prompt queda igual."""
+class TestNewInProse(unittest.TestCase):
+    """NEW_ in the prompt stays as it is."""
 
     def setUp(self):
         self.mapping = Mapping()
         self.allowlist = Allowlist.load_default()
         self.options = Options()
 
-    def test_new_en_prompt_queda_igual(self):
+    def test_new_in_prompt_stays_the_same(self):
         report = Report()
         result = transform_prose(
-            "agrega NEW_validarMonto al flujo", self.mapping, self.allowlist,
+            "add NEW_validateAmount to the flow", self.mapping, self.allowlist,
             self.options, report,
         )
-        self.assertEqual(result, "agrega NEW_validarMonto al flujo")
+        self.assertEqual(result, "add NEW_validateAmount to the flow")
         self.assertEqual(report.new_in_prompt, [])
-        self.assertIsNone(self.mapping.alias_of("NEW_validarMonto"))
+        self.assertIsNone(self.mapping.alias_of("NEW_validateAmount"))
 
 
-class TestRobustez(unittest.TestCase):
-    """Entradas raras: nunca excepcion, salida determinista."""
+class TestRobustness(unittest.TestCase):
+    """Odd inputs: never an exception, deterministic output."""
 
     def setUp(self):
         self.mapping = Mapping()
         self.allowlist = Allowlist.load_default()
         self.options = Options()
 
-    def test_texto_vacio(self):
+    def test_empty_text(self):
         report = Report()
         self.assertEqual(
             transform_prose("", self.mapping, self.allowlist, self.options, report),
             "",
         )
 
-    def test_solo_backticks_impares(self):
+    def test_only_odd_backticks(self):
         report = Report()
         result = transform_prose(
-            "backtick suelto `aqui", self.mapping, self.allowlist,
+            "loose backtick `here", self.mapping, self.allowlist,
             self.options, report,
         )
-        self.assertEqual(result, "backtick suelto `aqui")
+        self.assertEqual(result, "loose backtick `here")
 
-    def test_normaliza_saltos_de_linea(self):
+    def test_normalizes_line_breaks(self):
         report = Report()
         result = transform_prose(
-            "linea uno\r\nlinea dos", self.mapping, self.allowlist,
+            "line one\r\nline two", self.mapping, self.allowlist,
             self.options, report,
         )
-        self.assertEqual(result, "linea uno\nlinea dos")
+        self.assertEqual(result, "line one\nline two")
 
-    def test_determinismo(self):
-        text = "buscarLibros y validarCupo sobre `LibroRepository`"
+    def test_determinism(self):
+        text = "searchBooks and validateQuota over `BookRepository`"
         outputs = set()
         for _ in range(3):
             mapping = build_mapping()

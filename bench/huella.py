@@ -21,7 +21,7 @@ import random
 import re
 import tempfile
 
-from codeveil import lenguajes
+from codeveil import languages
 from codeveil.api import preview_turn_api
 from codeveil.carpeta import Fragment
 from codeveil.chats import ChatStore
@@ -212,9 +212,9 @@ def _procesar_doc(acum, etiqueta, doc, rng, mapping=None):
         "report": resultado.report,
         "mapa": _mapa_estable(mapping),
     })
-    validos = [b for b in doc.blocks if lenguajes.por_nombre_archivo(b.filename)]
+    validos = [b for b in doc.blocks if languages.by_filename(b.filename)]
     for indice, (orig, obf) in enumerate(zip(validos, resultado.doc.blocks)):
-        lenguaje = lenguajes.para_archivo(orig.filename)
+        lenguaje = languages.for_file(orig.filename)
         _restaurar_todo(acum, "%s.b%d" % (etiqueta, indice), obf.code, mapping,
                         lenguaje, orig.code)
         mutado = _mutar_texto(rng, obf.code)

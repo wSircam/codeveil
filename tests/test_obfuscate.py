@@ -1,5 +1,5 @@
-"""Tests de obfuscate (08 C): ejemplo dorado, strings, comentarios,
-package/import, terminos, nombres de archivo, NEW_ y continuar un chat."""
+"""Tests for obfuscate: golden example, strings, comments,
+package/import, terms, file names, NEW_ and continuing a chat."""
 
 from __future__ import annotations
 
@@ -13,43 +13,43 @@ from codeveil.textproc import Options
 
 
 def build_doc():
-    """Ejemplo dorado de 03 (4.2)."""
+    """Golden example."""
     return InputDoc(
         prompt=(
-            "`buscarLibros` en LibroRepository llama a `LibroApi.buscar`. "
-            "Quiero agregar un parametro idioma que viaje hasta la API."
+            "`searchBooks` in BookRepository calls `BookApi.search`. "
+            "I want to add a language parameter that travels to the API."
         ),
         blocks=[
             Block(
-                "LibroRepository.kt",
-                "package com.tienda.libros\n"
+                "BookRepository.kt",
+                "package com.shop.books\n"
                 "\n"
                 "import javax.inject.Inject\n"
                 "\n"
-                "class LibroRepository @Inject constructor(private val api: LibroApi) {\n"
-                "    // obtiene libros del servidor\n"
-                "    fun buscarLibros(titulo: String): List<Libro> {\n"
-                '        println("hola buscando $titulo")\n'
-                "        return api.buscar(titulo)\n"
+                "class BookRepository @Inject constructor(private val api: BookApi) {\n"
+                "    // gets books from the server\n"
+                "    fun searchBooks(title: String): List<Book> {\n"
+                '        println("hello searching $title")\n'
+                "        return api.search(title)\n"
                 "    }\n"
                 "}",
             ),
             Block(
-                "LibroApi.kt",
-                "package com.tienda.libros\n\n"
+                "BookApi.kt",
+                "package com.shop.books\n\n"
                 "import retrofit2.http.GET\n"
                 "import retrofit2.http.Query\n\n"
-                "interface LibroApi {\n"
-                '    @GET("libros/buscar")\n'
-                '    fun buscar(@Query("titulo") titulo: String): List<Libro>\n'
+                "interface BookApi {\n"
+                '    @GET("books/search")\n'
+                '    fun search(@Query("title") title: String): List<Book>\n'
                 "}",
             ),
         ],
     )
 
 
-class TestDorado(unittest.TestCase):
-    """08 C.1: ejemplo dorado completo de 03 (4.2)."""
+class TestGolden(unittest.TestCase):
+    """Complete golden example."""
 
     def setUp(self):
         self.result = obfuscate(build_doc(), Options())
@@ -57,11 +57,11 @@ class TestDorado(unittest.TestCase):
     def test_prompt(self):
         self.assertEqual(
             self.result.doc.prompt,
-            "`fn1` en Cls1 llama a `Cls2.fn2`. Quiero agregar un parametro "
-            "idioma que viaje hasta la API.",
+            "`fn1` in Cls1 calls `Cls2.fn2`. I want to add a language parameter "
+            "that travels to the API.",
         )
 
-    def test_bloque_1(self):
+    def test_block_1(self):
         block = self.result.doc.blocks[0]
         self.assertEqual(block.filename, "Cls1.kt")
         self.assertEqual(
@@ -76,7 +76,7 @@ class TestDorado(unittest.TestCase):
             "}",
         )
 
-    def test_bloque_2(self):
+    def test_block_2(self):
         block = self.result.doc.blocks[1]
         self.assertEqual(block.filename, "Cls2.kt")
         self.assertEqual(
@@ -90,21 +90,21 @@ class TestDorado(unittest.TestCase):
             "}",
         )
 
-    def test_mapa(self):
+    def test_mapping(self):
         mapping = self.result.mapping
-        self.assertEqual(mapping.files["LibroRepository.kt"], "Cls1.kt")
-        self.assertEqual(mapping.files["LibroApi.kt"], "Cls2.kt")
-        self.assertEqual(mapping.alias_of("LibroRepository"), "Cls1")
-        self.assertEqual(mapping.alias_of("LibroApi"), "Cls2")
-        self.assertEqual(mapping.alias_of("Libro"), "Cls3")
+        self.assertEqual(mapping.files["BookRepository.kt"], "Cls1.kt")
+        self.assertEqual(mapping.files["BookApi.kt"], "Cls2.kt")
+        self.assertEqual(mapping.alias_of("BookRepository"), "Cls1")
+        self.assertEqual(mapping.alias_of("BookApi"), "Cls2")
+        self.assertEqual(mapping.alias_of("Book"), "Cls3")
         self.assertEqual(mapping.alias_of("api"), "prop1")
-        self.assertEqual(mapping.alias_of("buscarLibros"), "fn1")
-        self.assertEqual(mapping.alias_of("buscar"), "fn2")
-        self.assertEqual(mapping.alias_of("titulo"), "prop2")
-        self.assertEqual(mapping.alias_of("tienda"), "pkg1")
-        self.assertEqual(mapping.alias_of("libros"), "pkg2")
+        self.assertEqual(mapping.alias_of("searchBooks"), "fn1")
+        self.assertEqual(mapping.alias_of("search"), "fn2")
+        self.assertEqual(mapping.alias_of("title"), "prop2")
+        self.assertEqual(mapping.alias_of("shop"), "pkg1")
+        self.assertEqual(mapping.alias_of("books"), "pkg2")
 
-    def test_conteos(self):
+    def test_counts(self):
         self.assertEqual(
             self.result.report.counts,
             {"Cls": 3, "STR": 3, "fn": 2, "pkg": 2, "prop": 2},
@@ -112,12 +112,12 @@ class TestDorado(unittest.TestCase):
         self.assertEqual(self.result.report.strings_total, 3)
         self.assertEqual(self.result.report.strings_interpolated, 1)
 
-    def test_sin_errores(self):
+    def test_no_errors(self):
         self.assertEqual(self.result.report.errors, [])
 
 
 class TestStrings(unittest.TestCase):
-    """08 C.2: regla de strings."""
+    """The strings rule."""
 
     def setUp(self):
         self.result = obfuscate(
@@ -125,13 +125,13 @@ class TestStrings(unittest.TestCase):
                 prompt="",
                 blocks=[
                     Block(
-                        "Ejemplo.kt",
-                        'val a = "hola"\n'
-                        'val b = "hola"\n'
-                        'val vacio = ""\n'
-                        'val separador = ", "\n'
-                        'val raw = """linea1\nlinea2"""\n'
-                        'val interp = "x = $nombre"\n',
+                        "Example.kt",
+                        'val a = "hello"\n'
+                        'val b = "hello"\n'
+                        'val blank = ""\n'
+                        'val divider = ", "\n'
+                        'val raw = """line1\nline2"""\n'
+                        'val interp = "x = $name"\n',
                     )
                 ],
             ),
@@ -139,36 +139,36 @@ class TestStrings(unittest.TestCase):
         )
         self.code = self.result.doc.blocks[0].code
 
-    def test_mismo_literal_mismo_alias(self):
+    def test_same_literal_same_alias(self):
         self.assertIn('val a = "STR_1"', self.code)
         self.assertIn('val b = "STR_1"', self.code)
 
-    def test_vacio_y_separador_se_conservan(self):
+    def test_empty_and_divider_are_kept(self):
         self.assertIn('= ""', self.code)
         self.assertIn('= ", "', self.code)
 
-    def test_raw_varias_lineas(self):
+    def test_multiline_raw(self):
         self.assertIn('"STR_', self.code)
 
-    def test_interpolacion_contada(self):
+    def test_interpolation_counted(self):
         self.assertEqual(self.result.report.strings_interpolated, 1)
 
 
-class TestComentarios(unittest.TestCase):
-    """08 C.3: comentarios."""
+class TestComments(unittest.TestCase):
+    """Comments."""
 
     def setUp(self):
         self.result = obfuscate(
             InputDoc(
-                prompt="revisa el codigo",
+                prompt="review the code",
                 blocks=[
                     Block(
-                        "Ejemplo.kt",
-                        "class Ejemplo {\n"
-                        "    // solo comentario\n"
-                        "    val x = 1 // al final de linea\n"
-                        "    fun buscarMascotas(nombre: String) {}\n"
-                        "    //@ia revisa buscarMascotas\n"
+                        "Example.kt",
+                        "class Example {\n"
+                        "    // just a comment\n"
+                        "    val x = 1 // at the end of the line\n"
+                        "    fun searchPets(petName: String) {}\n"
+                        "    //@ia review searchPets\n"
                         "}\n",
                     )
                 ],
@@ -177,48 +177,48 @@ class TestComentarios(unittest.TestCase):
         )
         self.code = self.result.doc.blocks[0].code
 
-    def test_linea_solo_comentario_desaparece(self):
-        self.assertNotIn("solo comentario", self.code)
+    def test_comment_only_line_disappears(self):
+        self.assertNotIn("just a comment", self.code)
         self.assertNotIn("\n\n\n", self.code)
 
-    def test_comentario_al_final_de_linea(self):
+    def test_comment_at_end_of_line(self):
         line = next(
             line for line in self.code.split("\n") if "val" in line
         )
         self.assertFalse(line.endswith(" "))
 
-    def test_comentario_marcado_se_conserva(self):
-        self.assertIn("//@ia revisa fn1", self.code)
+    def test_marked_comment_is_kept(self):
+        self.assertIn("//@ia review fn1", self.code)
 
-    def test_kdoc_se_elimina(self):
+    def test_kdoc_is_removed(self):
         result = obfuscate(
             InputDoc(
                 prompt="",
                 blocks=[
                     Block(
-                        "Ejemplo.kt",
-                        "/** Documentacion\n * de la clase */\nclass Ejemplo {}",
+                        "Example.kt",
+                        "/** Documentation\n * of the class */\nclass Example {}",
                     )
                 ],
             ),
             Options(),
         )
-        self.assertNotIn("Documentacion", result.doc.blocks[0].code)
+        self.assertNotIn("Documentation", result.doc.blocks[0].code)
 
 
 class TestBackticks(unittest.TestCase):
-    """08 C.4: test con nombre entre backticks."""
+    """Test with a name between backticks."""
 
-    def test_nombre_entre_backticks(self):
+    def test_name_between_backticks(self):
         result = obfuscate(
             InputDoc(
                 prompt="",
                 blocks=[
                     Block(
-                        "Ejemplo.kt",
-                        'class Ejemplo {\n'
+                        "Example.kt",
+                        'class Example {\n'
                         '    @Test\n'
-                        '    fun `devuelve vacio cuando no hay mascotas`() {}\n'
+                        '    fun `returns empty when there are no pets`() {}\n'
                         '}\n',
                     )
                 ],
@@ -226,69 +226,69 @@ class TestBackticks(unittest.TestCase):
             Options(),
         )
         code = result.doc.blocks[0].code
-        self.assertNotIn("devuelve", code)
+        self.assertNotIn("returns", code)
         self.assertNotIn("`", code)
         self.assertRegex(code, r"fun fn\d+\(\)")
 
 
-class TestTerminos(unittest.TestCase):
-    """08 C.5: terminos sensibles."""
+class TestTerms(unittest.TestCase):
+    """Sensitive terms."""
 
-    def test_ident_con_termino_se_ofusca(self):
+    def test_ident_with_term_is_obfuscated(self):
         result = obfuscate(
             InputDoc(
-                prompt="revisa TiendaApi",
-                blocks=[Block("Ejemplo.kt", "class TiendaApi {}")],
-                terms=["tienda"],
+                prompt="review ShopApi",
+                blocks=[Block("Example.kt", "class ShopApi {}")],
+                terms=["shop"],
             ),
             Options(),
         )
-        self.assertNotIn("TiendaApi", result.doc.blocks[0].code)
+        self.assertNotIn("ShopApi", result.doc.blocks[0].code)
 
-    def test_termino_en_prompt_con_mayusculas(self):
+    def test_term_in_prompt_with_capitals(self):
         result = obfuscate(
             InputDoc(
-                prompt="revisa Tienda y TIENDA",
+                prompt="review Shop and SHOP",
                 blocks=[],
-                terms=["tienda"],
+                terms=["shop"],
             ),
             Options(),
         )
-        self.assertEqual(result.doc.prompt, "revisa TERM_1 y TERM_1")
+        self.assertEqual(result.doc.prompt, "review TERM_1 and TERM_1")
 
-    def test_termino_corto_da_error(self):
+    def test_short_term_gives_an_error(self):
         result = obfuscate(
-            InputDoc(prompt="revisa", blocks=[], terms=["ab"]),
+            InputDoc(prompt="review", blocks=[], terms=["ab"]),
             Options(),
         )
         self.assertTrue(
-            any("invalido" in error for error in result.report.errors)
+            any("invalid" in error for error in result.report.errors)
         )
 
 
-class TestNombresDeArchivo(unittest.TestCase):
-    """08 C.7: nombres de archivo."""
+class TestFileNames(unittest.TestCase):
+    """File names."""
 
-    def test_stem_coincide_con_alias_de_clase(self):
+    def test_stem_matches_the_class_alias(self):
         result = obfuscate(
             InputDoc(
                 prompt="",
-                blocks=[Block("MascotaRepository.kt", "class MascotaRepository {}")],
+                blocks=[Block("PetRepository.kt", "class PetRepository {}")],
             ),
             Options(),
         )
         self.assertEqual(result.doc.blocks[0].filename, "Cls1.kt")
         self.assertEqual(
-            result.mapping.alias_of("MascotaRepository"), "Cls1"
+            result.mapping.alias_of("PetRepository"), "Cls1"
         )
 
-    def test_dos_bloques_mismo_archivo(self):
+    def test_two_blocks_same_file(self):
         result = obfuscate(
             InputDoc(
                 prompt="",
                 blocks=[
-                    Block("Mascota.kt", "class Mascota {}"),
-                    Block("Mascota.kt", "class Mascota {}"),
+                    Block("Pet.kt", "class Pet {}"),
+                    Block("Pet.kt", "class Pet {}"),
                 ],
             ),
             Options(),
@@ -297,7 +297,7 @@ class TestNombresDeArchivo(unittest.TestCase):
         self.assertEqual(names[0], "Cls1.kt")
         self.assertEqual(names[1], "Cls1.kt #2")
 
-    def test_stem_sin_identificador(self):
+    def test_stem_without_identifier(self):
         result = obfuscate(
             InputDoc(prompt="", blocks=[Block("build.gradle.kts", "plugins {}")]),
             Options(),
@@ -306,32 +306,32 @@ class TestNombresDeArchivo(unittest.TestCase):
 
 
 class TestPackageImport(unittest.TestCase):
-    """08 C.8: package e import."""
+    """package and import."""
 
     def test_package(self):
         result = obfuscate(
-            InputDoc(prompt="", blocks=[Block("A.kt", "package com.tienda.mascotas\nclass A {}")]),
+            InputDoc(prompt="", blocks=[Block("A.kt", "package com.shop.pets\nclass A {}")]),
             Options(),
         )
         self.assertIn("package com.pkg1.pkg2", result.doc.blocks[0].code)
 
-    def test_import_allowlist_queda_igual(self):
+    def test_allowlisted_import_stays_the_same(self):
         result = obfuscate(
             InputDoc(prompt="", blocks=[Block("A.kt", "import javax.inject.Inject\nclass A {}")]),
             Options(),
         )
         self.assertIn("import javax.inject.Inject", result.doc.blocks[0].code)
 
-    def test_import_ultimo_segmento_comparte_alias_con_la_clase(self):
+    def test_import_last_segment_shares_the_alias_with_the_class(self):
         result = obfuscate(
             InputDoc(
                 prompt="",
                 blocks=[
                     Block(
-                        "Ejemplo.kt",
-                        "import com.tienda.mascotas.Mascota\n"
-                        "class Ejemplo {\n"
-                        "    val mascota: Mascota? = null\n"
+                        "Example.kt",
+                        "import com.shop.pets.Pet\n"
+                        "class Example {\n"
+                        "    val pet: Pet? = null\n"
                         "}\n",
                     )
                 ],
@@ -339,15 +339,15 @@ class TestPackageImport(unittest.TestCase):
             Options(),
         )
         code = result.doc.blocks[0].code
-        alias = result.mapping.alias_of("Mascota")
+        alias = result.mapping.alias_of("Pet")
         self.assertIn("import com.pkg1.pkg2.%s" % alias, code)
         self.assertIn(": %s?" % alias, code)
 
-    def test_import_con_alias(self):
+    def test_import_with_alias(self):
         result = obfuscate(
             InputDoc(
                 prompt="",
-                blocks=[Block("Ejemplo.kt", "import x.Y as Zeta\nclass Ejemplo {}")],
+                blocks=[Block("Example.kt", "import x.Y as Zeta\nclass Example {}")],
             ),
             Options(keep_short_names=False),
         )
@@ -357,48 +357,48 @@ class TestPackageImport(unittest.TestCase):
 
 
 class TestNew(unittest.TestCase):
-    """08 C.13: regla de NEW_."""
+    """The NEW_ rule."""
 
-    def test_new_en_codigo_queda_igual(self):
+    def test_new_in_code_stays_the_same(self):
         result = obfuscate(
             InputDoc(
                 prompt="",
-                blocks=[Block("Ejemplo.kt", "class Ejemplo {\n    fun NEW_validarMonto() {}\n}")],
+                blocks=[Block("Example.kt", "class Example {\n    fun NEW_validateAmount() {}\n}")],
             ),
             Options(),
         )
-        self.assertIn("NEW_validarMonto", result.doc.blocks[0].code)
-        self.assertIsNone(result.mapping.alias_of("NEW_validarMonto"))
+        self.assertIn("NEW_validateAmount", result.doc.blocks[0].code)
+        self.assertIsNone(result.mapping.alias_of("NEW_validateAmount"))
 
-    def test_new_en_prompt_sin_error(self):
+    def test_new_in_prompt_without_error(self):
         result = obfuscate(
-            InputDoc(prompt="agrega NEW_validarMonto al flujo", blocks=[]),
+            InputDoc(prompt="add NEW_validateAmount to the flow", blocks=[]),
             Options(),
         )
-        self.assertIn("NEW_validarMonto", result.doc.prompt)
+        self.assertIn("NEW_validateAmount", result.doc.prompt)
         self.assertEqual(result.report.errors, [])
 
 
-class TestContinuarChat(unittest.TestCase):
-    """08 C.11: continuar con un Mapping existente."""
+class TestContinueChat(unittest.TestCase):
+    """Continuing with an existing Mapping."""
 
-    def test_segundo_documento_conserva_alias(self):
+    def test_second_document_keeps_aliases(self):
         first = obfuscate(build_doc(), Options())
         second = obfuscate(
             InputDoc(
-                prompt="`LibroRepository` tambien necesita `guardar`",
-                blocks=[Block("LibroRepository.kt", "class LibroRepository {}")],
+                prompt="`BookRepository` also needs `persist`",
+                blocks=[Block("BookRepository.kt", "class BookRepository {}")],
             ),
             Options(),
             mapping=first.mapping,
         )
         self.assertEqual(
-            second.mapping.alias_of("LibroRepository"), "Cls1"
+            second.mapping.alias_of("BookRepository"), "Cls1"
         )
-        # 'guardar' es nuevo en prosa: kind por forma (prop), y el
-        # contador continua despues de fn1/fn2 y prop1/prop2 del primero.
+        # 'persist' is new in prose: kind by shape (prop), and the counter
+        # continues after fn1/fn2 and prop1/prop2 of the first one.
         self.assertEqual(
-            second.mapping.alias_of("guardar"), "prop3"
+            second.mapping.alias_of("persist"), "prop3"
         )
         self.assertEqual(
             first.doc.blocks[0].filename, "Cls1.kt"
@@ -406,20 +406,20 @@ class TestContinuarChat(unittest.TestCase):
 
 
 class TestKeepShortNames(unittest.TestCase):
-    """08 C.12: keep_short_names=False."""
+    """keep_short_names=False."""
 
-    def test_nombre_corto_se_ofusca(self):
+    def test_short_name_is_obfuscated(self):
         result = obfuscate(
             InputDoc(prompt="", blocks=[Block("T.kt", "class T {}")]),
             Options(keep_short_names=False),
         )
         self.assertIn("class Cls1 {}", result.doc.blocks[0].code)
 
-    def test_it_sigue_sin_ofuscar(self):
+    def test_it_stays_unobfuscated(self):
         result = obfuscate(
             InputDoc(
                 prompt="",
-                blocks=[Block("Ejemplo.kt", "val lista = items.filter { it.activo }")],
+                blocks=[Block("Example.kt", "val entries = items.filter { it.active }")],
             ),
             Options(keep_short_names=False),
         )
@@ -427,14 +427,14 @@ class TestKeepShortNames(unittest.TestCase):
 
 
 FIXTURES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
-# Clases, interfaces y objetos declarados con nombre PascalCase.
+# Classes, interfaces and objects declared with a PascalCase name.
 DECLARED_CLASS_RE = re.compile(
     r"\b(?:class|interface|object)\s+([A-Z][A-Za-z0-9_]*)"
 )
 
 
 def _fixture_names() -> list:
-    """Fixtures .kt de tests/fixtures, en orden estable."""
+    """.kt fixtures in tests/fixtures, in a stable order."""
     return sorted(name for name in os.listdir(FIXTURES_DIR) if name.endswith(".kt"))
 
 
@@ -443,13 +443,13 @@ def _read_fixture(name: str) -> str:
         return handle.read()
 
 
-class TestFugasEnPrompt(unittest.TestCase):
-    """Bug 1: nombres del codigo con mayuscula no quedan reales en el prompt."""
+class TestPromptLeaks(unittest.TestCase):
+    """Code names with a capital do not stay real in the prompt."""
 
-    def test_pascal_simple_del_codigo_se_reemplaza(self):
+    def test_simple_pascal_from_the_code_is_replaced(self):
         result = obfuscate(
             InputDoc(
-                prompt="Revisa Payment y la clase Foo",
+                prompt="Review Payment and the class Foo",
                 blocks=[Block("Foo.kt", "class Foo { fun fooBar(p: Payment) {} }")],
                 terms=[],
             ),
@@ -460,71 +460,71 @@ class TestFugasEnPrompt(unittest.TestCase):
         self.assertNotIn("Foo", prompt)
         self.assertEqual(
             prompt,
-            "Revisa %s y la clase %s"
+            "Review %s and the class %s"
             % (result.mapping.alias_of("Payment"), result.mapping.alias_of("Foo")),
         )
-        self.assertFalse(any("fuga" in error for error in result.report.errors))
+        self.assertFalse(any("leak" in error for error in result.report.errors))
         self.assertEqual(result.report.plain_words_matching, [])
 
-    def test_minuscula_del_codigo_sigue_como_advertencia(self):
+    def test_lowercase_from_the_code_stays_as_a_warning(self):
         result = obfuscate(
             InputDoc(
-                prompt="el amount de Foo",
+                prompt="the amount of Foo",
                 blocks=[Block("Foo.kt", "class Foo { val amount = 1 }")],
             ),
             Options(),
         )
         self.assertEqual(
-            result.doc.prompt, "el amount de %s" % result.mapping.alias_of("Foo")
+            result.doc.prompt, "the amount of %s" % result.mapping.alias_of("Foo")
         )
         self.assertEqual(result.report.plain_words_matching, ["amount"])
-        self.assertFalse(any("fuga" in error for error in result.report.errors))
+        self.assertFalse(any("leak" in error for error in result.report.errors))
 
-    def test_allowlist_se_deja_en_el_prompt(self):
+    def test_allowlist_is_kept_in_the_prompt(self):
         result = obfuscate(
             InputDoc(
-                prompt="Foo recibe un String",
+                prompt="Foo receives a String",
                 blocks=[Block("Foo.kt", "class Foo(val s: String)")],
             ),
             Options(),
         )
         self.assertEqual(
-            result.doc.prompt, "%s recibe un String" % result.mapping.alias_of("Foo")
+            result.doc.prompt, "%s receives a String" % result.mapping.alias_of("Foo")
         )
 
-    def test_comentario_marcado_con_pascal_simple(self):
+    def test_marked_comment_with_simple_pascal(self):
         result = obfuscate(
             InputDoc(
                 prompt="",
-                blocks=[Block("Foo.kt", "class Foo {\n    //@ia revisar Foo aqui\n}")],
+                blocks=[Block("Foo.kt", "class Foo {\n    //@ia review Foo here\n}")],
             ),
             Options(),
         )
-        self.assertIn("//@ia revisar Cls1 aqui", result.doc.blocks[0].code)
+        self.assertIn("//@ia review Cls1 here", result.doc.blocks[0].code)
 
 
-class TestTerminosConPrioridad(unittest.TestCase):
-    """Bug 2: un termino CamelCase en el prompt va a TERM_n, no a Cls_n."""
+class TestTermsWithPriority(unittest.TestCase):
+    """A CamelCase term in the prompt becomes TERM_n, not Cls_n."""
 
-    def test_termino_camelcase_en_prompt(self):
+    def test_camelcase_term_in_prompt(self):
         result = obfuscate(
             InputDoc(
-                prompt="Problema en AcmeBank con SPEI",
+                prompt="Problem in AcmeBank with SPEI",
                 blocks=[Block("Foo.kt", "class Foo {}")],
                 terms=["AcmeBank", "SPEI"],
             ),
             Options(),
         )
-        self.assertEqual(result.doc.prompt, "Problema en TERM_1 con TERM_2")
+        self.assertEqual(result.doc.prompt, "Problem in TERM_1 with TERM_2")
         self.assertEqual(result.report.new_in_prompt, [])
         self.assertIsNone(result.mapping.alias_of("AcmeBank"))
         self.assertEqual(result.report.errors, [])
 
-    def test_identificador_que_contiene_termino_se_ofusca(self):
-        code = "class AcmeBankClient {\n    fun pagar() {}\n}\n"
+    def test_identifier_containing_a_term_is_obfuscated(self):
+        code = "class AcmeBankClient {\n    fun pay() {}\n}\n"
         result = obfuscate(
             InputDoc(
-                prompt="AcmeBankClient falla con AcmeBank",
+                prompt="AcmeBankClient fails with AcmeBank",
                 blocks=[Block("AcmeBankClient.kt", code)],
                 terms=["AcmeBank"],
             ),
@@ -532,7 +532,7 @@ class TestTerminosConPrioridad(unittest.TestCase):
         )
         alias = result.mapping.alias_of("AcmeBankClient")
         self.assertIsNotNone(alias)
-        self.assertEqual(result.doc.prompt, "%s falla con TERM_1" % alias)
+        self.assertEqual(result.doc.prompt, "%s fails with TERM_1" % alias)
         self.assertNotIn("AcmeBank", result.doc.blocks[0].code)
         self.assertNotIn("AcmeBank", result.doc.blocks[0].filename)
         self.assertEqual(result.report.errors, [])
@@ -541,14 +541,14 @@ class TestTerminosConPrioridad(unittest.TestCase):
         )
 
 
-class TestPropiedadClasesDeFixtures(unittest.TestCase):
-    """Propiedad: ninguna clase declarada del fixture queda en el prompt."""
+class TestFixtureClassProperty(unittest.TestCase):
+    """Property: no declared class of the fixture stays in the prompt."""
 
     def _check(self, name, terms):
         code = _read_fixture(name)
         declared = sorted(set(DECLARED_CLASS_RE.findall(code)))
         self.assertTrue(declared)
-        prompt = "Revisa " + ", ".join(declared) + ". " + " y ".join(
+        prompt = "Review " + ", ".join(declared) + ". " + " and ".join(
             "(%s)" % item for item in declared
         )
         result = obfuscate(
@@ -561,18 +561,18 @@ class TestPropiedadClasesDeFixtures(unittest.TestCase):
                 re.search(pattern, result.doc.prompt), "fixture %s" % name
             )
         self.assertFalse(
-            any("nombre original" in error for error in result.report.errors)
+            any("original name" in error for error in result.report.errors)
         )
         self.assertIsNone(
             check_roundtrip(code, result.doc.blocks[0].code, result.mapping)
         )
 
-    def test_fixtures_sin_terminos(self):
+    def test_fixtures_without_terms(self):
         for name in _fixture_names():
             with self.subTest(fixture=name):
                 self._check(name, [])
 
-    def test_fixtures_con_terminos(self):
+    def test_fixtures_with_terms(self):
         for name in _fixture_names():
             with self.subTest(fixture=name):
-                self._check(name, ["mascota"])
+                self._check(name, ["pet"])

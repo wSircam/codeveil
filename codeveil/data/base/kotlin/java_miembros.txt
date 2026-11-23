@@ -1,9 +1,0 @@
-# Metodos de java.lang y java.util.concurrent en minuscula inicial.
-countDown
-currentThread
-interrupt
-isInterrupted
-lock
-sleep
-tryLock
-unlock

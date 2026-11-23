@@ -1,4 +1,4 @@
-# Tipos de java.lang, java.util y java.util.concurrent (y constantes de TimeUnit).
+# Types of java.lang, java.util and java.util.concurrent (and TimeUnit constants).
 ArrayBlockingQueue
 Arrays
 AtomicBoolean
