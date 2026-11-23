@@ -382,8 +382,8 @@ class TestSistemaApi(unittest.TestCase):
     def test_android_por_defecto(self):
         texto = load_api_system()
         self.assertEqual(texto, load_api_system(perfiles.ANDROID))
-        for esperado in ("Este chat es de Kotlin y layouts XML de Android.",
-                         "(kotlin o xml)", "Archivo: Cls1.kt",
+        for esperado in ("Este chat es de Kotlin, Java, scripts de Gradle y layouts XML de Android.",
+                         "(kotlin, java, groovy o xml)", "Archivo: Cls1.kt",
                          "res_id_N", "res_string_N", "res_layout_N", "resIdN",
                          "ResLayoutNBinding", "NEW_", "@+id/NEW_tv_aviso", "STR_1"):
             self.assertIn(esperado, texto)
@@ -411,7 +411,7 @@ class TestSistemaApi(unittest.TestCase):
         with mock.patch("codeveil.template._read_file", return_value=None):
             android = load_api_system(perfiles.ANDROID)
             ios = load_api_system(perfiles.IOS)
-        self.assertIn("kotlin o xml", android)
+        self.assertIn("kotlin, java, groovy o xml", android)
         self.assertIn("res_id_N", android)
         self.assertIn("(swift)", ios)
         self.assertNotIn("XML", ios)

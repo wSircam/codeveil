@@ -40,13 +40,13 @@ class Registro(unittest.TestCase):
     def test_perfiles_incluidos(self):
         self.assertEqual([p.id for p in perfiles.todos()], ["android", "ios"])
         self.assertEqual(perfiles.defecto().id, "android")
-        self.assertEqual(perfiles.ANDROID.extensiones(), [".kt", ".kts", ".xml"])
+        self.assertEqual(perfiles.ANDROID.extensiones(), [".kt", ".kts", ".java", ".gradle", ".groovy", ".xml"])
         self.assertEqual(perfiles.IOS.extensiones(), [".swift"])
 
     def test_para_config(self):
         self.assertEqual(perfiles.para_config(), [
-            {"id": "android", "nombre": "Android (Kotlin + XML)",
-             "extensiones": [".kt", ".kts", ".xml"]},
+            {"id": "android", "nombre": "Android (Kotlin, Java, Gradle + XML)",
+             "extensiones": [".kt", ".kts", ".java", ".gradle", ".groovy", ".xml"]},
             {"id": "ios", "nombre": "iOS (Swift)", "extensiones": [".swift"]},
         ])
 
@@ -109,7 +109,7 @@ class Envio(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             with self.assertRaises(ChatError) as error:
                 preview_turn_api(_chat(home), "revisa", [KOTLIN, SWIFT])
-            self.assertIn("este chat es Android (Kotlin + XML): .swift no esta permitido",
+            self.assertIn("este chat es Android (Kotlin, Java, Gradle + XML): .swift no esta permitido",
                           str(error.exception))
             with self.assertRaises(ChatError) as error:
                 preview_turn_api(_chat(home, "ios"), "revisa", [KOTLIN])

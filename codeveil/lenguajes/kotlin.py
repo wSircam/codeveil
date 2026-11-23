@@ -31,6 +31,7 @@ KOTLIN = Language(
         ("android", "android.txt"),
         ("android", "android_miembros.txt"),
         ("libs", "libs.txt"),
+        ("gradle", "../groovy/gradle.txt"),
     ),
     prefijos_paquete="prefijos_paquete.txt",
     sentencias_ruta=("package", "import"),

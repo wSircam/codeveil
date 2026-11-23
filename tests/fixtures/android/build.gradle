@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+}
+
+android {
+    namespace 'com.petland.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.petland.app"
+        minSdk 24
+        versionName "1.0"
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+def tiendaUrl = 'https://tienda.petland.example/api'
+
+dependencies {
+    implementation 'androidx.core:core-ktx:1.12.0'
+    implementation("com.petland:carrito-sdk:2.1")
+    testImplementation '''junit:junit:4.13'''
+}

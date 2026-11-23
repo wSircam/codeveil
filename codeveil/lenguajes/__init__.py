@@ -179,9 +179,11 @@ def para_config() -> list:
 
 def _cargar() -> None:
     """Registra los lenguajes incluidos (Kotlin primero)."""
-    from . import kotlin, swift, xml
+    from . import groovy, java, kotlin, swift, xml
 
     registrar(kotlin.KOTLIN)
+    registrar(java.JAVA)
+    registrar(groovy.GROOVY)
     registrar(swift.SWIFT)
     registrar(xml.XML)
 

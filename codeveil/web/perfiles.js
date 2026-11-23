@@ -27,11 +27,38 @@ function perfilActivo() {
   return perfilPorId(id) || perfilPorId(defecto) || perfilesConfig()[0] || null;
 }
 
-/* Extensiones que admite el perfil activo (con punto, en minusculas). */
+/* Cuantas veces se usa cada extension en el chat abierto: bloques no
+   borrados y snippets pendientes. Sin chat abierto, solo los pendientes. */
+function usoPorExtension() {
+  var uso = {};
+  function contar(nombre) {
+    var ext = extensionDe(nombre);
+    if (ext) { uso[ext] = (uso[ext] || 0) + 1; }
+  }
+  ((estado.chat && estado.chat.blocks) || []).forEach(function (bloque) {
+    if (!bloque.deleted) { contar(bloque.filename_real); }
+  });
+  (estado.fragmentos || []).forEach(function (frag) { contar(frag.filename); });
+  return uso;
+}
+
+/* Ordena extensiones de mayor a menor uso; el empate conserva el orden
+   del perfil (sort estable). No modifica la lista recibida. */
+function ordenarPorUso(extensiones, uso) {
+  var indexadas = extensiones.map(function (ext, i) { return { ext: ext, i: i }; });
+  indexadas.sort(function (a, b) {
+    return ((uso[b.ext] || 0) - (uso[a.ext] || 0)) || (a.i - b.i);
+  });
+  return indexadas.map(function (x) { return x.ext; });
+}
+
+/* Extensiones que admite el perfil activo (con punto, en minusculas),
+   las mas usadas en el chat primero. */
 function extensionesSoportadas() {
   var perfil = perfilActivo();
   var lista = perfil ? (perfil.extensiones || []).slice() : [];
-  return lista.length ? lista : [".kt", ".kts"];
+  if (!lista.length) { lista = [".kt", ".kts"]; }
+  return ordenarPorUso(lista, usoPorExtension());
 }
 
 /* Nombre visible del perfil y una version corta para la lista de chats. */
