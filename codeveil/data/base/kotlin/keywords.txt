@@ -1,5 +1,5 @@
-# Keywords duras, blandas y modificadores de Kotlin.
-# No se reportan como "dejados sin ofuscar".
+# Kotlin hard keywords, soft keywords and modifiers.
+# Not reported as "left unobfuscated".
 abstract
 actual
 annotation

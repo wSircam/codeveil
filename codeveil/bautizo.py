@@ -41,7 +41,7 @@ def validar(chat, nuevo: str, real: str, allowlist=None) -> str:
     mapping = chat.mapping
     if not NEW_NAME_RE.match(nuevo):
         raise ChatError("nombre NEW_ invalido")
-    ya = mapping.bautizados().get(nuevo)
+    ya = mapping.assigned_new_names().get(nuevo)
     if ya is not None:
         raise ChatError("%s ya tiene nombre real: %s" % (nuevo, ya))
     if not real:
@@ -81,7 +81,7 @@ def bautizar(chat, nuevo: str, real: str, allowlist=None) -> str:
     No guarda: lo hace quien llama. Devuelve el nombre real."""
     real = validar(chat, nuevo, real, allowlist)
     nuevo = nuevo.strip()
-    chat.mapping.bautizar(real, nuevo, _shape_kind(real))
+    chat.mapping.assign_new_name(real, nuevo, _shape_kind(real))
     if nuevo in chat.resolved_new:
         chat.resolved_new.remove(nuevo)
     return real

@@ -1,10 +1,10 @@
-"""Mapa de alias por chat (04, seccion C - Mapping).
+"""Per-chat alias map.
 
-Un Mapping guarda la correspondencia nombre original -> alias para simbolos,
-strings, terminos y archivos. Los contadores son por prefijo y empiezan en 1.
-`ensure_*` es idempotente: pedir dos veces lo mismo devuelve el mismo alias.
-`reserve(names)` marca nombres que ningun alias puede usar; si un alias
-candidato esta reservado, salta al siguiente numero.
+A Mapping stores the correspondence original name -> alias for symbols,
+strings, terms and files. Counters are per prefix and start at 1.
+`ensure_*` is idempotent: asking twice for the same thing returns the
+same alias. `reserve(names)` marks names that no alias may use; if a
+candidate alias is reserved, it jumps to the next number.
 """
 
 from __future__ import annotations
@@ -12,18 +12,18 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
-from .android import recursos as _recursos
-from .android.mapa_recursos import ResourceMap
+from .android import resources as _resources
+from .android.resource_map import ResourceMap
 
 MAP_VERSION = 1
 
-# Prefijos de alias y sus contadores (04 C).
+# Alias prefixes and their counters.
 PREFIXES = ("Cls", "fn", "prop", "CONST", "pkg", "STR", "TERM", "File")
 
-# Prefijos del mas largo al mas corto (se ordena una sola vez).
+# Prefixes from longest to shortest (sorted once).
 _PREFIXES_BY_LENGTH = tuple(sorted(PREFIXES, key=len, reverse=True))
 
-# Kinds de scan_symbols -> prefijo de alias.
+# scan_symbols kinds -> alias prefix.
 KIND_TO_PREFIX = {
     "Cls": "Cls",
     "fn": "fn",
@@ -36,24 +36,24 @@ _BACKTICKS = "`"
 
 
 def _strip_backticks(name: str) -> str:
-    """Quita backticks de los extremos si los tiene."""
+    """Remove the backticks at both ends if present."""
     if len(name) >= 2 and name.startswith(_BACKTICKS) and name.endswith(_BACKTICKS):
         return name[1:-1]
     return name
 
 
 def _alias_format(prefix: str, number: int) -> str:
-    """CONST, STR y TERM usan guion bajo; los demas van pegados."""
+    """CONST, STR and TERM use an underscore; the others are glued."""
     if prefix in ("CONST", "STR", "TERM"):
         return "%s_%d" % (prefix, number)
     return "%s%d" % (prefix, number)
 
 
 def _alias_parse(alias: str):
-    """Devuelve (prefijo, numero) o None si no tiene forma de alias.
+    """Return (prefix, number) or None if it does not have the shape of an alias.
 
-    El orden importa: prefijos mas largos primero para que "CONST_1" no
-    se confunda con otra cosa y "Cls10" no se parta como "Cls1" + "0".
+    Order matters: longest prefixes first so that "CONST_1" is not
+    confused with something else and "Cls10" is not split as "Cls1" + "0".
     """
     for prefix in _PREFIXES_BY_LENGTH:
         if prefix in ("CONST", "STR", "TERM"):
@@ -67,39 +67,39 @@ def _alias_parse(alias: str):
             continue
         if rest.isdigit():
             return prefix, int(rest)
-    # Alias de recurso de Android (etapa 11): res_<tipo>_<n>.
-    resource = _recursos.parse(alias)
+    # Android resource alias: res_<type>_<n>.
+    resource = _resources.parse(alias)
     if resource is not None:
         return "res_" + resource[0], resource[1]
     return None
 
 
 class Mapping:
-    """Mapa nombre -> alias por chat. Determinista y serializable."""
+    """Name -> alias map per chat. Deterministic and serializable."""
 
     def __init__(self):
         self.counters = {prefix: 0 for prefix in PREFIXES}
-        self.symbols = {}  # nombre -> {"alias": ..., "kind": ...}
-        self.strings = {}  # alias -> literal original con delimitadores
-        self.terms = {}  # termino -> alias
-        self.files = {}  # nombre original -> nombre ofuscado
+        self.symbols = {}  # name -> {"alias": ..., "kind": ...}
+        self.strings = {}  # alias -> original literal with delimiters
+        self.terms = {}  # term -> alias
+        self.files = {}  # original name -> obfuscated name
         self.reserved = set()
         self.created = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
-        self._strings_by_literal = {}  # literal -> alias (indice interno)
-        self.recursos = ResourceMap()  # recursos de Android (etapa 11)
+        self._strings_by_literal = {}  # literal -> alias (internal index)
+        self.resources = ResourceMap()  # Android resources
 
     # ------------------------------------------------------------------
-    # Reserva
+    # Reservation
     # ------------------------------------------------------------------
 
     def reserve(self, names) -> None:
-        """Nombres que ningun alias puede usar. Idempotente."""
+        """Names that no alias may use. Idempotent."""
         for name in names:
             if name:
                 self.reserved.add(name)
 
     def _next_alias(self, prefix: str) -> str:
-        """Siguiente alias libre del prefijo, saltando reservados."""
+        """Next free alias of the prefix, skipping reserved ones."""
         while True:
             self.counters[prefix] += 1
             alias = _alias_format(prefix, self.counters[prefix])
@@ -107,11 +107,11 @@ class Mapping:
                 return alias
 
     # ------------------------------------------------------------------
-    # ensure_* (idempotentes)
+    # ensure_* (idempotent)
     # ------------------------------------------------------------------
 
     def ensure_symbol(self, name: str, kind: str) -> str:
-        """Alias estable para un nombre original; el kind se conserva."""
+        """Stable alias for an original name; the kind is kept."""
         name = _strip_backticks(name)
         entry = self.symbols.get(name)
         if entry is not None:
@@ -121,24 +121,24 @@ class Mapping:
         self.symbols[name] = {"alias": alias, "kind": kind}
         return alias
 
-    def bautizar(self, real: str, nuevo: str, kind: str) -> None:
-        """Registra el nombre real que el humano eligio para un NEW_ de
-        la IA: real -> alias nuevo (el mismo NEW_x). Desde aqui el
-        codigo con `real` sale como NEW_x y NEW_x se restaura a `real`
-        (10, seccion 6). Las validaciones viven en bautizo.py."""
-        self.symbols[real] = {"alias": nuevo, "kind": kind}
+    def assign_new_name(self, real: str, new: str, kind: str) -> None:
+        """Register the real name the human chose for an AI NEW_: real ->
+        new alias (the same NEW_x). From here on, code with `real` comes
+        out as NEW_x and NEW_x is restored to `real`. The validations
+        live in bautizo.py."""
+        self.symbols[real] = {"alias": new, "kind": kind}
 
-    def bautizados(self) -> dict:
-        """NEW_x -> nombre real de los NEW_ bautizados (orden estable)."""
-        nombres = {}
+    def assigned_new_names(self) -> dict:
+        """NEW_x -> real name of the NEW_ names that were named (stable order)."""
+        names = {}
         for name in sorted(self.symbols):
             alias = self.symbols[name]["alias"]
             if alias.startswith("NEW_"):
-                nombres[alias] = name
-        return nombres
+                names[alias] = name
+        return names
 
     def ensure_string(self, literal: str) -> str:
-        """Alias STR_n para un literal completo (con delimitadores)."""
+        """STR_n alias for a whole literal (with delimiters)."""
         alias = self._strings_by_literal.get(literal)
         if alias is not None:
             return alias
@@ -148,7 +148,7 @@ class Mapping:
         return alias
 
     def ensure_term(self, term: str) -> str:
-        """Alias TERM_n para un termino sensible."""
+        """TERM_n alias for a sensitive term."""
         alias = self.terms.get(term)
         if alias is not None:
             return alias
@@ -157,7 +157,7 @@ class Mapping:
         return alias
 
     def ensure_file(self, original: str, obfuscated: str) -> str:
-        """Registra nombre de archivo original -> ofuscado. Idempotente."""
+        """Register original file name -> obfuscated. Idempotent."""
         existing = self.files.get(original)
         if existing is not None:
             return existing
@@ -165,68 +165,68 @@ class Mapping:
         return obfuscated
 
     def next_file_alias(self) -> str:
-        """Alias File_n para un archivo sin simbolo (04 D.6)."""
+        """File_n alias for a file without a symbol."""
         return self._next_alias("File")
 
-    def ensure_resource(self, tipo: str, nombre: str) -> str:
-        """Alias res_<tipo>_<n> de un recurso de Android (04 I)."""
-        return self.recursos.ensure(tipo, nombre, self.reserved)
+    def ensure_resource(self, res_type: str, name: str) -> str:
+        """res_<type>_<n> alias of an Android resource."""
+        return self.resources.ensure(res_type, name, self.reserved)
 
-    def resource_alias(self, tipo: str, nombre: str):
-        """Alias de un recurso ya registrado; None si no existe."""
-        return self.recursos.alias_de(tipo, nombre)
+    def resource_alias(self, res_type: str, name: str):
+        """Alias of an already registered resource; None if it does not exist."""
+        return self.resources.alias_of(res_type, name)
 
     # ------------------------------------------------------------------
-    # Consultas
+    # Queries
     # ------------------------------------------------------------------
 
     def original_of(self, alias: str):
-        """Nombre original de un alias de simbolo; None si no existe."""
+        """Original name of a symbol alias; None if it does not exist."""
         for name, entry in self.symbols.items():
             if entry["alias"] == alias:
                 return name
         return None
 
     def alias_of(self, name: str):
-        """Alias de un simbolo ya registrado; None si no existe.
+        """Alias of an already registered symbol; None if it does not exist.
 
-        Si el mapa tiene recursos de Android, tambien busca un recurso con
-        ese nombre y las formas derivadas de los plugins de acceso a
-        vistas (tvNombre de tv_nombre); asi el prompt usa el mismo alias.
+        If the map has Android resources, it also looks for a resource
+        with that name and for the forms derived by the view access
+        plugins (tvName of tv_name); that way the prompt uses the same alias.
         """
         entry = self.symbols.get(_strip_backticks(name))
         if entry is not None:
             return entry["alias"]
-        if self.recursos.vacio():
+        if self.resources.is_empty():
             return None
-        alias = self.recursos.buscar(name)
+        alias = self.resources.find(name)
         if alias is not None:
             return alias
-        from .android import acceso_vistas
+        from .android import view_access
 
-        return acceso_vistas.alias_prosa(self, name)
+        return view_access.prose_alias(self, name)
 
     def term_of(self, alias: str):
-        """Termino original de un alias TERM_n; None si no existe."""
+        """Original term of a TERM_n alias; None if it does not exist."""
         for term, term_alias in self.terms.items():
             if term_alias == alias:
                 return term
         return None
 
     def string_of(self, alias: str):
-        """Literal original de un alias STR_n; None si no existe."""
+        """Original literal of a STR_n alias; None if it does not exist."""
         return self.strings.get(alias)
 
     def is_alias(self, text: str) -> bool:
-        """True si text tiene forma de alias (Cls1, fn2, CONST_1, ...)."""
+        """True if text has the shape of an alias (Cls1, fn2, CONST_1, ...)."""
         return _alias_parse(text) is not None
 
     # ------------------------------------------------------------------
-    # Serializacion
+    # Serialization
     # ------------------------------------------------------------------
 
     def to_json(self) -> str:
-        """Serializa el mapa; los contadores continuan al recargar."""
+        """Serialize the map; counters continue on reload."""
         data = {
             "version": MAP_VERSION,
             "created": self.created,
@@ -236,13 +236,13 @@ class Mapping:
             "terms": self.terms,
             "files": self.files,
         }
-        if not self.recursos.vacio():
-            data.update(self.recursos.to_dict())
+        if not self.resources.is_empty():
+            data.update(self.resources.to_dict())
         return json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True)
 
     @classmethod
     def from_json(cls, text: str) -> "Mapping":
-        """Carga el mapa; los contadores continuan al recargar."""
+        """Load the map; counters continue on reload."""
         data = json.loads(text)
         mapping = cls()
         mapping.created = data.get("created", mapping.created)
@@ -251,10 +251,10 @@ class Mapping:
                 mapping.counters[prefix] = int(value)
         mapping.symbols = dict(data.get("symbols", {}))
         mapping.strings = dict(data.get("strings", {}))
-        # Indice interno inverso para ensure_string idempotente.
+        # Inverse internal index so that ensure_string is idempotent.
         for alias, literal in mapping.strings.items():
             mapping._strings_by_literal[literal] = alias
         mapping.terms = dict(data.get("terms", {}))
         mapping.files = dict(data.get("files", {}))
-        mapping.recursos = ResourceMap.from_dict(data)
+        mapping.resources = ResourceMap.from_dict(data)
         return mapping

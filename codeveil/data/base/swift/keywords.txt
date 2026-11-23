@@ -1,6 +1,6 @@
-# Keywords, palabras de contexto, directivas (#if, #available) y
-# atributos (@objc, @escaping) de Swift.
-# No se reportan como "dejados sin ofuscar".
+# Swift keywords, contextual words, directives (#if, #available) and
+# attributes (@objc, @escaping).
+# Not reported as "left unobfuscated".
 actor
 any
 arch

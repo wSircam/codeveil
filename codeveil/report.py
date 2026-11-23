@@ -1,103 +1,104 @@
-"""Escaneo de fugas y chequeo de ida y vuelta (04 F y 04 H).
+"""Leak scan and round-trip check.
 
-Despues de ofuscar, scan_leaks revisa el texto final (prompt + bloques,
-sin plantilla) buscando fugas: nombres originales que debieron ofuscar,
-terminos sensibles que sobrevivieron y datos de red (URLs, correos, IPs
-y hosts con TLD conocido). Tambien agrega advertencias al reporte. Los
-identificadores NEW_ se ignoran en todos los escaneos.
+After obfuscating, scan_leaks reviews the final text (prompt + blocks,
+without template) looking for leaks: original names that should have been
+obfuscated, sensitive terms that survived and network data (URLs, emails,
+IPs and hosts with a known TLD). It also adds warnings to the report.
+NEW_ identifiers are ignored in all scans.
 
-check_roundtrip restaura un fragmento ofuscado con restore_code y lo
-compara token por token con el original (sin WS ni COMMENT). Si algo no
-coincide, el mensaje indica el numero del primer token distinto y su
-tipo, nunca el texto; el envio no se puede forzar (04 H).
+check_roundtrip restores an obfuscated fragment with restore_code and
+compares it token by token with the original (without WS or COMMENT). If
+something does not match, the message gives the number of the first
+differing token and its type, never the text; the submission cannot be
+forced.
 
-Los mensajes nunca citan el nombre original ni el codigo: solo alias,
-longitudes y el tipo de fuga (02, regla 4).
+The messages never quote the original name or the code: only aliases,
+lengths and the kind of leak.
 """
 
 from __future__ import annotations
 
 import re
 
-from . import lenguajes
+from . import languages
 from .lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_WS
 from .restore import restore_code
-from .sentencias import is_statement, keeps_verbatim, route_parts, statement_end
+from .statements import is_statement, keeps_verbatim, route_parts, statement_end
 
-# Identificadores NEW_: se ignoran en todos los escaneos (04 F).
+# NEW_ identifiers: ignored in all scans.
 NEW_WORD_RE = re.compile(r"\bNEW_[A-Za-z0-9_]*")
-# Correo simple: local@dominio.con.algun.punto.
+# Simple email: local@domain.with.some.dot.
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
-# IPv4: cuatro grupos de 1 a 3 digitos separados por puntos.
+# IPv4: four groups of 1 to 3 digits separated by dots.
 IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
-# Host con alguno de los TLD buscados (04 F).
+# Host with one of the TLDs looked for.
 HOST_RE = re.compile(r"\b(?:[A-Za-z0-9-]+\.)+(?:com|mx|net|org)\b")
-# URLs de namespace de Android que se eximen del escaneo de red (04_I):
-# solo estas tres, completas y seguidas de un delimitador.
+# Android namespace URLs exempt from the network scan: only these
+# three, complete and followed by a delimiter.
 NS_URL_RE = re.compile(
     r"http://schemas\.android\.com/(?:apk/res/android|apk/res-auto|tools)"
     r"(?=[\"'\s<>]|$)"
 )
-# Secuencia de 8 o mas digitos (advertencia, 04 F).
+# Sequence of 8 or more digits (warning).
 DIGITS_RE = re.compile(r"\d{8,}")
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-# Tiras maximales de caracteres de palabra (para buscar palabras completas).
+# Maximal runs of word characters (to look for whole words).
 WORDS_RE = re.compile(r"\w+")
 
-MSG_NAME = "fuga: nombre original en la salida"
-MSG_TERM = "fuga: termino sensible en la salida"
-MSG_URL = "fuga: URL en la salida"
-MSG_EMAIL = "fuga: correo en la salida"
-MSG_IP = "fuga: direccion IP en la salida"
-MSG_HOST = "fuga: nombre de host en la salida"
+MSG_NAME = "leak: original name in the output"
+MSG_TERM = "leak: sensitive term in the output"
+MSG_URL = "leak: URL in the output"
+MSG_EMAIL = "leak: email in the output"
+MSG_IP = "leak: IP address in the output"
+MSG_HOST = "leak: host name in the output"
 MSG_ROUNDTRIP = (
-    "error de ida y vuelta: primer token distinto en la posicion %d (tipo %s)"
+    "round-trip error: first differing token at position %d (type %s)"
 )
-# Tokens que se descartan al comparar (04 H).
+# Tokens discarded when comparing.
 ROUNDTRIP_IGNORED = frozenset((TOKEN_WS, TOKEN_COMMENT))
-WARN_DIGITS = "advertencia: secuencia de 8 o mas digitos"
-WARN_NEW_PROMPT = "advertencia: nombres nuevos en el prompt (new_in_prompt)"
+WARN_DIGITS = "warning: sequence of 8 or more digits"
+WARN_NEW_PROMPT = "warning: new names in the prompt (new_in_prompt)"
 WARN_PLAIN = (
-    "advertencia: palabras simples que coinciden con identificadores"
+    "warning: plain words that match identifiers"
     " (plain_words_matching)"
 )
 WARN_DECLARED = (
-    "advertencia: nombres declarados dejados por la allowlist"
+    "warning: declared names kept by the allowlist"
     " (declared_but_kept)"
 )
-WARN_INTERP = "advertencia: strings con interpolacion reemplazados completos"
+WARN_INTERP = "warning: strings with interpolation replaced whole"
 
 
 def _add_once(items: list, value: str) -> None:
-    """Agrega value si no esta (sin duplicados, 04 F)."""
+    """Add value if it is not there (no duplicates)."""
     if value not in items:
         items.append(value)
 
 
 def _strip_backticks(text: str) -> str:
-    """Quita backticks de los extremos de un IDENT."""
+    """Remove the backticks at both ends of an IDENT."""
     if len(text) >= 2 and text.startswith("`") and text.endswith("`"):
         return text[1:-1]
     return text
 
 
 def _split_filename(filename: str):
-    """Parte Stem.ext; sin extension la ext es .kt (igual que 04 D.6)."""
+    """Split Stem.ext; without an extension the ext is .kt."""
     index = filename.rfind(".")
     if index <= 0:
         return filename, ".kt"
     return filename[:index], filename[index:]
 
 
-def _lenguaje(lenguaje):
-    """Lenguaje dado como objeto o id; Kotlin si no hay o no se conoce."""
-    if isinstance(lenguaje, lenguajes.Language):
-        return lenguaje
-    return lenguajes.por_id(lenguaje) or lenguajes.defecto()
+def _language(language):
+    """Language given as an object or id; Kotlin if missing or unknown."""
+    if isinstance(language, languages.Language):
+        return language
+    return languages.by_id(language) or languages.default()
 
 
 def _is_candidate(name: str, allowlist) -> bool:
-    """True si name es un nombre original a vigilar (04 F)."""
+    """True if name is an original name to watch."""
     if len(name) < 3:
         return False
     if name.startswith("NEW_"):
@@ -106,7 +107,7 @@ def _is_candidate(name: str, allowlist) -> bool:
 
 
 def final_text(doc) -> str:
-    """Texto final a escanear: prompt, nombres de archivo y codigo (04 F)."""
+    """Final text to scan: prompt, file names and code."""
     parts = [doc.prompt or ""]
     for block in doc.blocks:
         parts.append(block.filename or "")
@@ -115,29 +116,30 @@ def final_text(doc) -> str:
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def _mask_kept_paths(code: str, lenguaje, allowlist) -> str:
-    """Quita del codigo final la ruta de los package e import que la
-    allowlist deja a proposito (prefijo de paquete o modulo permitido).
+def _mask_kept_paths(code: str, language, allowlist) -> str:
+    """Remove from the final code the route of the package and import
+    statements that the allowlist leaves on purpose (package prefix or
+    allowed module).
 
-    Un segmento como `view` de `import android.view.View` es parte del
-    framework: no cuenta como aparicion de un nombre del usuario. Lo que
-    sigue a la ruta (el alias de `as`) y todo el resto del codigo se
-    conserva y se escanea.
+    A segment like `view` of `import android.view.View` is part of the
+    framework: it does not count as an appearance of a user name. What
+    follows the route (the `as` alias) and all the rest of the code is
+    kept and scanned.
     """
     if "import" not in code and "package" not in code:
         return code
-    tokens = lenguaje.tokenize(code)
+    tokens = language.tokenize(code)
     out = []
     index = 0
     total = len(tokens)
     while index < total:
-        if not is_statement(tokens, index, lenguaje):
+        if not is_statement(tokens, index, language):
             out.append(tokens[index].text)
             index += 1
             continue
         end = statement_end(tokens, index)
-        _, _, route_end, segments, dotted = route_parts(tokens, index, end, lenguaje)
-        if keeps_verbatim(dotted, segments, tokens, allowlist, lenguaje):
+        _, _, route_end, segments, dotted = route_parts(tokens, index, end, language)
+        if keeps_verbatim(dotted, segments, tokens, allowlist, language):
             out.append(tokens[index].text + " ")
             index_rest = route_end
         else:
@@ -148,25 +150,25 @@ def _mask_kept_paths(code: str, lenguaje, allowlist) -> str:
 
 
 def names_scan_text(doc, allowlist) -> str:
-    """Texto final para el escaneo de nombres: como final_text, sin las
-    rutas de package e import que la allowlist conserva a proposito."""
+    """Final text for the name scan: like final_text, without the package
+    and import routes that the allowlist keeps on purpose."""
     parts = [doc.prompt or ""]
     for block in doc.blocks:
-        lenguaje = lenguajes.por_nombre_archivo(block.filename or "") or lenguajes.defecto()
+        language = languages.by_filename(block.filename or "") or languages.default()
         parts.append(block.filename or "")
-        parts.append(_mask_kept_paths(block.code or "", lenguaje, allowlist))
+        parts.append(_mask_kept_paths(block.code or "", language, allowlist))
     text = "\n".join(parts)
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def original_names(doc, allowlist, tokens_per_block=None) -> list:
-    """Nombres originales (largo >= 3) no permitidos del input (04 F).
+    """Original names (length >= 3) not allowed in the input.
 
-    Recorre el codigo original token por token, saltando las sentencias
-    package e import (sus segmentos se pueden dejar a proposito), y los
-    stems de los nombres de archivo. Sin duplicados, en orden de aparicion.
-    tokens_per_block (opcional) trae los tokens ya calculados de cada
-    bloque, en el mismo orden, para no tokenizar dos veces.
+    Walks the original code token by token, skipping package and import
+    statements (their segments may be left on purpose), and the stems of
+    the file names. No duplicates, in order of appearance.
+    tokens_per_block (optional) brings the already computed tokens of each
+    block, in the same order, to avoid tokenizing twice.
     """
     names = []
     seen = set()
@@ -182,29 +184,29 @@ def original_names(doc, allowlist, tokens_per_block=None) -> list:
             names.append(name)
 
     for position, block in enumerate(doc.blocks):
-        lenguaje = lenguajes.por_nombre_archivo(block.filename) or lenguajes.defecto()
+        language = languages.by_filename(block.filename) or languages.default()
         if tokens_per_block is not None:
             tokens = tokens_per_block[position]
         else:
-            tokens = lenguaje.tokenize(block.code or "")
-        if lenguaje.nombres_fuga is not None:
-            for name in lenguaje.nombres_fuga(tokens, allowlist):
+            tokens = language.tokenize(block.code or "")
+        if language.leak_names is not None:
+            for name in language.leak_names(tokens, allowlist):
                 consider(name)
         else:
-            _collect_names(tokens, lenguaje, consider)
+            _collect_names(tokens, language, consider)
         stem, _ = _split_filename(block.filename or "")
         if IDENT_RE.match(stem):
             consider(stem)
     return names
 
 
-def _collect_names(tokens: list, lenguaje, consider) -> None:
-    """Pasa a consider cada IDENT fuera de sentencias package e import."""
+def _collect_names(tokens: list, language, consider) -> None:
+    """Pass to consider every IDENT outside package and import statements."""
     index = 0
     total = len(tokens)
     while index < total:
         token = tokens[index]
-        if is_statement(tokens, index, lenguaje):
+        if is_statement(tokens, index, language):
             index = statement_end(tokens, index)
             continue
         if token.type == TOKEN_IDENT:
@@ -213,12 +215,12 @@ def _collect_names(tokens: list, lenguaje, consider) -> None:
 
 
 def _scan_names(original, mapping, allowlist, report, clean: str, tokens=None) -> None:
-    """Errores por nombres originales que aparecen como palabra completa.
+    """Errors for original names that appear as a whole word.
 
-    Las palabras en minuscula de plain_words_matching ya son advertencia y
-    no dan error duplicado. Un nombre con mayuscula inicial nunca se
-    excusa: textproc siempre lo reemplaza, asi que si sigue en el texto
-    final es una fuga.
+    Lowercase words in plain_words_matching are already a warning and do
+    not give a duplicate error. A name with an initial capital is never
+    excused: textproc always replaces it, so if it is still in the final
+    text it is a leak.
     """
     plain = set(
         word for word in report.plain_words_matching if not word[:1].isupper()
@@ -236,11 +238,11 @@ def _scan_names(original, mapping, allowlist, report, clean: str, tokens=None) -
 
 
 def _has_word(name: str, words: set, clean: str) -> bool:
-    """True si name aparece en clean como palabra completa (regex con
-    limites de palabra).
+    """True if name appears in clean as a whole word (regex with word
+    boundaries).
 
-    Un nombre hecho solo de caracteres de palabra coincide si y solo si
-    es una tira maximal de ellos (words); si no, se usa la regex.
+    A name made only of word characters matches if and only if it is a
+    maximal run of them (words); otherwise the regex is used.
     """
     if WORDS_RE.fullmatch(name):
         return name in words
@@ -248,7 +250,7 @@ def _has_word(name: str, words: set, clean: str) -> bool:
 
 
 def _scan_terms(allowlist, clean: str, report) -> None:
-    """Errores por termino sensible que sobrevive como subcadena (04 F)."""
+    """Errors for a sensitive term that survives as a substring."""
     unique = []
     for term in allowlist.terms:
         term = (term or "").strip()
@@ -265,10 +267,10 @@ _HOST_TLDS = (".com", ".mx", ".net", ".org")
 
 
 def network_findings(clean: str) -> list:
-    """Mensajes de fuga de red para clean: URL, correo, IPv4 y host, en ese
-    orden (04 F). Cada regex solo corre si el texto contiene los
-    caracteres que necesita; sin eso no puede coincidir y se evita su
-    costo cuadratico en tiras largas de letras (blobs, base64)."""
+    """Network leak messages for clean: URL, email, IPv4 and host, in that
+    order. Each regex only runs if the text contains the characters it
+    needs; without them it cannot match and its quadratic cost on long
+    runs of letters (blobs, base64) is avoided."""
     found = []
     if "schemas.android.com" in clean:
         clean = NS_URL_RE.sub(" ", clean)
@@ -284,13 +286,13 @@ def network_findings(clean: str) -> list:
 
 
 def _scan_network(clean: str, report) -> None:
-    """Errores por URL, correo, IPv4 o host con TLD buscado (04 F)."""
+    """Errors for URL, email, IPv4 or host with a TLD looked for."""
     for message in network_findings(clean):
         _add_once(report.errors, message)
 
 
 def _collect_warnings(clean: str, report) -> None:
-    """Advertencias del reporte (04 F)."""
+    """Report warnings."""
     if DIGITS_RE.search(clean):
         _add_once(report.warnings, WARN_DIGITS)
     if report.new_in_prompt:
@@ -304,13 +306,13 @@ def _collect_warnings(clean: str, report) -> None:
 
 
 def scan_leaks(original, obfuscated, mapping, allowlist, report, tokens=None) -> None:
-    """Escanea fugas y advertencias sobre el texto final (04 F).
+    """Scan leaks and warnings over the final text.
 
-    original es el documento de entrada y obfuscated el resultado; el
-    escaneo corre sobre el texto final (prompt + bloques, sin plantilla).
-    Agrega errores y advertencias al reporte. Los identificadores NEW_ se
-    ignoran en todos los escaneos. tokens (opcional) son los tokens del
-    codigo original por bloque, ya calculados.
+    original is the input document and obfuscated the result; the scan
+    runs over the final text (prompt + blocks, without template). Adds
+    errors and warnings to the report. NEW_ identifiers are ignored in all
+    scans. tokens (optional) are the tokens of the original code per
+    block, already computed.
     """
     text = NEW_WORD_RE.sub(" ", final_text(obfuscated))
     names_text = NEW_WORD_RE.sub(" ", names_scan_text(obfuscated, allowlist))
@@ -320,37 +322,37 @@ def scan_leaks(original, obfuscated, mapping, allowlist, report, tokens=None) ->
     _collect_warnings(text, report)
 
 
-def _significant_tokens(text: str, lenguaje) -> list:
-    """Flujo (tipo, texto) sin WS ni COMMENT, normalizado (04 H)."""
+def _significant_tokens(text: str, language) -> list:
+    """Stream of (type, text) without WS or COMMENT, normalized."""
     normalized = (text or "").replace("\r\n", "\n").replace("\r", "\n")
     return [
         (token.type, token.text)
-        for token in lenguaje.tokenize(normalized)
+        for token in language.tokenize(normalized)
         if token.type not in ROUNDTRIP_IGNORED
     ]
 
 
-def check_roundtrip(original: str, obfuscated: str, mapping, lenguaje=None) -> str | None:
-    """Chequeo de ida y vuelta de un fragmento (04 H).
+def check_roundtrip(original: str, obfuscated: str, mapping, language=None) -> str | None:
+    """Round-trip check of a fragment.
 
-    Restaura obfuscated con el restore_code real y compara ambos flujos
-    de tokens sin WS ni COMMENT: misma cantidad y mismo texto por
-    posicion. Devuelve None si coinciden; si no, el numero (1-based) del
-    primer token distinto y el tipo de token, nunca el texto. lenguaje
-    (objeto o id; Kotlin por defecto) elige el lexer.
+    Restores obfuscated with the real restore_code and compares both token
+    streams without WS or COMMENT: same count and same text per position.
+    Returns None if they match; otherwise the (1-based) number of the
+    first differing token and the token type, never the text. language
+    (object or id; Kotlin by default) chooses the lexer.
     """
-    lenguaje = _lenguaje(lenguaje)
-    restored = restore_code(obfuscated or "", mapping, lenguaje).text
-    left = _significant_tokens(original, lenguaje)
-    # Un NEW_ bautizado (bautizo.py) que el humano todavia escribe asi
-    # viaja tal cual y vuelve con su nombre real: son el mismo nombre.
-    bautizados = mapping.bautizados()
-    if bautizados:
+    language = _language(language)
+    restored = restore_code(obfuscated or "", mapping, language).text
+    left = _significant_tokens(original, language)
+    # A named NEW_ (bautizo.py) that the human still writes that way
+    # travels as is and comes back with its real name: same name.
+    named = mapping.assigned_new_names()
+    if named:
         left = [
-            (tipo, bautizados.get(texto, texto)) if tipo == TOKEN_IDENT else (tipo, texto)
-            for tipo, texto in left
+            (kind, named.get(text, text)) if kind == TOKEN_IDENT else (kind, text)
+            for kind, text in left
         ]
-    right = _significant_tokens(restored, lenguaje)
+    right = _significant_tokens(restored, language)
     total = max(len(left), len(right))
     for index in range(total):
         if index >= len(left) or index >= len(right):

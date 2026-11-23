@@ -36,8 +36,8 @@ from .carpeta import (
     _scan_written_text,
     _validate_envio,
 )
-from . import lenguajes
-from .lenguajes import perfiles
+from . import languages
+from .languages import profiles
 from .chats import (
     ARCHIVED_MESSAGE,
     STATUS_ACTIVE,
@@ -87,9 +87,9 @@ class ApiResult:
 
 def _lang(alias: str) -> str:
     """Etiqueta del bloque cercado segun la extension ("" si no tiene)."""
-    if not lenguajes.extension(alias):
+    if not languages.extension(alias):
         return ""
-    lenguaje = lenguajes.por_nombre_archivo(alias)
+    lenguaje = languages.by_filename(alias)
     return lenguaje.id if lenguaje is not None else ""
 
 
@@ -218,7 +218,7 @@ def _componer(work, message, fragments, options, allowlist, rebuild,
     for fragment, obf in zip(fragments, result.doc.blocks):
         failure = check_roundtrip(
             fragment.code, obf.code, work.mapping,
-            lenguajes.para_archivo(fragment.filename),
+            languages.for_file(fragment.filename),
         )
         if failure is not None:
             raise ChatError(failure)
@@ -253,7 +253,7 @@ def _componer(work, message, fragments, options, allowlist, rebuild,
         SIN_MENSAJE_REBUILD if rebuild else SIN_MENSAJE,
         resumen if rebuild else None,
     ))
-    sistema = load_api_system(perfiles.de_chat(work))
+    sistema = load_api_system(profiles.for_chat(work))
     salida = "\n\n".join([sistema] + [m["content"] for m in mensajes if m["role"] == "user"])
     if pedido_resumen:
         salida += "\n\n" + "\n\n".join(

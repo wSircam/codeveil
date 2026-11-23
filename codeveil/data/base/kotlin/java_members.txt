@@ -1,0 +1,9 @@
+# Methods of java.lang and java.util.concurrent with a lowercase initial.
+countDown
+currentThread
+interrupt
+isInterrupted
+lock
+sleep
+tryLock
+unlock

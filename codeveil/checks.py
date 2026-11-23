@@ -1,9 +1,9 @@
-"""Checks: valida el formato de las listas de data/ (04 B.2).
+"""Checks: validate the format of the lists in data/.
 
-`check_allowlist` revisa los archivos de `data/base/<lenguaje>/*.txt` y
-`data/equipos/*.txt` y devuelve una lista de problemas. Cada problema es un
-string `ruta_relativa:linea: mensaje` que NUNCA cita el contenido de la linea.
-La funcion nunca lanza excepcion; los problemas se ordenan por ruta y linea.
+`check_allowlist` reviews the files in `data/base/<language>/*.txt` and
+`data/teams/*.txt` and returns a list of problems. Each problem is a
+string `relative_path:line: message` that NEVER quotes the content of the
+line. The function never raises; problems are sorted by path and line.
 """
 
 from __future__ import annotations
@@ -14,31 +14,31 @@ import re
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 PACKAGE_PREFIX_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+)*\.$")
 
-# Archivo con formato propio: prefijos de paquete terminados en punto.
-PACKAGE_PREFIXES_FILE = "prefijos_paquete.txt"
+# File with its own format: package prefixes ending in a dot.
+PACKAGE_PREFIXES_FILE = "package_prefixes.txt"
 
 
 def _data_dir(data_dir):
-    """Resuelve el directorio de datos (default: data/ del paquete)."""
+    """Resolve the data directory (default: data/ of the package)."""
     if data_dir is not None:
         return data_dir
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
 
 
 def _list_files(data_dir):
-    """Lista determinista de rutas relativas de data/base y data/equipos.
+    """Deterministic list of relative paths in data/base and data/teams.
 
-    data/base tiene una carpeta por lenguaje (data/base/kotlin/,
-    data/base/swift/); tambien se revisan los .txt sueltos.
+    data/base has one folder per language (data/base/kotlin/,
+    data/base/swift/); loose .txt files are also checked.
     """
     files = []
-    for sub in ("base", "equipos"):
+    for sub in ("base", "teams"):
         files.extend(_txt_files(data_dir, sub, recurse=(sub == "base")))
     return files
 
 
 def _txt_files(data_dir, relative, recurse):
-    """Rutas relativas de los .txt de una carpeta (y sus subcarpetas)."""
+    """Relative paths of the .txt files of a folder (and its subfolders)."""
     folder = os.path.join(data_dir, relative)
     if not os.path.isdir(folder):
         return []
@@ -53,70 +53,69 @@ def _txt_files(data_dir, relative, recurse):
 
 
 def _read_lines(path, problems, relative):
-    """Lee un archivo; si falla, reporta un problema y devuelve vacio."""
+    """Read a file; if it fails, report a problem and return empty."""
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as handle:
             return handle.read().splitlines()
     except OSError:
-        problems.append(relative + ":0: no se pudo leer el archivo")
+        problems.append(relative + ":0: could not read the file")
         return []
 
 
 def _check_name_line(line, line_number, seen, problems, relative):
-    """Valida una linea de contenido de una lista normal.
+    """Validate a content line of a normal list.
 
-    `seen` mapea nombre en minusculas -> numero de linea de la primera
-    aparicion (los duplicados se buscan en todo el archivo,
-    case-insensitive). Devuelve True si la linea es un nombre valido.
+    `seen` maps lowercase name -> line number of the first occurrence
+    (duplicates are looked up across the whole file, case-insensitive).
+    Returns True if the line is a valid name.
     """
     if any(ord(char) > 127 for char in line):
-        problems.append(relative + ":" + str(line_number) + ": caracter no ASCII")
+        problems.append(relative + ":" + str(line_number) + ": non-ASCII character")
         return False
     if " " in line or "\t" in line:
-        problems.append(relative + ":" + str(line_number) + ": linea con espacios")
+        problems.append(relative + ":" + str(line_number) + ": line with spaces")
         return False
     if not IDENT_RE.match(line):
-        problems.append(relative + ":" + str(line_number) + ": identificador invalido")
+        problems.append(relative + ":" + str(line_number) + ": invalid identifier")
         return False
     key = line.lower()
     if key in seen:
-        problems.append(relative + ":" + str(line_number) + ": duplicado de una linea anterior")
+        problems.append(relative + ":" + str(line_number) + ": duplicate of an earlier line")
         return False
     seen[key] = line_number
     return True
 
 
 def _check_block(block, problems, relative):
-    """Comprueba el orden alfabetico de un bloque de pares (nombre, linea)."""
+    """Check the alphabetical order of a block of (name, line) pairs."""
     for index in range(1, len(block)):
         previous_name = block[index - 1][0]
         current_name = block[index][0]
         if current_name.lower() < previous_name.lower():
             current_line = block[index][1]
-            problems.append(relative + ":" + str(current_line) + ": bloque desordenado")
+            problems.append(relative + ":" + str(current_line) + ": unsorted block")
             return
 
 
 def _check_prefixes(lines, problems, relative):
-    """Valida prefijos_paquete.txt: patron de linea y ASCII, sin orden."""
+    """Validate package_prefixes.txt: line pattern and ASCII, no ordering."""
     for line_number, line in enumerate(lines, start=1):
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
         if any(ord(char) > 127 for char in stripped):
-            problems.append(relative + ":" + str(line_number) + ": caracter no ASCII")
+            problems.append(relative + ":" + str(line_number) + ": non-ASCII character")
             continue
         if not PACKAGE_PREFIX_RE.match(stripped):
-            problems.append(relative + ":" + str(line_number) + ": prefijo de paquete invalido")
+            problems.append(relative + ":" + str(line_number) + ": invalid package prefix")
     return None
 
 
 def check_allowlist(data_dir=None):
-    """Valida data/base/*.txt y data/equipos/*.txt (04 B.2).
+    """Validate data/base/*.txt and data/teams/*.txt.
 
-    Devuelve una lista de strings `ruta_relativa:linea: mensaje`, sin el
-    contenido de las lineas. Nunca lanza; problemas ordenados por ruta y
-    linea.
+    Returns a list of strings `relative_path:line: message`, without the
+    content of the lines. Never raises; problems sorted by path and line.
     """
     root = _data_dir(data_dir)
     problems = []

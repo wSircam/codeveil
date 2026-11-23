@@ -155,18 +155,18 @@ def _fill(text: str, replacements: dict) -> str:
 def load_api_system(perfil=None) -> str:
     """Mensaje de sistema del modo API (templates/sistema_api.md) con los
     huecos llenos segun el perfil del chat (None: el por defecto)."""
-    from .lenguajes import perfiles
+    from .languages import profiles
 
-    perfil = perfil or perfiles.defecto()
+    perfil = perfil or profiles.default()
     text = _read_file("sistema_api.md")
     if text is None or not text.strip():
         text = SISTEMA_API_FALLBACK
-    extra = "".join(linea + "\n" for linea in perfil.sistema_extra)
+    extra = "".join(linea + "\n" for linea in perfil.system_extra)
     text = _fill(text.replace("\r\n", "\n"), {
-        "LENGUAJES": perfil.sistema_lenguajes,
-        "ETIQUETAS": perfil.sistema_etiquetas,
-        "EJEMPLO": perfil.sistema_ejemplo,
-        "EXTENSION": perfil.extensiones()[0],
+        "LENGUAJES": perfil.system_languages,
+        "ETIQUETAS": perfil.system_tags,
+        "EJEMPLO": perfil.system_example,
+        "EXTENSION": perfil.extensions()[0],
         "EXTRA": extra,
     })
     return text.rstrip("\n")

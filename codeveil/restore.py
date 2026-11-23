@@ -1,15 +1,14 @@
-"""Restauracion y desofuscacion (04 G): restore_code, restore_prose y
+"""Restoration and deobfuscation: restore_code, restore_prose and
 restore_filename.
 
-restore_code tokeniza el texto de la IA y restaura token por token:
-alias de simbolos -> nombre original (con backticks si no es
-identificador simple), strings STR_n -> literal original completo,
-comentarios conservados por palabras completas. Los NEW_ se cuentan y
-quedan igual; un alias con forma de alias que no esta en el mapa va a
-unknown_aliases; un identificador mas largo que contiene un alias
-conocido va a suspicious con sugerencia (no se aplica sola). Nunca lanza
-excepcion por contenido de la IA y el espacio en blanco se conserva
-exacto.
+restore_code tokenizes the AI text and restores token by token: symbol
+aliases -> original name (with backticks if it is not a simple
+identifier), STR_n strings -> whole original literal, kept comments by
+whole words. NEW_ names are counted and stay as they are; a name with the
+shape of an alias that is not in the map goes to unknown_aliases; a
+longer identifier that contains a known alias goes to suspicious with a
+suggestion (it is not applied automatically). It never raises because of
+the AI content and whitespace is kept exactly.
 """
 
 from __future__ import annotations
@@ -17,9 +16,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from . import lenguajes
-from .android import acceso_vistas
-from .android.codigo import tabla_restaurar
+from . import languages
+from .android import view_access
+from .android.code import restore_table
 from .lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_STRING
 from .mapping import Mapping, _alias_parse
 
@@ -30,7 +29,8 @@ FULL_STR_RE = re.compile(r'^"STR_\d+"$')
 STR_INNER_RE = re.compile(r"\bSTR_\d+\b")
 DUP_MARKER_RE = re.compile(r" #\d+$")
 DUP_SUFFIX_RE = re.compile(r"__\d+$")
-# Comentarios que delatan codigo incompleto (04 G).
+# Comments that reveal incomplete code. The Spanish phrases are what the
+# AI writes when answering in Spanish.
 INCOMPLETE_COMMENTS = frozenset(("...", "resto igual", "existing code", "sin cambios"))
 
 _alias_shape = _alias_parse
@@ -38,7 +38,7 @@ _alias_shape = _alias_parse
 
 @dataclass
 class RestoreResult:
-    """Resultado de restore_code y restore_prose (02)."""
+    """Result of restore_code and restore_prose."""
 
     text: str = ""
     new_names: dict = field(default_factory=dict)
@@ -48,47 +48,47 @@ class RestoreResult:
 
 
 def _normalize(text: str) -> str:
-    """Normaliza saltos de linea a \\n (02, regla 5)."""
+    """Normalize line breaks to \\n."""
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _strip_backticks(text: str) -> str:
-    """Quita backticks de los extremos de un IDENT."""
+    """Remove the backticks at both ends of an IDENT."""
     if len(text) >= 2 and text.startswith("`") and text.endswith("`"):
         return text[1:-1]
     return text
 
 
 def _add_once(items: list, value) -> None:
-    """Agrega value si no esta (orden de primera aparicion)."""
+    """Add value if it is not there (first appearance order)."""
     if value not in items:
         items.append(value)
 
 
 def _display(name: str) -> str:
-    """Nombre original listo para codigo: backticks si no es simple."""
+    """Original name ready for code: backticks if it is not simple."""
     if IDENT_RE.match(name):
         return name
     return "`%s`" % name
 
 
 def _alias_tables(mapping: Mapping):
-    """Mapas alias -> original construidos una sola vez (deterministas)."""
+    """alias -> original maps built once (deterministic)."""
     symbols = {}
     for name in sorted(mapping.symbols):
         symbols[mapping.symbols[name]["alias"]] = name
     terms = {}
     for term in sorted(mapping.terms):
         terms[mapping.terms[term]] = term
-    # Recursos de Android y sus formas derivadas (04_I); vacio sin recursos.
-    for alias, original in tabla_restaurar(mapping).items():
+    # Android resources and their derived forms; empty without resources.
+    for alias, original in restore_table(mapping).items():
         symbols.setdefault(alias, original)
     strings = dict(mapping.strings)
     return symbols, terms, strings
 
 
 def _by_lower(symbols: dict, terms: dict) -> dict:
-    """Indice alias en minusculas -> (alias real, nombre original)."""
+    """Index lowercase alias -> (real alias, original name)."""
     by_lower = {}
     for alias, original in list(symbols.items()) + list(terms.items()):
         by_lower.setdefault(alias.lower(), (alias, original))
@@ -96,7 +96,7 @@ def _by_lower(symbols: dict, terms: dict) -> dict:
 
 
 def _file_original(mapping: Mapping, obfuscated: str):
-    """Nombre original de un nombre de archivo ofuscado; None si no esta."""
+    """Original name of an obfuscated file name; None if it is not there."""
     for original in sorted(mapping.files):
         if mapping.files[original] == obfuscated:
             return original
@@ -104,14 +104,14 @@ def _file_original(mapping: Mapping, obfuscated: str):
 
 
 class _EmbeddedIndex:
-    """Indice de alias en minuscula para buscar alias dentro de un
-    identificador mas largo. Se arma una vez por contenido del mapa.
+    """Index of lowercase aliases to look for aliases inside a longer
+    identifier. It is built once per map content.
 
-    Camino rapido (todo ASCII): una regex de alternancia descarta de un
-    golpe los nombres que no contienen ningun alias, y los que si, se
-    resuelven con str.find solo sobre los alias que aparecen. Camino
-    lento (alguna clave no ASCII o vacia): la busqueda original con
-    re.finditer por alias. Ambos dan el mismo resultado.
+    Fast path (all ASCII): an alternation regex discards at once the names
+    that contain no alias, and those that do are resolved with str.find
+    only over the aliases that appear. Slow path (some non-ASCII or empty
+    key): the original search with re.finditer per alias. Both give the
+    same result.
     """
 
     def __init__(self, items: tuple):
@@ -128,7 +128,7 @@ class _EmbeddedIndex:
         self.memo = {}
 
     def lookup(self, name: str):
-        """(alias, original, inicio, fin) del candidato mas largo o None."""
+        """(alias, original, start, end) of the longest candidate, or None."""
         if not self.keys:
             return None
         found = self.memo.get(name, False)
@@ -144,7 +144,7 @@ class _EmbeddedIndex:
         return found
 
     def _accept(self, name: str, key: str, start: int, end: int):
-        """Resultado si el match cumple las reglas; None si se descarta."""
+        """Result if the match meets the rules; None if it is discarded."""
         if end < len(name) and name[end].isdigit():
             return None
         if start == 0 and end == len(name):
@@ -181,7 +181,7 @@ _INDEX_CACHE_LIMIT = 8
 
 
 def _embedded_index(by_lower: dict) -> _EmbeddedIndex:
-    """Indice cacheado por el contenido de by_lower."""
+    """Index cached by the content of by_lower."""
     key = tuple(by_lower.items())
     index = _INDEX_CACHE.get(key)
     if index is None:
@@ -193,25 +193,25 @@ def _embedded_index(by_lower: dict) -> _EmbeddedIndex:
 
 
 def _embedded_alias(name: str, by_lower: dict):
-    """Busca un alias conocido como subcadena de un identificador mas
-    largo. Devuelve (alias, original, inicio, fin) del candidato mas largo
-    cuyo match no termina en digito (fn1 no muerde dentro de fn10); None
-    si no hay."""
+    """Look for a known alias as a substring of a longer identifier.
+    Returns (alias, original, start, end) of the longest candidate whose
+    match does not end in a digit (fn1 does not bite inside fn10); None
+    if there is none."""
     return _embedded_index(by_lower).lookup(name)
 
 
 def _android_form(name: str):
-    """Forma derivada de un plugin de acceso a vistas: "alias" (resId3),
-    "nuevo" (NEWTvAviso, de NEW_tv_aviso) o None. Solo consulta los
-    plugins si el nombre empieza como esas formas (04_I)."""
+    """Form derived by a view access plugin: "alias" (resId3), "new"
+    (NEWTvNotice, of NEW_tv_notice) or None. It only queries the plugins
+    if the name starts like those forms."""
     if name[:3] not in ("NEW", "res", "Res") or name.startswith(NEW_PREFIX):
         return None
-    return acceso_vistas.forma(name)
+    return view_access.form(name)
 
 
 def _restore_ident(token, by_word: dict, index, result, line: int) -> str:
-    """Reglas de IDENT (04 G): alias -> original, NEW_, desconocidos y
-    compuestos sospechosos (y las formas derivadas de 04_I)."""
+    """IDENT rules: alias -> original, NEW_, unknown ones and suspicious
+    compounds (and the derived forms of the view access plugins)."""
     name = _strip_backticks(token.text)
     if not name:
         return token.text
@@ -221,7 +221,7 @@ def _restore_ident(token, by_word: dict, index, result, line: int) -> str:
         result.new_names[name] = result.new_names.get(name, 0) + 1
         return token.text
     android = _android_form(name)
-    if android == "nuevo":
+    if android == "new":
         result.new_names[name] = result.new_names.get(name, 0) + 1
         return token.text
     if _alias_shape(name) is not None or android == "alias":
@@ -240,8 +240,8 @@ def _restore_ident(token, by_word: dict, index, result, line: int) -> str:
     return token.text
 
 
-def _restore_string(token, strings: dict, result, lenguaje) -> str:
-    """Reglas de STRING (04 G): literal completo o cuerpo insertado."""
+def _restore_string(token, strings: dict, result, language) -> str:
+    """STRING rules: whole literal or inserted body."""
 
     def repl(match):
         alias = match.group(0)
@@ -251,13 +251,13 @@ def _restore_string(token, strings: dict, result, lenguaje) -> str:
             return alias
         if literal.startswith('"""'):
             _add_once(
-                result.warnings, "string restaurado dentro de otro (literal raw)"
+                result.warnings, "string restored inside another (raw literal)"
             )
-        body = lenguajes.cuerpo_string(literal)
-        if lenguaje.interpolacion.search(body):
+        body = languages.string_body(literal)
+        if language.interpolation.search(body):
             _add_once(
                 result.warnings,
-                "string restaurado dentro de otro (interpolacion)",
+                "string restored inside another (interpolation)",
             )
         return body
 
@@ -275,7 +275,7 @@ def _restore_string(token, strings: dict, result, lenguaje) -> str:
 
 
 def _restore_comment(text: str, by_word: dict, strings: dict, result) -> str:
-    """Comentario conservado: palabras completas alias -> original."""
+    """Kept comment: whole words alias -> original."""
 
     def repl(match):
         word = match.group(0)
@@ -293,58 +293,58 @@ def _restore_comment(text: str, by_word: dict, strings: dict, result) -> str:
 
 
 def _scan_incomplete(text: str, warnings: list, line_comment: str = "//") -> None:
-    """Advertencias de codigo incompleto (04 G)."""
+    """Incomplete code warnings."""
     for number, line in enumerate(text.split("\n"), 1):
         stripped = line.strip()
         if stripped == "...":
-            _add_once(warnings, "codigo incompleto (linea %d): ..." % number)
+            _add_once(warnings, "incomplete code (line %d): ..." % number)
         elif (
             stripped.startswith(line_comment)
             and stripped[len(line_comment):].strip() in INCOMPLETE_COMMENTS
         ):
             _add_once(
                 warnings,
-                "codigo incompleto (linea %d): comentario de codigo omitido" % number,
+                "incomplete code (line %d): omitted code comment" % number,
             )
         elif "(...)" in stripped:
-            _add_once(warnings, "codigo incompleto (linea %d): (...)" % number)
+            _add_once(warnings, "incomplete code (line %d): (...)" % number)
 
 
-def restore_code(text: str, mapping: Mapping, lenguaje=None) -> RestoreResult:
-    """Restaura el codigo de la IA token por token (04 G).
+def restore_code(text: str, mapping: Mapping, language=None) -> RestoreResult:
+    """Restore the AI code token by token.
 
-    lenguaje (objeto Language; Kotlin por defecto) elige el lexer.
+    language (Language object; Kotlin by default) chooses the lexer.
     """
     result = RestoreResult()
     if not text:
         return result
-    lenguaje = lenguaje or lenguajes.defecto()
-    if lenguaje.restaurar_bloque is not None:
-        return lenguaje.restaurar_bloque(text, mapping)
+    language = language or languages.default()
+    if language.restore_block is not None:
+        return language.restore_block(text, mapping)
     symbols, terms, strings = _alias_tables(mapping)
     by_word = dict(symbols)
     by_word.update(terms)
     index = _embedded_index(_by_lower(symbols, terms))
     out = []
     line = 1
-    for token in lenguaje.tokenize(_normalize(text)):
+    for token in language.tokenize(_normalize(text)):
         if token.type == TOKEN_IDENT:
             out.append(_restore_ident(token, by_word, index, result, line))
         elif token.type == TOKEN_STRING:
-            out.append(_restore_string(token, strings, result, lenguaje))
+            out.append(_restore_string(token, strings, result, language))
         elif token.type == TOKEN_COMMENT:
             out.append(_restore_comment(token.text, by_word, strings, result))
         else:
             out.append(token.text)
         line += token.text.count("\n")
     result.text = "".join(out)
-    _scan_incomplete(result.text, result.warnings, lenguaje.comentario_linea)
+    _scan_incomplete(result.text, result.warnings, language.line_comment)
     return result
 
 
 def _prose_word(word, counter, by_word, index, strings, result) -> str:
-    """Decision para una palabra de prosa (04 G). Un NEW_ bautizado ya
-    es un alias del mapa (bautizo.py) y se restaura antes de contarlo."""
+    """Decision for a prose word. A named NEW_ is already an alias of the
+    map (bautizo.py) and is restored before being counted."""
     if word in by_word:
         return by_word[word]
     if word.startswith(NEW_PREFIX):
@@ -369,8 +369,8 @@ def _prose_word(word, counter, by_word, index, strings, result) -> str:
 
 
 def restore_prose(text: str, mapping: Mapping) -> RestoreResult:
-    """Restaura prosa (notas, pedidos, texto fuera de bloques): palabras
-    completas que son alias -> nombre real; STR_n -> literal original."""
+    """Restore prose (notes, requests, text outside blocks): whole words
+    that are aliases -> real name; STR_n -> original literal."""
     result = RestoreResult()
     if not text:
         return result
@@ -393,18 +393,18 @@ def restore_prose(text: str, mapping: Mapping) -> RestoreResult:
 
 
 def restore_filename(alias_filename: str, mapping: Mapping, warnings: list | None = None):
-    """Traduce un nombre de archivo ofuscado al original (04 G).
+    """Translate an obfuscated file name to the original.
 
-    Devuelve el nombre original, el mismo nombre si empieza con NEW_
-    (archivo nuevo) o None si el archivo es desconocido. Los marcadores
-    de bloque duplicado (` #n`) y de version (`__n`) se quitan para
-    buscar y se anotan en warnings si se pasa una lista.
+    Returns the original name, the same name if it starts with NEW_ (new
+    file) or None if the file is unknown. Duplicate block markers
+    (` #n`) and version markers (`__n`) are removed for the lookup and
+    noted in warnings if a list is passed.
     """
     name = (alias_filename or "").strip()
     if name.startswith(NEW_PREFIX):
-        # NEW_Validador.kt con NEW_Validador bautizado -> Validador.kt.
+        # NEW_Validator.kt with NEW_Validator named -> Validator.kt.
         stem, dot, ext = name.partition(".")
-        real = mapping.bautizados().get(stem)
+        real = mapping.assigned_new_names().get(stem)
         return (real + dot + ext) if real else name
     original = _file_original(mapping, name)
     if original is None:
@@ -418,11 +418,11 @@ def restore_filename(alias_filename: str, mapping: Mapping, warnings: list | Non
         original = _file_original(mapping, DUP_SUFFIX_RE.sub("", stem) + ext)
         if original is not None and warnings is not None:
             if had_marker:
-                _add_once(warnings, "marcador de bloque duplicado quitado: %s" % name)
+                _add_once(warnings, "duplicate block marker removed: %s" % name)
             if had_suffix:
-                _add_once(warnings, "sufijo de version quitado: %s" % name)
+                _add_once(warnings, "version suffix removed: %s" % name)
     if original is None:
         if warnings is not None:
-            _add_once(warnings, "archivo desconocido: %s" % (alias_filename or ""))
+            _add_once(warnings, "unknown file: %s" % (alias_filename or ""))
         return None
     return original

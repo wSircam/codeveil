@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from . import lenguajes
+from . import languages
 from .report import NEW_WORD_RE
 from .restore import restore_code, restore_filename, restore_prose
 
@@ -119,14 +119,14 @@ def _agregar_prosa(segmentos: list, prosa: list) -> None:
 def lenguaje_de_bloque(lang: str, nombre: str):
     """Lenguaje de un bloque cercado: etiqueta (```swift), luego la
     extension del nombre de archivo alias y por defecto Kotlin."""
-    por_etiqueta = lenguajes.por_etiqueta(lang)
+    por_etiqueta = languages.by_fence_tag(lang)
     if por_etiqueta is not None:
         return por_etiqueta
-    if lenguajes.extension(nombre):
-        por_nombre = lenguajes.por_nombre_archivo(nombre)
+    if languages.extension(nombre):
+        por_nombre = languages.by_filename(nombre)
         if por_nombre is not None:
             return por_nombre
-    return lenguajes.defecto()
+    return languages.default()
 
 
 def _avisos_de(restaurado, avisos: list, donde: str = "") -> None:

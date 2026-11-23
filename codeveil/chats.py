@@ -163,7 +163,7 @@ class Chat:
     created: str = field(default_factory=now_iso)
     updated: str = field(default_factory=now_iso)
     unexpected: list = field(default_factory=list)
-    # Perfil de lenguajes (lenguajes/perfiles.py): se fija al crear el
+    # Perfil de lenguajes (languages/profiles.py): se fija al crear el
     # chat y no cambia. Un chat viejo sin el campo es "android".
     perfil: str = "android"
     # Momento en que se archivo (ISO UTC) o None si esta activo.
@@ -360,11 +360,11 @@ class ChatStore:
         perfil: id del registro de perfiles (None: el por defecto); uno
         desconocido es ChatError.
         """
-        from .lenguajes import perfiles
+        from .languages import profiles
 
         if mode not in MODES:
             raise ChatError("modo de chat invalido")
-        elegido = perfiles.defecto() if perfil is None else perfiles.por_id_perfil(perfil)
+        elegido = profiles.default() if perfil is None else profiles.by_id(perfil)
         if elegido is None:
             raise ChatError("perfil de chat invalido")
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")

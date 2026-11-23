@@ -1,29 +1,29 @@
-"""Reemplazo de palabras en prosa: prompt y comentarios conservados (04 E).
+"""Word replacement in prose: prompt and kept comments.
 
-transform_prose procesa texto en lenguaje natural (el prompt del humano y
-los comentarios que empiezan con el marcador). A diferencia del codigo,
-aqui SI se usa regex con limites de palabra (02, regla 3): la prosa no es
-codigo y el lexer no aplica.
+transform_prose processes natural language text (the human prompt and
+the comments that start with the marker). Unlike code, here a regex with
+word boundaries IS used: prose is not code and the lexer does not apply.
 
-Reglas (04 E):
-1. Los tramos entre backticks simples marcan palabras "en backticks".
-2. Terminos sensibles, ANTES del paso de palabras: reemplazo sin
-   distinguir mayusculas por TERM_n, primero los terminos mas largos. Un
-   termino con largo < 3 o con forma de alias es un error y no se aplica.
-   Asi un termino CamelCase (p.ej. un nombre de empresa) queda como TERM_n
-   y no como Cls_n; los TERM_n ya tienen forma de alias y el paso de
-   palabras no los reprocesa.
-3. Cada palabra [A-Za-z_][A-Za-z0-9_]* se decide asi:
-   - Si ya es un alias (Cls1, STR_3, TERM_1, ...) no se reprocesa.
-   - keeps(w) -> se deja (incluye NEW_ y allowlist).
-   - Si esta en el mapa: se reemplaza por su alias si empieza con
-     mayuscula, o tiene forma de identificador, o esta en backticks, o va
-     seguida de "("; si no (palabra en minuscula que tambien es palabra
-     comun), se deja y se agrega a plain_words_matching.
-   - Si no esta en el mapa pero tiene forma de identificador, o esta en
-     backticks con largo >= 3: se agrega al mapa (kind por forma), se
-     reemplaza y se agrega a new_in_prompt.
-   - Cualquier otra palabra: se deja.
+Rules:
+1. Spans between single backticks mark words "in backticks".
+2. Sensitive terms, BEFORE the word pass: case-insensitive replacement
+   by TERM_n, longest terms first. A term with length < 3 or with the
+   shape of an alias is an error and is not applied. That way a CamelCase
+   term (e.g. a company name) becomes TERM_n and not Cls_n; TERM_n
+   already have the shape of an alias and the word pass does not
+   reprocess them.
+3. Every word [A-Za-z_][A-Za-z0-9_]* is decided as follows:
+   - If it is already an alias (Cls1, STR_3, TERM_1, ...) it is not
+     reprocessed.
+   - keeps(w) -> it is left (includes NEW_ and the allowlist).
+   - If it is in the map: it is replaced by its alias if it starts with
+     an uppercase letter, or has the shape of an identifier, or is in
+     backticks, or is followed by "("; otherwise (a lowercase word that
+     is also a common word), it is left and added to plain_words_matching.
+   - If it is not in the map but has the shape of an identifier, or is in
+     backticks with length >= 3: it is added to the map (kind by shape),
+     replaced and added to new_in_prompt.
+   - Any other word: it is left.
 """
 
 from __future__ import annotations
@@ -33,15 +33,15 @@ from dataclasses import dataclass, field
 
 WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 BACKTICK_RE = re.compile(r"`([^`]*)`")
-# Forma de identificador: minuscula o digito seguido de mayuscula
-# (camelCase o PascalCase compuesto), o contiene guion bajo.
+# Identifier shape: lowercase or digit followed by uppercase
+# (camelCase or compound PascalCase), or contains an underscore.
 CAMEL_RE = re.compile(r"[a-z0-9][A-Z]")
 CONST_SHAPE_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 
 
 @dataclass
 class Options:
-    """Opciones de ofuscacion de un documento (02)."""
+    """Obfuscation options of a document."""
 
     keep_short_names: bool = True
     max_short_len: int = 2
@@ -52,7 +52,7 @@ class Options:
 
 @dataclass
 class Report:
-    """Datos del reporte de revision (02); lo completa obfuscate en 3b."""
+    """Review report data; filled in by obfuscate."""
 
     kept: dict = field(default_factory=dict)
     strings_total: int = 0
@@ -66,20 +66,20 @@ class Report:
 
 
 def _add_once(items: list, value: str) -> None:
-    """Agrega value a la lista si no esta (orden de primera aparicion)."""
+    """Add value to the list if it is not there (first appearance order)."""
     if value not in items:
         items.append(value)
 
 
 def _has_ident_shape(word: str) -> bool:
-    """True si la palabra parece un identificador compuesto (04 E.2)."""
+    """True if the word looks like a compound identifier."""
     if "_" in word:
         return True
     return CAMEL_RE.search(word) is not None
 
 
 def _shape_kind(word: str) -> str:
-    """Kind por forma, sin contexto de codigo (decision simple)."""
+    """Kind by shape, without code context (simple decision)."""
     if "_" in word and CONST_SHAPE_RE.match(word):
         return "CONST"
     if word[:1].isupper():
@@ -88,15 +88,15 @@ def _shape_kind(word: str) -> str:
 
 
 def _split_backtick_segments(text: str) -> list:
-    """Parte el texto en (segmento, in_backticks); los backticks se conservan."""
+    """Split the text into (segment, in_backticks); backticks are kept."""
     segments = []
     position = 0
     for match in BACKTICK_RE.finditer(text):
         if match.start() > position:
             segments.append((text[position:match.start()], False))
-        segments.append(("`", None))  # backtick de apertura, se conserva
+        segments.append(("`", None))  # opening backtick, kept
         segments.append((match.group(1), True))
-        segments.append(("`", None))  # backtick de cierre, se conserva
+        segments.append(("`", None))  # closing backtick, kept
         position = match.end()
     if position < len(text):
         segments.append((text[position:], False))
@@ -104,7 +104,7 @@ def _split_backtick_segments(text: str) -> list:
 
 
 def _replace_words(text: str, mapping, allowlist, report) -> str:
-    """Paso de palabras (04 E.2 y E.3) sobre todo el texto."""
+    """Word pass over the whole text."""
     segments = _split_backtick_segments(text)
     out = []
     for segment, in_backticks in segments:
@@ -122,7 +122,7 @@ def _replace_words(text: str, mapping, allowlist, report) -> str:
 def _replace_words_in_segment(
     segment: str, in_backticks: bool, mapping, allowlist, report
 ) -> str:
-    """Aplica la decision de palabras a un segmento de prosa."""
+    """Apply the word decision to a prose segment."""
     out = []
     position = 0
     for match in WORD_RE.finditer(segment):
@@ -141,7 +141,7 @@ def _replace_words_in_segment(
 def _decide_word(
     segment: str, end: int, word: str, in_backticks: bool, mapping, allowlist, report
 ) -> str:
-    """Decision para una palabra de prosa segun 04 E.2 y E.3."""
+    """Decision for a prose word."""
     if mapping.is_alias(word):
         return word
     if allowlist.keeps(word):
@@ -149,8 +149,8 @@ def _decide_word(
     alias = mapping.alias_of(word)
     if alias is not None:
         followed = end < len(segment) and segment[end] == "("
-        # Un nombre del codigo con mayuscula inicial (Payment, Foo) se
-        # reemplaza siempre: dejarlo seria una fuga (04 F).
+        # A code name with an initial capital (Payment, Foo) is always
+        # replaced: leaving it would be a leak.
         capitalized = word[:1].isupper()
         if capitalized or _has_ident_shape(word) or in_backticks or followed:
             return alias
@@ -164,10 +164,10 @@ def _decide_word(
 
 
 def _valid_terms(mapping, allowlist, report) -> list:
-    """Terminos validos, deduplicados, del mas largo al mas corto.
+    """Valid terms, without duplicates, from longest to shortest.
 
-    Un termino con largo < 3 o con forma de alias se reporta como error
-    y se omite. El mensaje nunca cita el termino.
+    A term with length < 3 or with the shape of an alias is reported as
+    an error and omitted. The message never quotes the term.
     """
     unique = []
     for term in allowlist.terms:
@@ -177,20 +177,20 @@ def _valid_terms(mapping, allowlist, report) -> list:
     for term in unique:
         if len(term) < 3:
             report.errors.append(
-                "termino sensible invalido: largo %d (minimo 3)" % len(term)
+                "invalid sensitive term: length %d (minimum 3)" % len(term)
             )
             continue
         if mapping.is_alias(term):
-            report.errors.append("termino sensible invalido: tiene forma de alias")
+            report.errors.append("invalid sensitive term: has the shape of an alias")
             continue
         valid.append(term)
     return sorted(valid, key=lambda item: (-len(item), item))
 
 
 def _apply_terms(text: str, mapping, allowlist, report) -> str:
-    """Paso de terminos sensibles (04 E.4): case-insensitive, largo primero."""
-    # Los alias TERM_n se asignan en el orden dado de los terminos (04 D);
-    # el reemplazo usa la alternancia ordenada de mas largo a mas corto.
+    """Sensitive terms pass: case-insensitive, longest first."""
+    # TERM_n aliases are assigned in the given order of the terms; the
+    # replacement uses the alternation sorted from longest to shortest.
     given = []
     for term in allowlist.terms:
         if term and term not in given:
@@ -199,7 +199,7 @@ def _apply_terms(text: str, mapping, allowlist, report) -> str:
     if not terms:
         return text
     aliases = {term: mapping.ensure_term(term) for term in given}
-    # Alternancia de mas largo a mas corto; limite de palabra en ambos lados.
+    # Alternation from longest to shortest; word boundary on both sides.
     pattern = re.compile(
         r"\b(" + "|".join(re.escape(term) for term in terms) + r")\b",
         re.IGNORECASE,
@@ -217,12 +217,12 @@ def _apply_terms(text: str, mapping, allowlist, report) -> str:
 
 
 def transform_prose(text: str, mapping, allowlist, options, report) -> str:
-    """Ofusca un texto en prosa (prompt o comentario conservado).
+    """Obfuscate prose text (prompt or kept comment).
 
-    Aplica primero el paso de terminos sensibles (tienen prioridad) y
-    despues el paso de palabras, que no reprocesa los TERM_n. Los
-    backticks se conservan. Devuelve el texto transformado y llena
-    report.new_in_prompt, report.plain_words_matching y report.errors.
+    Applies the sensitive terms pass first (they have priority) and then
+    the word pass, which does not reprocess TERM_n. Backticks are kept.
+    Returns the transformed text and fills report.new_in_prompt,
+    report.plain_words_matching and report.errors.
     """
     if not text:
         return text

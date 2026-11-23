@@ -1,0 +1,3 @@
+# Kotlin stdlib members with a lowercase initial that clash, ignoring case,
+# with a type in kotlin.txt (Map and map).
+map

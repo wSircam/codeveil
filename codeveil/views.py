@@ -1,17 +1,19 @@
-"""Serializacion para la pagina (06, seccion 3): vistas JSON de la
-configuracion, los chats, los reportes y los resultados de enviar,
-recoger y previsualizar.
+"""Serialization for the page: JSON views of the configuration, the
+chats, the reports and the results of sending, collecting and previewing.
 
-Las respuestas de la IA y los pedidos se restauran con restore_prose al
-servirlos; en el disco quedan ofuscados. El listado de chats nunca
-incluye codigo ni nombres de codigo.
+The AI answers and the requests are restored with restore_prose when
+served; on disk they stay obfuscated. The chat list never includes code
+or code names.
+
+The JSON keys and the role/meta values are the HTTP and on-disk wire
+format shared with the page; they keep their current names.
 """
 
 from __future__ import annotations
 
 import difflib
 
-from . import lenguajes
+from . import languages
 from .carpeta import new_names_pending
 from .chats import ChatError
 from .config import find_model, model_for_page, model_reasoning
@@ -21,50 +23,50 @@ from .template import STARTER_MESSAGE
 
 
 def config_view(config: dict) -> dict:
-    """Configuracion visible para la pagina (06, seccion 3). Las claves
-    internas son en ingles; la API de la pagina conserva el espanol."""
+    """Configuration visible to the page. The internal keys are in
+    English; the page API keeps its current names."""
     config = config or {}
     return {
         "workspace_root": str(config.get("workspace_root") or ""),
         "equipos": list(config.get("teams") or []),
         "default_mode": str(config.get("default_mode") or "carpeta"),
         "cli_instructions_filename": config.get("cli_instructions_filename"),
-        "proveedores": _proveedores_view(config.get("providers")),
-        "modelo_por_defecto": _defecto_view(config.get("default_model")),
+        "proveedores": _providers_view(config.get("providers")),
+        "modelo_por_defecto": _default_view(config.get("default_model")),
     }
 
 
-def _defecto_view(valor):
-    """default_model interno (ingles) -> {proveedor, modelo} de la pagina."""
-    if not isinstance(valor, dict):
+def _default_view(value):
+    """Internal default_model (English) -> {proveedor, modelo} of the page."""
+    if not isinstance(value, dict):
         return None
-    return {"proveedor": valor.get("provider"), "modelo": valor.get("model")}
+    return {"proveedor": value.get("provider"), "modelo": value.get("model")}
 
 
-def _proveedores_view(proveedores) -> list:
-    """Proveedores para el selector: solo nombre, tipo y modelos.
+def _providers_view(providers) -> list:
+    """Providers for the selector: only name, type and models.
 
-    Nada mas sale hacia la pagina (ni baseURL ni campos de mas que
-    alguien haya puesto por error, como una key).
+    Nothing else goes to the page (neither baseURL nor extra fields that
+    someone put by mistake, such as a key).
     """
-    lista = []
-    for item in proveedores or []:
+    result = []
+    for item in providers or []:
         if not isinstance(item, dict):
             continue
-        modelos = []
-        for modelo in item.get("models") or []:
-            if modelo:
-                modelos.append(model_for_page(modelo))
-        lista.append({
+        models = []
+        for model in item.get("models") or []:
+            if model:
+                models.append(model_for_page(model))
+        result.append({
             "nombre": str(item.get("name") or ""),
             "tipo": str(item.get("type") or "openai"),
-            "modelos": modelos,
+            "modelos": models,
         })
-    return lista
+    return result
 
 
-def _resumen_meta(meta: dict) -> str:
-    """Resumen de lo enviado: 2 nuevos, 1 actualizado, 1 sin cambios."""
+def _meta_summary(meta: dict) -> str:
+    """Summary of what was sent: 2 new, 1 updated, 1 unchanged."""
     meta = meta or {}
     return "%d nuevos, %d actualizados, %d sin cambios" % (
         len(meta.get("nuevos") or []),
@@ -73,132 +75,132 @@ def _resumen_meta(meta: dict) -> str:
     )
 
 
-def _tokens_turno(turn, clave="tokens"):
-    """{"entrada", "salida"} guardado en el turno (meta[clave]: "tokens" en
-    la respuesta, "tokens_resumen" en un mensaje de rebuild con resumen),
-    o None si no es valido."""
-    tokens = (turn.meta or {}).get(clave)
+def _turn_tokens(turn, key="tokens"):
+    """{"entrada", "salida"} stored in the turn (meta[key]: "tokens" in
+    the answer, "tokens_resumen" in a rebuild message with a summary), or
+    None if it is not valid."""
+    tokens = (turn.meta or {}).get(key)
     if not isinstance(tokens, dict):
         return None
-    valores = []
-    for clave in ("entrada", "salida"):
-        valor = tokens.get(clave)
-        if isinstance(valor, bool) or not isinstance(valor, int) or valor < 0:
+    counts = []
+    for field in ("entrada", "salida"):
+        count = tokens.get(field)
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
             return None
-        valores.append(valor)
-    return {"entrada": valores[0], "salida": valores[1]}
+        counts.append(count)
+    return {"entrada": counts[0], "salida": counts[1]}
 
 
-def tokens_chat(chat):
-    """Total de tokens del chat: suma de las respuestas con dato y de las
-    llamadas de resumen de "Recrear contexto" (meta.tokens_resumen del
-    mensaje de rebuild que tiene meta.resumen) y del titulo automatico
-    (meta.tokens_titulo del primer mensaje, solo si el proveedor lo dio).
+def chat_tokens(chat):
+    """Total tokens of the chat: sum of the answers with data and of the
+    summary calls of "Rebuild context" (meta.tokens_resumen of the rebuild
+    message that has meta.resumen) and of the automatic title
+    (meta.tokens_titulo of the first message, only if the provider gave it).
 
-    None si ninguna llamada lo tiene (nunca un 0 falso). "parcial" es
-    True si alguna llamada no tiene dato.
+    None if no call has it (never a false 0). "parcial" is True if some
+    call has no data.
     """
-    entrada = salida = con_dato = sin_dato = 0
+    input_tokens = output_tokens = with_data = without_data = 0
     for turn in chat.turns:
         if turn.role == "mensaje" and "tokens_titulo" in (turn.meta or {}):
-            # Titulo automatico (titulo.py): solo se guarda si hubo dato.
-            titulo = _tokens_turno(turn, "tokens_titulo")
-            if titulo is not None:
-                con_dato += 1
-                entrada += titulo["entrada"]
-                salida += titulo["salida"]
+            # Automatic title (titulo.py): only stored if there was data.
+            title = _turn_tokens(turn, "tokens_titulo")
+            if title is not None:
+                with_data += 1
+                input_tokens += title["entrada"]
+                output_tokens += title["salida"]
         if turn.role == "respuesta":
-            tokens = _tokens_turno(turn)
+            tokens = _turn_tokens(turn)
         elif turn.role == "mensaje" and (turn.meta or {}).get("resumen"):
-            tokens = _tokens_turno(turn, "tokens_resumen")
+            tokens = _turn_tokens(turn, "tokens_resumen")
         else:
             continue
         if tokens is None:
-            sin_dato += 1
+            without_data += 1
             continue
-        con_dato += 1
-        entrada += tokens["entrada"]
-        salida += tokens["salida"]
-    if not con_dato:
+        with_data += 1
+        input_tokens += tokens["entrada"]
+        output_tokens += tokens["salida"]
+    if not with_data:
         return None
-    return {"entrada": entrada, "salida": salida, "parcial": sin_dato > 0}
+    return {"entrada": input_tokens, "salida": output_tokens, "parcial": without_data > 0}
 
 
-def _resumen_contexto(chat, turn, vista) -> None:
-    """Resumen usado en un "Recrear contexto" con resumen, restaurado con
-    el mapa como una respuesta (respuesta.restaurar: texto y segmentos,
-    nunca alias). Va en "resumen_contexto" porque "resumen" ya es el
-    resumen de lo enviado (2 nuevos, ...)."""
+def _context_summary(chat, turn, view) -> None:
+    """Summary used in a "Rebuild context" with a summary, restored with
+    the map like an answer (respuesta.restaurar: text and segments, never
+    aliases). It goes in "resumen_contexto" because "resumen" is already
+    the summary of what was sent (2 new, ...)."""
     meta = turn.meta or {}
-    texto = meta.get("resumen")
-    if not meta.get("rebuild") or not isinstance(texto, str) or not texto.strip():
+    text = meta.get("resumen")
+    if not meta.get("rebuild") or not isinstance(text, str) or not text.strip():
         return
-    restaurado = restaurar(texto, chat.mapping)
-    vista["resumen_contexto"] = restaurado["text"]
-    vista["resumen_segmentos"] = restaurado["segmentos"]
-    tokens = _tokens_turno(turn, "tokens_resumen")
+    restored = restaurar(text, chat.mapping)
+    view["resumen_contexto"] = restored["text"]
+    view["resumen_segmentos"] = restored["segmentos"]
+    tokens = _turn_tokens(turn, "tokens_resumen")
     if tokens:
-        vista["tokens_resumen"] = tokens
+        view["tokens_resumen"] = tokens
 
 
-def razonamiento_oculto(config, meta) -> bool:
-    """True si el modelo del turno tiene "Razonamiento: mostrar" en no.
+def reasoning_hidden(config, meta) -> bool:
+    """True if the turn model has "Reasoning: show" set to no.
 
-    El razonamiento se guarda igual (meta.razonamiento): cambiar el
-    ajuste a final o vivo lo vuelve a mostrar en los turnos viejos. Un
-    modelo que ya no esta en la config se muestra (por defecto final)."""
+    The reasoning is stored anyway (meta.razonamiento): changing the
+    setting to final or live shows it again in old turns. A model that is
+    no longer in the config is shown (default final)."""
     if not config:
         return False
     meta = meta or {}
-    modelo = find_model(config, str(meta.get("proveedor") or ""), str(meta.get("modelo") or ""))
-    return modelo is not None and model_reasoning(modelo)[0] == "hidden"
+    model = find_model(config, str(meta.get("proveedor") or ""), str(meta.get("modelo") or ""))
+    return model is not None and model_reasoning(model)[0] == "hidden"
 
 
 def _turn_view(chat, turn, config=None) -> dict:
-    """Un turno para la pagina: mensaje real o respuesta restaurada.
+    """A turn for the page: real message or restored answer.
 
-    En modo api la respuesta se parte en segmentos de texto y bloques
-    de codigo, cada uno restaurado (respuesta.py), con los avisos de
-    restauracion (alias desconocidos, nombres compuestos, warnings).
+    In api mode the answer is split into text segments and code blocks,
+    each one restored (respuesta.py), with the restoration warnings
+    (unknown aliases, compound names, warnings).
     """
-    vista = {"n": turn.n, "role": turn.role, "text": "", "resumen": ""}
+    view = {"n": turn.n, "role": turn.role, "text": "", "resumen": ""}
     if turn.role == "mensaje":
-        vista["text"] = turn.text
-        vista["resumen"] = _resumen_meta(turn.meta)
-        vista["rebuild"] = bool((turn.meta or {}).get("rebuild"))
-        _resumen_contexto(chat, turn, vista)
+        view["text"] = turn.text
+        view["resumen"] = _meta_summary(turn.meta)
+        view["rebuild"] = bool((turn.meta or {}).get("rebuild"))
+        _context_summary(chat, turn, view)
     elif chat.mode == "api":
-        restaurada = restaurar(turn.text or "", chat.mapping)
-        vista["text"] = restaurada["text"]
-        vista["segmentos"] = restaurada["segmentos"]
-        vista["avisos"] = restaurada["avisos"]
-        vista["modelo"] = str((turn.meta or {}).get("modelo") or "")
-        tokens = _tokens_turno(turn)
+        restored = restaurar(turn.text or "", chat.mapping)
+        view["text"] = restored["text"]
+        view["segmentos"] = restored["segmentos"]
+        view["avisos"] = restored["avisos"]
+        view["modelo"] = str((turn.meta or {}).get("modelo") or "")
+        tokens = _turn_tokens(turn)
         if tokens:
-            vista["tokens"] = tokens
-        razon = (turn.meta or {}).get("razonamiento")
-        if isinstance(razon, str) and razon.strip() and not razonamiento_oculto(config, turn.meta):
-            vista["razonamiento"] = restore_prose(razon, chat.mapping).text
+            view["tokens"] = tokens
+        reasoning = (turn.meta or {}).get("razonamiento")
+        if isinstance(reasoning, str) and reasoning.strip() and not reasoning_hidden(config, turn.meta):
+            view["razonamiento"] = restore_prose(reasoning, chat.mapping).text
     else:
-        vista["text"] = restore_prose(turn.text or "", chat.mapping).text
-    return vista
+        view["text"] = restore_prose(turn.text or "", chat.mapping).text
+    return view
 
 
 def _new_pending(chat) -> dict:
-    """NEW_ pendientes: los de los bloques y, en api, los de respuestas
-    (solo archivos, o "mencionado en la respuesta N"). Los bautizados
-    con su nombre real (bautizo.py) ya no estan pendientes."""
-    pendientes = new_names_pending(chat)
+    """Pending NEW_ names: those of the blocks and, in api, those of the
+    answers (only files, or "mentioned in answer N"). Those named with
+    their real name (bautizo.py) are no longer pending."""
+    pending = new_names_pending(chat)
     if chat.mode == "api":
-        pendientes = nuevos_en_respuestas(chat, pendientes)
-    bautizados = chat.mapping.bautizados()
-    return {nombre: lugares for nombre, lugares in pendientes.items()
-            if nombre not in bautizados}
+        pending = nuevos_en_respuestas(chat, pending)
+    named = chat.mapping.assigned_new_names()
+    return {name: places for name, places in pending.items()
+            if name not in named}
 
 
 def chat_view(chat, config=None) -> dict:
-    """ChatView de 06: textos reales y respuestas restauradas. Con config,
-    omite el razonamiento de los modelos con "mostrar: no"."""
+    """ChatView: real texts and restored answers. With config, omits the
+    reasoning of the models with "show: no"."""
     turns = [_turn_view(chat, turn, config) for turn in chat.turns]
     blocks = []
     for record in chat.blocks:
@@ -227,113 +229,113 @@ def chat_view(chat, config=None) -> dict:
         "starter_message": STARTER_MESSAGE if chat.mode == "carpeta" else "",
         "blocks": blocks,
         "turns": turns,
-        "tokens": tokens_chat(chat),
-        "ultima_revision": _ultima_revision(chat),
-        "pending_requests": _pedidos(chat, turns),
+        "tokens": chat_tokens(chat),
+        "ultima_revision": _last_review(chat),
+        "pending_requests": _requests(chat, turns),
         "new_pending": _new_pending(chat),
-        "new_named": chat.mapping.bautizados(),
+        "new_named": chat.mapping.assigned_new_names(),
     }
 
 
-def _ultima_revision(chat):
-    """Reporte de revision del ultimo mensaje enviado que lo guardo
-    (meta.revision, api.py); None si el chat no tiene envios con dato."""
+def _last_review(chat):
+    """Review report of the last sent message that stored it (meta.revision,
+    api.py); None if the chat has no submissions with data."""
     for turn in reversed(chat.turns):
         if turn.role == "mensaje":
-            revision = (turn.meta or {}).get("revision")
-            if isinstance(revision, dict):
-                return revision
+            review = (turn.meta or {}).get("revision")
+            if isinstance(review, dict):
+                return review
     return None
 
 
-def _pedidos(chat, turns: list) -> list:
-    """Pedidos de la IA: en api, las preguntas de la ULTIMA respuesta
-    (respuesta.pedidos); en carpeta (legado), los guardados restaurados."""
+def _requests(chat, turns: list) -> list:
+    """Requests from the AI: in api, the questions of the LAST answer
+    (respuesta.pedidos); in folder mode (legacy), the stored ones restored."""
     if chat.mode == "api":
-        for vista in reversed(turns):
-            if vista["role"] == "respuesta":
-                return pedidos(vista.get("segmentos") or [])
+        for view in reversed(turns):
+            if view["role"] == "respuesta":
+                return pedidos(view.get("segmentos") or [])
         return []
-    return [restore_prose(pedido, chat.mapping).text for pedido in chat.pending_requests]
+    return [restore_prose(request, chat.mapping).text for request in chat.pending_requests]
 
 
-def _numero_mensaje(chat, turno: int) -> int:
-    """Numero de mensaje del humano (1, 2, ...) del turno dado; 0 si no
-    se encuentra (versiones viejas sin turno)."""
-    numero = 0
+def _message_number(chat, turn_number: int) -> int:
+    """Human message number (1, 2, ...) of the given turn; 0 if it is not
+    found (old versions without a turn)."""
+    number = 0
     for turn in chat.turns:
         if turn.role == "mensaje":
-            numero += 1
-            if turn.n == turno:
-                return numero
+            number += 1
+            if turn.n == turn_number:
+                return number
     return 0
 
 
-def _cambios(anterior: str, actual: str, contexto: int = 3) -> list:
-    """Diff de lineas simple (difflib) para la pagina: [{tipo, text}]
-    con tipo igual | mas | menos | salto ("N lineas iguales")."""
-    viejas = anterior.split("\n")
-    nuevas = actual.split("\n")
-    cambios = []
-    matcher = difflib.SequenceMatcher(None, viejas, nuevas, autojunk=False)
-    for etiqueta, i1, i2, j1, j2 in matcher.get_opcodes():
-        if etiqueta == "equal":
-            iguales = viejas[i1:i2]
-            if len(iguales) > 2 * contexto + 1:
-                primeras = iguales[:contexto] if cambios else []
-                ultimas = iguales[-contexto:] if i2 < len(viejas) else []
-                saltadas = len(iguales) - len(primeras) - len(ultimas)
-                cambios.extend({"tipo": "igual", "text": t} for t in primeras)
-                cambios.append({"tipo": "salto", "text": "%d lineas iguales" % saltadas})
-                cambios.extend({"tipo": "igual", "text": t} for t in ultimas)
+def _changes(previous: str, current: str, context: int = 3) -> list:
+    """Simple line diff (difflib) for the page: [{tipo, text}] with tipo
+    igual | mas | menos | salto ("N lineas iguales")."""
+    old_lines = previous.split("\n")
+    new_lines = current.split("\n")
+    changes = []
+    matcher = difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            equal = old_lines[i1:i2]
+            if len(equal) > 2 * context + 1:
+                first = equal[:context] if changes else []
+                last = equal[-context:] if i2 < len(old_lines) else []
+                skipped = len(equal) - len(first) - len(last)
+                changes.extend({"tipo": "igual", "text": t} for t in first)
+                changes.append({"tipo": "salto", "text": "%d lineas iguales" % skipped})
+                changes.extend({"tipo": "igual", "text": t} for t in last)
             else:
-                cambios.extend({"tipo": "igual", "text": t} for t in iguales)
+                changes.extend({"tipo": "igual", "text": t} for t in equal)
             continue
-        cambios.extend({"tipo": "menos", "text": t} for t in viejas[i1:i2])
-        cambios.extend({"tipo": "mas", "text": t} for t in nuevas[j1:j2])
-    return cambios
+        changes.extend({"tipo": "menos", "text": t} for t in old_lines[i1:i2])
+        changes.extend({"tipo": "mas", "text": t} for t in new_lines[j1:j2])
+    return changes
 
 
-def bloque_view(chat, block_id: str) -> dict:
-    """Versiones de un fragmento del chat (06, seccion 4): cada una con
-    su codigo restaurado (nombres reales), lo que se envio (ofuscado) y
-    el diff de lineas contra la version anterior guardada. Se pide bajo
-    demanda (GET /api/chats/<id>/bloques/<block_id>) para no restaurar
-    todas las versiones en cada chat_view."""
+def block_view(chat, block_id: str) -> dict:
+    """Versions of a chat fragment: each with its restored code (real
+    names), what was sent (obfuscated) and the line diff against the
+    previous stored version. Requested on demand
+    (GET /api/chats/<id>/bloques/<block_id>) so as not to restore all the
+    versions in every chat_view."""
     record = None
-    for candidato in chat.blocks:
-        if candidato.block_id == block_id:
-            record = candidato
+    for candidate in chat.blocks:
+        if candidate.block_id == block_id:
+            record = candidate
     if record is None:
         raise ChatError("fragmento no encontrado")
-    lenguaje = lenguajes.para_archivo(record.filename_real)
-    versiones = []
-    anterior = None
+    language = languages.for_file(record.filename_real)
+    versions = []
+    previous = None
     for version in record.versions:
-        codigo = restore_code(version.obf_text or "", chat.mapping, lenguaje).text
-        versiones.append({
+        code = restore_code(version.obf_text or "", chat.mapping, language).text
+        versions.append({
             "n": version.n,
             "turno": version.turn,
-            "mensaje": _numero_mensaje(chat, version.turn),
-            "code": codigo,
+            "mensaje": _message_number(chat, version.turn),
+            "code": code,
             "enviado": version.obf_text or "",
-            "cambios": _cambios(anterior, codigo) if anterior is not None else None,
+            "cambios": _changes(previous, code) if previous is not None else None,
         })
-        anterior = codigo
+        previous = code
     return {
         "block_id": record.block_id,
         "filename_real": record.filename_real,
         "label": record.label,
         "deleted": bool(record.deleted),
-        "versiones": versiones,
+        "versiones": versions,
     }
 
 
 def report_view(report) -> dict:
-    """Reporte de revision (06, seccion 4, panel derecho)."""
+    """Review report (right panel)."""
     kept = {}
-    for categoria in sorted(report.kept or {}):
-        kept[categoria] = list(report.kept[categoria])
+    for category in sorted(report.kept or {}):
+        kept[category] = list(report.kept[category])
     return {
         "kept": kept,
         "strings_total": report.strings_total,
@@ -347,82 +349,82 @@ def report_view(report) -> dict:
     }
 
 
-def send_result_view(resultado) -> dict:
-    """SendResult serializado (10, seccion 4)."""
+def send_result_view(result) -> dict:
+    """Serialized SendResult."""
     return {
-        "ok": bool(resultado.ok),
-        "report": report_view(resultado.report),
-        "written": list(resultado.written),
-        "unchanged": list(resultado.unchanged),
-        "conflicts": [dict(c) for c in resultado.conflicts],
-        "starter_message": resultado.starter_message,
-        "error": resultado.error,
+        "ok": bool(result.ok),
+        "report": report_view(result.report),
+        "written": list(result.written),
+        "unchanged": list(result.unchanged),
+        "conflicts": [dict(c) for c in result.conflicts],
+        "starter_message": result.starter_message,
+        "error": result.error,
     }
 
 
-def collect_view(resultado) -> dict:
-    """CollectResult serializado (10, seccion 5)."""
+def collect_view(result) -> dict:
+    """Serialized CollectResult."""
     return {
         "files": [
             {
-                "status": cambio.status,
-                "block_id": cambio.block_id,
-                "name_real": cambio.name_real,
-                "name_alias": cambio.name_alias,
-                "diff": cambio.diff,
-                "after_real": cambio.after_real,
+                "status": change.status,
+                "block_id": change.block_id,
+                "name_real": change.name_real,
+                "name_alias": change.name_alias,
+                "diff": change.diff,
+                "after_real": change.after_real,
             }
-            for cambio in resultado.files
+            for change in result.files
         ],
-        "notes": resultado.notes,
-        "requests": list(resultado.requests),
-        "new_names": dict(resultado.new_names or {}),
-        "unknown_aliases": list(resultado.unknown_aliases),
-        "suspicious": [dict(item) for item in resultado.suspicious],
-        "warnings": list(resultado.warnings),
+        "notes": result.notes,
+        "requests": list(result.requests),
+        "new_names": dict(result.new_names or {}),
+        "unknown_aliases": list(result.unknown_aliases),
+        "suspicious": [dict(item) for item in result.suspicious],
+        "warnings": list(result.warnings),
     }
 
 
-def preview_view(resultado) -> dict:
-    """Resultado de previsualizar (06, seccion 4): el texto final, el
-    reporte y los conflictos, sin efectos en el chat."""
+def preview_view(result) -> dict:
+    """Result of previewing: the final text, the report and the
+    conflicts, with no effects on the chat."""
     return {
-        "ok": bool(resultado.ok),
-        "markdown": resultado.prompt_md,
-        "report": report_view(resultado.report),
-        "conflicts": [dict(c) for c in resultado.conflicts],
-        "error": resultado.error,
-        "bloquea": bool(resultado.bloquea),
+        "ok": bool(result.ok),
+        "markdown": result.prompt_md,
+        "report": report_view(result.report),
+        "conflicts": [dict(c) for c in result.conflicts],
+        "error": result.error,
+        "bloquea": bool(result.bloquea),
     }
 
 
-def api_preview_view(resultado) -> dict:
-    """Vista previa del modo api: el texto exacto de los mensajes."""
+def api_preview_view(result) -> dict:
+    """Api mode preview: the exact text of the messages."""
     return {
-        "ok": bool(resultado.ok),
-        "markdown": resultado.texto,
-        "sistema": resultado.sistema,
-        "mensajes": [dict(m) for m in resultado.mensajes],
-        "report": report_view(resultado.report),
+        "ok": bool(result.ok),
+        "markdown": result.texto,
+        "sistema": result.sistema,
+        "mensajes": [dict(m) for m in result.mensajes],
+        "report": report_view(result.report),
         "conflicts": [],
-        "error": resultado.error,
-        "bloquea": bool(resultado.bloquea),
+        "error": result.error,
+        "bloquea": bool(result.bloquea),
     }
 
 
-def api_result_view(resultado) -> dict:
-    """Resultado de enviar o reconstruir en modo api (sin la API key)."""
+def api_result_view(result) -> dict:
+    """Result of sending or rebuilding in api mode (without the API key)."""
     return {
-        "ok": bool(resultado.ok),
-        "report": report_view(resultado.report),
+        "ok": bool(result.ok),
+        "report": report_view(result.report),
         "written": [],
         "unchanged": [],
         "conflicts": [],
         "starter_message": "",
-        "error": resultado.error,
-        "proveedor": resultado.proveedor,
-        "modelo": resultado.modelo,
-        "respuesta": resultado.respuesta,
-        "tokens": resultado.tokens,
-        "tokens_resumen": resultado.tokens_resumen,
+        "error": result.error,
+        "proveedor": result.proveedor,
+        "modelo": result.modelo,
+        "respuesta": result.respuesta,
+        "tokens": result.tokens,
+        "tokens_resumen": result.tokens_resumen,
     }

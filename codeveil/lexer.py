@@ -1,10 +1,10 @@
-"""Lexer sin perdida para fragmentos Kotlin.
+"""Lossless lexer for Kotlin fragments.
 
-Tipos de token: WS, COMMENT, STRING, CHAR, IDENT, NUMBER, PUNCT.
+Token types: WS, COMMENT, STRING, CHAR, IDENT, NUMBER, PUNCT.
 
-Invariante: "".join(t.text for t in tokenize(s)) == s para CUALQUIER s,
-incluso invalido. Lo que no se reconoce se emite como PUNCT de un caracter.
-Nunca lanza excepcion.
+Invariant: "".join(t.text for t in tokenize(s)) == s for ANY s, even
+invalid. Whatever is not recognized is emitted as a one-character PUNCT.
+It never raises.
 """
 
 from __future__ import annotations
@@ -27,14 +27,14 @@ NUMBER_SUFFIXES = "LuUfF"
 
 @dataclass(frozen=True)
 class Token:
-    """Un token del lexer: tipo y texto exacto del original."""
+    """A lexer token: type and exact text of the original."""
 
     type: str
     text: str
 
 
 def tokenize(source: str) -> list:
-    """Tokeniza source sin perdida y sin lanzar excepciones."""
+    """Tokenize source losslessly and without raising."""
     tokens = []
     position = 0
     length = len(source)
@@ -45,7 +45,7 @@ def tokenize(source: str) -> list:
 
 
 def _next_token(source: str, position: int):
-    """Produce el token que empieza en position y la posicion siguiente."""
+    """Produce the token starting at position and the next position."""
     char = source[position]
     if char in WS_CHARS:
         end = _skip_whitespace(source, position)
@@ -87,7 +87,7 @@ def _skip_whitespace(source: str, start: int) -> int:
 
 
 def _skip_line_comment(source: str, start: int) -> int:
-    """El comentario llega hasta antes del salto de linea (sin incluirlo)."""
+    """The comment runs up to the line break (not including it)."""
     end = source.find("\n", start + 2)
     if end == -1:
         return len(source)
@@ -95,7 +95,7 @@ def _skip_line_comment(source: str, start: int) -> int:
 
 
 def _skip_block_comment(source: str, start: int) -> int:
-    """Comentario de bloque con anidamiento; sin cierre llega al final."""
+    """Nested block comment; unterminated it runs to the end."""
     length = len(source)
     depth = 1
     position = start + 2
@@ -112,14 +112,14 @@ def _skip_block_comment(source: str, start: int) -> int:
 
 
 def _skip_string(source: str, start: int) -> int:
-    """Despacha entre string normal y string raw."""
+    """Dispatch between a normal string and a raw string."""
     if source.startswith('"""', start):
         return _skip_raw_string(source, start)
     return _skip_normal_string(source, start)
 
 
 def _skip_normal_string(source: str, start: int) -> int:
-    """String normal: no cruza salto de linea salvo dentro de ${ }."""
+    """Normal string: does not cross a line break except inside ${ }."""
     length = len(source)
     position = start + 1
     while position < length:
@@ -141,8 +141,8 @@ def _skip_normal_string(source: str, start: int) -> int:
 
 
 def _skip_raw_string(source: str, start: int) -> int:
-    """String raw: hasta el siguiente \"\"\" fuera de ${ }; el cierre se lleva
-    todas las comillas seguidas extra."""
+    """Raw string: up to the next \"\"\" outside ${ }; the closing takes
+    all the extra consecutive quotes."""
     length = len(source)
     position = start + 3
     while position < length:
@@ -159,9 +159,9 @@ def _skip_raw_string(source: str, start: int) -> int:
 
 
 def _skip_template(source: str, start: int) -> int:
-    """start apunta justo despues de "${". Cuenta llaves y salta literales
-    anidados. Devuelve la posicion posterior a la llave que cierra, o el
-    final del texto si nunca cierra."""
+    """start points right after "${". Counts braces and skips nested
+    literals. Returns the position after the closing brace, or the end of
+    the text if it never closes."""
     length = len(source)
     depth = 1
     position = start
@@ -186,8 +186,8 @@ def _skip_template(source: str, start: int) -> int:
 
 
 def _skip_char_literal(source: str, start: int):
-    """Devuelve la posicion posterior al CHAR, o None si no cierra en la
-    misma linea."""
+    """Return the position after the CHAR, or None if it does not close on
+    the same line."""
     length = len(source)
     if start + 1 >= length:
         return None
@@ -203,7 +203,7 @@ def _skip_char_literal(source: str, start: int):
 
 
 def _skip_backtick_ident(source: str, start: int):
-    """IDENT entre backticks, sin saltos de linea. None si no cierra."""
+    """IDENT between backticks, without line breaks. None if it does not close."""
     length = len(source)
     position = start + 1
     while position < length:

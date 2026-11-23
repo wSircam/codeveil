@@ -18,8 +18,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import ajustes_key, lenguajes
-from .lenguajes import perfiles
+from . import ajustes_key, languages
+from .languages import profiles
 from .api import preview_turn_api, send_turn_api
 from .bautizo import bautizar
 from .carpeta import Fragment, collect_changes, preview_turn, send_turn
@@ -44,7 +44,7 @@ from .titulo import AutoTitle
 from .views import (
     api_preview_view,
     api_result_view,
-    bloque_view,
+    block_view,
     chat_view,
     collect_view,
     config_view,
@@ -171,9 +171,9 @@ class Application:
         datos = config_view(self.config)
         datos["terminos_txt"] = self.terminos_precargados()
         datos["usuario_txt"] = self.usuario_nombres()
-        datos["lenguajes"] = lenguajes.para_config()
-        datos["perfiles"] = perfiles.para_config()
-        datos["perfil_por_defecto"] = perfiles.DEFECTO
+        datos["lenguajes"] = languages.for_config()
+        datos["perfiles"] = profiles.for_config()
+        datos["perfil_por_defecto"] = profiles.DEFAULT
         for proveedor in datos["proveedores"]:
             # Solo un booleano: la key nunca sale (ni parte de ella).
             proveedor["key_configurada"] = self.key_configurada(proveedor["nombre"])
@@ -428,7 +428,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             if bloque is not None:
                 validate_id(bloque.group(1))
                 chat = self.app.store.load(bloque.group(1))
-                return self._json(200, bloque_view(chat, bloque.group(2)))
+                return self._json(200, block_view(chat, bloque.group(2)))
             if ruta.startswith("/api/chats/"):
                 chat_id, accion = self._partes(ruta)
                 if accion == "titulo":

@@ -1,0 +1,3 @@
+# Example team list: neutral conventions, no domain names.
+BaseViewModel
+UiState

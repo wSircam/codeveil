@@ -1,4 +1,4 @@
-# Tipos y funciones de la stdlib de Kotlin y coroutines.
+# Types and functions of the Kotlin stdlib and coroutines.
 all
 also
 Any
