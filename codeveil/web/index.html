@@ -136,6 +136,8 @@
   </main>
 
   <aside id="panel-derecho" class="zona zona-panel" aria-label="Vista previa y revision">
+    <div id="panel-asa" class="panel-asa" role="separator" aria-orientation="vertical"
+      aria-label="Cambiar ancho del panel" tabindex="0"></div>
     <div id="panel-previa" class="tarjeta panel-previa" hidden>
       <h3>Vista previa del envio</h3>
       <p id="previa-nota" class="nota"></p>
@@ -144,7 +146,7 @@
         <input type="checkbox" id="casilla-riesgo"> Entiendo el riesgo
       </label>
       <h4>Texto final que va a la IA</h4>
-      <pre id="previa-texto" class="mono bloque-texto" tabindex="0"></pre>
+      <div id="previa-segmentos" class="previa-segmentos"></div>
       <h4>Revision del envio</h4>
       <div id="previa-revision" class="revision"></div>
       <h4>Buscador de terminos sensibles</h4>

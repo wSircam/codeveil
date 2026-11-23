@@ -50,7 +50,8 @@ async function revisar() {
   $("panel-derecho").scrollTo({ top: 0 });
   $("previa-nota").textContent =
     "Texto final que se le mandara a la IA, ya ofuscado. Revisalo antes de enviar.";
-  $("previa-texto").textContent = datos.markdown || "";
+  estado.previaTexto = datos.markdown || "";
+  renderSegmentos(datos);
   renderRevision(datos.report, "previa-revision");
   precargarTerminos();
   buscarTerminos();
@@ -74,6 +75,41 @@ async function revisar() {
   }
 }
 
+/* Segmentos del texto final: header (system, igual siempre), mensajes
+   previos y mensaje nuevo (el ultimo). Sin lista de mensajes (modo
+   carpeta) todo va como mensaje nuevo. Pura: [{clave, titulo, texto, abierto}]. */
+function segmentosPrevia(datos) {
+  var mensajes = datos.mensajes || [];
+  if (!mensajes.length) {
+    return [{ clave: "nuevo", titulo: "mensaje nuevo", texto: datos.markdown || "", abierto: true }];
+  }
+  var previos = mensajes.slice(0, -1).map(function (m) {
+    return "=== " + m.role + " ===\n" + m.content;
+  }).join("\n\n");
+  var ultimo = mensajes[mensajes.length - 1];
+  var segmentos = [{ clave: "header", titulo: "header", texto: datos.sistema || "", abierto: false }];
+  if (previos) {
+    segmentos.push({ clave: "previos", titulo: "mensajes previos", texto: previos, abierto: false });
+  }
+  segmentos.push({ clave: "nuevo", titulo: "mensaje nuevo", texto: ultimo.content || "", abierto: true });
+  return segmentos;
+}
+
+function renderSegmentos(datos) {
+  var contenedor = $("previa-segmentos");
+  contenedor.textContent = "";
+  segmentosPrevia(datos).forEach(function (seg) {
+    var detalle = crear("details", "", "previa-segmento");
+    detalle.open = seg.abierto;
+    var resumen = crear("summary", "", "previa-resumen");
+    resumen.appendChild(crear("span", "<" + seg.titulo + ">", "mono"));
+    resumen.appendChild(crear("span", formatearMiles(seg.texto.length) + " car.", "nota previa-conteo"));
+    detalle.appendChild(resumen);
+    detalle.appendChild(crear("pre", seg.texto, "mono bloque-texto"));
+    contenedor.appendChild(detalle);
+  });
+}
+
 function precargarTerminos() {
   var chat = estado.chat;
   var terminos = [];
@@ -89,7 +125,7 @@ function precargarTerminos() {
 function buscarTerminos() {
   var lista = $("previa-coincidencias");
   lista.textContent = "";
-  var texto = $("previa-texto").textContent;
+  var texto = estado.previaTexto || "";
   if (!texto) { return; }
   var minusculas = texto.toLowerCase();
   var total = 0;

@@ -342,3 +342,63 @@ function listaPlegable(panel, titulo, items) {
   detalles.appendChild(ul);
   panel.appendChild(detalles);
 }
+
+/* ------------------------------------------------------------------ */
+/* Ancho del panel derecho: se arrastra el borde y se recuerda         */
+/* ------------------------------------------------------------------ */
+
+var CLAVE_ANCHO_PANEL = "codeveil.panel.ancho";
+var ANCHO_PANEL_MIN = 300;
+
+/* Ancho valido (pura): entre el minimo y la mitad de la ventana. */
+function acotarAnchoPanel(ancho, ventana) {
+  var maximo = Math.max(ANCHO_PANEL_MIN, Math.floor(ventana / 2));
+  return Math.min(maximo, Math.max(ANCHO_PANEL_MIN, Math.round(ancho)));
+}
+
+function iniciarAnchoPanel() {
+  var asa = $("panel-asa");
+  var layout = document.querySelector(".layout");
+  var actual = 0;
+  var guardado = 0;
+  try { guardado = Number(window.localStorage.getItem(CLAVE_ANCHO_PANEL)) || 0; } catch (error) { guardado = 0; }
+  var fijar = function (ancho, guardar) {
+    actual = acotarAnchoPanel(ancho, window.innerWidth);
+    layout.style.setProperty("--ancho-panel-elegido", actual + "px");
+    if (guardar) {
+      try { window.localStorage.setItem(CLAVE_ANCHO_PANEL, String(actual)); } catch (error) { /* opcional */ }
+    }
+  };
+  if (guardado) { fijar(guardado, false); }
+  var anchoVigente = function () { return actual || $("panel-derecho").getBoundingClientRect().width; };
+  asa.addEventListener("pointerdown", function (evento) {
+    evento.preventDefault();
+    asa.setPointerCapture(evento.pointerId);
+    document.body.classList.add("redimensionando");
+    var inicioX = evento.clientX;
+    var inicioAncho = anchoVigente();
+    var mover = function (e) { fijar(inicioAncho + (inicioX - e.clientX), false); };
+    var soltar = function () {
+      asa.removeEventListener("pointermove", mover);
+      asa.removeEventListener("pointerup", soltar);
+      asa.removeEventListener("pointercancel", soltar);
+      document.body.classList.remove("redimensionando");
+      fijar(actual, true);
+    };
+    asa.addEventListener("pointermove", mover);
+    asa.addEventListener("pointerup", soltar);
+    asa.addEventListener("pointercancel", soltar);
+  });
+  asa.addEventListener("keydown", function (evento) {
+    var paso = evento.key === "ArrowLeft" ? 20 : evento.key === "ArrowRight" ? -20 : 0;
+    if (!paso) { return; }
+    evento.preventDefault();
+    fijar(anchoVigente() + paso, true);
+  });
+  // Doble clic: vuelve al ancho por defecto.
+  asa.addEventListener("dblclick", function () {
+    actual = 0;
+    layout.style.removeProperty("--ancho-panel-elegido");
+    try { window.localStorage.removeItem(CLAVE_ANCHO_PANEL); } catch (error) { /* opcional */ }
+  });
+}

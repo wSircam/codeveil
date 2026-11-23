@@ -61,7 +61,7 @@ function iniciar() {
   iniciarArranque();
   $("btn-volver-editar").addEventListener("click", ocultarPrevia);
   $("btn-copiar-texto").addEventListener("click", function () {
-    copiarConAviso($("btn-copiar-texto"), $("previa-texto").textContent);
+    copiarConAviso($("btn-copiar-texto"), estado.previaTexto || "");
   });
   $("previa-terminos").addEventListener("input", buscarTerminos);
 
@@ -134,6 +134,7 @@ function iniciarColumnas() {
   $("btn-menu").addEventListener("click", function () { cuerpo.toggle("menu-oculto"); });
   $("btn-panel").addEventListener("click", function () { cuerpo.toggle("panel-oculto"); });
   cuerpo.add("panel-oculto");
+  iniciarAnchoPanel();
   if (coincide(ANGOSTO_MENU)) { cuerpo.add("menu-oculto"); }
   sincronizarColumnas();
   // Cualquier cambio de clase (botones, revisar(), cerrarFlotantes) pasa por aca.
