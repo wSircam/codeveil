@@ -9,6 +9,7 @@ var estado = {
   // Vista del menu lateral: "lista" (chats) o "contexto" (del chat abierto).
   vistaMenu: "lista",
   fragmentos: [],
+  images: [], // pegadas o adjuntadas; solo en memoria (ver images.js)
   ultimoEnvio: null,
   // Revision sin guardar por id de chat (Revisar o envio fallido); la
   // guardada del ultimo envio llega en chat.ultima_revision.

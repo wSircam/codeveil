@@ -28,7 +28,6 @@ function iniciar() {
   $("btn-borrar-cerrar").addEventListener("click", cerrarDialogoBorrar);
 
   /* Snippets: dialogo flotante y chips. */
-  $("btn-agregar").addEventListener("click", function () { abrirDialogoFragmento(null); });
   $("btn-frag-listo").addEventListener("click", guardarFragmento);
   $("btn-frag-quitar").addEventListener("click", function () {
     if (fragEditando) { quitarFragmento(fragEditando); }

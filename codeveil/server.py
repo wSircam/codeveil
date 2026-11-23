@@ -68,6 +68,7 @@ ESTATICOS = {
     "core.js": "text/javascript; charset=utf-8",
     "perfiles.js": "text/javascript; charset=utf-8",
     "menu.js": "text/javascript; charset=utf-8",
+    "images.js": "text/javascript; charset=utf-8",
     "chats.js": "text/javascript; charset=utf-8",
     "titulo.js": "text/javascript; charset=utf-8",
     "archivados.js": "text/javascript; charset=utf-8",
