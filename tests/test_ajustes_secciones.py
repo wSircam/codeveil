@@ -15,7 +15,7 @@ from html.parser import HTMLParser
 
 from codeveil.server import ESTATICOS, WEB_DIR
 
-SECCIONES = ("proveedores", "red", "chats", "privacidad")
+SECCIONES = ("proveedores", "red", "chats", "appearance", "privacidad")
 NODE = shutil.which("node")
 
 

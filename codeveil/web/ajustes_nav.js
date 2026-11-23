@@ -6,7 +6,7 @@
    cerrar solo aparece si hay una tarjeta de proveedor o de modelo
    abierta con cambios (ajustes_prov.js). */
 
-var SECCIONES_AJUSTES = ["proveedores", "red", "chats", "privacidad"];
+var SECCIONES_AJUSTES = ["proveedores", "red", "chats", "appearance", "privacidad"];
 var CLAVE_SECCION_AJUSTES = "codeveil.ajustes.seccion";
 var CLAVE_TAMANO_AJUSTES = "codeveil.ajustes.tamano";
 var TAMANO_MIN_AJUSTES = { ancho: 520, alto: 420 };
