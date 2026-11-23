@@ -7,8 +7,8 @@ import contextlib
 import unittest
 from unittest import mock
 
-from ofuscador import VERSION
-from ofuscador.__main__ import main
+from codeveil import VERSION
+from codeveil.__main__ import main
 
 
 class TestVersion(unittest.TestCase):

@@ -3,7 +3,7 @@
 Movido desde obfuscate.py en la etapa 9. Las keywords que abren una
 sentencia (package/import en Kotlin, import en Swift), el primer
 segmento que se deja y si un import se conserva por la allowlist salen
-de la definicion del lenguaje (ofuscador/lenguajes).
+de la definicion del lenguaje (codeveil/lenguajes).
 """
 
 from __future__ import annotations

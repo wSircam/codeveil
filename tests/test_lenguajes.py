@@ -10,17 +10,17 @@ import re
 import tempfile
 import unittest
 
-from ofuscador import lenguajes
-from ofuscador.allowlist import Allowlist
-from ofuscador.api import preview_turn_api
-from ofuscador.carpeta import Fragment
-from ofuscador.chats import ChatError, ChatStore
-from ofuscador.checks import check_allowlist
-from ofuscador.obfuscate import Block, InputDoc, obfuscate
-from ofuscador.report import check_roundtrip
-from ofuscador.respuesta import restaurar
-from ofuscador.server import crear_servidor
-from ofuscador.textproc import Options
+from codeveil import lenguajes
+from codeveil.allowlist import Allowlist
+from codeveil.api import preview_turn_api
+from codeveil.carpeta import Fragment
+from codeveil.chats import ChatError, ChatStore
+from codeveil.checks import check_allowlist
+from codeveil.obfuscate import Block, InputDoc, obfuscate
+from codeveil.report import check_roundtrip
+from codeveil.respuesta import restaurar
+from codeveil.server import crear_servidor
+from codeveil.textproc import Options
 
 FIXTURES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 # Nombres declarados en Swift (tipos, funciones, propiedades y casos).

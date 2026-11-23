@@ -1,6 +1,6 @@
 """Ajustes editables desde la pagina (06, seccion 3; 10, seccion 3).
 
-Valida y guarda en OFUSCADOR_HOME/config.json SOLO las claves que la
+Valida y guarda en CODEVEIL_HOME/config.json SOLO las claves que la
 pagina puede cambiar (providers, default_model, timeout,
 chat_archive_after_days, chat_delete_after_archived_days) y las listas personales terminos.txt y
 usuario.txt. Todo lo demas de config.json (workspace_root, ai_root,

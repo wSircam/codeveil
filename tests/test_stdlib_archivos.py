@@ -5,10 +5,10 @@ from __future__ import annotations
 import re
 import unittest
 
-from ofuscador.mapping import Mapping
-from ofuscador.obfuscate import Block, InputDoc, obfuscate
-from ofuscador.restore import restore_filename
-from ofuscador.textproc import Options
+from codeveil.mapping import Mapping
+from codeveil.obfuscate import Block, InputDoc, obfuscate
+from codeveil.restore import restore_filename
+from codeveil.textproc import Options
 
 CODIGO = """package com.game.unwitnessed.engine
 import kotlinx.coroutines.*
@@ -66,7 +66,7 @@ class TestStdlibConservada(unittest.TestCase):
         self.assertNotIn("LanternManager", self.res.doc.prompt)
 
     def test_tanda_de_stdlib_en_la_allowlist(self):
-        from ofuscador.allowlist import Allowlist
+        from codeveil.allowlist import Allowlist
 
         allow = Allowlist.load_default()
         for nombre in ("addAll", "removeAll", "clear", "isFinite", "isInfinite",

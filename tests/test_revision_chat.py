@@ -5,13 +5,13 @@ import json
 import os
 import unittest
 
-from ofuscador.api import MAX_ITEMS_REVISION, _revision_guardada
-from ofuscador.textproc import Report
-from ofuscador.views import chat_view
+from codeveil.api import MAX_ITEMS_REVISION, _revision_guardada
+from codeveil.textproc import Report
+from codeveil.views import chat_view
 
 from test_api import BaseApi
 
-WEB = os.path.join(os.path.dirname(__file__), "..", "ofuscador", "web")
+WEB = os.path.join(os.path.dirname(__file__), "..", "codeveil", "web")
 
 
 def leer_web(nombre):

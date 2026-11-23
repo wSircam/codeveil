@@ -57,7 +57,7 @@ MAX_BODY = 5 * 1024 * 1024
 # Un cuerpo demasiado grande se lee y descarta hasta este tope antes de
 # responder 413, para que el cliente reciba la respuesta y no un reset.
 MAX_DESCARTE = 64 * 1024 * 1024
-TOKEN_MARK = "__OFUSCADOR_TOKEN__"
+TOKEN_MARK = "__CODEVEIL_TOKEN__"
 # GET /api/chats/<id>/bloques/<block_id>: versiones de un fragmento.
 BLOQUE_RE = re.compile(r"^/api/chats/([^/]+)/bloques/(b[0-9]{1,6})$")
 # POST /api/chats/nuevo/<accion>: chat en borrador (todavia no existe en
@@ -158,11 +158,11 @@ class Aplicacion:
         return str(self.config.get("workspace_root") or "")
 
     def terminos_precargados(self) -> list:
-        """Terminos personales de OFUSCADOR_HOME/terminos.txt."""
+        """Terminos personales de CODEVEIL_HOME/terminos.txt."""
         return _leer_lista(Path(self.home) / "terminos.txt")
 
     def usuario_nombres(self) -> list:
-        """Nombres personales de OFUSCADOR_HOME/usuario.txt."""
+        """Nombres personales de CODEVEIL_HOME/usuario.txt."""
         return _leer_lista(Path(self.home) / "usuario.txt")
 
     def config_json(self) -> dict:
@@ -265,7 +265,7 @@ class FlujoEnVivo:
 class Manejador(BaseHTTPRequestHandler):
     """Atiende GET, POST y DELETE con la seguridad de 06, seccion 2."""
 
-    server_version = "ofuscador"
+    server_version = "codeveil"
 
     # No-op: nunca se imprimen cuerpos, codigo ni nombres (06, seccion 1).
     def log_message(self, formato, *argumentos):

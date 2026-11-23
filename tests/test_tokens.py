@@ -8,10 +8,10 @@ import unittest
 
 from types import SimpleNamespace
 
-from ofuscador.chats import Turn
-from ofuscador.proveedor import extraer_uso
-from ofuscador.server import WEB_DIR
-from ofuscador.views import api_result_view, chat_view, tokens_chat
+from codeveil.chats import Turn
+from codeveil.proveedor import extraer_uso
+from codeveil.server import WEB_DIR
+from codeveil.views import api_result_view, chat_view, tokens_chat
 
 from test_api import BaseApi
 

@@ -6,13 +6,13 @@ import os
 import tempfile
 import unittest
 
-from ofuscador.allowlist import Allowlist
+from codeveil.allowlist import Allowlist
 
 
 def _repo_data_dir() -> str:
     return os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        "ofuscador",
+        "codeveil",
         "data",
     )
 

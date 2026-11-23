@@ -6,7 +6,7 @@ luego force_obfuscate, luego los nombres NEW_, luego las listas, luego los
 nombres cortos.
 
 Las listas base son por lenguaje (data/base/<lenguaje>/, ver
-ofuscador/lenguajes). Una Allowlist tiene lenguajes activos: solo sus
+codeveil/lenguajes). Una Allowlist tiene lenguajes activos: solo sus
 listas base cuentan. Sin lenguajes explicitos el activo es Kotlin;
 obfuscate activa los lenguajes de los bloques del envio (todos juntos,
 para que un nombre tenga una sola decision en todo el envio).

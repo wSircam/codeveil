@@ -2,7 +2,7 @@
 collect_changes, new_names_pending, conflictos, atomicidad, historial y
 recorrido completo.
 
-Se usan directorios temporales para OFUSCADOR_HOME y workspace_root y
+Se usan directorios temporales para CODEVEIL_HOME y workspace_root y
 se simula a la IA editando archivos con Python.
 """
 
@@ -13,10 +13,10 @@ import tempfile
 import unittest
 from unittest import mock
 
-from ofuscador.carpeta import Fragment, collect_changes, new_names_pending, send_turn
-from ofuscador.chats import ChatError, ChatStore
-from ofuscador.template import load_folder_instructions
-from ofuscador.textproc import Options
+from codeveil.carpeta import Fragment, collect_changes, new_names_pending, send_turn
+from codeveil.chats import ChatError, ChatStore
+from codeveil.template import load_folder_instructions
+from codeveil.textproc import Options
 
 GOLDEN_PROMPT = (
     "`buscarLibros` en LibroRepository llama a `LibroApi.buscar`. "
@@ -95,7 +95,7 @@ class CarpetaBase(unittest.TestCase):
         self.base = self._tmp.name
         self.home = os.path.join(self.base, "home")
         self.ia_root = os.path.join(self.base, "ia")
-        self.workspace = os.path.join(self.ia_root, "ofuscador")
+        self.workspace = os.path.join(self.ia_root, "codeveil")
         os.makedirs(self.home)
         os.makedirs(self.ia_root)
         self.store = ChatStore(self.home)
@@ -145,9 +145,9 @@ class TestPrimerEnvio(CarpetaBase):
             self.assertTrue(os.path.isfile(os.path.join(ws, name)), name)
         self.assertEqual(leer_archivo(os.path.join(ws, "Cls1.kt")), OBF_BLOQUE_1)
         self.assertEqual(leer_archivo(os.path.join(ws, "Cls2.kt")), OBF_BLOQUE_2)
-        self.assertTrue(os.path.isfile(os.path.join(ws, ".ofuscador-chat")))
+        self.assertTrue(os.path.isfile(os.path.join(ws, ".codeveil-chat")))
         self.assertEqual(
-            leer_archivo(os.path.join(ws, ".ofuscador-chat")).strip(), self.chat.id
+            leer_archivo(os.path.join(ws, ".codeveil-chat")).strip(), self.chat.id
         )
         for name in os.listdir(ws):
             with open(os.path.join(ws, name), "rb") as handle:
@@ -361,7 +361,7 @@ class TestAtomicidad(CarpetaBase):
             "api.buscar(titulo)", "api.buscar(titulo, titulo)"
         )
         with mock.patch(
-            "ofuscador.carpeta.check_roundtrip",
+            "codeveil.carpeta.check_roundtrip",
             return_value=(
                 "error de ida y vuelta: primer token distinto en la"
                 " posicion 1 (tipo IDENT)"
@@ -541,7 +541,7 @@ class TestRecorridoCompleto(CarpetaBase):
             ],
         )
         self.assertTrue(result.ok)
-        ws = os.path.join(self.ia_root, "ofuscador", self.chat.id)
+        ws = os.path.join(self.ia_root, "codeveil", self.chat.id)
         escribir_archivo(
             os.path.join(ws, "RESPUESTA.md"),
             "## Notas\nCambio listo en Cls1.\n\n## Pedidos\n- Nada por ahora.\n",
@@ -566,9 +566,9 @@ class TestEscaneoPlainWords(unittest.TestCase):
     def _scan(self, text, plain):
         from types import SimpleNamespace
 
-        from ofuscador.carpeta import _scan_written_text
-        from ofuscador.mapping import Mapping
-        from ofuscador.textproc import Report
+        from codeveil.carpeta import _scan_written_text
+        from codeveil.mapping import Mapping
+        from codeveil.textproc import Report
 
         mapping = Mapping()
         mapping.ensure_symbol("Pagos", "Cls")

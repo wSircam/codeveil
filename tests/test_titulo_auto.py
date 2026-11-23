@@ -22,11 +22,11 @@ from test_api import (  # noqa: E402
 )
 from test_api_servidor import ENTRADA, BaseServidorApi  # noqa: E402
 
-from ofuscador import titulo as modulo_titulo  # noqa: E402
-from ofuscador.api import send_turn_api  # noqa: E402
-from ofuscador.carpeta import Fragment  # noqa: E402
-from ofuscador.titulo import MAX_TITULO, TituloAuto, limpiar_titulo  # noqa: E402
-from ofuscador.views import chat_view  # noqa: E402
+from codeveil import titulo as modulo_titulo  # noqa: E402
+from codeveil.api import send_turn_api  # noqa: E402
+from codeveil.carpeta import Fragment  # noqa: E402
+from codeveil.titulo import MAX_TITULO, TituloAuto, limpiar_titulo  # noqa: E402
+from codeveil.views import chat_view  # noqa: E402
 
 INICIO_TITULO = "Escribe un titulo corto"
 

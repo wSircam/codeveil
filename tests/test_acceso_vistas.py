@@ -13,14 +13,14 @@ import tempfile
 import unittest
 from unittest import mock
 
-from ofuscador import lenguajes
-from ofuscador.android import acceso_vistas
-from ofuscador.android.acceso_vistas import view_binding as vb
-from ofuscador.mapping import Mapping
-from ofuscador.obfuscate import Block, InputDoc, obfuscate
-from ofuscador.report import check_roundtrip
-from ofuscador.restore import restore_code, restore_prose
-from ofuscador.textproc import Options
+from codeveil import lenguajes
+from codeveil.android import acceso_vistas
+from codeveil.android.acceso_vistas import view_binding as vb
+from codeveil.mapping import Mapping
+from codeveil.obfuscate import Block, InputDoc, obfuscate
+from codeveil.report import check_roundtrip
+from codeveil.restore import restore_code, restore_prose
+from codeveil.textproc import Options
 
 ANDROID_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "android")
 KOTLIN = lenguajes.por_id("kotlin")
@@ -36,7 +36,7 @@ def _ofuscar(bloques, prompt="", mapping=None):
 
 
 class _ConHome(unittest.TestCase):
-    """OFUSCADOR_HOME temporal con un config.json opcional."""
+    """CODEVEIL_HOME temporal con un config.json opcional."""
 
     config = None
 
@@ -45,7 +45,7 @@ class _ConHome(unittest.TestCase):
         if self.config is not None:
             with open(os.path.join(self.home.name, "config.json"), "w", encoding="utf-8") as archivo:
                 json.dump(self.config, archivo)
-        self.patch = mock.patch.dict(os.environ, {"OFUSCADOR_HOME": self.home.name})
+        self.patch = mock.patch.dict(os.environ, {"CODEVEIL_HOME": self.home.name})
         self.patch.start()
 
     def tearDown(self):

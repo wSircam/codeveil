@@ -9,8 +9,8 @@ import os
 import random
 import unittest
 
-from ofuscador import lenguajes
-from ofuscador.lenguajes.xml_lexer import TOKEN_CDATA, TOKEN_DECL, TOKEN_TEXT, tokenize
+from codeveil import lenguajes
+from codeveil.lenguajes.xml_lexer import TOKEN_CDATA, TOKEN_DECL, TOKEN_TEXT, tokenize
 
 ANDROID_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "android")
 PIEZAS = (

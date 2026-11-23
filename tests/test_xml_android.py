@@ -1,7 +1,7 @@
 """Tests de XML de Android y R.<tipo>.<nombre> (etapa 11, 04_I).
 
 Fixtures ficticios de una tienda de mascotas (tests/fixtures/android).
-OFUSCADOR_HOME apunta a una carpeta temporal vacia: todos los plugins
+CODEVEIL_HOME apunta a una carpeta temporal vacia: todos los plugins
 de acceso a vistas activos.
 """
 
@@ -14,16 +14,16 @@ import tempfile
 import unittest
 from unittest import mock
 
-from ofuscador import lenguajes
-from ofuscador.api import preview_turn_api
-from ofuscador.carpeta import Fragment
-from ofuscador.chats import ChatStore, Turn
-from ofuscador.mapping import Mapping
-from ofuscador.obfuscate import Block, InputDoc, obfuscate
-from ofuscador.report import check_roundtrip, network_findings
-from ofuscador.respuesta import nuevos_en_respuestas, restaurar
-from ofuscador.restore import restore_code, restore_filename
-from ofuscador.textproc import Options
+from codeveil import lenguajes
+from codeveil.api import preview_turn_api
+from codeveil.carpeta import Fragment
+from codeveil.chats import ChatStore, Turn
+from codeveil.mapping import Mapping
+from codeveil.obfuscate import Block, InputDoc, obfuscate
+from codeveil.report import check_roundtrip, network_findings
+from codeveil.respuesta import nuevos_en_respuestas, restaurar
+from codeveil.restore import restore_code, restore_filename
+from codeveil.textproc import Options
 
 ANDROID_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "android")
 XML = lenguajes.por_id("xml")
@@ -42,7 +42,7 @@ _ENV = {}
 
 def setUpModule():
     _ENV["dir"] = tempfile.TemporaryDirectory()
-    _ENV["patch"] = mock.patch.dict(os.environ, {"OFUSCADOR_HOME": _ENV["dir"].name})
+    _ENV["patch"] = mock.patch.dict(os.environ, {"CODEVEIL_HOME": _ENV["dir"].name})
     _ENV["patch"].start()
 
 

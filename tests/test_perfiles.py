@@ -15,12 +15,12 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from ofuscador.api import preview_turn_api
-from ofuscador.carpeta import Fragment, _build_allowlist, preview_turn
-from ofuscador.chats import BlockRecord, Chat, ChatError, ChatStore
-from ofuscador.lenguajes import perfiles
-from ofuscador.textproc import Options
-from ofuscador.views import chat_view
+from codeveil.api import preview_turn_api
+from codeveil.carpeta import Fragment, _build_allowlist, preview_turn
+from codeveil.chats import BlockRecord, Chat, ChatError, ChatStore
+from codeveil.lenguajes import perfiles
+from codeveil.textproc import Options
+from codeveil.views import chat_view
 from test_server import ServidorBase  # noqa: E402
 
 KOTLIN = Fragment("Pago.kt", "class Pago(val destination: String)")
@@ -177,12 +177,12 @@ class Pagina(unittest.TestCase):
     """La pagina toma las extensiones del perfil del chat (perfiles.js)."""
 
     def _leer(self, nombre):
-        from ofuscador.server import WEB_DIR
+        from codeveil.server import WEB_DIR
 
         return (WEB_DIR / nombre).read_text(encoding="utf-8")
 
     def test_perfiles_js_servido_y_cargado(self):
-        from ofuscador.server import ESTATICOS
+        from codeveil.server import ESTATICOS
 
         self.assertIn("perfiles.js", ESTATICOS)
         self.assertIn('<script src="/static/perfiles.js"></script>', self._leer("index.html"))

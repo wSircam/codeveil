@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 
 from .chats import (
     ARCHIVED_MESSAGE,
+    LEGACY_MARKER_NAME,
     MARKER_NAME,
     STATUS_ACTIVE,
     BlockRecord,
@@ -566,7 +567,8 @@ def _prepare_workspace(work, workspace_path: str) -> None:
     lost = not os.path.isdir(workspace_path)
     os.makedirs(workspace_path, exist_ok=True)
     marker_path = os.path.join(workspace_path, MARKER_NAME)
-    if not os.path.exists(marker_path):
+    if not (os.path.exists(marker_path) or os.path.exists(
+            os.path.join(workspace_path, LEGACY_MARKER_NAME))):
         atomic_write_text(marker_path, work.id + "\n")
     if lost:
         for record in work.blocks:

@@ -18,8 +18,8 @@ import subprocess
 import unittest
 from html.parser import HTMLParser
 
-from ofuscador import ajustes
-from ofuscador.server import WEB_DIR
+from codeveil import ajustes
+from codeveil.server import WEB_DIR
 
 NODE = shutil.which("node")
 ARCHIVOS_AJUSTES = ("ajustes.js", "ajustes_prov.js", "ajustes_nav.js")

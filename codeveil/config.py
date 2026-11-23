@@ -1,4 +1,4 @@
-"""Configuracion: lee OFUSCADOR_HOME/config.json con valores por defecto."""
+"""Configuracion: lee CODEVEIL_HOME/config.json con valores por defecto."""
 
 from __future__ import annotations
 
@@ -14,21 +14,43 @@ DEFAULT_PORT = 8765
 DEFAULT_ARCHIVE_DAYS = 7
 DEFAULT_DELETE_DAYS = 30
 MAX_DAYS = 3650
-DEFAULT_WORKSPACE_NAME = "OfuscadorTrabajo"
+DEFAULT_WORKSPACE_NAME = "CodeveilTrabajo"
+# Nombres antiguos (el proyecto se llamaba "ofuscador"): se siguen
+# aceptando para no perder datos existentes. No renombrar ni borrar.
+LEGACY_HOME_ENV = "OFUSCADOR_HOME"
+LEGACY_HOME_NAME = ".ofuscador"
+LEGACY_WORKSPACE_NAME = "OfuscadorTrabajo"
 DEFAULT_API_TIMEOUT = 120
 
 
 def default_home() -> Path:
-    """Devuelve la carpeta de datos local (OFUSCADOR_HOME)."""
-    env_home = os.environ.get("OFUSCADOR_HOME")
+    """Devuelve la carpeta de datos local (CODEVEIL_HOME).
+
+    Orden: CODEVEIL_HOME, OFUSCADOR_HOME (legado), ~/.codeveil si existe,
+    ~/.ofuscador (legado) si existe y se usa en su sitio, ~/.codeveil.
+    """
+    env_home = os.environ.get("CODEVEIL_HOME")
     if env_home:
         return Path(env_home).expanduser()
-    return Path.home() / ".ofuscador"
+    legacy_env = os.environ.get(LEGACY_HOME_ENV)
+    if legacy_env:
+        return Path(legacy_env).expanduser()
+    nuevo = Path.home() / ".codeveil"
+    if not nuevo.exists():
+        legado = Path.home() / LEGACY_HOME_NAME
+        if legado.exists():
+            return legado
+    return nuevo
 
 
 def default_workspace_root() -> Path:
-    """Devuelve la carpeta de trabajo por defecto (fuera de OFUSCADOR_HOME)."""
-    return Path.home() / DEFAULT_WORKSPACE_NAME
+    """Devuelve la carpeta de trabajo por defecto (fuera de CODEVEIL_HOME)."""
+    nuevo = Path.home() / DEFAULT_WORKSPACE_NAME
+    if not nuevo.exists():
+        legado = Path.home() / LEGACY_WORKSPACE_NAME
+        if legado.exists():
+            return legado
+    return nuevo
 
 
 # Claves antiguas -> claves actuales (ingles) de config.json. Se aceptan
@@ -168,7 +190,7 @@ def normalize_config(raw: Any) -> Dict[str, Any]:
 
 
 def load_config(home: Path | None = None) -> Dict[str, Any]:
-    """Lee OFUSCADOR_HOME/config.json y devuelve el dict con defaults aplicados.
+    """Lee CODEVEIL_HOME/config.json y devuelve el dict con defaults aplicados.
 
     Todas las claves son opcionales. Si el archivo no existe o esta mal
     formado, se devuelven solo los valores por defecto. Las claves son
@@ -180,7 +202,7 @@ def load_config(home: Path | None = None) -> Dict[str, Any]:
     baseURL, models: [{id, name, reasoning_display, reasoning_effort}]}
     (ver REASONING_DISPLAY y REASONING_EFFORT) y puede llevar timeout y
     max_tokens. La API key NUNCA va aqui: vive en
-    OFUSCADOR_HOME/api_key_<name>.txt o en OFUSCADOR_API_KEY_<NAME>.
+    CODEVEIL_HOME/api_key_<name>.txt o en CODEVEIL_API_KEY_<NAME>.
     """
     base: Dict[str, Any] = {
         "teams": [],

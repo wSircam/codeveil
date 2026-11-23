@@ -135,7 +135,7 @@ async function enviarDirecto() {
 }
 
 var SIN_MODELOS = "No hay modelos configurados: agrega un proveedor en la lista " +
-  "proveedores de config.json (OFUSCADOR_HOME) y su API key en " +
+  "proveedores de config.json (CODEVEIL_HOME) y su API key en " +
   "api_key_<proveedor>.txt. Despues reinicia la herramienta.";
 
 /* Botones deshabilitados mientras se espera ("enviando..." va en la

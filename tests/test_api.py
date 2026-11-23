@@ -17,14 +17,14 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
-from ofuscador import proveedor as prov
-from ofuscador.api import preview_turn_api, send_turn_api
-from ofuscador.carpeta import Fragment
-from ofuscador.lenguajes import perfiles
-from ofuscador.chats import ChatError, ChatStore
-from ofuscador.respuesta import partir, restaurar
-from ofuscador.template import SISTEMA_API_FALLBACK, load_api_system
-from ofuscador.views import chat_view
+from codeveil import proveedor as prov
+from codeveil.api import preview_turn_api, send_turn_api
+from codeveil.carpeta import Fragment
+from codeveil.lenguajes import perfiles
+from codeveil.chats import ChatError, ChatStore
+from codeveil.respuesta import partir, restaurar
+from codeveil.template import SISTEMA_API_FALLBACK, load_api_system
+from codeveil.views import chat_view
 
 KEY = "sk-falsa-0123456789abcdef"
 CODIGO = (
@@ -332,7 +332,7 @@ class TestErrores(BaseApi):
 
     def test_ida_y_vuelta_no_se_fuerza(self):
         falso = self.proveedor()
-        with mock.patch("ofuscador.api.check_roundtrip", return_value="ida y vuelta fallida"):
+        with mock.patch("codeveil.api.check_roundtrip", return_value="ida y vuelta fallida"):
             with self.assertRaises(ChatError):
                 send_turn_api(self.chat, MENSAJE, [Fragment("MascotaRepositorio.kt", CODIGO)],
                               None, config_para(falso), self.home, force=True)
@@ -362,13 +362,13 @@ class TestConfiguracion(unittest.TestCase):
 
     def test_api_key_archivo_y_entorno(self):
         with tempfile.TemporaryDirectory() as home:
-            with mock.patch.dict(os.environ, {"OFUSCADOR_API_KEY_MI_PROV": KEY}):
+            with mock.patch.dict(os.environ, {"CODEVEIL_API_KEY_MI_PROV": KEY}):
                 self.assertEqual(prov.leer_api_key(home, "mi-prov"), KEY)
             with open(os.path.join(home, "api_key_mi-prov.txt"), "w", encoding="utf-8") as h:
                 h.write("otra-clave\n")
             self.assertEqual(prov.leer_api_key(home, "mi-prov"), "otra-clave")
             with mock.patch.dict(os.environ, {}, clear=False):
-                os.environ.pop("OFUSCADOR_API_KEY_NADIE", None)
+                os.environ.pop("CODEVEIL_API_KEY_NADIE", None)
                 with self.assertRaises(prov.ProveedorError) as capturado:
                     prov.leer_api_key(home, "nadie")
             self.assertIn("falta la API key", str(capturado.exception))
@@ -408,7 +408,7 @@ class TestSistemaApi(unittest.TestCase):
         SISTEMA_API_FALLBACK.encode("ascii")
 
     def test_respaldo_lleno_por_perfil(self):
-        with mock.patch("ofuscador.template._read_file", return_value=None):
+        with mock.patch("codeveil.template._read_file", return_value=None):
             android = load_api_system(perfiles.ANDROID)
             ios = load_api_system(perfiles.IOS)
         self.assertIn("kotlin o xml", android)
@@ -449,8 +449,8 @@ class TestRespuesta(unittest.TestCase):
         """03, 4.3 -> 4.4: el campo text restaurado coincide exacto."""
         from test_obfuscate import build_doc
 
-        from ofuscador.obfuscate import obfuscate
-        from ofuscador.textproc import Options
+        from codeveil.obfuscate import obfuscate
+        from codeveil.textproc import Options
 
         mapping = obfuscate(build_doc(), Options()).mapping
         respuesta_4_3 = (
@@ -504,7 +504,7 @@ class TestRespuesta(unittest.TestCase):
                          {"kotlin"})
 
     def test_restaurar_sin_mapa(self):
-        from ofuscador.mapping import Mapping
+        from codeveil.mapping import Mapping
 
         restaurada = restaurar("usa NEW_x\n```\nval NEW_y = 2\n```", Mapping())
         self.assertEqual(restaurada["new_names"], {"NEW_x": 1, "NEW_y": 1})

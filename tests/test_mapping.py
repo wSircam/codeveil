@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from ofuscador.mapping import Mapping
+from codeveil.mapping import Mapping
 
 
 class TestEnsureSymbol(unittest.TestCase):

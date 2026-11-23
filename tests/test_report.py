@@ -11,11 +11,11 @@ from __future__ import annotations
 import os
 import unittest
 
-from ofuscador.allowlist import Allowlist
-from ofuscador.mapping import Mapping
-from ofuscador.obfuscate import Block, InputDoc, obfuscate
-from ofuscador.report import check_roundtrip, scan_leaks
-from ofuscador.textproc import Options, Report
+from codeveil.allowlist import Allowlist
+from codeveil.mapping import Mapping
+from codeveil.obfuscate import Block, InputDoc, obfuscate
+from codeveil.report import check_roundtrip, scan_leaks
+from codeveil.textproc import Options, Report
 
 
 def _fixture_code(name: str) -> str:
@@ -171,7 +171,7 @@ class TestNombreOriginal(unittest.TestCase):
         obfuscated = InputDoc(prompt="", blocks=[Block("Cls1.kt", "class Pagos {}")])
         mapping = Mapping()
         alias = mapping.ensure_symbol("Pagos", "Cls")
-        from ofuscador.textproc import Report
+        from codeveil.textproc import Report
 
         report = Report()
         allowlist = type(

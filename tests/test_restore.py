@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import unittest
 
-from ofuscador.lexer import tokenize
-from ofuscador.mapping import Mapping
-from ofuscador.obfuscate import Block, InputDoc, obfuscate
-from ofuscador.restore import restore_code, restore_filename, restore_prose
-from ofuscador.textproc import Options
+from codeveil.lexer import tokenize
+from codeveil.mapping import Mapping
+from codeveil.obfuscate import Block, InputDoc, obfuscate
+from codeveil.restore import restore_code, restore_filename, restore_prose
+from codeveil.textproc import Options
 
 TOKENS_IGNORADOS = ("WS", "COMMENT")
 

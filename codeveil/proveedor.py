@@ -8,8 +8,8 @@ estandar:
 - "anthropic": POST {baseURL}/v1/messages con x-api-key y
   anthropic-version, cuerpo {model, max_tokens, system, messages}.
 
-La API key se lee de OFUSCADOR_HOME/api_key_<proveedor>.txt o de la
-variable de entorno OFUSCADOR_API_KEY_<PROVEEDOR>. Nunca se guarda en
+La API key se lee de CODEVEIL_HOME/api_key_<proveedor>.txt o de la
+variable de entorno CODEVEIL_API_KEY_<PROVEEDOR>. Nunca se guarda en
 config.json, nunca se registra y nunca aparece en un mensaje de error:
 toda excepcion de urllib se traduce a ProveedorError con un texto
 generico (codigo HTTP como mucho), sin URL, headers ni cuerpo, y sin
@@ -39,7 +39,7 @@ LOOPBACK = ("127.0.0.1", "localhost", "::1")
 
 SIN_PROVEEDORES = (
     "no hay proveedores configurados: agrega uno en la lista providers"
-    " de OFUSCADOR_HOME/config.json"
+    " de CODEVEIL_HOME/config.json"
 )
 
 
@@ -166,10 +166,28 @@ def resolver(config: dict, proveedor: str = None, modelo: str = None) -> Destino
     )
 
 
-def leer_api_key(home, nombre: str) -> str:
-    """API key de OFUSCADOR_HOME/api_key_<nombre>.txt o del entorno.
+# Prefijo antiguo de la variable de la API key (legado, aun se acepta).
+LEGACY_API_KEY_PREFIX = "OFUSCADOR_API_KEY_"
 
-    Primero el archivo, despues OFUSCADOR_API_KEY_<NOMBRE> (mayusculas,
+
+def _sufijo_variable(nombre: str) -> str:
+    return re.sub(r"[^A-Z0-9]", "_", nombre.upper())
+
+
+def leer_entorno_key(nombre: str) -> str:
+    """Valor de CODEVEIL_API_KEY_<NOMBRE>, o del legado OFUSCADOR_API_KEY_."""
+    sufijo = _sufijo_variable(nombre)
+    for prefijo in ("CODEVEIL_API_KEY_", LEGACY_API_KEY_PREFIX):
+        valor = (os.environ.get(prefijo + sufijo) or "").strip()
+        if valor:
+            return valor
+    return ""
+
+
+def leer_api_key(home, nombre: str) -> str:
+    """API key de CODEVEIL_HOME/api_key_<nombre>.txt o del entorno.
+
+    Primero el archivo, despues CODEVEIL_API_KEY_<NOMBRE> (mayusculas,
     con todo lo que no sea letra o digito cambiado por _).
     """
     if not NOMBRE_RE.match(nombre or ""):
@@ -184,12 +202,11 @@ def leer_api_key(home, nombre: str) -> str:
     except OSError:
         key = ""
     if not key:
-        variable = "OFUSCADOR_API_KEY_" + re.sub(r"[^A-Z0-9]", "_", nombre.upper())
-        key = (os.environ.get(variable) or "").strip()
+        key = leer_entorno_key(nombre)
     if not key:
         raise ProveedorError(
-            "falta la API key del proveedor: crea OFUSCADOR_HOME/api_key_"
-            "<proveedor>.txt o la variable OFUSCADOR_API_KEY_<PROVEEDOR>"
+            "falta la API key del proveedor: crea CODEVEIL_HOME/api_key_"
+            "<proveedor>.txt o la variable CODEVEIL_API_KEY_<PROVEEDOR>"
         )
     if any(ord(ch) < 33 or ord(ch) > 126 for ch in key):
         raise ProveedorError("la API key tiene caracteres invalidos")

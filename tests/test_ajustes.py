@@ -15,8 +15,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from ofuscador.config import load_config
-from ofuscador.server import ESTATICOS, WEB_DIR
+from codeveil.config import load_config
+from codeveil.server import ESTATICOS, WEB_DIR
 
 from test_api import KEY, ProveedorFalso
 from test_server import ServidorBase
@@ -382,10 +382,10 @@ class TestApiKey(BaseAjustes):
         self.pedir("DELETE", "/api/ajustes/key/..%2Fconfig", esperado=400)
 
     def test_variable_de_entorno(self):
-        with mock.patch.dict(os.environ, {"OFUSCADOR_API_KEY_FALSO": KEY}):
+        with mock.patch.dict(os.environ, {"CODEVEIL_API_KEY_FALSO": KEY}):
             vista = self.pedir("GET", "/api/ajustes")
             info = vista["proveedores"][0]["key"]
-            self.assertEqual(info, {"estado": "entorno", "variable": "OFUSCADOR_API_KEY_FALSO"})
+            self.assertEqual(info, {"estado": "entorno", "variable": "CODEVEIL_API_KEY_FALSO"})
             respuesta = self.pedir("DELETE", "/api/ajustes/key/falso", esperado=409)
             self.assertIn("variable de entorno", respuesta["error"])
         self.assertNotIn(KEY, self.texto_respuestas)

@@ -6,9 +6,9 @@ import random
 import unittest
 from pathlib import Path
 
-from ofuscador.lenguajes.swift_lexer import tokenize
-from ofuscador.lenguajes.swift_symbols import scan_symbols
-from ofuscador.lexer import (
+from codeveil.lenguajes.swift_lexer import tokenize
+from codeveil.lenguajes.swift_symbols import scan_symbols
+from codeveil.lexer import (
     TOKEN_COMMENT,
     TOKEN_IDENT,
     TOKEN_NUMBER,

@@ -49,17 +49,20 @@ model, and the alias map stays local.
 ## Quick start
 
 ```
-python -m ofuscador              # local page on 127.0.0.1 (--puerto PORT, --abrir to open the browser)
-python -m ofuscador check-allowlist
+python -m codeveil              # local page on 127.0.0.1 (--puerto PORT, --abrir to open the browser)
+python -m codeveil check-allowlist
 python -m unittest discover -s tests -v
 ```
 
 ## Configuration
 
-API mode reads `config.json` from `OFUSCADOR_HOME` (default `~/.ofuscador`).
+API mode reads `config.json` from `CODEVEIL_HOME` (default `~/.codeveil`).
 It needs at least one provider, and the provider's API key in
-`OFUSCADOR_HOME/api_key_<name>.txt` or in the `OFUSCADOR_API_KEY_<NAME>`
+`CODEVEIL_HOME/api_key_<name>.txt` or in the `CODEVEIL_API_KEY_<NAME>`
 environment variable.
+
+Legacy names from before the rename (`OFUSCADOR_HOME`, `OFUSCADOR_API_KEY_<NAME>`,
+`~/.ofuscador`, `~/OfuscadorTrabajo`) are still honored when the new ones are absent.
 
 Example `config.json` (every key is optional):
 
@@ -98,7 +101,7 @@ change the output.
 - Complete CLI (obfuscate / restore from the terminal) and a demo.
 - Hardening and self-audit of the leak report.
 - More languages: the architecture is language-pluggable (see
-  `ofuscador/lenguajes/`), and contributions for other languages are the main
+  `codeveil/lenguajes/`), and contributions for other languages are the main
   long-term goal.
 - English UI and docs.
 
