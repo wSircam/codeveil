@@ -198,7 +198,7 @@ class ExtensionDesconocida(unittest.TestCase):
         self.assertEqual(len(result.doc.blocks), 1)
         self.assertEqual(
             result.report.errors,
-            ["extension no soportada: .py (soportadas: .kt, .kts, .swift, .xml)"],
+            ["extension no soportada: .py (soportadas: .kt, .kts, .java, .gradle, .groovy, .swift, .xml)"],
         )
         self.assertNotIn("secreto", result.doc.blocks[0].code)
 

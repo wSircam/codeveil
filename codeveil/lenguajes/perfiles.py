@@ -60,10 +60,10 @@ class Profile:
 
 ANDROID = Profile(
     id="android",
-    nombre="Android (Kotlin + XML)",
-    lenguajes=("kotlin", "xml"),
-    sistema_lenguajes="Kotlin y layouts XML de Android",
-    sistema_etiquetas="kotlin o xml",
+    nombre="Android (Kotlin, Java, Gradle + XML)",
+    lenguajes=("kotlin", "java", "groovy", "xml"),
+    sistema_lenguajes="Kotlin, Java, scripts de Gradle y layouts XML de Android",
+    sistema_etiquetas="kotlin, java, groovy o xml",
     sistema_ejemplo="NEW_idioma, NEW_Cls.kt o @+id/NEW_tv_aviso",
     sistema_extra=(
         "- Los recursos de Android aparecen como res_id_N, res_string_N,"
