@@ -19,7 +19,7 @@ class TestErrorCodes(unittest.TestCase):
         used = set()
         for path in glob.glob(os.path.join(root, "*.py")):
             with open(path, encoding="utf-8") as handle:
-                used.update(re.findall(r"ErrorCode\.([A-Z_]+)", handle.read()))
+                used.update(re.findall(r"ErrorCode\.([A-Z0-9_]+)", handle.read()))
         for name in used:
             self.assertTrue(hasattr(ErrorCode, name), name)
 
