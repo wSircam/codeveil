@@ -44,27 +44,25 @@ class TestSavedReview(BaseApi):
 
 
 class TestChatPage(unittest.TestCase):
-    # These tests read the web files, which keep their old wire names and
-    # Spanish texts until the frontend migration.
     def test_a_single_edit(self):
         chats = read_web("chats.js")
-        self.assertIn('texto: "Editar"', chats)
-        self.assertNotIn("Renombrar", chats)
-        self.assertNotIn("Editar objetivo", chats)
+        self.assertIn('text: t("chatList.edit")', chats)
+        self.assertNotIn("rename", chats.lower().replace("renamed", ""))
+        self.assertNotIn("editGoal", chats)
 
     def test_review_per_chat(self):
         panel, preview, core = read_web("panel.js"), read_web("preview.js"), read_web("core.js")
-        self.assertNotIn("estado.revision,", panel)
-        self.assertNotIn("estado.revision =", preview)
-        self.assertIn("revisiones", core)
-        self.assertIn("ultima_revision", panel)
+        self.assertNotIn("state.review,", panel)
+        self.assertNotIn("state.review =", preview)
+        self.assertIn("reviews", core)
+        self.assertIn("last_review", panel)
 
     def test_chat_style_timeline(self):
-        timeline, css = read_web("linea.js"), read_web("style.css")
-        self.assertNotIn("Mensaje del humano", timeline)
-        self.assertIn("contexto recreado", timeline)
-        self.assertIn(".burbuja", css)
-        self.assertGreaterEqual(css.count("--burbuja-fondo:"), 1)
+        timeline, css = read_web("timeline.js"), read_web("style.css")
+        self.assertNotIn("Human message", timeline)
+        self.assertIn('t("timeline.contextRebuilt")', timeline)
+        self.assertIn(".bubble", css)
+        self.assertGreaterEqual(css.count("--bubble-bg:"), 1)
 
 
 if __name__ == "__main__":

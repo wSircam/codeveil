@@ -7,9 +7,9 @@
   Each language ships a lexer, a symbol classifier and base allowlist lists (`data/base/<language>/`).
 - `codeveil/languages/profiles.py`: **profiles** (`android` = kotlin+xml, `ios` = swift). The profile is fixed when
   the chat is created (`Chat.profile`) and decides (a) which extensions a send accepts
-  (`carpeta._validate_envio`), (b) which base lists may be activated (`carpeta._build_allowlist`) and (c) the
+  (`folder_mode._validate_send`), (b) which base lists may be activated (`folder_mode._build_allowlist`) and (c) the
   system message of API mode.
-- `web/perfiles.js`: reads `/api/config` (`profiles`, `default_profile`); `extensionesSoportadas()` feeds the
+- `web/profiles.js`: reads `/api/config` (`profiles`, `default_profile`); `supportedExtensions()` feeds the
   "Attach files" filter, the snippet dialog type selector and validation. The selector lists extensions in the
   profile's fixed order.
 - Limitations: Gradle Groovy (`.gradle`) and Java (`.java`) did not exist as languages, so such files were
@@ -31,7 +31,7 @@
    message text, so it is out of this PR.
 4. **Order by usage**: the UI counts, per chat, the extensions of the blocks (`chat.blocks`) and pending
    snippets, and sorts the type selector and the attach filter from most to least used (ties: profile order).
-   No new backend data: computed in `perfiles.js`.
+   No new backend data: computed in `profiles.js`.
 
 ## Risks
 
@@ -49,5 +49,5 @@
 2. `java` language + fixture + round-trip test.
 3. `groovy` language (lexer) + `build.gradle` fixture + test (single-quoted strings are not tokenized).
 4. Android profile accepts `.java` and `.gradle`; update profile/config tests.
-5. UI: order by usage in `perfiles.js`.
+5. UI: order by usage in `profiles.js`.
 6. Pending (TODO): content detection, `auto` profile, slashy strings, non-Gradle Groovy.

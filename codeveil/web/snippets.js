@@ -1,191 +1,183 @@
 "use strict";
 
-/* Snippets: chips de fragmentos y dialogo flotante de edicion.
-   Cada chip es un adjunto; al pulsarlo se reabre el dialogo con su
-   contenido. El dialogo sirve tanto para crear como para editar.
-   Un snippet cuyo nombre de archivo ya esta en el envio se fusiona
-   con el existente: un solo bloque por archivo. Los snippets adjuntados
-   desde archivos (rangos.js, adjuntos.js) ademas guardan el texto completo
-   en frag.completo y un rango de lineas (frag.desde / frag.hasta). */
+/* Snippets: fragment chips and the floating edit dialog.
+   Each chip is an attachment; pressing it reopens the dialog with its
+   content. The dialog serves both to create and to edit. A snippet
+   whose file name is already in the send merges into the existing one:
+   one block per file. Snippets attached from files (ranges.js,
+   attachments.js) also keep the whole text in frag.full and a line
+   range (frag.from / frag.to). */
 
-var fragEditando = null; // referencia al fragmento en edicion, o null si es nuevo
+var editingFrag = null; // fragment being edited, or null if it is new
 
-/* extensionesSoportadas() vive en perfiles.js: las del perfil del chat. */
+/* supportedExtensions() lives in profiles.js: those of the chat profile. */
 
-function extensionDe(nombre) {
-  var punto = (nombre || "").lastIndexOf(".");
-  return punto > 0 ? nombre.slice(punto).toLowerCase() : "";
-}
-
-function llenarSelectorTipo(nombre) {
-  var selector = $("frag-tipo");
-  var extensiones = extensionesSoportadas();
+function fillTypeSelector(name) {
+  var selector = $("frag-type");
+  var extensions = supportedExtensions();
   selector.textContent = "";
-  extensiones.forEach(function (ext) {
-    var opcion = crear("option", ext);
-    opcion.value = ext;
-    selector.appendChild(opcion);
+  extensions.forEach(function (ext) {
+    var option = el("option", ext);
+    option.value = ext;
+    selector.appendChild(option);
   });
-  var actual = extensionDe(nombre);
-  selector.value = extensiones.indexOf(actual) >= 0 ? actual : extensiones[0];
+  var current = extensionOf(name);
+  selector.value = extensions.indexOf(current) >= 0 ? current : extensions[0];
 }
 
-function abrirDialogoFragmento(frag) {
-  fragEditando = frag || null;
-  llenarSelectorTipo(frag ? frag.filename : "");
+function openFragmentDialog(frag) {
+  editingFrag = frag || null;
+  fillTypeSelector(frag ? frag.filename : "");
   $("error-frag").textContent = "";
   if (frag) {
-    $("dialogo-titulo").textContent = "Editar snippet";
-    $("btn-frag-listo").textContent = "Guardar";
-    $("btn-frag-quitar").hidden = false;
-    $("frag-nombre").value = frag.filename || "";
-    $("frag-codigo").value = frag.code || "";
+    $("fragment-dialog-title").textContent = t("snippet.editTitle");
+    $("btn-frag-done").textContent = t("common.save");
+    $("btn-frag-remove").hidden = false;
+    $("frag-name").value = frag.filename || "";
+    $("frag-code").value = frag.code || "";
   } else {
-    $("dialogo-titulo").textContent = "Nuevo snippet";
-    $("btn-frag-listo").textContent = "Agregar snippet";
-    $("btn-frag-quitar").hidden = true;
-    $("frag-nombre").value = "";
-    $("frag-codigo").value = "";
+    $("fragment-dialog-title").textContent = t("snippet.newTitle");
+    $("btn-frag-done").textContent = t("snippet.add");
+    $("btn-frag-remove").hidden = true;
+    $("frag-name").value = "";
+    $("frag-code").value = "";
   }
-  prepararRangoDialogo(frag);
-  $("dialog-fragmento").showModal();
-  $("frag-nombre").focus();
+  prepareRangeDialog(frag);
+  $("dialog-fragment").showModal();
+  $("frag-name").focus();
 }
 
-function cerrarDialogoFragmento() {
-  var dialogo = $("dialog-fragmento");
-  if (dialogo.open) { dialogo.close(); }
-  fragEditando = null;
+function closeFragmentDialog() {
+  var dialog = $("dialog-fragment");
+  if (dialog.open) { dialog.close(); }
+  editingFrag = null;
 }
 
-function guardarFragmento() {
-  var nombre = $("frag-nombre").value.trim();
-  var codigo = $("frag-codigo").value;
-  if (!nombre) {
-    $("error-frag").textContent = "Escribe el nombre del archivo.";
-    $("frag-nombre").focus();
+function saveFragment() {
+  var name = $("frag-name").value.trim();
+  var code = $("frag-code").value;
+  if (!name) {
+    $("error-frag").textContent = t("snippet.nameRequired");
+    $("frag-name").focus();
     return;
   }
-  var nombreFinal = nombre.indexOf(".") > 0 ?
-    nombre : nombre + $("frag-tipo").value;
-  // Solo las extensiones del perfil del chat: otra no se puede enviar.
-  if (extensionesSoportadas().indexOf(extensionDe(nombreFinal)) < 0) {
+  var finalName = name.indexOf(".") > 0 ?
+    name : name + $("frag-type").value;
+  // Only the extensions of the chat profile: another one cannot be sent.
+  if (supportedExtensions().indexOf(extensionOf(finalName)) < 0) {
     $("error-frag").textContent =
-      "Solo se admiten archivos " + extensionesSoportadas().join(", ") + ".";
-    $("frag-nombre").focus();
+      t("snippet.onlyExtensions", { list: supportedExtensions().join(", ") });
+    $("frag-name").focus();
     return;
   }
-  var rango = null;
-  if (fragEditando && esAdjunto(fragEditando)) {
-    rango = leerRangoDialogo(fragEditando);
-    if (rango.error) {
-      $("error-frag").textContent = rango.error;
+  var range = null;
+  if (editingFrag && isAttachment(editingFrag)) {
+    range = readRangeDialog(editingFrag);
+    if (range.error) {
+      $("error-frag").textContent = range.error;
       return;
     }
   }
-  if (fragEditando) {
-    if (fragmentoConNombre(nombreFinal, fragEditando)) {
-      $("error-frag").textContent =
-        "Ya hay otro snippet con ese nombre: usa otro nombre o quita uno.";
-      $("frag-nombre").focus();
+  if (editingFrag) {
+    if (fragmentNamed(finalName, editingFrag)) {
+      $("error-frag").textContent = t("snippet.duplicateName");
+      $("frag-name").focus();
       return;
     }
-    fragEditando.filename = nombreFinal;
-    if (rango) { aplicarRango(fragEditando, rango); } else { fragEditando.code = codigo; }
+    editingFrag.filename = finalName;
+    if (range) { applyRange(editingFrag, range); } else { editingFrag.code = code; }
   } else {
-    var existente = fragmentoConNombre(nombreFinal, null);
-    if (existente) {
-      // Mismo archivo: se anexa al contenido existente en un solo bloque.
-      existente.code = existente.code ?
-        existente.code + "\n\n" + codigo : codigo;
-      // Pasa a ser texto fijo: ya no tiene sentido un rango sobre el original.
-      delete existente.completo;
-      delete existente.desde;
-      delete existente.hasta;
+    var existing = fragmentNamed(finalName, null);
+    if (existing) {
+      // Same file: appended to the existing content in a single block.
+      existing.code = existing.code ?
+        existing.code + "\n\n" + code : code;
+      // It becomes fixed text: a range over the original no longer makes sense.
+      delete existing.full;
+      delete existing.from;
+      delete existing.to;
     } else {
-      estado.fragmentos.push({
-        filename: nombreFinal,
+      state.fragments.push({
+        filename: finalName,
         label: "",
-        code: codigo,
+        code: code,
         mode: "auto"
       });
     }
   }
-  cerrarDialogoFragmento();
-  renderFragmentos();
+  closeFragmentDialog();
+  renderFragments();
 }
 
-// Fragmento del envio con ese nombre de archivo (sin distinguir mayusculas).
-function fragmentoConNombre(nombre, excepto) {
-  var hallado = null;
-  estado.fragmentos.forEach(function (frag) {
-    if (frag !== excepto &&
-        frag.filename.toLowerCase() === nombre.toLowerCase()) {
-      hallado = frag;
+// Fragment of the send with that file name (case-insensitive).
+function fragmentNamed(name, except) {
+  var found = null;
+  state.fragments.forEach(function (frag) {
+    if (frag !== except &&
+        frag.filename.toLowerCase() === name.toLowerCase()) {
+      found = frag;
     }
   });
-  return hallado;
+  return found;
 }
 
-/* Chips en pantalla por fragmento: solo los nuevos se animan al entrar y
-   el que se quita se anima al salir antes de redibujar. */
-var chipsPorFragmento = new Map();
+/* Chips on screen per fragment: only the new ones animate when entering
+   and the removed one animates when leaving before redrawing. */
+var chipsByFragment = new Map();
 
-function quitarFragmento(frag) {
-  var indice = estado.fragmentos.indexOf(frag);
-  var teniaFoco = document.activeElement &&
-    $("contenedor-fragmentos").contains(document.activeElement);
-  estado.fragmentos = estado.fragmentos.filter(function (otro) { return otro !== frag; });
-  cerrarDialogoFragmento();
-  var chip = chipsPorFragmento.get(frag);
-  var terminar = function () {
-    renderFragmentos();
-    if (teniaFoco) { enfocarChipCercano(indice); }
+function removeFragment(frag) {
+  var index = state.fragments.indexOf(frag);
+  var hadFocus = document.activeElement &&
+    $("fragments-container").contains(document.activeElement);
+  state.fragments = state.fragments.filter(function (other) { return other !== frag; });
+  closeFragmentDialog();
+  var chip = chipsByFragment.get(frag);
+  var finish = function () {
+    renderFragments();
+    if (hadFocus) { focusNearbyChip(index); }
   };
-  if (!chip || !chip.isConnected || movimientoReducido()) { terminar(); return; }
-  chip.classList.add("chip-saliendo");
-  var hecho = false;
-  var una = function () { if (!hecho) { hecho = true; terminar(); } };
-  chip.addEventListener("animationend", una);
-  setTimeout(una, 250); // por si la animacion no corre
+  if (!chip || !chip.isConnected || reducedMotion()) { finish(); return; }
+  chip.classList.add("chip-leaving");
+  var done = false;
+  var once = function () { if (!done) { done = true; finish(); } };
+  chip.addEventListener("animationend", once);
+  setTimeout(once, 250); // in case the animation does not run
 }
 
-/* Tras quitar con el boton X, el foco pasa al chip vecino o a Anadir. */
-function enfocarChipCercano(indice) {
-  var botones = $("contenedor-fragmentos").querySelectorAll(".chip-abrir");
-  if (botones.length) {
-    botones[Math.min(indice, botones.length - 1)].focus();
+/* After removing with the X button, the focus goes to the nearby chip or to Add. */
+function focusNearbyChip(index) {
+  var buttons = $("fragments-container").querySelectorAll(".chip-open");
+  if (buttons.length) {
+    buttons[Math.min(index, buttons.length - 1)].focus();
   } else {
     $("btn-add-attachment").focus();
   }
 }
 
-function renderFragmentos() {
-  var contenedor = $("contenedor-fragmentos");
-  contenedor.textContent = "";
-  var previos = chipsPorFragmento;
-  chipsPorFragmento = new Map();
-  estado.fragmentos.forEach(function (frag) {
-    var chip = crear("div", "", "chip-snippet");
-    if (!previos.has(frag)) { chip.classList.add("chip-nuevo"); }
-    chipsPorFragmento.set(frag, chip);
-    var abrir = crear("button", "", "chip-abrir");
-    abrir.type = "button";
-    abrir.appendChild(crear("span", frag.filename || "", "chip-nombre"));
-    abrir.appendChild(crear("span", detalleChip(frag), "chip-detalle"));
-    abrir.addEventListener("click", function () { abrirDialogoFragmento(frag); });
-    chip.appendChild(abrir);
-    var quitar = crear("button", "X", "chip-quitar");
-    quitar.type = "button";
-    quitar.setAttribute("aria-label",
-      "Quitar el snippet " + (frag.filename || ""));
-    quitar.addEventListener("click", function () { quitarFragmento(frag); });
-    chip.appendChild(quitar);
-    contenedor.appendChild(chip);
+function renderFragments() {
+  var container = $("fragments-container");
+  container.textContent = "";
+  var previous = chipsByFragment;
+  chipsByFragment = new Map();
+  state.fragments.forEach(function (frag) {
+    var chip = el("div", "", "chip-snippet");
+    if (!previous.has(frag)) { chip.classList.add("chip-new"); }
+    chipsByFragment.set(frag, chip);
+    var open = el("button", "", "chip-open");
+    open.type = "button";
+    open.appendChild(el("span", frag.filename || "", "chip-name"));
+    open.appendChild(el("span", chipDetail(frag), "chip-detail"));
+    open.addEventListener("click", function () { openFragmentDialog(frag); });
+    chip.appendChild(open);
+    var remove = el("button", "X", "chip-remove");
+    remove.type = "button";
+    remove.setAttribute("aria-label", t("snippet.removeLabel", { name: frag.filename || "" }));
+    remove.addEventListener("click", function () { removeFragment(frag); });
+    chip.appendChild(remove);
+    container.appendChild(chip);
   });
-  renderImages(contenedor);
-  if (!estado.fragmentos.length && !estado.images.length) {
-    contenedor.appendChild(crear("p",
-      "Sin adjuntos: usa el boton + (carpeta, archivo, snippet o imagen) o pega una imagen con Ctrl+V.", "nota"));
+  renderImages(container);
+  if (!state.fragments.length && !state.images.length) {
+    container.appendChild(el("p", t("snippet.noAttachments"), "note"));
   }
 }

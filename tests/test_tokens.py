@@ -13,6 +13,7 @@ from codeveil.provider import extract_usage
 from codeveil.server import WEB_DIR
 from codeveil.views import api_result_view, chat_view, chat_tokens
 
+from i18n_dicts import node_prelude
 from test_api import BaseApi
 
 NODE = shutil.which("node")
@@ -141,19 +142,17 @@ const fs = require("fs");
 const vm = require("vm");
 const ctx = {};
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
+for (const path of process.argv.slice(1)) { vm.runInContext(fs.readFileSync(path, "utf8"), ctx); }
 console.log(vm.runInContext(`JSON.stringify([
-  textoTokens({entrada: 12480, salida: 1203}),
-  textoTokens({entrada: 0, salida: 999}),
-  textoTokens({entrada: 1234567, salida: 12}),
-  textoTokens(null)
+  tokensText({input: 12480, output: 1203}),
+  tokensText({input: 0, output: 999}),
+  tokensText({input: 1234567, output: 12}),
+  tokensText(null)
 ])`, ctx));
 """
 
 
 class TestPage(unittest.TestCase):
-    # These tests read the web files, which keep their old wire names and
-    # Spanish texts until the frontend migration.
     def read(self, name):
         with open(os.path.join(str(WEB_DIR), name), encoding="utf-8") as handle:
             return handle.read()
@@ -161,22 +160,25 @@ class TestPage(unittest.TestCase):
     @unittest.skipUnless(NODE, "node is not installed")
     def test_thousands_separator_format(self):
         output = subprocess.run(
-            [NODE, "-e", NODE_SCRIPT, os.path.join(str(WEB_DIR), "core.js")],
+            [NODE, "-e", NODE_SCRIPT] + node_prelude() + [os.path.join(str(WEB_DIR), "core.js")],
             capture_output=True, check=True,
         ).stdout.decode("utf-8")
         self.assertEqual(json.loads(output), [
-            "entrada 12.480 \u00b7 salida 1.203",
-            "entrada 0 \u00b7 salida 999",
-            "entrada 1.234.567 \u00b7 salida 12",
+            "input 12.480 \u00b7 output 1.203",
+            "input 0 \u00b7 output 999",
+            "input 1.234.567 \u00b7 output 12",
             "",
         ])
 
     def test_page_shows_the_total_in_the_icon(self):
         chats = self.read("chats.js")
-        self.assertIn("actualizarTokens()", chats)
+        self.assertIn("updateTokens()", chats)
         self.assertIn("chat.tokens", chats)
+        self.assertIn("total.input", chats)
+        self.assertIn("total.output", chats)
+        self.assertIn("total.partial", chats)
         html = self.read("index.html")
         self.assertIn('id="btn-tokens"', html)
         self.assertNotIn('id="chat-tokens"', html)
         # The breakdown lives in the popover: there is no note under each response anymore.
-        self.assertNotIn("turno.tokens", self.read("linea.js"))
+        self.assertNotIn("turn.tokens", self.read("timeline.js"))

@@ -192,9 +192,16 @@ class TestSecurity(ServerBase):
             "/static/snippets.js",
             "/static/preview.js",
             "/static/style.css",
+            "/static/i18n/i18n.js",
+            "/static/i18n/en.js",
+            "/static/i18n/es.js",
         ):
             status, _, _ = self.get(path)
             self.assertEqual(status, 200)
+        # Only the whitelist: no other path under web/ (nor outside it).
+        for path in ("/static/i18n/", "/static/i18n/../index.html", "/static/i18n/xx.js"):
+            status, _, _ = self.get(path)
+            self.assertEqual(status, 404, path)
         status, _, body = self.get("/other")
         self.assertEqual(status, 404)
         self.assert_error(body, ErrorCode.ROUTE_NOT_FOUND)
@@ -367,6 +374,9 @@ class TestLimits(ServerBase):
             "snippets.js",
             "preview.js",
             "style.css",
+            "i18n/i18n.js",
+            "i18n/en.js",
+            "i18n/es.js",
         )
         for name in names:
             with open(os.path.join(str(WEB_DIR), name), "r", encoding="utf-8") as handle:

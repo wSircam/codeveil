@@ -97,18 +97,16 @@ class TestSettingsSecurity(BaseSettings):
         self.assertEqual(status, 413)
 
     def test_static_files_and_page(self):
-        for name in ("ajustes.js", "ajustes_prov.js"):
+        for name in ("settings.js", "settings_providers.js", "settings_nav.js"):
             self.assertIn(name, STATIC_FILES)
             status, _, _ = self.get("/static/" + name)
             self.assertEqual(status, 200)
-        # The rest reads the web files, which keep their old names and
-        # Spanish texts until the frontend migration.
         with open(os.path.join(str(WEB_DIR), "index.html"), encoding="utf-8") as handle:
             html = handle.read()
-        self.assertIn('id="btn-ajustes"', html)
-        self.assertIn('<dialog id="dialog-ajustes"', html)
-        self.assertLess(html.index("ajustes.js"), html.index("app.js"))
-        with open(os.path.join(str(WEB_DIR), "ajustes_prov.js"), encoding="utf-8") as handle:
+        self.assertIn('id="btn-settings"', html)
+        self.assertIn('<dialog id="dialog-settings"', html)
+        self.assertLess(html.index("/settings.js"), html.index("app.js"))
+        with open(os.path.join(str(WEB_DIR), "settings_providers.js"), encoding="utf-8") as handle:
             js = handle.read()
         # Key field: masked with CSS (type text) so the password manager
         # does not detect it, with a "password" fallback if the browser
@@ -116,12 +114,12 @@ class TestSettingsSecurity(BaseSettings):
         # ("new-password" made Chrome suggest passwords) and cleared on save.
         self.assertIn('"-webkit-text-security", "disc"', js)
         self.assertIn('? "text" : "password"', js)
-        self.assertIn('campo.autocomplete = "off"', js)
+        self.assertIn('field.autocomplete = "off"', js)
         self.assertNotIn('"new-password"', js)
         self.assertIn('"data-1p-ignore"', js)
-        self.assertIn('campo.value = ""', js)
+        self.assertIn('field.value = ""', js)
         with open(os.path.join(str(WEB_DIR), "style.css"), encoding="utf-8") as handle:
-            self.assertIn(".aj-key-campo { -webkit-text-security: disc; }", handle.read())
+            self.assertIn(".st-key-field { -webkit-text-security: disc; }", handle.read())
 
 
 class TestSaveSettings(BaseSettings):

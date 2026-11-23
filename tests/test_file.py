@@ -277,55 +277,50 @@ class TestArchiveServer(ServerBase):
 
 
 class TestArchivePage(unittest.TestCase):
-    # These tests read the web files, which keep their old wire names and
-    # Spanish texts until the frontend migration.
     def test_static_files_and_html(self):
-        self.assertIn("archivados.js", STATIC_FILES)
+        self.assertIn("archived.js", STATIC_FILES)
         html = read_web("index.html")
-        self.assertIn('src="/static/archivados.js"', html)
-        self.assertLess(html.index("archivados.js"), html.index("app.js"))
-        self.assertNotIn('id="btn-editar"', html)
-        self.assertNotIn("Editar nombre y objetivo", html)
-        self.assertNotIn('id="aj-dias"', html)
-        for ident in ("seccion-archivados", "resumen-archivados", "lista-archivados",
-                      "aviso-archivado", "btn-desarchivar", "aj-archivar", "aj-borrar",
-                      "dialog-editar"):
+        self.assertIn('src="/static/archived.js"', html)
+        self.assertLess(html.index("archived.js"), html.index("app.js"))
+        self.assertNotIn('id="btn-edit"', html)
+        self.assertNotIn('id="st-days"', html)
+        for ident in ("archived-section", "archived-summary", "archived-list",
+                      "archived-notice", "btn-unarchive", "st-archive", "st-delete",
+                      "dialog-edit"):
             self.assertIn('id="%s"' % ident, html)
-        self.assertIn("Chat archivado: solo lectura", html)
+        self.assertIn('data-i18n="chat.archivedReadOnly"', html)
         # The archived section goes at the bottom of the chat list of the
         # side menu (not in the chat context), closed.
-        chat_list = html[html.index('id="vista-lista"'):html.index("</nav>")]
-        self.assertGreater(chat_list.index("seccion-archivados"), chat_list.index('id="lista-chats"'))
-        self.assertNotIn("lista-bloques", chat_list)
-        self.assertNotRegex(html, r'<details id="seccion-archivados"[^>]*\bopen\b')
-        self.assertRegex(html, r'id="aj-archivar"[^>]*min="1" max="3650"')
-        self.assertRegex(html, r'id="aj-borrar"[^>]*min="1" max="3650"')
+        chat_list = html[html.index('id="list-view"'):html.index("</nav>")]
+        self.assertGreater(chat_list.index("archived-section"), chat_list.index('id="chat-list"'))
+        self.assertNotIn("block-list", chat_list)
+        self.assertNotRegex(html, r'<details id="archived-section"[^>]*\bopen\b')
+        self.assertRegex(html, r'id="st-archive"[^>]*min="1" max="3650"')
+        self.assertRegex(html, r'id="st-delete"[^>]*min="1" max="3650"')
 
     def test_archive_js(self):
         chats = read_web("chats.js")
-        for text in ('"Editar"', '"Archivar"', '"Desarchivar"',
-                     '"Borrar"', '"desarchivar"', '"archivar"'):
+        for text in ('t("chatList.edit")', 't("chatList.archive")', 't("chat.unarchive")',
+                     't("chatList.delete")', '"unarchive"', '"archive"'):
             self.assertIn(text, chats)
-        self.assertNotIn('"Renombrar"', chats)
-        self.assertNotIn('"Editar objetivo"', chats)
-        self.assertNotIn('"abierto"', chats)
-        self.assertNotIn('"cerrado"', chats)
-        self.assertNotIn('"abierto"', read_web("preview.js"))
-        archived = read_web("archivados.js")
+        self.assertNotIn('"open"', chats)
+        self.assertNotIn('"closed"', chats)
+        self.assertNotIn('"open"', read_web("preview.js"))
+        archived = read_web("archived.js")
         # localStorage always inside try/catch.
         for function in re.findall(r"function \w+\(\w*\) \{.*?\n\}", archived, re.S):
             if "localStorage" in function:
                 self.assertIn("try {", function)
                 self.assertIn("catch (e)", function)
-        self.assertIn("movimientoReducido()", archived)
-        settings = read_web("ajustes.js")
-        self.assertIn("archivar_dias", settings)
-        self.assertIn("borrar_archivados_dias", settings)
+        self.assertIn("reducedMotion()", archived)
+        settings = read_web("settings.js")
+        self.assertIn('"chat_archive_after_days"', settings)
+        self.assertIn('"chat_delete_after_archived_days"', settings)
 
     def test_animations_only_without_reduced_motion(self):
         css = read_web("style.css")
         start = css.index("@media (prefers-reduced-motion: no-preference)")
-        for selector in (".item-saliendo {", ".item-movido {", ".contador-cambio {"):
+        for selector in (".item-leaving {", ".item-moved {", ".counter-change {"):
             self.assertGreater(css.index(selector), start, selector)
 
 

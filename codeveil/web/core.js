@@ -1,68 +1,71 @@
 "use strict";
 
-/* Nucleo: estado global y utilidades compartidas (06, seccion 3). */
+/* Core: global state and shared helpers. */
 
-var estado = {
+var state = {
   config: null,
   chats: [],
   chat: null,
-  // Vista del menu lateral: "lista" (chats) o "contexto" (del chat abierto).
-  vistaMenu: "lista",
-  fragmentos: [],
-  images: [], // pegadas o adjuntadas; solo en memoria (ver images.js)
-  ultimoEnvio: null,
-  // Revision sin guardar por id de chat (Revisar o envio fallido); la
-  // guardada del ultimo envio llega en chat.ultima_revision.
-  revisiones: {}
+  // Side menu view: "list" (chats) or "context" (of the open chat).
+  menuView: "list",
+  fragments: [],
+  images: [], // pasted or attached; memory only (see images.js)
+  lastSend: null,
+  // Unsaved review per chat id (Review or a failed send); the saved one
+  // of the last send arrives in chat.last_review.
+  reviews: {}
 };
 
 function $(id) { return document.getElementById(id); }
 
-function crear(tag, texto, clase) {
-  var nodo = document.createElement(tag);
-  if (texto !== undefined && texto !== null) { nodo.textContent = texto; }
-  if (clase) { nodo.className = clase; }
-  return nodo;
+function el(tag, text, className) {
+  var node = document.createElement(tag);
+  if (text !== undefined && text !== null) { node.textContent = text; }
+  if (className) { node.className = className; }
+  return node;
 }
 
-/* Tokens para mostrar: separador de miles con punto ("12.480"); no depende
-   del idioma del navegador. */
-function formatearMiles(n) {
+/* Tokens for display: dot as the thousands separator ("12.480"); it
+   does not depend on the browser language. */
+function formatThousands(n) {
   return String(Math.max(0, Math.floor(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
-/* "entrada 12.480 \u00b7 salida 1.203" o "" si no hay dato. */
-function textoTokens(tokens) {
+/* "input 12.480 \u00b7 output 1.203" or "" without data. */
+function tokensText(tokens) {
   if (!tokens) { return ""; }
-  return "entrada " + formatearMiles(tokens.entrada) + " \u00b7 salida " + formatearMiles(tokens.salida);
+  return t("tokens.inline", {
+    input: formatThousands(tokens.input),
+    output: formatThousands(tokens.output)
+  });
 }
 
-/* Cifra compacta para el icono: 950, 5.4k, 40k, 1.2M. */
-function compactarTokens(n) {
+/* Compact figure for the icon: 950, 5.4k, 40k, 1.2M. */
+function compactTokens(n) {
   n = Math.max(0, Math.floor(Number(n) || 0));
   if (n < 1000) { return String(n); }
   if (n < 1000000) {
-    var miles = n < 10000 ? Math.round(n / 100) / 10 : Math.round(n / 1000);
-    return miles >= 1000 ? "1M" : miles + "k";
+    var thousands = n < 10000 ? Math.round(n / 100) / 10 : Math.round(n / 1000);
+    return thousands >= 1000 ? "1M" : thousands + "k";
   }
   return (Math.round(n / 100000) / 10) + "M";
 }
 
-/* Texto del icono de tokens: "entrada / salida" compactas, o "" sin dato. */
-function resumenTokens(total) {
+/* Icon text: compact "input / output", or "" without data. */
+function tokensSummary(total) {
   if (!total) { return ""; }
-  return compactarTokens(total.entrada) + " / " + compactarTokens(total.salida);
+  return compactTokens(total.input) + " / " + compactTokens(total.output);
 }
 
-/* Filas del desglose: una por respuesta del chat, numeradas como en la
-   linea de tiempo; `tokens` es null si esa respuesta no informo el uso. */
-function desgloseTokens(chat) {
-  var filas = [];
-  ((chat && chat.turns) || []).forEach(function (turno) {
-    if (turno.role !== "respuesta") { return; }
-    filas.push({ numero: filas.length + 1, tokens: turno.tokens || null });
+/* Breakdown rows: one per chat response, numbered as in the timeline;
+   `tokens` is null if that response did not report usage. */
+function tokensBreakdown(chat) {
+  var rows = [];
+  ((chat && chat.turns) || []).forEach(function (turn) {
+    if (turn.role !== "response") { return; }
+    rows.push({ number: rows.length + 1, tokens: turn.tokens || null });
   });
-  return filas;
+  return rows;
 }
 
 function token() {
@@ -70,30 +73,39 @@ function token() {
   return meta ? meta.content : "";
 }
 
-async function api(metodo, ruta, cuerpo) {
-  var opciones = { method: metodo, headers: { "X-Token": token() } };
-  if (cuerpo !== undefined) {
-    opciones.headers["Content-Type"] = "application/json";
-    opciones.body = JSON.stringify(cuerpo);
-  }
-  var respuesta = await fetch(ruta, opciones);
-  var texto = await respuesta.text();
-  var datos = {};
-  if (texto) { try { datos = JSON.parse(texto); } catch (e) { datos = {}; } }
-  if (!respuesta.ok) {
-    throw new Error(datos.error || "error " + respuesta.status);
-  }
-  return datos;
+/* Error with the translated text of a server error object; the object
+   stays in `error.error`. */
+function requestError(payload, status) {
+  var error = new Error(payload ? errorMessage(payload) : t("error.http", { status: status }));
+  error.error = payload || null;
+  error.status = status;
+  return error;
 }
 
-/* Devuelve true si el texto llego al portapapeles. */
-async function copiarTexto(texto) {
+async function api(method, path, body) {
+  var options = { method: method, headers: { "X-Token": token() } };
+  if (body !== undefined) {
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(body);
+  }
+  var response = await fetch(path, options);
+  var text = await response.text();
+  var data = {};
+  if (text) { try { data = JSON.parse(text); } catch (e) { data = {}; } }
+  if (!response.ok) {
+    throw requestError(data.error, response.status);
+  }
+  return data;
+}
+
+/* Returns true if the text reached the clipboard. */
+async function copyText(text) {
   try {
-    await navigator.clipboard.writeText(texto);
+    await navigator.clipboard.writeText(text);
     return true;
   } catch (e) {
     var area = document.createElement("textarea");
-    area.value = texto;
+    area.value = text;
     document.body.appendChild(area);
     area.select();
     var ok = false;
@@ -103,21 +115,23 @@ async function copiarTexto(texto) {
   }
 }
 
-/* Copia y lo confirma en el propio boton ("Copiado" por un momento). */
-async function copiarConAviso(boton, texto) {
-  var ok = await copiarTexto(texto);
-  if (!boton.dataset.textoOriginal) { boton.dataset.textoOriginal = boton.textContent; }
-  clearTimeout(boton.temporizadorCopia);
-  boton.textContent = ok ? "Copiado" : "No se pudo copiar";
-  boton.classList.toggle("copiado", ok);
-  boton.temporizadorCopia = setTimeout(function () {
-    boton.textContent = boton.dataset.textoOriginal;
-    boton.classList.remove("copiado");
+/* Copies and confirms it on the button itself ("Copied" for a moment). */
+async function copyWithNotice(button, text) {
+  var ok = await copyText(text);
+  if (!button.copyTimer) { button.dataset.originalText = button.textContent; }
+  clearTimeout(button.copyTimer);
+  button.textContent = ok ? t("common.copied") : t("common.copyFailed");
+  button.classList.toggle("copied", ok);
+  button.copyTimer = setTimeout(function () {
+    button.copyTimer = null;
+    var key = button.getAttribute("data-i18n");
+    button.textContent = key ? t(key) : button.dataset.originalText;
+    button.classList.remove("copied");
   }, 1500);
 }
 
-/* true si el sistema pide reducir el movimiento (sin animaciones). */
-function movimientoReducido() {
+/* true if the system asks for reduced motion (no animations). */
+function reducedMotion() {
   return !window.matchMedia ||
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }

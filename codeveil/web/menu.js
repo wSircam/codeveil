@@ -1,103 +1,103 @@
 "use strict";
 
-/* Menu de acciones "..." (boton con menu emergente) para cada chat de la
-   lista (06, seccion 4). Teclado: Enter, Espacio o flechas lo abren;
-   flechas, Inicio y Fin recorren; Esc lo cierra y devuelve el foco al
-   boton; Tab o un clic fuera lo cierran. */
+/* "..." action menu (a button with a popup menu) for each chat of the
+   list. Keyboard: Enter, Space or the arrows open it; the arrows, Home
+   and End move through it; Esc closes it and returns the focus to the
+   button; Tab or a click outside close it. */
 
-var menuAbierto = null;
+var openMenu = null;
 
-/* opciones: [{texto, accion, peligro}]. `extra` (optional) customizes the
+/* options: [{text, action, danger}]. `extra` (optional) customizes the
    trigger button: {text, title, label, className} (e.g. the attach "+"). */
-function menuAcciones(nombre, opciones, extra) {
+function actionMenu(name, options, extra) {
   extra = extra || {};
-  var envoltura = crear("div", "", "menu-acciones" + (extra.className ? " " + extra.className : ""));
-  var disparador = crear("button", extra.text || "...", "boton-icono boton-mas");
-  disparador.type = "button";
-  disparador.title = extra.title || "Acciones del chat";
-  disparador.setAttribute("aria-label", extra.label || "Acciones del chat " + nombre);
-  disparador.setAttribute("aria-haspopup", "menu");
-  disparador.setAttribute("aria-expanded", "false");
-  var lista = crear("div", "", "menu-emergente");
-  lista.setAttribute("role", "menu");
-  lista.hidden = true;
-  var menu = { envoltura: envoltura, disparador: disparador, lista: lista };
-  opciones.forEach(function (opcion) {
-    var item = crear("button", opcion.texto, opcion.peligro ? "item-peligro" : null);
+  var wrapper = el("div", "", "action-menu" + (extra.className ? " " + extra.className : ""));
+  var trigger = el("button", extra.text || "...", "icon-button more-button");
+  trigger.type = "button";
+  trigger.title = extra.title || t("menu.chatActions");
+  trigger.setAttribute("aria-label", extra.label || t("menu.chatActionsFor", { name: name }));
+  trigger.setAttribute("aria-haspopup", "menu");
+  trigger.setAttribute("aria-expanded", "false");
+  var list = el("div", "", "popup-menu");
+  list.setAttribute("role", "menu");
+  list.hidden = true;
+  var menu = { wrapper: wrapper, trigger: trigger, list: list };
+  options.forEach(function (option) {
+    var item = el("button", option.text, option.danger ? "item-danger" : null);
     item.type = "button";
     item.tabIndex = -1;
     item.setAttribute("role", "menuitem");
     item.addEventListener("click", function () {
-      cerrarMenuAcciones(true);
-      opcion.accion();
+      closeActionMenu(true);
+      option.action();
     });
-    lista.appendChild(item);
+    list.appendChild(item);
   });
-  disparador.addEventListener("click", function () {
-    if (menuAbierto === menu) { cerrarMenuAcciones(false); } else { abrirMenuAcciones(menu, 0); }
+  trigger.addEventListener("click", function () {
+    if (openMenu === menu) { closeActionMenu(false); } else { openActionMenu(menu, 0); }
   });
-  disparador.addEventListener("keydown", function (evento) {
-    if (evento.key === "ArrowDown" || evento.key === "ArrowUp") {
-      evento.preventDefault();
-      abrirMenuAcciones(menu, evento.key === "ArrowUp" ? -1 : 0);
+  trigger.addEventListener("keydown", function (event) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      openActionMenu(menu, event.key === "ArrowUp" ? -1 : 0);
     }
   });
-  lista.addEventListener("keydown", function (evento) { teclaMenu(menu, evento); });
-  envoltura.addEventListener("focusout", function (evento) {
-    if (menuAbierto === menu && !envoltura.contains(evento.relatedTarget)) {
-      cerrarMenuAcciones(false);
+  list.addEventListener("keydown", function (event) { menuKey(menu, event); });
+  wrapper.addEventListener("focusout", function (event) {
+    if (openMenu === menu && !wrapper.contains(event.relatedTarget)) {
+      closeActionMenu(false);
     }
   });
-  envoltura.appendChild(disparador);
-  envoltura.appendChild(lista);
-  return envoltura;
+  wrapper.appendChild(trigger);
+  wrapper.appendChild(list);
+  return wrapper;
 }
 
-function itemsMenu(menu) {
-  return Array.prototype.slice.call(menu.lista.querySelectorAll('[role="menuitem"]'));
+function menuItems(menu) {
+  return Array.prototype.slice.call(menu.list.querySelectorAll('[role="menuitem"]'));
 }
 
-/* indice: 0 el primero, -1 el ultimo. */
-function abrirMenuAcciones(menu, indice) {
-  cerrarMenuAcciones(false);
-  menuAbierto = menu;
-  menu.lista.hidden = false;
-  menu.disparador.setAttribute("aria-expanded", "true");
-  var items = itemsMenu(menu);
-  if (items.length) { items[indice < 0 ? items.length - 1 : indice].focus(); }
+/* index: 0 the first one, -1 the last one. */
+function openActionMenu(menu, index) {
+  closeActionMenu(false);
+  openMenu = menu;
+  menu.list.hidden = false;
+  menu.trigger.setAttribute("aria-expanded", "true");
+  var items = menuItems(menu);
+  if (items.length) { items[index < 0 ? items.length - 1 : index].focus(); }
 }
 
-/* devolverFoco: lleva el foco al boton "..." (Esc o despues de elegir). */
-function cerrarMenuAcciones(devolverFoco) {
-  var menu = menuAbierto;
+/* returnFocus: moves the focus to the "..." button (Esc or after choosing). */
+function closeActionMenu(returnFocus) {
+  var menu = openMenu;
   if (!menu) { return; }
-  menuAbierto = null;
-  menu.lista.hidden = true;
-  menu.disparador.setAttribute("aria-expanded", "false");
-  if (devolverFoco && document.body.contains(menu.disparador)) { menu.disparador.focus(); }
+  openMenu = null;
+  menu.list.hidden = true;
+  menu.trigger.setAttribute("aria-expanded", "false");
+  if (returnFocus && document.body.contains(menu.trigger)) { menu.trigger.focus(); }
 }
 
-function teclaMenu(menu, evento) {
-  var items = itemsMenu(menu);
-  var actual = items.indexOf(document.activeElement);
-  var destino = null;
-  if (evento.key === "ArrowDown") { destino = (actual + 1) % items.length; }
-  if (evento.key === "ArrowUp") { destino = (actual - 1 + items.length) % items.length; }
-  if (evento.key === "Home") { destino = 0; }
-  if (evento.key === "End") { destino = items.length - 1; }
-  if (destino !== null) {
-    evento.preventDefault();
-    items[destino].focus();
-  } else if (evento.key === "Escape") {
-    // No llega al Esc global, que cerraria el menu lateral flotante.
-    evento.preventDefault();
-    evento.stopPropagation();
-    cerrarMenuAcciones(true);
+function menuKey(menu, event) {
+  var items = menuItems(menu);
+  var current = items.indexOf(document.activeElement);
+  var target = null;
+  if (event.key === "ArrowDown") { target = (current + 1) % items.length; }
+  if (event.key === "ArrowUp") { target = (current - 1 + items.length) % items.length; }
+  if (event.key === "Home") { target = 0; }
+  if (event.key === "End") { target = items.length - 1; }
+  if (target !== null) {
+    event.preventDefault();
+    items[target].focus();
+  } else if (event.key === "Escape") {
+    // It does not reach the global Esc, which would close the floating side menu.
+    event.preventDefault();
+    event.stopPropagation();
+    closeActionMenu(true);
   }
 }
 
-document.addEventListener("click", function (evento) {
-  if (menuAbierto && !menuAbierto.envoltura.contains(evento.target)) {
-    cerrarMenuAcciones(false);
+document.addEventListener("click", function (event) {
+  if (openMenu && !openMenu.wrapper.contains(event.target)) {
+    closeActionMenu(false);
   }
 });
