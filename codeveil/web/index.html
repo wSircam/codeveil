@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="token" content="__CODEVEIL_TOKEN__">
 <title>codeveil</title>
+<script src="/static/theme.js"></script>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -332,6 +333,7 @@
       <button type="button" role="tab" id="aj-tab-proveedores" class="aj-tab" aria-controls="aj-panel-proveedores" aria-selected="true">Proveedores y modelos</button>
       <button type="button" role="tab" id="aj-tab-red" class="aj-tab" aria-controls="aj-panel-red" aria-selected="false" tabindex="-1">Modelo por defecto y red</button>
       <button type="button" role="tab" id="aj-tab-chats" class="aj-tab" aria-controls="aj-panel-chats" aria-selected="false" tabindex="-1">Chats</button>
+      <button type="button" role="tab" id="aj-tab-appearance" class="aj-tab" aria-controls="aj-panel-appearance" aria-selected="false" tabindex="-1">Appearance</button>
       <button type="button" role="tab" id="aj-tab-privacidad" class="aj-tab" aria-controls="aj-panel-privacidad" aria-selected="false" tabindex="-1">Privacidad</button>
     </div>
     <div class="aj-cuerpo">
@@ -385,6 +387,16 @@
         </div>
         <p id="aj-dias-nota" class="nota">Los chats sin actividad se archivan tras <span id="aj-n-archivar">N</span> dias; los archivados se borran tras <span id="aj-n-borrar">M</span> dias. Abrir o leer un chat no cuenta como actividad; enviar si. Un chat archivado es de solo lectura y al borrarse se pierde su historial. Cada campo se guarda al salir de el.</p>
       </section>
+      <section role="tabpanel" id="aj-panel-appearance" class="aj-panel" aria-labelledby="aj-tab-appearance" tabindex="0" hidden>
+        <h3>Appearance</h3>
+        <label for="aj-theme">Theme</label>
+        <select id="aj-theme" aria-describedby="aj-theme-nota">
+          <option value="auto">Auto (follow system)</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+        <p id="aj-theme-nota" class="nota">Applied instantly and remembered in this browser. "Auto" follows the system theme and reacts when it changes.</p>
+      </section>
       <section role="tabpanel" id="aj-panel-privacidad" class="aj-panel" aria-labelledby="aj-tab-privacidad" tabindex="0" hidden>
         <h3>Privacidad</h3>
         <label for="aj-terminos">Terminos sensibles personales (uno por linea)</label>
@@ -427,6 +439,7 @@
 <script src="/static/arranque.js"></script>
 <script src="/static/ajustes_prov.js"></script>
 <script src="/static/ajustes_nav.js"></script>
+<script src="/static/theme_ui.js"></script>
 <script src="/static/ajustes.js"></script>
 <script src="/static/app.js"></script>
 </body>

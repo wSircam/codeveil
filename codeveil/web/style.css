@@ -2,27 +2,30 @@
    controles y anillo de foco >= 3:1). --borde es solo separador decorativo;
    los controles usan --borde-control. */
 :root {
+  /* Single source of colors: light-dark(light, dark) follows
+     color-scheme. theme.js sets data-theme="light|dark"; with no attribute
+     (or "auto") the OS prefers-color-scheme decides. */
   color-scheme: light dark;
-  --fondo: #f4f1ec;
-  --panel: #ffffff;
-  --panel-hundido: #ece8e1;
-  --texto: #26241e;
-  --suave: #5f5a50;
-  --borde: #d8d2c6;
-  --borde-control: #857d70;
-  --acento: #b8552f;
-  --acento-hover: #9c4524;
-  --acento-suave: #f3e2d8;
-  --texto-boton: #fffaf5;
-  --error: #a83232;
-  --error-hover: #8e2626;
-  --aviso: #765c00;
-  --mas: #dcead4;
-  --menos: #f2d9d2;
-  --sombra: rgba(38, 36, 30, 0.18);
-  --velo: rgba(0, 0, 0, 0.3);
-  --burbuja-fondo: #e6e0d4;
-  --burbuja-borde: #d8d2c6;
+  --fondo: light-dark(#f4f1ec, #1c1b18);
+  --panel: light-dark(#ffffff, #262521);
+  --panel-hundido: light-dark(#ece8e1, #2e2d29);
+  --texto: light-dark(#26241e, #e2e0da);
+  --suave: light-dark(#5f5a50, #aeaa9f);
+  --borde: light-dark(#d8d2c6, #3a3833);
+  --borde-control: light-dark(#857d70, #7f7a70);
+  --acento: light-dark(#b8552f, #d97757);
+  --acento-hover: light-dark(#9c4524, #e68d70);
+  --acento-suave: light-dark(#f3e2d8, #4a3328);
+  --texto-boton: light-dark(#fffaf5, #1c1b18);
+  --error: light-dark(#a83232, #e5857a);
+  --error-hover: light-dark(#8e2626, #ee9d93);
+  --aviso: light-dark(#765c00, #d3b04b);
+  --mas: light-dark(#dcead4, #2c3d2b);
+  --menos: light-dark(#f2d9d2, #43302a);
+  --sombra: light-dark(rgba(38, 36, 30, 0.18), rgba(0, 0, 0, 0.45));
+  --velo: light-dark(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.5));
+  --burbuja-fondo: light-dark(#e6e0d4, #33312c);
+  --burbuja-borde: light-dark(#d8d2c6, #45423b);
   --radio: 6px;
   --rapido: 120ms;
   --medio: 200ms;
@@ -30,30 +33,8 @@
   --ancho-lectura: 920px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fondo: #1c1b18;
-    --panel: #262521;
-    --panel-hundido: #2e2d29;
-    --texto: #e2e0da;
-    --suave: #aeaa9f;
-    --borde: #3a3833;
-    --borde-control: #7f7a70;
-    --acento: #d97757;
-    --acento-hover: #e68d70;
-    --acento-suave: #4a3328;
-    --texto-boton: #1c1b18;
-    --error: #e5857a;
-    --error-hover: #ee9d93;
-    --aviso: #d3b04b;
-    --mas: #2c3d2b;
-    --menos: #43302a;
-    --sombra: rgba(0, 0, 0, 0.45);
-    --velo: rgba(0, 0, 0, 0.5);
-    --burbuja-fondo: #33312c;
-    --burbuja-borde: #45423b;
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 
@@ -956,7 +937,7 @@ button.boton-fragmento:hover:not(:disabled) .fragmento-nombre { text-decoration:
   box-shadow: 0 12px 40px var(--sombra);
 }
 
-.dialogo-fragmento::backdrop { background: rgba(0, 0, 0, 0.45); }
+.dialogo-fragmento::backdrop { background: rgba(0, 0, 0, 0.5); }
 
 .dialogo-cabecera {
   display: flex;

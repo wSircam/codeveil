@@ -62,7 +62,7 @@ class TestPaginaChat(unittest.TestCase):
         self.assertNotIn("Mensaje del humano", linea)
         self.assertIn("contexto recreado", linea)
         self.assertIn(".burbuja", css)
-        self.assertGreaterEqual(css.count("--burbuja-fondo:"), 2)
+        self.assertGreaterEqual(css.count("--burbuja-fondo:"), 1)
 
 
 if __name__ == "__main__":
