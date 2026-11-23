@@ -1,4 +1,4 @@
-# Segmentos de nombres de estilos y temas de las bibliotecas (Theme.MaterialComponents.DayNight).
+# Style and theme name segments from the libraries (Theme.MaterialComponents.DayNight).
 Action
 ActionBar
 Alert

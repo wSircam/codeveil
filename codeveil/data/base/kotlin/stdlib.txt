@@ -1,4 +1,4 @@
-# Tipos, anotaciones y excepciones de la stdlib de Kotlin, colecciones y coroutines.
+# Types, annotations and exceptions from the Kotlin stdlib, collections and coroutines.
 Annotation
 ArithmeticException
 ArrayDeque

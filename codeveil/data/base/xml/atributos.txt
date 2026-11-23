@@ -1,4 +1,4 @@
-# Nombres locales de atributos XML de Android conocidos (android:, app:, tools: y sin namespace).
+# Local names of known Android XML attributes (android:, app:, tools: and no namespace).
 accessibilityHeading
 accessibilityLiveRegion
 action

@@ -1,5 +1,5 @@
-# Metodos, propiedades y etiquetas de argumento de los frameworks de
-# Apple (empiezan con minuscula). Los tipos van en apple_tipos.txt.
+# Methods, properties and argument labels from Apple frameworks
+# (they start with a lowercase letter). Types live in apple_types.txt.
 
 # Foundation
 absoluteString
@@ -75,7 +75,7 @@ userInteractive
 utility
 wait
 
-# CoreGraphics y os
+# CoreGraphics and os
 category
 debug
 fault

@@ -1,7 +1,7 @@
-# Miembros del framework Android en minuscula inicial (metodos, propiedades y
-# parametros convencionales). Van aparte de android.txt porque check-allowlist
-# no admite duplicados sin distinguir mayusculas dentro de un archivo (por
-# ejemplo Intent e intent).
+# Android framework members with a lowercase initial (methods, properties and
+# conventional parameters). Kept apart from android.txt because check-allowlist
+# does not allow case-insensitive duplicates within a single file (for
+# example Intent and intent).
 activityViewModels
 adapter
 context

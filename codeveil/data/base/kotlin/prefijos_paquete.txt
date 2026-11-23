@@ -1,4 +1,4 @@
-# Prefijos de paquete que se dejan sin ofuscar (terminan en punto).
+# Package prefixes left unobfuscated (they end with a dot).
 android.
 androidx.
 com.google.

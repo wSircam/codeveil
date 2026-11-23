@@ -1,5 +1,5 @@
-# Tipos de los frameworks de Apple: Foundation, Dispatch, CoreGraphics,
-# os, UIKit, SwiftUI y Combine (empiezan con mayuscula).
+# Types from Apple frameworks: Foundation, Dispatch, CoreGraphics,
+# os, UIKit, SwiftUI and Combine (they start with an uppercase letter).
 
 # Foundation
 Bundle
@@ -65,7 +65,7 @@ DispatchTime
 DispatchTimeInterval
 DispatchWorkItem
 
-# CoreGraphics y os
+# CoreGraphics and os
 CGColor
 CGFloat
 CGPoint

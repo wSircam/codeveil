@@ -1,4 +1,4 @@
-# Clases del framework Android, Compose y callbacks de ciclo de vida.
+# Android framework classes, Compose and lifecycle callbacks.
 Activity
 Adapter
 AlertDialog

@@ -1,4 +1,4 @@
-# Metodos y funciones de la stdlib de Kotlin y de java.util.concurrent.atomic en minuscula inicial.
+# Lowercase-initial methods and functions from the Kotlin stdlib and java.util.concurrent.atomic.
 abs
 add
 addAll

@@ -1,4 +1,4 @@
-# Valores tecnicos de atributos XML de Android (enums, flags, formatos, tipos y ids de lint).
+# Technical values of Android XML attributes (enums, flags, formats, types and lint ids).
 actionDone
 actionGo
 actionNext

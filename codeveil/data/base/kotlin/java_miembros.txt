@@ -1,4 +1,4 @@
-# Metodos de java.lang y java.util.concurrent en minuscula inicial.
+# Lowercase-initial methods from java.lang and java.util.concurrent.
 countDown
 currentThread
 interrupt

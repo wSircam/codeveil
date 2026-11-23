@@ -1,4 +1,4 @@
-# Tipos, protocolos y funciones de la stdlib de Swift.
+# Types, protocols and functions from the Swift stdlib.
 abs
 allCases
 allSatisfy
