@@ -1,9 +1,6 @@
 """Writing and sending without choosing a chat: the page opens a new draft
-chat (no create dialog) and Review/Send work on it.
-
-These tests read the web files, which keep their old names and Spanish
-texts until the frontend migration. The draft does not exist on disk
-until the first send (test_chat_draft.py).
+chat (no create dialog) and Review/Send work on it. The draft does not
+exist on disk until the first send (test_chat_draft.py).
 """
 
 import json
@@ -32,45 +29,45 @@ def function_body(js, name):
 class TestStatic(unittest.TestCase):
     def test_review_and_send_ensure_a_chat(self):
         js = read_web("preview.js")
-        for name in ("revisar", "enviarDirecto"):
+        for name in ("review", "sendDirect"):
             body = function_body(js, name)
-            self.assertIn("hayAlgoQueEnviar()", body, name)
-            self.assertIn("await asegurarChat()", body, name)
+            self.assertIn("hasSomethingToSend()", body, name)
+            self.assertIn("await ensureChat()", body, name)
             # There is no silent return anymore when the chat is missing.
-            self.assertNotIn("if (!estado.chat", body, name)
+            self.assertNotIn("if (!state.chat", body, name)
 
     def test_buttons_active_without_a_chat(self):
-        body = function_body(read_web("chats.js"), "actualizarBotones")
-        self.assertIn("(!chat || !esArchivado(chat))", body)
+        body = function_body(read_web("chats.js"), "updateButtons")
+        self.assertIn("(!chat || !isArchived(chat))", body)
 
     def test_no_create_dialog(self):
         html = read_web("index.html")
-        for ident in ('id="form-nuevo"', 'id="nuevo-titulo"', 'id="nuevo-terminos"',
-                      'id="btn-crear"'):
+        for ident in ('id="form-new"', 'id="new-title"', 'id="new-terms"',
+                      'id="btn-create"'):
             self.assertNotIn(ident, html)
         app = read_web("app.js")
-        self.assertNotIn("form-nuevo", app)
-        new_part = app[app.index('$("btn-nuevo-chat").addEventListener'):]
-        self.assertIn("abrirBorrador()", new_part[:new_part.index("});")])
+        self.assertNotIn("form-new", app)
+        new_part = app[app.index('$("btn-new-chat").addEventListener'):]
+        self.assertIn("openDraft()", new_part[:new_part.index("});")])
 
     def test_the_page_opens_a_draft(self):
         app = read_web("app.js")
-        startup = app[app.index("cargarConfig().then"):]
-        self.assertIn("abrirBorrador()", startup[:startup.index("});")])
+        startup = app[app.index("loadConfig().then"):]
+        self.assertIn("openDraft()", startup[:startup.index("});")])
         # Deleting the open chat leaves a draft, not an empty page.
-        self.assertIn("abrirBorrador()", function_body(read_web("chats.js"), "confirmarBorrarChat"))
+        self.assertIn("openDraft()", function_body(read_web("chats.js"), "confirmDeleteChat"))
 
     def test_ensure_chat_creates_nothing(self):
-        body = function_body(read_web("chats.js"), "asegurarChat")
+        body = function_body(read_web("chats.js"), "ensureChat")
         self.assertNotIn('api("POST"', body)
 
     def test_draft_send_sends_the_profile_and_opens_the_created_chat(self):
         js = read_web("preview.js")
-        self.assertIn("datosBorrador(estado.chat)", function_body(js, "revisar"))
-        self.assertIn("datosBorrador(chatEnvio)", function_body(js, "enviar"))
-        after = function_body(js, "abrirTrasEnvio")
-        self.assertIn("datos.chat_id", after)
-        self.assertIn("seguirTitulo(id)", after)
+        self.assertIn("draftData(state.chat)", function_body(js, "review"))
+        self.assertIn("draftData(sentChat)", function_body(js, "send"))
+        after = function_body(js, "openAfterSend")
+        self.assertIn("data.chat_id", after)
+        self.assertIn("followTitle(id)", after)
 
 
 NODE_SCRIPT = r"""
@@ -80,12 +77,12 @@ const ctx = {};
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
 const r = vm.runInContext(`JSON.stringify([
-  chatBorrador({perfil_por_defecto: "android", terminos_txt: ["Acme", "Banco"]}),
-  chatBorrador({perfil_por_defecto: "ios"}),
-  chatBorrador(null),
-  datosBorrador(chatBorrador({perfil_por_defecto: "ios", terminos_txt: ["Acme"]})),
-  datosBorrador({id: "20261122-101010-abcd", perfil: "android", terms: ["x"]}),
-  datosBorrador(null)
+  draftChat({default_profile: "android", terms_txt: ["Acme", "Bank"]}),
+  draftChat({default_profile: "ios"}),
+  draftChat(null),
+  draftData(draftChat({default_profile: "ios", terms_txt: ["Acme"]})),
+  draftData({id: "20261122-101010-abcd", profile: "android", terms: ["x"]}),
+  draftData(null)
 ])`, ctx);
 process.stdout.write(r);
 """
@@ -98,19 +95,19 @@ class TestChatDraft(unittest.TestCase):
             [NODE, "-e", NODE_SCRIPT, os.path.join(str(WEB_DIR), "chats.js")],
             capture_output=True, text=True, timeout=30, check=True,
         )
-        android, ios, vacio, datos, creado, nada = json.loads(output.stdout)
-        self.assertEqual(android["id"], "nuevo")
-        self.assertTrue(android["borrador"])
-        self.assertEqual(android["title"], "Nuevo chat")
-        self.assertEqual((android["perfil"], android["terms"]), ("android", ["Acme", "Banco"]))
+        android, ios, empty, data, created, nothing = json.loads(output.stdout)
+        self.assertEqual(android["id"], "new")
+        self.assertTrue(android["draft"])
+        self.assertEqual(android["title"], "New chat")
+        self.assertEqual((android["profile"], android["terms"]), ("android", ["Acme", "Bank"]))
         self.assertEqual((android["turns"], android["blocks"], android["status"]),
-                         ([], [], "activo"))
-        self.assertEqual(ios["perfil"], "ios")
+                         ([], [], "active"))
+        self.assertEqual(ios["profile"], "ios")
         self.assertEqual(ios["terms"], [])
-        self.assertEqual(vacio["perfil"], "android")
-        self.assertEqual(datos, {"perfil": "ios", "terms": ["Acme"]})
-        self.assertEqual(creado, {})
-        self.assertEqual(nada, {})
+        self.assertEqual(empty["profile"], "android")
+        self.assertEqual(data, {"profile": "ios", "terms": ["Acme"]})
+        self.assertEqual(created, {})
+        self.assertEqual(nothing, {})
 
 
 if __name__ == "__main__":

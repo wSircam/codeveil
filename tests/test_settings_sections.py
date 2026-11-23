@@ -1,7 +1,7 @@
-"""Ajustes por secciones (pestanas ARIA) y orden de la lista de chats.
+"""Settings by sections (ARIA tabs) and chat list order.
 
-Estructura del dialogo (index.html, estatico), funciones puras de
-ajustes_nav.js, chats.js y linea.js ejecutadas con node (se saltan sin node).
+Dialog structure (index.html, static), pure functions of settings_nav.js,
+chats.js and timeline.js run with node (skipped without node).
 """
 
 from __future__ import annotations
@@ -15,117 +15,120 @@ from html.parser import HTMLParser
 
 from codeveil.server import STATIC_FILES, WEB_DIR
 
-SECCIONES = ("proveedores", "red", "chats", "appearance", "privacidad")
+from i18n_dicts import node_prelude
+
+SECTIONS = ("providers", "network", "chats", "appearance", "privacy")
 NODE = shutil.which("node")
 
 
-def read_web(nombre: str) -> str:
-    with open(os.path.join(str(WEB_DIR), nombre), "r", encoding="utf-8") as handle:
+def read_web(name: str) -> str:
+    with open(os.path.join(str(WEB_DIR), name), "r", encoding="utf-8") as handle:
         return handle.read()
 
 
 class Elements(HTMLParser):
-    """Atributos de cada etiqueta, en orden, dentro de dialog-ajustes."""
+    """Attributes of each tag, in order, inside dialog-settings."""
 
     def __init__(self):
         super().__init__()
-        self.dentro = False
+        self.inside = False
         self.items = []
 
     def handle_starttag(self, tag, attrs):
-        datos = dict(attrs)
+        data = dict(attrs)
         if tag == "dialog":
-            self.dentro = datos.get("id") == "dialog-ajustes"
-        if self.dentro:
-            self.items.append((tag, datos))
+            self.inside = data.get("id") == "dialog-settings"
+        if self.inside:
+            self.items.append((tag, data))
 
     def handle_endtag(self, tag):
         if tag == "dialog":
-            self.dentro = False
+            self.inside = False
 
 
 class TestDialogStructure(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        analizador = Elements()
-        analizador.feed(read_web("index.html"))
-        cls.items = analizador.items
-        cls.por_id = {d["id"]: (t, d) for t, d in cls.items if "id" in d}
+        parser = Elements()
+        parser.feed(read_web("index.html"))
+        cls.items = parser.items
+        cls.by_id = {d["id"]: (t, d) for t, d in cls.items if "id" in d}
 
     def test_tab_list(self):
-        tipo, lista = self.por_id["aj-tabs-lista"]
-        self.assertEqual(lista["role"], "tablist")
-        self.assertTrue(lista.get("aria-label"))
-        self.assertIn(lista["aria-orientation"], ("vertical", "horizontal"))
+        _, tablist = self.by_id["st-tablist"]
+        self.assertEqual(tablist["role"], "tablist")
+        self.assertTrue(tablist.get("data-i18n-aria-label"))
+        self.assertIn(tablist["aria-orientation"], ("vertical", "horizontal"))
 
     def test_each_tab_points_to_its_panel(self):
-        seleccionadas = 0
-        for nombre in SECCIONES:
-            _, pestana = self.por_id["aj-tab-" + nombre]
-            _, panel = self.por_id["aj-panel-" + nombre]
-            self.assertEqual(pestana["role"], "tab")
-            self.assertEqual(pestana["type"], "button")
-            self.assertEqual(pestana["aria-controls"], "aj-panel-" + nombre)
+        selected = 0
+        for name in SECTIONS:
+            _, tab = self.by_id["st-tab-" + name]
+            _, panel = self.by_id["st-panel-" + name]
+            self.assertEqual(tab["role"], "tab")
+            self.assertEqual(tab["type"], "button")
+            self.assertEqual(tab["aria-controls"], "st-panel-" + name)
             self.assertEqual(panel["role"], "tabpanel")
-            self.assertEqual(panel["aria-labelledby"], "aj-tab-" + nombre)
+            self.assertEqual(panel["aria-labelledby"], "st-tab-" + name)
             self.assertEqual(panel.get("tabindex"), "0")
-            activa = pestana["aria-selected"] == "true"
-            seleccionadas += activa
+            active = tab["aria-selected"] == "true"
+            selected += active
             # Only the active one enters the tab order and is visible.
-            self.assertEqual(pestana.get("tabindex") != "-1", activa)
-            self.assertEqual("hidden" not in panel, activa)
-        self.assertEqual(seleccionadas, 1)
+            self.assertEqual(tab.get("tabindex") != "-1", active)
+            self.assertEqual("hidden" not in panel, active)
+        self.assertEqual(selected, 1)
 
     def test_no_more_tabs_or_panels(self):
         roles = [d.get("role") for _, d in self.items]
-        self.assertEqual(roles.count("tab"), len(SECCIONES))
-        self.assertEqual(roles.count("tabpanel"), len(SECCIONES))
+        self.assertEqual(roles.count("tab"), len(SECTIONS))
+        self.assertEqual(roles.count("tabpanel"), len(SECTIONS))
 
     def test_each_field_lives_in_its_section(self):
-        esperado = {
-            "aj-proveedores": "proveedores", "btn-aj-agregar-prov": "proveedores",
-            "aj-huerfanas": "proveedores", "aj-defecto": "red", "aj-timeout": "red",
-            "aj-archivar": "chats", "aj-borrar": "chats", "aj-dias-nota": "chats",
-            "aj-terminos": "privacidad", "aj-usuario": "privacidad",
+        expected = {
+            "st-providers": "providers", "btn-st-add-provider": "providers",
+            "st-orphans": "providers", "st-default": "network", "st-timeout": "network",
+            "st-archive": "chats", "st-delete": "chats", "st-days-note": "chats",
+            "st-theme": "appearance", "st-language": "appearance",
+            "st-terms": "privacy", "st-user": "privacy",
         }
-        seccion = None
-        halladas = {}
-        for _, datos in self.items:
-            if datos.get("role") == "tabpanel":
-                seccion = datos["id"][len("aj-panel-"):]
-            if datos.get("id") in esperado:
-                halladas[datos["id"]] = seccion
-        self.assertEqual(halladas, esperado)
+        section = None
+        found = {}
+        for _, data in self.items:
+            if data.get("role") == "tabpanel":
+                section = data["id"][len("st-panel-"):]
+            if data.get("id") in expected:
+                found[data["id"]] = section
+        self.assertEqual(found, expected)
 
     def test_footer_and_notices_outside_the_panels(self):
-        # Sin "Guardar ajustes" global (cada cambio se guarda en su
-        # momento): el pie solo tiene "Cerrar" (btn-aj-cerrar-pie); ver
-        # test_ajustes_tarjetas.py.
-        for id_ in ("btn-aj-cerrar-pie", "btn-aj-cerrar", "aj-error",
-                    "aj-estado", "aj-descartar",
-                    "btn-aj-seguir", "btn-aj-descartar"):
-            self.assertIn(id_, self.por_id)
-        self.assertEqual(self.por_id["aj-error"][1]["role"], "alert")
-        self.assertIn("hidden", self.por_id["aj-descartar"][1])
+        # No global "Save settings" (each change is saved at its moment):
+        # the footer only has "Close" (btn-st-close-foot); see
+        # test_settings_cards.py.
+        for id_ in ("btn-st-close-foot", "btn-st-close", "st-error",
+                    "st-status", "st-discard",
+                    "btn-st-keep-editing", "btn-st-discard"):
+            self.assertIn(id_, self.by_id)
+        self.assertEqual(self.by_id["st-error"][1]["role"], "alert")
+        self.assertIn("hidden", self.by_id["st-discard"][1])
 
     def test_static_files_and_script_order(self):
-        self.assertIn("ajustes_nav.js", STATIC_FILES)
+        self.assertIn("settings_nav.js", STATIC_FILES)
         html = read_web("index.html")
-        self.assertIn('src="/static/ajustes_nav.js"', html)
-        self.assertLess(html.index("ajustes_nav.js"), html.index('/static/ajustes.js'))
-        self.assertLess(html.index('/static/ajustes.js'), html.index("app.js"))
+        self.assertIn('src="/static/settings_nav.js"', html)
+        self.assertLess(html.index("settings_nav.js"), html.index('/static/settings.js'))
+        self.assertLess(html.index('/static/settings.js'), html.index("app.js"))
 
     def test_no_confirm_or_inner_html_and_animation_with_reduced_motion(self):
-        js = read_web("ajustes_nav.js")
-        for prohibido in ("innerHTML", "window.confirm", "confirm("):
-            self.assertNotIn(prohibido, js)
+        js = read_web("settings_nav.js")
+        for forbidden in ("innerHTML", "window.confirm", "confirm("):
+            self.assertNotIn(forbidden, js)
         css = read_web("style.css")
-        corte = css.index("prefers-reduced-motion: no-preference")
-        self.assertNotIn(".aj-entra", css[:corte])
-        self.assertIn(".aj-panel.aj-entra", css[corte:])
-        js_aj = read_web("ajustes.js")
-        self.assertIn("seleccionarSeccion", js_aj)
-        self.assertIn("mostrarErrorEnSeccion", js_aj)
+        cut = css.index("prefers-reduced-motion: no-preference")
+        self.assertNotIn(".st-enter", css[:cut])
+        self.assertIn(".st-panel.st-enter", css[cut:])
+        settings_js = read_web("settings.js")
+        self.assertIn("selectSection", settings_js)
+        self.assertIn("showErrorInSection", settings_js)
 
 
 NODE_SCRIPT = r"""
@@ -133,37 +136,37 @@ const fs = require("fs");
 const vm = require("vm");
 const ctx = {};
 vm.createContext(ctx);
-for (const ruta of process.argv.slice(1)) {
-  vm.runInContext(fs.readFileSync(ruta, "utf8"), ctx);
+for (const path of process.argv.slice(1)) {
+  vm.runInContext(fs.readFileSync(path, "utf8"), ctx);
 }
 const r = vm.runInContext(`JSON.stringify({
-  teclas: ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End", "Tab", "a"]
-    .map(t => [siguienteSeccion(0, 4, t), siguienteSeccion(3, 4, t), siguienteSeccion(2, 4, t)]),
-  errores: [
-    "dias para archivar: fuera de rango (1 a 3650)",
-    "dias para borrar archivados: debe ser un numero",
-    "timeout global: debe ser un numero",
-    "modelo por defecto invalido",
-    "el modelo por defecto no esta entre los configurados",
-    "terminos sensibles: lista invalida",
-    "nombres personales: lista invalida",
-    "proveedor falso: nombre invalido (letras, digitos, - o _)",
-    "proveedores: nombre repetido",
-    "config.json esta mal formado",
-    ""
-  ].map(m => seccionDeError(m)),
-  orden: [
+  keys: ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End", "Tab", "a"]
+    .map(k => [nextSection(0, 4, k), nextSection(3, 4, k), nextSection(2, 4, k)]),
+  errors: [
+    {code: "setting_out_of_range", params: {field: "days to archive", min: 1, max: 3650}},
+    {code: "setting_not_number", params: {field: "days to delete archived chats"}},
+    {code: "setting_not_number", params: {field: "global timeout"}},
+    {code: "invalid_default_model"},
+    {code: "default_model_not_configured"},
+    {code: "setting_invalid_list", params: {field: "sensitive terms"}},
+    {code: "setting_invalid_list", params: {field: "personal names"}},
+    {code: "invalid_provider_name", params: {provider: "provider fake"}},
+    {code: "duplicate_provider_name"},
+    {code: "config_malformed"},
+    null
+  ].map(e => sectionForError(e)),
+  order: [
     {id: "a", updated: "2026-01-02T00:00:00"}, {id: "b", updated: "2026-03-01T00:00:00"},
     {id: "c", updated: "2026-01-02T00:00:00"}, {id: "d"}
-  ].sort(masRecienteActividad).map(c => c.id),
-  vacio: [textoSinMensajes({status: "archivado"}), textoSinMensajes({status: "activo"}), textoSinMensajes(null)],
-  tamano: [
-    tamanoAjustesValido({ancho: 1400, alto: 900}, 1920, 1080),
-    tamanoAjustesValido({ancho: 300, alto: 200}, 1920, 1080),
-    tamanoAjustesValido({ancho: 3000, alto: 3000}, 1280, 800),
-    tamanoAjustesValido(null, 1920, 1080),
-    tamanoAjustesValido({ancho: "x", alto: 600}, 1920, 1080),
-    tamanoAjustesValido({ancho: 800, alto: 600}, 500, 800)
+  ].sort(byRecentActivity).map(c => c.id),
+  empty: [emptyTimelineText({status: "archived"}), emptyTimelineText({status: "active"}), emptyTimelineText(null)],
+  size: [
+    validSettingsSize({width: 1400, height: 900}, 1920, 1080),
+    validSettingsSize({width: 300, height: 200}, 1920, 1080),
+    validSettingsSize({width: 3000, height: 3000}, 1280, 800),
+    validSettingsSize(null, 1920, 1080),
+    validSettingsSize({width: "x", height: 600}, 1920, 1080),
+    validSettingsSize({width: 800, height: 600}, 500, 800)
   ]
 })`, ctx);
 process.stdout.write(r);
@@ -174,61 +177,62 @@ process.stdout.write(r);
 class TestPureFunctions(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        rutas = [os.path.join(str(WEB_DIR), n) for n in ("ajustes_nav.js", "chats.js", "linea.js")]
-        salida = subprocess.run(
-            [NODE, "-e", NODE_SCRIPT] + rutas,
+        paths = node_prelude() + [
+            os.path.join(str(WEB_DIR), n) for n in ("settings_nav.js", "chats.js", "timeline.js")]
+        output = subprocess.run(
+            [NODE, "-e", NODE_SCRIPT] + paths,
             capture_output=True, text=True, timeout=30, check=True,
         )
-        cls.r = json.loads(salida.stdout)
+        cls.r = json.loads(output.stdout)
 
     def test_tab_keys(self):
-        self.assertEqual(self.r["teclas"], [
+        self.assertEqual(self.r["keys"], [
             [1, 0, 3], [1, 0, 3], [3, 2, 1], [3, 2, 1],
             [0, 0, 0], [3, 3, 3], [None, None, None], [None, None, None],
         ])
 
     def test_error_leads_to_its_section(self):
-        e = self.r["errores"]
-        self.assertEqual(e[0], {"seccion": "chats", "campo": "aj-archivar"})
-        self.assertEqual(e[1], {"seccion": "chats", "campo": "aj-borrar"})
-        self.assertEqual(e[2], {"seccion": "red", "campo": "aj-timeout"})
-        self.assertEqual(e[3]["seccion"], "red")
-        self.assertEqual(e[4]["seccion"], "red")
-        self.assertEqual(e[5], {"seccion": "privacidad", "campo": "aj-terminos"})
-        self.assertEqual(e[6], {"seccion": "privacidad", "campo": "aj-usuario"})
-        self.assertEqual(e[7], {"seccion": "proveedores", "campo": None})
-        self.assertEqual(e[8], {"seccion": "proveedores", "campo": None})
+        e = self.r["errors"]
+        self.assertEqual(e[0], {"section": "chats", "field": "st-archive"})
+        self.assertEqual(e[1], {"section": "chats", "field": "st-delete"})
+        self.assertEqual(e[2], {"section": "network", "field": "st-timeout"})
+        self.assertEqual(e[3]["section"], "network")
+        self.assertEqual(e[4]["section"], "network")
+        self.assertEqual(e[5], {"section": "privacy", "field": "st-terms"})
+        self.assertEqual(e[6], {"section": "privacy", "field": "st-user"})
+        self.assertEqual(e[7], {"section": "providers", "field": None})
+        self.assertEqual(e[8], {"section": "providers", "field": None})
         self.assertIsNone(e[9])
         self.assertIsNone(e[10])
 
     def test_active_by_last_activity(self):
         # Most recent first; with the same date, the larger id; without a date last.
-        self.assertEqual(self.r["orden"], ["b", "c", "a", "d"])
+        self.assertEqual(self.r["order"], ["b", "c", "a", "d"])
 
     def test_empty_chat_text(self):
-        archivado, activo, ninguno = self.r["vacio"]
-        self.assertEqual(archivado, "Chat archivado sin mensajes.")
-        self.assertIn("Escribe abajo", activo)
-        self.assertIn("Escribe abajo", ninguno)
+        archived, active, none = self.r["empty"]
+        self.assertEqual(archived, "Archived chat without messages.")
+        self.assertIn("Write below", active)
+        self.assertIn("Write below", none)
 
     def test_remembered_size_fits_the_window(self):
-        t = self.r["tamano"]
-        self.assertEqual(t[0], {"ancho": 1400, "alto": 900})   # cabe: igual
-        self.assertEqual(t[1], {"ancho": 520, "alto": 420})    # minimo
-        self.assertEqual(t[2], {"ancho": 1264, "alto": 784})   # tope: ventana - 16
-        self.assertIsNone(t[3])                                # sin guardado
-        self.assertIsNone(t[4])                                # guardado roto
-        self.assertIsNone(t[5])                                # ventana angosta
+        s = self.r["size"]
+        self.assertEqual(s[0], {"width": 1400, "height": 900})   # fits: same
+        self.assertEqual(s[1], {"width": 520, "height": 420})    # minimum
+        self.assertEqual(s[2], {"width": 1264, "height": 784})   # cap: window - 16
+        self.assertIsNone(s[3])                                  # nothing saved
+        self.assertIsNone(s[4])                                  # broken saved value
+        self.assertIsNone(s[5])                                  # narrow window
 
 
 class TestResizableDialog(unittest.TestCase):
     def test_css_allows_resizing_except_when_narrow(self):
         css = (WEB_DIR / "style.css").read_text(encoding="utf-8")
-        bloque = css[css.index(".dialogo-ajustes {"):]
-        bloque = bloque[:bloque.index("}")]
-        self.assertIn("resize: both", bloque)
-        self.assertIn("min-width", bloque)
-        self.assertIn(".dialogo-ajustes { resize: none; }", css)
+        block = css[css.index(".dialog-settings {"):]
+        block = block[:block.index("}")]
+        self.assertIn("resize: both", block)
+        self.assertIn("min-width", block)
+        self.assertIn(".dialog-settings { resize: none; }", css)
 
 
 if __name__ == "__main__":

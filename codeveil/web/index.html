@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,436 +9,442 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="barra">
-  <button id="btn-menu" type="button" class="boton-icono"
-    aria-label="Mostrar u ocultar el menu de chats" title="Mostrar u ocultar el menu de chats">Menu</button>
-  <span class="marca">codeveil</span>
-  <span id="barra-carpeta" class="barra-carpeta"></span>
-  <button id="btn-ajustes" type="button" class="boton-icono" aria-haspopup="dialog"
-    title="Proveedores, API keys, modelo por defecto y listas personales">Ajustes</button>
-  <button id="btn-panel" type="button" class="boton-icono"
-    aria-label="Mostrar u ocultar el panel de vista previa" title="Mostrar u ocultar el panel de vista previa">Panel</button>
+<header class="topbar">
+  <button id="btn-menu" type="button" class="icon-button" data-i18n="topbar.menu"
+    data-i18n-aria-label="topbar.menuLabel" data-i18n-title="topbar.menuLabel"></button>
+  <span class="brand">codeveil</span>
+  <span id="topbar-folder" class="topbar-folder"></span>
+  <button id="btn-settings" type="button" class="icon-button" aria-haspopup="dialog"
+    data-i18n="topbar.settings" data-i18n-title="topbar.settingsTitle"></button>
+  <button id="btn-panel" type="button" class="icon-button" data-i18n="topbar.panel"
+    data-i18n-aria-label="topbar.panelLabel" data-i18n-title="topbar.panelLabel"></button>
 </header>
 
 <div id="layout" class="layout">
 
-  <aside id="menu-lateral" class="zona zona-chats" aria-label="Menu lateral">
-    <!-- Vista de lista (panel.js): navegacion entre chats. Se ve sin chat
-         abierto, con el chat nuevo en borrador o tras "<- Chats". -->
-    <nav id="vista-lista" class="vista-menu" aria-label="Lista de chats">
-      <div class="menu-cabecera">
-        <button id="btn-nuevo-chat" type="button" class="principal ancho-completo">Nuevo chat</button>
+  <aside id="side-menu" class="zone zone-chats" data-i18n-aria-label="sideMenu.label">
+    <!-- List view (panel.js): navigation between chats. Shown without an
+         open chat, with the new chat in draft or after "<- Chats". -->
+    <nav id="list-view" class="menu-view" data-i18n-aria-label="sideMenu.listLabel">
+      <div class="menu-head">
+        <button id="btn-new-chat" type="button" class="primary full-width" data-i18n="chat.new"></button>
       </div>
-      <div id="lista-chats" class="lista-chats" role="list" aria-label="Chats"></div>
-      <details id="seccion-archivados" class="seccion-menu seccion-archivados" hidden>
-        <summary id="resumen-archivados">Archivados (0)</summary>
-        <p class="nota">Solo lectura. Se borran solos tras un tiempo archivados (Ajustes).</p>
-        <div id="lista-archivados" class="lista-chats" role="list" aria-label="Chats archivados"></div>
+      <div id="chat-list" class="chat-list" role="list" data-i18n-aria-label="sideMenu.chats"></div>
+      <details id="archived-section" class="menu-section archived-section" hidden>
+        <summary id="archived-summary"></summary>
+        <p class="note" data-i18n="archived.note"></p>
+        <div id="archived-list" class="chat-list" role="list" data-i18n-aria-label="archived.listLabel"></div>
       </details>
     </nav>
-    <!-- Vista de contexto (panel.js): lo propio del chat abierto. -->
-    <section id="vista-contexto" class="vista-menu" aria-labelledby="contexto-titulo" hidden>
-      <button id="btn-volver-chats" type="button" class="volver-chats"
-        aria-label="Volver a la lista de chats" title="Volver a la lista de chats">&larr; Chats</button>
-      <div class="contexto-cabecera">
-        <h2 id="contexto-titulo" class="contexto-titulo"></h2>
-        <span id="contexto-perfil" class="insignia"></span>
+    <!-- Context view (panel.js): what belongs to the open chat. -->
+    <section id="context-view" class="menu-view" aria-labelledby="context-title" hidden>
+      <button id="btn-back-to-chats" type="button" class="back-to-chats"
+        data-i18n-aria-label="context.backLabel" data-i18n-title="context.backLabel" data-i18n="context.back"></button>
+      <div class="context-head">
+        <h2 id="context-title" class="context-title"></h2>
+        <span id="context-profile" class="badge"></span>
       </div>
-      <p id="contexto-archivado" class="nota" hidden>Chat archivado: solo lectura</p>
-      <details id="sec-preguntas" class="seccion-menu" open>
-        <summary title="Lo que la IA te pidio en su ultima respuesta">Preguntas de la IA</summary>
-        <ul id="pedidos" class="lista"></ul>
+      <p id="context-archived" class="note" data-i18n="chat.archivedReadOnly" hidden></p>
+      <details id="sec-questions" class="menu-section" open>
+        <summary data-i18n-title="context.questionsTitle" data-i18n="context.questions"></summary>
+        <ul id="requests" class="list"></ul>
       </details>
-      <details id="sec-nuevos" class="seccion-menu" open>
-        <summary>NEW_ pendientes de renombrar</summary>
-        <div id="new-pendientes"></div>
+      <details id="sec-new" class="menu-section" open>
+        <summary data-i18n="context.newPending"></summary>
+        <div id="new-pending"></div>
       </details>
-      <details id="sec-fragmentos" class="seccion-menu" open>
-        <summary>Fragmentos del chat</summary>
-        <ul id="lista-bloques" class="lista"></ul>
+      <details id="sec-fragments" class="menu-section" open>
+        <summary data-i18n="context.fragments"></summary>
+        <ul id="block-list" class="list"></ul>
       </details>
     </section>
   </aside>
 
-  <main class="zona zona-centro" aria-label="Conversacion">
-    <div id="encabezado" class="encabezado tarjeta" hidden>
-      <div class="fila-encabezado">
-        <div class="titulo-con-perfil">
-          <h2 id="chat-titulo"></h2>
-          <span id="chat-perfil" class="insignia"></span>
-          <span id="caja-borrador-perfil" class="borrador-perfil" hidden>
-            <label for="borrador-perfil">Perfil</label>
-            <select id="borrador-perfil" aria-describedby="nota-borrador-perfil"></select>
+  <main class="zone zone-center" data-i18n-aria-label="compose.conversationLabel">
+    <div id="chat-header" class="chat-header card" hidden>
+      <div class="header-row">
+        <div class="title-with-profile">
+          <h2 id="chat-title"></h2>
+          <span id="chat-profile" class="badge"></span>
+          <span id="draft-profile-box" class="draft-profile" hidden>
+            <label for="draft-profile" data-i18n="profile.label"></label>
+            <select id="draft-profile" aria-describedby="draft-profile-note"></select>
           </span>
         </div>
       </div>
-      <p id="nota-borrador-perfil" class="nota" hidden>El chat se crea al enviar el primer mensaje; el perfil queda fijo desde ahi.</p>
-      <p id="chat-objetivo" class="objetivo"></p>
-      <p id="chat-carpeta" class="fila-ruta">
-        <span id="chat-ruta" class="mono"></span>
-        <button id="btn-copiar-ruta" type="button">Copiar ruta</button>
+      <p id="draft-profile-note" class="note" data-i18n="profile.draftNote" hidden></p>
+      <p id="chat-goal" class="goal"></p>
+      <p id="chat-folder" class="path-row">
+        <span id="chat-path" class="mono"></span>
+        <button id="btn-copy-path" type="button" data-i18n="chat.copyPath"></button>
       </p>
-      <p id="chat-inicial-texto" class="nota"></p>
-      <button id="btn-copiar-inicial" type="button">Copiar mensaje inicial</button>
+      <p id="chat-starter-text" class="note"></p>
+      <button id="btn-copy-starter" type="button" data-i18n="chat.copyStarter"></button>
     </div>
 
-    <div id="linea-tiempo" class="linea-tiempo"></div>
-    <div id="panel-conflictos" class="tarjeta conflictos" hidden></div>
+    <div id="timeline" class="timeline"></div>
+    <div id="conflicts-panel" class="card conflicts" hidden></div>
 
-    <section id="zona-escritura" class="zona-escritura tarjeta">
-      <div id="aviso-archivado" class="aviso-archivado" role="status" hidden>
-        <span>Chat archivado: solo lectura</span>
-        <button id="btn-desarchivar" type="button">Desarchivar</button>
+    <section id="compose-zone" class="compose-zone card">
+      <div id="archived-notice" class="archived-notice" role="status" hidden>
+        <span data-i18n="chat.archivedReadOnly"></span>
+        <button id="btn-unarchive" type="button" data-i18n="chat.unarchive"></button>
       </div>
-      <label for="mensaje">Mensaje</label>
-      <textarea id="mensaje" class="mono" placeholder="Escribe lo que le diras a la IA (Ctrl+Enter: Revisar; Ctrl+V pega imagenes)"></textarea>
-      <p id="arranque-aviso" class="solo-lectores" role="status" aria-live="polite"></p>
+      <label for="message" data-i18n="compose.message"></label>
+      <textarea id="message" class="mono"></textarea>
+      <p id="startup-announce" class="sr-only" role="status" aria-live="polite"></p>
 
-      <div class="cabecera-snippets">
-        <span class="rotulo-seccion">Adjuntos</span>
-        <span id="attach-menu" class="acciones-snippets"></span>
+      <div class="attachments-head">
+        <span class="section-label" data-i18n="compose.attachments"></span>
+        <span id="attach-menu" class="attach-actions"></span>
       </div>
-      <input id="adj-input-archivos" type="file" multiple hidden tabindex="-1">
-      <input id="adj-input-carpeta" type="file" webkitdirectory hidden tabindex="-1">
-      <input id="adj-input-images" type="file" accept="image/*" multiple hidden tabindex="-1">
-      <div id="contenedor-fragmentos" class="contenedor-fragmentos"></div>
-      <p id="aviso-perfil" class="nota" role="status"></p>
+      <input id="att-input-files" type="file" multiple hidden tabindex="-1">
+      <input id="att-input-folder" type="file" webkitdirectory hidden tabindex="-1">
+      <input id="att-input-images" type="file" accept="image/*" multiple hidden tabindex="-1">
+      <div id="fragments-container" class="fragments-container"></div>
+      <p id="profile-notice" class="note" role="status"></p>
 
-      <div class="fila-botones">
-        <button id="btn-revisar" type="button" class="principal"
-          title="Muestra el texto ofuscado antes de enviar (Ctrl+Enter desde el mensaje)"
-          aria-keyshortcuts="Control+Enter">Revisar</button>
-        <button id="btn-enviar-directo" type="button">Enviar</button>
-        <button id="btn-reconstruir" type="button" disabled
-          title="Reenvia objetivo, ultima version de cada snippet y el mensaje como conversacion nueva">Recrear contexto</button>
+      <div class="button-row">
+        <button id="btn-review" type="button" class="primary"
+          data-i18n-title="compose.reviewTitle"
+          aria-keyshortcuts="Control+Enter" data-i18n="compose.review"></button>
+        <button id="btn-send-direct" type="button" data-i18n="compose.send"></button>
+        <button id="btn-rebuild" type="button" disabled
+          data-i18n-title="compose.rebuildTitle" data-i18n="rebuild.confirm"></button>
       </div>
-      <p id="error-envio" class="error" role="alert"></p>
-      <div class="fila-modelo">
-        <label for="selector-modelo">Modelo</label>
-        <select id="selector-modelo" class="selector-modelo"></select>
-        <button id="btn-tokens" type="button" class="boton-tokens" disabled
-          aria-label="Consumo de tokens" aria-haspopup="dialog" aria-expanded="false"
-          aria-controls="popover-tokens" title="Sin datos de tokens todavia">
+      <p id="send-error" class="error" role="alert"></p>
+      <div class="model-row">
+        <label for="model-selector" data-i18n="model.label"></label>
+        <select id="model-selector" class="model-selector"></select>
+        <button id="btn-tokens" type="button" class="tokens-button" disabled
+          data-i18n-aria-label="tokens.title" aria-haspopup="dialog" aria-expanded="false"
+          aria-controls="tokens-popover">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
             <path d="M2 14V2M2 14h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
             <path d="M5 11V8M8.5 11V4.5M12 11V6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
           </svg>
-          <span id="tokens-resumen" class="tokens-resumen"></span>
+          <span id="tokens-summary" class="tokens-summary"></span>
         </button>
       </div>
-      <div id="popover-tokens" class="popover-tokens" role="dialog" aria-label="Consumo de tokens"
+      <div id="tokens-popover" class="tokens-popover" role="dialog" data-i18n-aria-label="tokens.title"
         tabindex="-1" hidden></div>
     </section>
   </main>
 
-  <aside id="panel-derecho" class="zona zona-panel" aria-label="Vista previa y revision">
+  <aside id="right-panel" class="zone zone-panel" data-i18n-aria-label="panel.label">
     <div id="panel-handle" class="panel-handle" role="separator" aria-orientation="vertical"
-      aria-label="Resize panel" tabindex="0"></div>
-    <div id="panel-previa" class="tarjeta panel-previa" hidden>
-      <h3>Vista previa del envio</h3>
-      <p id="previa-nota" class="nota"></p>
-      <p id="previa-error" class="error"></p>
-      <label class="casilla" id="fila-riesgo" hidden>
-        <input type="checkbox" id="casilla-riesgo"> Entiendo el riesgo
+      data-i18n-aria-label="panel.resize" tabindex="0"></div>
+    <div id="preview-panel" class="card preview-panel" hidden>
+      <h3 data-i18n="preview.title"></h3>
+      <p id="preview-note" class="note"></p>
+      <p id="preview-error" class="error"></p>
+      <label class="checkbox" id="risk-row" hidden>
+        <input type="checkbox" id="risk-checkbox"> <span data-i18n="common.understandRisk"></span>
       </label>
-      <h4>Texto final que va a la IA</h4>
+      <h4 data-i18n="preview.finalText"></h4>
       <div id="preview-segments" class="preview-segments"></div>
-      <h4>Revision del envio</h4>
-      <div id="previa-revision" class="revision"></div>
-      <h4>Buscador de terminos sensibles</h4>
-      <label for="previa-terminos">Terminos (uno por linea, editable)</label>
-      <textarea id="previa-terminos" class="mono" rows="3"></textarea>
-      <ul id="previa-coincidencias" class="coincidencias"></ul>
-      <div class="fila-botones">
-        <button id="btn-copiar-texto" type="button">Copiar texto final</button>
-        <button id="btn-enviar" type="button" class="principal">Enviar</button>
-        <button id="btn-volver-editar" type="button">Volver a editar</button>
+      <h4 data-i18n="preview.review"></h4>
+      <div id="preview-review" class="review"></div>
+      <h4 data-i18n="preview.termsTitle"></h4>
+      <label for="preview-terms" data-i18n="preview.termsLabel"></label>
+      <textarea id="preview-terms" class="mono" rows="3"></textarea>
+      <ul id="preview-matches" class="matches"></ul>
+      <div class="button-row">
+        <button id="btn-copy-text" type="button" data-i18n="preview.copyText"></button>
+        <button id="btn-send" type="button" class="primary" data-i18n="compose.send"></button>
+        <button id="btn-back-to-edit" type="button" data-i18n="preview.backToEdit"></button>
       </div>
     </div>
-    <section class="tarjeta">
-      <h3>Revision del ultimo envio</h3>
-      <div id="revision" class="revision"></div>
+    <section class="card">
+      <h3 data-i18n="review.lastSendTitle"></h3>
+      <div id="review" class="review"></div>
     </section>
   </aside>
 </div>
 
-<dialog id="dialog-fragmento" class="dialogo-fragmento" aria-labelledby="dialogo-titulo">
-  <div class="dialogo-cabecera">
-    <span id="dialogo-titulo">Nuevo snippet</span>
-    <button id="btn-frag-cerrar" type="button" class="boton-icono"
-      aria-label="Cerrar sin guardar" title="Cerrar sin guardar">X</button>
+<dialog id="dialog-fragment" class="dialog-panel" aria-labelledby="fragment-dialog-title">
+  <div class="dialog-head">
+    <span id="fragment-dialog-title"></span>
+    <button id="btn-frag-close" type="button" class="icon-button"
+      data-i18n-aria-label="common.closeWithoutSaving" data-i18n-title="common.closeWithoutSaving">X</button>
   </div>
-  <div class="dialogo-campos">
-    <div class="campo-nombre">
-      <label for="frag-nombre">Nombre de archivo</label>
-      <input id="frag-nombre" type="text" placeholder="Cls1" spellcheck="false">
+  <div class="dialog-fields">
+    <div class="field-name">
+      <label for="frag-name" data-i18n="snippet.fileName"></label>
+      <input id="frag-name" type="text" placeholder="Cls1" spellcheck="false">
     </div>
-    <div class="campo-tipo">
-      <label for="frag-tipo">Tipo</label>
-      <select id="frag-tipo">
+    <div class="field-type">
+      <label for="frag-type" data-i18n="snippet.type"></label>
+      <select id="frag-type">
         <option value=".kt" selected>.kt</option>
         <option value=".kts">.kts</option>
       </select>
     </div>
   </div>
-  <div id="frag-rango" hidden>
-    <div class="dialogo-campos">
-      <div class="campo-rango">
-        <label for="frag-desde">Lineas desde</label>
-        <input id="frag-desde" type="number" min="1" step="1" inputmode="numeric">
+  <div id="frag-range" hidden>
+    <div class="dialog-fields">
+      <div class="field-range">
+        <label for="frag-from" data-i18n="range.from"></label>
+        <input id="frag-from" type="number" min="1" step="1" inputmode="numeric">
       </div>
-      <div class="campo-rango">
-        <label for="frag-hasta">Lineas hasta</label>
-        <input id="frag-hasta" type="number" min="1" step="1" inputmode="numeric">
+      <div class="field-range">
+        <label for="frag-to" data-i18n="range.to"></label>
+        <input id="frag-to" type="number" min="1" step="1" inputmode="numeric">
       </div>
     </div>
-    <p id="frag-rango-nota" class="nota"></p>
+    <p id="frag-range-note" class="note"></p>
   </div>
-  <label for="frag-codigo">Codigo</label>
-  <textarea id="frag-codigo" class="mono" rows="10" spellcheck="false"></textarea>
-  <div class="fila-botones dialogo-pie">
-    <button id="btn-frag-quitar" type="button" hidden>Quitar</button>
-    <button id="btn-frag-listo" type="button" class="principal">Agregar snippet</button>
+  <label for="frag-code" data-i18n="snippet.code"></label>
+  <textarea id="frag-code" class="mono" rows="10" spellcheck="false"></textarea>
+  <div class="button-row dialog-foot">
+    <button id="btn-frag-remove" type="button" data-i18n="common.remove" hidden></button>
+    <button id="btn-frag-done" type="button" class="primary"></button>
   </div>
   <p id="error-frag" class="error"></p>
 </dialog>
 
-<dialog id="dialog-adjuntos" class="dialogo-fragmento dialogo-adjuntos" aria-labelledby="adj-titulo">
-  <div class="dialogo-cabecera">
-    <span id="adj-titulo">Adjuntar archivos</span>
-    <button id="btn-adj-cerrar" type="button" class="boton-icono"
-      aria-label="Cerrar sin agregar" title="Cerrar sin agregar">X</button>
+<dialog id="dialog-attachments" class="dialog-panel dialog-attachments" aria-labelledby="att-title">
+  <div class="dialog-head">
+    <span id="att-title" data-i18n="attach.dialogTitle"></span>
+    <button id="btn-att-close" type="button" class="icon-button"
+      data-i18n-aria-label="attach.closeWithoutAdding" data-i18n-title="attach.closeWithoutAdding">X</button>
   </div>
-  <p id="adj-resumen" class="nota"></p>
-  <p class="nota">Los archivos se leen solo en este navegador. A la IA viaja unicamente el nombre del archivo (nunca la ruta) y el codigo ofuscado.</p>
-  <div class="adj-lista">
-    <table class="adj-tabla">
-      <caption class="solo-lectores">Archivos encontrados</caption>
+  <p id="att-summary" class="note"></p>
+  <p class="note" data-i18n="attach.privacyNote"></p>
+  <div class="att-list">
+    <table class="att-table">
+      <caption class="sr-only" data-i18n="attach.tableCaption"></caption>
       <thead>
         <tr>
-          <th scope="col">Incluir</th>
-          <th scope="col">Nombre en el envio</th>
-          <th scope="col">Lineas</th>
-          <th scope="col">Tamano</th>
-          <th scope="col" id="adj-col-ubicacion">Carpeta (solo local)</th>
-          <th scope="col">Avisos</th>
+          <th scope="col" data-i18n="attach.colInclude"></th>
+          <th scope="col" data-i18n="attach.colName"></th>
+          <th scope="col" data-i18n="attach.colLines"></th>
+          <th scope="col" data-i18n="attach.colSize"></th>
+          <th scope="col" id="att-col-location" data-i18n="attach.colLocation"></th>
+          <th scope="col" data-i18n="attach.colNotices"></th>
         </tr>
       </thead>
-      <tbody id="adj-cuerpo"></tbody>
+      <tbody id="att-body"></tbody>
     </table>
   </div>
-  <p id="adj-estado" class="nota" role="status"></p>
-  <p id="error-adj" class="error" role="alert"></p>
-  <div class="fila-botones dialogo-pie">
-    <button id="btn-adj-todos" type="button">Marcar todos</button>
-    <button id="btn-adj-ninguno" type="button">Desmarcar todos</button>
-    <button id="btn-adj-cancelar" type="button">Cancelar</button>
-    <button id="btn-adj-agregar" type="button" class="principal">Agregar seleccionados</button>
+  <p id="att-status" class="note" role="status"></p>
+  <p id="error-att" class="error" role="alert"></p>
+  <div class="button-row dialog-foot">
+    <button id="btn-att-all" type="button" data-i18n="attach.checkAll"></button>
+    <button id="btn-att-none" type="button" data-i18n="attach.uncheckAll"></button>
+    <button id="btn-att-cancel" type="button" data-i18n="common.cancel"></button>
+    <button id="btn-att-add" type="button" class="primary" data-i18n="attach.addSelected"></button>
   </div>
 </dialog>
 
-<dialog id="dialog-editar" class="dialogo-fragmento" aria-labelledby="titulo-editar">
-  <div class="dialogo-cabecera">
-    <span id="titulo-editar">Editar chat</span>
-    <button id="btn-editar-cerrar" type="button" class="boton-icono"
-      aria-label="Cerrar sin guardar" title="Cerrar sin guardar">X</button>
+<dialog id="dialog-edit" class="dialog-panel" aria-labelledby="edit-dialog-title">
+  <div class="dialog-head">
+    <span id="edit-dialog-title" data-i18n="editDialog.title"></span>
+    <button id="btn-edit-close" type="button" class="icon-button"
+      data-i18n-aria-label="common.closeWithoutSaving" data-i18n-title="common.closeWithoutSaving">X</button>
   </div>
-  <label for="editar-titulo">Titulo</label>
-  <input id="editar-titulo" type="text" maxlength="80">
-  <label for="editar-objetivo">Objetivo (opcional)</label>
-  <textarea id="editar-objetivo" rows="2"></textarea>
-  <div class="fila-botones dialogo-pie">
-    <button id="btn-editar-cancelar" type="button">Cancelar</button>
-    <button id="btn-editar-guardar" type="button" class="principal">Guardar</button>
+  <label for="edit-title" data-i18n="editDialog.name"></label>
+  <input id="edit-title" type="text" maxlength="80">
+  <label for="edit-goal" data-i18n="editDialog.goal"></label>
+  <textarea id="edit-goal" rows="2"></textarea>
+  <div class="button-row dialog-foot">
+    <button id="btn-edit-cancel" type="button" data-i18n="common.cancel"></button>
+    <button id="btn-edit-save" type="button" class="primary" data-i18n="common.save"></button>
   </div>
-  <p id="error-editar" class="error"></p>
+  <p id="error-edit" class="error"></p>
 </dialog>
 
-<dialog id="dialog-borrar" class="dialogo-fragmento dialogo-confirmar" aria-labelledby="titulo-borrar">
-  <div class="dialogo-cabecera">
-    <span id="titulo-borrar">Borrar chat</span>
-    <button id="btn-borrar-cerrar" type="button" class="boton-icono"
-      aria-label="Cerrar" title="Cerrar">X</button>
+<dialog id="dialog-delete" class="dialog-panel dialog-confirm" aria-labelledby="delete-dialog-title">
+  <div class="dialog-head">
+    <span id="delete-dialog-title" data-i18n="deleteDialog.title"></span>
+    <button id="btn-delete-close" type="button" class="icon-button"
+      data-i18n-aria-label="common.close" data-i18n-title="common.close">X</button>
   </div>
-  <p id="borrar-texto" class="aviso"></p>
-  <div class="fila-botones dialogo-pie">
-    <button id="btn-borrar-cancelar" type="button">Cancelar</button>
-    <button id="btn-borrar-confirmar" type="button" class="peligro">Borrar chat</button>
+  <p id="delete-text" class="notice"></p>
+  <div class="button-row dialog-foot">
+    <button id="btn-delete-cancel" type="button" data-i18n="common.cancel"></button>
+    <button id="btn-delete-confirm" type="button" class="danger" data-i18n="deleteDialog.title"></button>
   </div>
 </dialog>
 
-<dialog id="dialog-recrear" class="dialogo-fragmento dialogo-confirmar" aria-labelledby="titulo-recrear" aria-describedby="recrear-texto">
-  <div class="dialogo-cabecera">
-    <span id="titulo-recrear">Recrear contexto</span>
-    <button id="btn-recrear-cerrar" type="button" class="boton-icono"
-      aria-label="Cerrar sin enviar" title="Cerrar sin enviar">X</button>
+<dialog id="dialog-rebuild" class="dialog-panel dialog-confirm" aria-labelledby="rebuild-dialog-title" aria-describedby="rebuild-text">
+  <div class="dialog-head">
+    <span id="rebuild-dialog-title" data-i18n="rebuild.confirm"></span>
+    <button id="btn-rebuild-close" type="button" class="icon-button"
+      data-i18n-aria-label="rebuild.closeWithoutSending" data-i18n-title="rebuild.closeWithoutSending">X</button>
   </div>
-  <div id="recrear-texto">
-    <p>Empieza una conversacion nueva con el modelo. Se reenvia, ya ofuscado:</p>
-    <ul class="lista-puntos">
-      <li>el objetivo del chat;</li>
-      <li>la ultima version de cada snippet del chat (y los snippets que agregaste abajo);</li>
-      <li>el mensaje que esta escrito abajo (puede ir vacio).</li>
+  <div id="rebuild-text">
+    <p data-i18n="rebuild.intro"></p>
+    <ul class="bullet-list">
+      <li data-i18n="rebuild.itemGoal"></li>
+      <li data-i18n="rebuild.itemSnippets"></li>
+      <li data-i18n="rebuild.itemMessage"></li>
     </ul>
-    <p class="nota">Los mensajes y respuestas anteriores ya no viajan al modelo, aunque siguen visibles aqui. Sirve si el modelo perdio el hilo o si cambiaste de modelo. Se envia sin vista previa, con el mismo escaneo de fugas.</p>
+    <p class="note" data-i18n="rebuild.note"></p>
   </div>
-  <div class="recrear-resumen">
-    <label class="casilla"><input type="checkbox" id="recrear-resumen" checked aria-describedby="recrear-resumen-nota"> Incluir un resumen de la conversacion</label>
-    <p id="recrear-resumen-nota" class="nota">La IA resume primero lo hablado; cuesta una llamada extra.</p>
+  <div class="rebuild-summary">
+    <label class="checkbox"><input type="checkbox" id="rebuild-summary-check" checked aria-describedby="rebuild-summary-note"> <span data-i18n="rebuild.includeSummary"></span></label>
+    <p id="rebuild-summary-note" class="note" data-i18n="rebuild.summaryNote"></p>
   </div>
-  <div id="recrear-fugas" hidden>
-    <p class="error">El escaneo encontro posibles fugas en el texto que saldria:</p>
-    <ul id="recrear-errores" class="lista"></ul>
-    <label class="casilla"><input type="checkbox" id="recrear-riesgo"> Entiendo el riesgo</label>
+  <div id="rebuild-leaks" hidden>
+    <p class="error" data-i18n="rebuild.leaksIntro"></p>
+    <ul id="rebuild-errors" class="list"></ul>
+    <label class="checkbox"><input type="checkbox" id="rebuild-risk"> <span data-i18n="common.understandRisk"></span></label>
   </div>
-  <div class="fila-botones dialogo-pie">
-    <button id="btn-recrear-cancelar" type="button">Cancelar</button>
-    <button id="btn-recrear-confirmar" type="button" class="principal">Recrear contexto</button>
+  <div class="button-row dialog-foot">
+    <button id="btn-rebuild-cancel" type="button" data-i18n="common.cancel"></button>
+    <button id="btn-rebuild-confirm" type="button" class="primary"></button>
   </div>
 </dialog>
 
-<dialog id="dialog-bloque" class="dialogo-fragmento dialogo-bloque" aria-labelledby="bloque-titulo">
-  <div class="dialogo-cabecera">
-    <span id="bloque-titulo">Fragmento</span>
-    <button id="btn-bloque-cerrar" type="button" class="boton-icono"
-      aria-label="Cerrar" title="Cerrar">X</button>
+<dialog id="dialog-block" class="dialog-panel dialog-block" aria-labelledby="block-title">
+  <div class="dialog-head">
+    <span id="block-title"></span>
+    <button id="btn-block-close" type="button" class="icon-button"
+      data-i18n-aria-label="common.close" data-i18n-title="common.close">X</button>
   </div>
-  <div id="bloque-versiones" class="bloque-versiones" role="group" aria-label="Versiones enviadas"></div>
-  <fieldset class="bloque-vistas">
-    <legend class="solo-lectores">Que mostrar</legend>
-    <label class="casilla"><input type="radio" name="bloque-vista" value="codigo" checked> Nombres reales</label>
-    <label class="casilla"><input type="radio" name="bloque-vista" value="cambios"> Diferencias con la anterior</label>
-    <label class="casilla"><input type="radio" name="bloque-vista" value="enviado"> Como se envio</label>
+  <div id="block-versions" class="block-versions" role="group" data-i18n-aria-label="block.versionsLabel"></div>
+  <fieldset class="block-views">
+    <legend class="sr-only" data-i18n="block.viewLegend"></legend>
+    <label class="checkbox"><input type="radio" name="block-view" value="code" checked> <span data-i18n="block.viewCode"></span></label>
+    <label class="checkbox"><input type="radio" name="block-view" value="changes"> <span data-i18n="block.viewChanges"></span></label>
+    <label class="checkbox"><input type="radio" name="block-view" value="sent"> <span data-i18n="block.viewSent"></span></label>
   </fieldset>
-  <p id="bloque-nota" class="nota" role="status"></p>
-  <pre id="bloque-codigo" class="mono bloque-texto bloque-visor" tabindex="0" aria-label="Contenido de la version"></pre>
-  <p id="error-bloque" class="error" role="alert"></p>
-  <div class="fila-botones dialogo-pie">
-    <button id="btn-bloque-copiar" type="button">Copiar</button>
-    <button id="btn-bloque-cerrar-pie" type="button">Cerrar</button>
+  <p id="block-note" class="note" role="status"></p>
+  <pre id="block-code" class="mono block-text block-viewer" tabindex="0" data-i18n-aria-label="block.contentLabel"></pre>
+  <p id="error-block" class="error" role="alert"></p>
+  <div class="button-row dialog-foot">
+    <button id="btn-block-copy" type="button" data-i18n="common.copy"></button>
+    <button id="btn-block-close-foot" type="button" data-i18n="common.close"></button>
   </div>
 </dialog>
 
-<dialog id="dialog-ajustes" class="dialogo-fragmento dialogo-ajustes" aria-labelledby="titulo-ajustes">
-  <div class="dialogo-cabecera">
-    <span id="titulo-ajustes">Ajustes</span>
-    <button id="btn-aj-cerrar" type="button" class="boton-icono"
-      aria-label="Cerrar ajustes" title="Cerrar">X</button>
+<dialog id="dialog-settings" class="dialog-panel dialog-settings" aria-labelledby="settings-title">
+  <div class="dialog-head">
+    <span id="settings-title" data-i18n="topbar.settings"></span>
+    <button id="btn-st-close" type="button" class="icon-button"
+      data-i18n-aria-label="settings.closeLabel" data-i18n-title="common.close">X</button>
   </div>
-  <div class="aj-layout">
-    <div id="aj-tabs-lista" class="aj-tabs" role="tablist" aria-label="Secciones de ajustes" aria-orientation="vertical">
-      <button type="button" role="tab" id="aj-tab-proveedores" class="aj-tab" aria-controls="aj-panel-proveedores" aria-selected="true">Proveedores y modelos</button>
-      <button type="button" role="tab" id="aj-tab-red" class="aj-tab" aria-controls="aj-panel-red" aria-selected="false" tabindex="-1">Modelo por defecto y red</button>
-      <button type="button" role="tab" id="aj-tab-chats" class="aj-tab" aria-controls="aj-panel-chats" aria-selected="false" tabindex="-1">Chats</button>
-      <button type="button" role="tab" id="aj-tab-appearance" class="aj-tab" aria-controls="aj-panel-appearance" aria-selected="false" tabindex="-1">Appearance</button>
-      <button type="button" role="tab" id="aj-tab-privacidad" class="aj-tab" aria-controls="aj-panel-privacidad" aria-selected="false" tabindex="-1">Privacidad</button>
+  <div class="st-layout">
+    <div id="st-tablist" class="st-tabs" role="tablist" data-i18n-aria-label="settings.sectionsLabel" aria-orientation="vertical">
+      <button type="button" role="tab" id="st-tab-providers" class="st-tab" aria-controls="st-panel-providers" aria-selected="true" data-i18n="settings.providers.title"></button>
+      <button type="button" role="tab" id="st-tab-network" class="st-tab" aria-controls="st-panel-network" aria-selected="false" tabindex="-1" data-i18n="settings.network.title"></button>
+      <button type="button" role="tab" id="st-tab-chats" class="st-tab" aria-controls="st-panel-chats" aria-selected="false" tabindex="-1" data-i18n="settings.chats.title"></button>
+      <button type="button" role="tab" id="st-tab-appearance" class="st-tab" aria-controls="st-panel-appearance" aria-selected="false" tabindex="-1" data-i18n="settings.appearance.title"></button>
+      <button type="button" role="tab" id="st-tab-privacy" class="st-tab" aria-controls="st-panel-privacy" aria-selected="false" tabindex="-1" data-i18n="settings.privacy.title"></button>
     </div>
-    <div class="aj-cuerpo">
-      <section role="tabpanel" id="aj-panel-proveedores" class="aj-panel" aria-labelledby="aj-tab-proveedores" tabindex="0">
-        <h3>Proveedores y modelos</h3>
-        <p class="nota">Cada cambio se guarda al pulsar "Guardar" en su tarjeta. La API key se guarda en un archivo propio de CODEVEIL_HOME (nunca en config.json). Esta pagina solo puede escribirla o borrarla: nunca la lee ni la muestra.</p>
-        <div id="aj-proveedores"></div>
-        <button id="btn-aj-agregar-prov" type="button">+ Agregar proveedor</button>
-        <div id="aj-huerfanas" hidden>
-          <h4>Keys guardadas de proveedores que ya no estan</h4>
-          <p class="nota">Quitar un proveedor no borra su key. Puedes borrarla aqui.</p>
-          <ul id="aj-lista-huerfanas" class="lista"></ul>
+    <div class="st-body">
+      <section role="tabpanel" id="st-panel-providers" class="st-panel" aria-labelledby="st-tab-providers" tabindex="0">
+        <h3 data-i18n="settings.providers.title"></h3>
+        <p class="note" data-i18n="settings.providers.note"></p>
+        <div id="st-providers"></div>
+        <button id="btn-st-add-provider" type="button" data-i18n="settings.providers.add"></button>
+        <div id="st-orphans" hidden>
+          <h4 data-i18n="settings.orphans.title"></h4>
+          <p class="note" data-i18n="settings.orphans.note"></p>
+          <ul id="st-orphan-list" class="list"></ul>
         </div>
       </section>
-      <section role="tabpanel" id="aj-panel-red" class="aj-panel" aria-labelledby="aj-tab-red" tabindex="0" hidden>
-        <h3>Modelo por defecto y red</h3>
-        <label for="aj-defecto">Modelo por defecto</label>
-        <div class="aj-con-indicador">
-          <select id="aj-defecto" aria-describedby="aj-defecto-estado"></select>
-          <span id="aj-defecto-estado" class="aj-indicador" role="status"></span>
+      <section role="tabpanel" id="st-panel-network" class="st-panel" aria-labelledby="st-tab-network" tabindex="0" hidden>
+        <h3 data-i18n="settings.network.title"></h3>
+        <label for="st-default" data-i18n="settings.network.default"></label>
+        <div class="st-with-indicator">
+          <select id="st-default" aria-describedby="st-default-status"></select>
+          <span id="st-default-status" class="st-indicator" role="status"></span>
         </div>
-        <p class="nota">Es el modelo que aparece elegido al abrir la pagina. La lista sale de los proveedores guardados. Los campos de esta pagina se guardan solos al cambiarlos.</p>
-        <div class="aj-fila">
-          <div class="aj-campo">
-            <label for="aj-timeout">Timeout global (segundos)</label>
-            <div class="aj-con-indicador">
-              <input id="aj-timeout" type="number" min="1" max="3600" step="1" aria-describedby="aj-timeout-nota aj-timeout-estado">
-              <span id="aj-timeout-estado" class="aj-indicador" role="status"></span>
+        <p class="note" data-i18n="settings.network.defaultNote"></p>
+        <div class="st-row">
+          <div class="st-field">
+            <label for="st-timeout" data-i18n="settings.network.timeout"></label>
+            <div class="st-with-indicator">
+              <input id="st-timeout" type="number" min="1" max="3600" step="1" aria-describedby="st-timeout-note st-timeout-status">
+              <span id="st-timeout-status" class="st-indicator" role="status"></span>
             </div>
           </div>
         </div>
-        <p id="aj-timeout-nota" class="nota">Tiempo maximo de espera de una respuesta. Cada proveedor puede fijar el suyo.</p>
+        <p id="st-timeout-note" class="note" data-i18n="settings.network.timeoutNote"></p>
       </section>
-      <section role="tabpanel" id="aj-panel-chats" class="aj-panel" aria-labelledby="aj-tab-chats" tabindex="0" hidden>
-        <h3>Chats</h3>
-        <div class="aj-fila">
-          <div class="aj-campo">
-            <label for="aj-archivar">Archivar chats sin actividad tras (dias)</label>
-            <div class="aj-con-indicador">
-              <input id="aj-archivar" type="number" min="1" max="3650" step="1" aria-describedby="aj-dias-nota aj-archivar-estado">
-              <span id="aj-archivar-estado" class="aj-indicador" role="status"></span>
+      <section role="tabpanel" id="st-panel-chats" class="st-panel" aria-labelledby="st-tab-chats" tabindex="0" hidden>
+        <h3 data-i18n="settings.chats.title"></h3>
+        <div class="st-row">
+          <div class="st-field">
+            <label for="st-archive" data-i18n="settings.chats.archiveAfter"></label>
+            <div class="st-with-indicator">
+              <input id="st-archive" type="number" min="1" max="3650" step="1" aria-describedby="st-days-note st-archive-status">
+              <span id="st-archive-status" class="st-indicator" role="status"></span>
             </div>
           </div>
-          <div class="aj-campo">
-            <label for="aj-borrar">Borrar archivados tras (dias)</label>
-            <div class="aj-con-indicador">
-              <input id="aj-borrar" type="number" min="1" max="3650" step="1" aria-describedby="aj-dias-nota aj-borrar-estado">
-              <span id="aj-borrar-estado" class="aj-indicador" role="status"></span>
+          <div class="st-field">
+            <label for="st-delete" data-i18n="settings.chats.deleteAfter"></label>
+            <div class="st-with-indicator">
+              <input id="st-delete" type="number" min="1" max="3650" step="1" aria-describedby="st-days-note st-delete-status">
+              <span id="st-delete-status" class="st-indicator" role="status"></span>
             </div>
           </div>
         </div>
-        <p id="aj-dias-nota" class="nota">Los chats sin actividad se archivan tras <span id="aj-n-archivar">N</span> dias; los archivados se borran tras <span id="aj-n-borrar">M</span> dias. Abrir o leer un chat no cuenta como actividad; enviar si. Un chat archivado es de solo lectura y al borrarse se pierde su historial. Cada campo se guarda al salir de el.</p>
+        <p id="st-days-note" class="note"></p>
       </section>
-      <section role="tabpanel" id="aj-panel-appearance" class="aj-panel" aria-labelledby="aj-tab-appearance" tabindex="0" hidden>
-        <h3>Appearance</h3>
-        <label for="aj-theme">Theme</label>
-        <select id="aj-theme" aria-describedby="aj-theme-nota">
-          <option value="auto">Auto (follow system)</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
+      <section role="tabpanel" id="st-panel-appearance" class="st-panel" aria-labelledby="st-tab-appearance" tabindex="0" hidden>
+        <h3 data-i18n="settings.appearance.title"></h3>
+        <label for="st-theme" data-i18n="settings.appearance.theme"></label>
+        <select id="st-theme" aria-describedby="st-theme-note">
+          <option value="auto" data-i18n="settings.appearance.themeAuto"></option>
+          <option value="light" data-i18n="settings.appearance.themeLight"></option>
+          <option value="dark" data-i18n="settings.appearance.themeDark"></option>
         </select>
-        <p id="aj-theme-nota" class="nota">Applied instantly and remembered in this browser. "Auto" follows the system theme and reacts when it changes.</p>
+        <p id="st-theme-note" class="note" data-i18n="settings.appearance.themeNote"></p>
+        <label for="st-language" data-i18n="settings.appearance.language"></label>
+        <select id="st-language" aria-describedby="st-language-note"></select>
+        <p id="st-language-note" class="note" data-i18n="settings.appearance.languageNote"></p>
       </section>
-      <section role="tabpanel" id="aj-panel-privacidad" class="aj-panel" aria-labelledby="aj-tab-privacidad" tabindex="0" hidden>
-        <h3>Privacidad</h3>
-        <label for="aj-terminos">Terminos sensibles personales (uno por linea)</label>
-        <textarea id="aj-terminos" class="mono" rows="5" spellcheck="false" aria-describedby="aj-terminos-nota aj-terminos-estado"></textarea>
-        <p class="aj-pie-campo"><span id="aj-terminos-nota" class="nota">terminos.txt: se precargan en cada chat nuevo y en el buscador de la vista previa. Se guarda solo mientras escribes.</span> <span id="aj-terminos-estado" class="aj-indicador" role="status"></span></p>
-        <label for="aj-usuario">Nombres personales que no se ofuscan (uno por linea)</label>
-        <textarea id="aj-usuario" class="mono" rows="5" spellcheck="false" aria-describedby="aj-usuario-nota aj-usuario-estado"></textarea>
-        <p class="aj-pie-campo"><span id="aj-usuario-nota" class="nota">usuario.txt: tu allowlist personal; estos nombres viajan sin ofuscar. Se guarda solo mientras escribes.</span> <span id="aj-usuario-estado" class="aj-indicador" role="status"></span></p>
+      <section role="tabpanel" id="st-panel-privacy" class="st-panel" aria-labelledby="st-tab-privacy" tabindex="0" hidden>
+        <h3 data-i18n="settings.privacy.title"></h3>
+        <label for="st-terms" data-i18n="settings.privacy.terms"></label>
+        <textarea id="st-terms" class="mono" rows="5" spellcheck="false" aria-describedby="st-terms-note st-terms-status"></textarea>
+        <p class="st-field-foot"><span id="st-terms-note" class="note" data-i18n="settings.privacy.termsNote"></span> <span id="st-terms-status" class="st-indicator" role="status"></span></p>
+        <label for="st-user" data-i18n="settings.privacy.user"></label>
+        <textarea id="st-user" class="mono" rows="5" spellcheck="false" aria-describedby="st-user-note st-user-status"></textarea>
+        <p class="st-field-foot"><span id="st-user-note" class="note" data-i18n="settings.privacy.userNote"></span> <span id="st-user-status" class="st-indicator" role="status"></span></p>
       </section>
     </div>
   </div>
-  <div id="aj-descartar" class="aj-descartar" role="group" aria-label="Tarjeta sin guardar" hidden>
-    <span id="aj-descartar-texto">Tienes un proveedor sin guardar.</span>
-    <button id="btn-aj-seguir" type="button">Seguir editando</button>
-    <button id="btn-aj-descartar" type="button" class="peligro">Descartar</button>
+  <div id="st-discard" class="st-discard" role="group" data-i18n-aria-label="settings.discard.label" hidden>
+    <span id="st-discard-text"></span>
+    <button id="btn-st-keep-editing" type="button" data-i18n="settings.discard.keepEditing"></button>
+    <button id="btn-st-discard" type="button" class="danger" data-i18n="settings.discard.discard"></button>
   </div>
-  <p id="aj-estado" class="nota" role="status"></p>
-  <p id="aj-error" class="error" role="alert"></p>
-  <div class="fila-botones dialogo-pie">
-    <button id="btn-aj-cerrar-pie" type="button">Cerrar</button>
+  <p id="st-status" class="note" role="status"></p>
+  <p id="st-error" class="error" role="alert"></p>
+  <div class="button-row dialog-foot">
+    <button id="btn-st-close-foot" type="button" data-i18n="common.close"></button>
   </div>
 </dialog>
 
+<script src="/static/i18n/i18n.js"></script>
+<script src="/static/i18n/en.js"></script>
+<script src="/static/i18n/es.js"></script>
 <script src="/static/core.js"></script>
-<script src="/static/perfiles.js"></script>
+<script src="/static/profiles.js"></script>
 <script src="/static/menu.js"></script>
 <script src="/static/chats.js"></script>
-<script src="/static/titulo.js"></script>
-<script src="/static/archivados.js"></script>
+<script src="/static/title.js"></script>
+<script src="/static/archived.js"></script>
 <script src="/static/markdown.js"></script>
-<script src="/static/linea.js"></script>
+<script src="/static/timeline.js"></script>
 <script src="/static/panel.js"></script>
-<script src="/static/bloques.js"></script>
+<script src="/static/blocks.js"></script>
 <script src="/static/snippets.js"></script>
-<script src="/static/rangos.js"></script>
-<script src="/static/adjuntos.js"></script>
+<script src="/static/ranges.js"></script>
+<script src="/static/attachments.js"></script>
 <script src="/static/images.js"></script>
-<script src="/static/envivo.js"></script>
+<script src="/static/live.js"></script>
 <script src="/static/preview.js"></script>
-<script src="/static/recrear.js"></script>
-<script src="/static/arranque.js"></script>
-<script src="/static/ajustes_prov.js"></script>
-<script src="/static/ajustes_nav.js"></script>
+<script src="/static/rebuild.js"></script>
+<script src="/static/startup.js"></script>
+<script src="/static/settings_providers.js"></script>
+<script src="/static/settings_nav.js"></script>
 <script src="/static/theme_ui.js"></script>
-<script src="/static/ajustes.js"></script>
+<script src="/static/settings.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

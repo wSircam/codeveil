@@ -177,10 +177,7 @@ class AllowlistPerProfile(unittest.TestCase):
 
 
 class Page(unittest.TestCase):
-    """The page takes the extensions from the chat profile (perfiles.js).
-
-    These tests read the web files, which keep their old wire names until
-    the frontend migration."""
+    """The page takes the extensions from the chat profile (profiles.js)."""
 
     def _read(self, name):
         from codeveil.server import WEB_DIR
@@ -190,25 +187,27 @@ class Page(unittest.TestCase):
     def test_profiles_js_served_and_loaded(self):
         from codeveil.server import STATIC_FILES
 
-        self.assertIn("perfiles.js", STATIC_FILES)
-        self.assertIn('<script src="/static/perfiles.js"></script>', self._read("index.html"))
+        self.assertIn("profiles.js", STATIC_FILES)
+        self.assertIn('<script src="/static/profiles.js"></script>', self._read("index.html"))
 
     def test_extensions_of_the_profile_not_of_all_languages(self):
-        self.assertNotIn("config.lenguajes", self._read("snippets.js"))
-        profiles_js = self._read("perfiles.js")
-        self.assertIn("function extensionesSoportadas()", profiles_js)
-        self.assertIn("estado.chat.perfil", profiles_js)
+        self.assertNotIn("config.languages", self._read("snippets.js"))
+        profiles_js = self._read("profiles.js")
+        self.assertIn("function supportedExtensions()", profiles_js)
+        self.assertIn("state.chat.profile", profiles_js)
+        self.assertIn("state.config.profiles", profiles_js)
+        self.assertIn("state.config.default_profile", profiles_js)
         self.assertNotIn("innerHTML", profiles_js)
 
     def test_draft_selector_and_header(self):
         # No create dialog: the profile is chosen in the draft chat.
         html = self._read("index.html")
-        for ident in ('id="borrador-perfil"', "el perfil queda fijo",
-                      'id="chat-perfil"', 'id="aviso-perfil"'):
+        for ident in ('id="draft-profile"', 'data-i18n="profile.draftNote"',
+                      'id="chat-profile"', 'id="profile-notice"'):
             self.assertIn(ident, html)
-        self.assertNotIn('id="nuevo-perfil"', html)
-        self.assertIn('$("borrador-perfil")', self._read("perfiles.js"))
-        self.assertIn("perfil: chat.perfil", self._read("chats.js"))
+        self.assertNotIn('id="new-profile"', html)
+        self.assertIn('$("draft-profile")', self._read("profiles.js"))
+        self.assertIn("profile: chat.profile", self._read("chats.js"))
 
 
 class Server(ServerBase):

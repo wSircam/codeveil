@@ -1,161 +1,194 @@
 "use strict";
 
-/* Arranque: cableado de listeners de la interfaz (06, seccion 4).
-   La logica vive en core.js, chats.js, snippets.js y preview.js. */
+/* Startup: wiring of the interface listeners. The logic lives in
+   core.js, chats.js, snippets.js and preview.js. */
 
-function iniciar() {
-  /* "Nuevo chat": abre un chat en borrador listo para escribir (no se
-     crea en disco hasta el primer envio; chats.js). */
-  $("btn-nuevo-chat").addEventListener("click", function () {
-    abrirBorrador();
-    $("mensaje").focus();
+function init() {
+  /* "New chat": opens a draft chat ready to write (it is not created on
+     disk until the first send; chats.js). */
+  $("btn-new-chat").addEventListener("click", function () {
+    openDraft();
+    $("message").focus();
   });
-  $("borrador-perfil").addEventListener("change", cambiarPerfilBorrador);
+  $("draft-profile").addEventListener("change", changeDraftProfile);
 
-  /* Encabezado del chat: copiar ruta y mensaje inicial. Renombrar y
-     editar objetivo estan en el menu "..." de cada chat de la lista. */
-  $("btn-copiar-ruta").addEventListener("click", function () {
-    if (estado.chat) { copiarConAviso($("btn-copiar-ruta"), estado.chat.workspace_path || ""); }
+  /* Chat header: copy path and starter message. Renaming and editing the
+     goal are in the "..." menu of each chat of the list. */
+  $("btn-copy-path").addEventListener("click", function () {
+    if (state.chat) { copyWithNotice($("btn-copy-path"), state.chat.workspace_path || ""); }
   });
-  $("btn-copiar-inicial").addEventListener("click", function () {
-    if (estado.chat) { copiarConAviso($("btn-copiar-inicial"), estado.chat.starter_message || ""); }
+  $("btn-copy-starter").addEventListener("click", function () {
+    if (state.chat) { copyWithNotice($("btn-copy-starter"), state.chat.starter_message || ""); }
   });
-  $("btn-editar-guardar").addEventListener("click", guardarEdicionChat);
-  $("btn-editar-cancelar").addEventListener("click", cerrarDialogoEditar);
-  $("btn-editar-cerrar").addEventListener("click", cerrarDialogoEditar);
-  $("btn-borrar-confirmar").addEventListener("click", confirmarBorrarChat);
-  $("btn-borrar-cancelar").addEventListener("click", cerrarDialogoBorrar);
-  $("btn-borrar-cerrar").addEventListener("click", cerrarDialogoBorrar);
+  $("btn-edit-save").addEventListener("click", saveChatEdit);
+  $("btn-edit-cancel").addEventListener("click", closeEditDialog);
+  $("btn-edit-close").addEventListener("click", closeEditDialog);
+  $("btn-delete-confirm").addEventListener("click", confirmDeleteChat);
+  $("btn-delete-cancel").addEventListener("click", closeDeleteDialog);
+  $("btn-delete-close").addEventListener("click", closeDeleteDialog);
 
-  /* Snippets: dialogo flotante y chips. */
-  $("btn-frag-listo").addEventListener("click", guardarFragmento);
-  $("btn-frag-quitar").addEventListener("click", function () {
-    if (fragEditando) { quitarFragmento(fragEditando); }
+  /* Snippets: floating dialog and chips. */
+  $("btn-frag-done").addEventListener("click", saveFragment);
+  $("btn-frag-remove").addEventListener("click", function () {
+    if (editingFrag) { removeFragment(editingFrag); }
   });
-  $("btn-frag-cerrar").addEventListener("click", cerrarDialogoFragmento);
-  $("dialog-fragmento").addEventListener("close", function () {
-    fragEditando = null;
+  $("btn-frag-close").addEventListener("click", closeFragmentDialog);
+  $("dialog-fragment").addEventListener("close", function () {
+    editingFrag = null;
   });
 
-  iniciarAdjuntos();
-  iniciarArchivados();
-  iniciarVistasMenu();
+  initAttachments();
+  initArchived();
+  initMenuViews();
 
-  /* Envio. */
-  $("btn-revisar").addEventListener("click", function () {
-    revisar().catch(function (error) { $("error-envio").textContent = error.message; });
+  /* Sending. */
+  $("btn-review").addEventListener("click", function () {
+    review().catch(function (error) { $("send-error").textContent = error.message; });
   });
-  $("btn-enviar-directo").addEventListener("click", function () {
-    enviarDirecto().catch(function (error) { $("error-envio").textContent = error.message; });
+  $("btn-send-direct").addEventListener("click", function () {
+    sendDirect().catch(function (error) { $("send-error").textContent = error.message; });
   });
-  $("btn-enviar").addEventListener("click", function () {
-    enviar($("casilla-riesgo").checked, null);
+  $("btn-send").addEventListener("click", function () {
+    send($("risk-checkbox").checked, null);
   });
-  $("btn-reconstruir").addEventListener("click", function () {
-    reconstruir().catch(function (error) { $("error-envio").textContent = error.message; });
+  $("btn-rebuild").addEventListener("click", function () {
+    rebuild().catch(function (error) { $("send-error").textContent = error.message; });
   });
-  iniciarRecrear();
-  iniciarBloques();
-  iniciarAjustes();
-  iniciarArranque();
-  $("btn-volver-editar").addEventListener("click", ocultarPrevia);
-  $("btn-copiar-texto").addEventListener("click", function () {
-    copiarConAviso($("btn-copiar-texto"), estado.previewText || "");
+  initRebuild();
+  initBlocks();
+  initSettings();
+  initStartup();
+  $("btn-back-to-edit").addEventListener("click", hidePreview);
+  $("btn-copy-text").addEventListener("click", function () {
+    copyWithNotice($("btn-copy-text"), state.previewText || "");
   });
-  $("previa-terminos").addEventListener("input", buscarTerminos);
+  $("preview-terms").addEventListener("input", searchTerms);
 
-  /* Ctrl+Enter (o Cmd+Enter) en el mensaje: Revisar, que muestra el texto
-     ofuscado antes de enviar. */
-  $("mensaje").addEventListener("keydown", function (evento) {
-    if (evento.key === "Enter" && (evento.ctrlKey || evento.metaKey)) {
-      evento.preventDefault();
-      if (!$("btn-revisar").disabled) { $("btn-revisar").click(); }
+  /* Ctrl+Enter (or Cmd+Enter) in the message: Review, which shows the
+     obfuscated text before sending. */
+  $("message").addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      if (!$("btn-review").disabled) { $("btn-review").click(); }
     }
   });
 
-  iniciarColumnas();
+  initColumns();
+  document.addEventListener("localechange", relabelPage);
 
-  renderLineaTiempo(); // estado vacio inicial hasta cargar la config
-  renderPanel(); // secciones del menu: "(elige un chat)"
-  // La pagina abre directamente un chat nuevo en borrador.
-  cargarConfig().then(function () {
-    abrirBorrador();
-    return refrescarLista();
+  renderTimeline(); // empty initial state until the config loads
+  renderPanel(); // menu sections: "(choose a chat)"
+  // The page opens a new draft chat directly.
+  loadConfig().then(function () {
+    openDraft();
+    return refreshList();
   }).catch(function (error) {
-    $("error-envio").textContent = error.message;
+    $("send-error").textContent = error.message;
   });
 }
 
-/* ------------------------------------------------------------------ */
-/* Columnas colapsables                                                */
-/* ------------------------------------------------------------------ */
-
-var ANGOSTO_MENU = "(max-width: 1100px)";
-var ANGOSTO_PANEL = "(max-width: 820px)";
-
-function coincide(consulta) {
-  return !!(window.matchMedia && window.matchMedia(consulta).matches);
+/* After a language change (Settings > Appearance): the static texts are
+   already translated (i18n.js); the texts built by JS are rebuilt. */
+function relabelPage() {
+  buildAttachMenu();
+  if (state.config) {
+    paintWorkspaceFolder();
+    var previous = $("model-selector").value;
+    fillModelSelector();
+    if (previous && Array.prototype.some.call($("model-selector").options, function (o) {
+      return o.value === previous;
+    })) {
+      $("model-selector").value = previous;
+    }
+  }
+  if (state.chat) {
+    paintChat();
+  } else {
+    renderTimeline();
+    renderPanel();
+  }
+  renderList();
+  if (!$("preview-panel").hidden && state.preview) {
+    $("preview-note").textContent = t("preview.note");
+    renderPreviewSegments(state.preview);
+    renderReview(state.preview.report, "preview-review");
+    searchTerms();
+  }
+  if ($("dialog-block").open && blockViewer.data) { renderBlock(); }
+  relabelSettings();
 }
 
-/* Refleja las clases del body en aria-expanded e inert: una columna
-   oculta no recibe foco ni la lee el lector de pantalla. */
-function sincronizarColumnas() {
-  var cuerpo = document.body.classList;
-  var menuVisible = !cuerpo.contains("menu-oculto");
-  var panelVisible = !cuerpo.contains("panel-oculto");
+/* ------------------------------------------------------------------ */
+/* Collapsible columns                                                 */
+/* ------------------------------------------------------------------ */
+
+var NARROW_MENU = "(max-width: 1100px)";
+var NARROW_PANEL = "(max-width: 820px)";
+
+function matches(query) {
+  return !!(window.matchMedia && window.matchMedia(query).matches);
+}
+
+/* Mirrors the body classes in aria-expanded and inert: a hidden column
+   takes no focus and the screen reader does not read it. */
+function syncColumns() {
+  var body = document.body.classList;
+  var menuVisible = !body.contains("menu-hidden");
+  var panelVisible = !body.contains("panel-hidden");
   $("btn-menu").setAttribute("aria-expanded", String(menuVisible));
   $("btn-panel").setAttribute("aria-expanded", String(panelVisible));
-  $("menu-lateral").inert = !menuVisible;
-  $("panel-derecho").inert = !panelVisible;
+  $("side-menu").inert = !menuVisible;
+  $("right-panel").inert = !panelVisible;
 }
 
-/* En pantallas angostas las columnas flotan: Esc o un clic fuera las
-   cierra, y elegir un chat cierra el menu. */
-function cerrarFlotantes(evento) {
+/* On narrow screens the columns float: Esc or a click outside closes
+   them, and choosing a chat closes the menu. */
+function closeFloating(event) {
   if (document.querySelector("dialog[open]")) { return; }
-  var destino = evento && evento.target;
-  var dentro = function (id) { return destino && $(id).contains(destino); };
-  var cuerpo = document.body.classList;
-  if (coincide(ANGOSTO_MENU) && !cuerpo.contains("menu-oculto") &&
-      !dentro("menu-lateral") && !dentro("btn-menu")) {
-    cuerpo.add("menu-oculto");
+  var target = event && event.target;
+  var inside = function (id) { return target && $(id).contains(target); };
+  var body = document.body.classList;
+  if (matches(NARROW_MENU) && !body.contains("menu-hidden") &&
+      !inside("side-menu") && !inside("btn-menu")) {
+    body.add("menu-hidden");
   }
-  if (coincide(ANGOSTO_PANEL) && !cuerpo.contains("panel-oculto") &&
-      !dentro("panel-derecho") && !dentro("btn-panel")) {
-    cuerpo.add("panel-oculto");
+  if (matches(NARROW_PANEL) && !body.contains("panel-hidden") &&
+      !inside("right-panel") && !inside("btn-panel")) {
+    body.add("panel-hidden");
   }
 }
 
-function iniciarColumnas() {
-  var cuerpo = document.body.classList;
-  $("btn-menu").setAttribute("aria-controls", "menu-lateral");
-  $("btn-panel").setAttribute("aria-controls", "panel-derecho");
-  $("btn-menu").addEventListener("click", function () { cuerpo.toggle("menu-oculto"); });
-  $("btn-panel").addEventListener("click", function () { cuerpo.toggle("panel-oculto"); });
-  cuerpo.add("panel-oculto");
+function initColumns() {
+  var body = document.body.classList;
+  $("btn-menu").setAttribute("aria-controls", "side-menu");
+  $("btn-panel").setAttribute("aria-controls", "right-panel");
+  $("btn-menu").addEventListener("click", function () { body.toggle("menu-hidden"); });
+  $("btn-panel").addEventListener("click", function () { body.toggle("panel-hidden"); });
+  body.add("panel-hidden");
   initPanelWidth();
-  if (coincide(ANGOSTO_MENU)) { cuerpo.add("menu-oculto"); }
-  sincronizarColumnas();
-  // Cualquier cambio de clase (botones, revisar(), cerrarFlotantes) pasa por aca.
-  new MutationObserver(sincronizarColumnas)
+  if (matches(NARROW_MENU)) { body.add("menu-hidden"); }
+  syncColumns();
+  // Every class change (buttons, review(), closeFloating) goes through here.
+  new MutationObserver(syncColumns)
     .observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
-  document.addEventListener("keydown", function (evento) {
-    if (evento.key === "Escape") { cerrarFlotantes(null); }
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") { closeFloating(null); }
   });
-  $("layout").addEventListener("click", cerrarFlotantes);
-  ["lista-chats", "lista-archivados"].forEach(function (id) {
-    $(id).addEventListener("click", function (evento) {
-      if (coincide(ANGOSTO_MENU) && evento.target.closest(".boton-chat")) {
-        cuerpo.add("menu-oculto");
+  $("layout").addEventListener("click", closeFloating);
+  ["chat-list", "archived-list"].forEach(function (id) {
+    $(id).addEventListener("click", function (event) {
+      if (matches(NARROW_MENU) && event.target.closest(".chat-button")) {
+        body.add("menu-hidden");
       }
     });
   });
 
-  // Las transiciones de columnas se activan despues del primer pintado,
-  // para no animar el estado inicial.
-  setTimeout(function () { cuerpo.add("listo"); }, 100);
+  // The column transitions turn on after the first paint, so the
+  // initial state is not animated.
+  setTimeout(function () { body.add("ready"); }, 100);
 }
 
-iniciarTokens();
-iniciar();
+initI18n();
+initTokens();
+init();

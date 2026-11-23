@@ -1,78 +1,82 @@
 "use strict";
 
-/* Chats: config, lista lateral, archivar, borrar y editar, y apertura
-   del chat (06, secciones 2 y 4). La seccion "Archivados" y el aviso de
-   solo lectura viven en archivados.js. La linea de tiempo vive en linea.js y las
-   secciones del menu en panel.js. */
+/* Chats: config, side list, archive, delete and edit, and opening a
+   chat. The "Archived" section and the read-only notice live in
+   archived.js. The timeline lives in timeline.js and the menu sections
+   in panel.js. */
 
-async function cargarConfig() {
-  estado.config = await api("GET", "/api/config");
-  $("barra-carpeta").textContent =
-    "carpeta de trabajo: " + (estado.config.workspace_root || "");
-  llenarSelectorModelo();
-  llenarSelectorPerfil();
+async function loadConfig() {
+  state.config = await api("GET", "/api/config");
+  paintWorkspaceFolder();
+  fillModelSelector();
+  fillProfileSelector();
 }
 
-function llenarSelectorModelo() {
-  var selector = $("selector-modelo");
+function paintWorkspaceFolder() {
+  $("topbar-folder").textContent = state.config ?
+    t("topbar.workspace", { path: state.config.workspace_root || "" }) : "";
+}
+
+function fillModelSelector() {
+  var selector = $("model-selector");
   selector.textContent = "";
-  var proveedores = (estado.config.proveedores || []);
-  if (!proveedores.length) {
-    var vacio = crear("option", "(sin modelos configurados)");
-    vacio.value = "";
-    vacio.disabled = true;
-    selector.appendChild(vacio);
+  var providers = (state.config.providers || []);
+  if (!providers.length) {
+    var empty = el("option", t("model.none"));
+    empty.value = "";
+    empty.disabled = true;
+    selector.appendChild(empty);
     selector.disabled = true;
     return;
   }
   selector.disabled = false;
-  var defecto = estado.config.modelo_por_defecto || {};
-  proveedores.forEach(function (proveedor) {
-    (proveedor.modelos || []).forEach(function (modelo) {
-      var idModelo = modeloId(modelo);
-      var nombre = modelo.nombre || idModelo;
-      var opcion = crear("option", proveedor.nombre + " / " + nombre);
-      opcion.value = proveedor.nombre + "\u0000" + idModelo;
-      selector.appendChild(opcion);
+  var fallback = state.config.default_model || {};
+  providers.forEach(function (provider) {
+    (provider.models || []).forEach(function (model) {
+      var id = modelId(model);
+      var name = model.name || id;
+      var option = el("option", provider.name + " / " + name);
+      option.value = provider.name + "\u0000" + id;
+      selector.appendChild(option);
     });
   });
-  if (defecto && defecto.proveedor) {
-    var valor = defecto.proveedor + "\u0000" + (defecto.modelo || "");
-    var opciones = Array.prototype.slice.call(selector.options);
-    opciones.forEach(function (opcion) {
-      if (opcion.value === valor) { selector.value = valor; }
+  if (fallback && fallback.provider) {
+    var value = fallback.provider + "\u0000" + (fallback.model || "");
+    var options = Array.prototype.slice.call(selector.options);
+    options.forEach(function (option) {
+      if (option.value === value) { selector.value = value; }
     });
   }
 }
 
-function modeloId(modelo) {
-  if (typeof modelo === "string") { return modelo; }
-  return (modelo && modelo.id) ? String(modelo.id) : "";
+function modelId(model) {
+  if (typeof model === "string") { return model; }
+  return (model && model.id) ? String(model.id) : "";
 }
 
-function hayModelos() {
-  return !!(estado.config && (estado.config.proveedores || []).length);
+function hasModels() {
+  return !!(state.config && (state.config.providers || []).length);
 }
 
-function modeloElegido() {
-  var valor = $("selector-modelo").value;
-  if (!valor) { return { proveedor: null, modelo: null }; }
-  var corte = valor.indexOf("\u0000");
-  return { proveedor: valor.slice(0, corte), modelo: valor.slice(corte + 1) };
+function chosenModel() {
+  var value = $("model-selector").value;
+  if (!value) { return { provider: null, model: null }; }
+  var cut = value.indexOf("\u0000");
+  return { provider: value.slice(0, cut), model: value.slice(cut + 1) };
 }
 
 /* ------------------------------------------------------------------ */
-/* Lista de chats                                                      */
+/* Chat list                                                           */
 /* ------------------------------------------------------------------ */
 
-async function refrescarLista() {
-  estado.chats = await api("GET", "/api/chats");
-  renderLista();
+async function refreshList() {
+  state.chats = await api("GET", "/api/chats");
+  renderList();
 }
 
-/* Orden de los activos: ultima actividad (`updated`) primero; a igual
-   fecha, el id mas nuevo primero. */
-function masRecienteActividad(a, b) {
+/* Order of the active ones: latest activity (`updated`) first; on the
+   same date, the newest id first. */
+function byRecentActivity(a, b) {
   var x = a.updated || "";
   var y = b.updated || "";
   if (x !== y) { return x < y ? 1 : -1; }
@@ -81,391 +85,397 @@ function masRecienteActividad(a, b) {
   return i < j ? 1 : (i > j ? -1 : 0);
 }
 
-/* Activos arriba (mas reciente primero); los archivados van en la seccion
-   plegable del pie, los archivados mas recientes primero (archivados.js). */
-function renderLista() {
-  var lista = $("lista-chats");
-  cerrarMenuAcciones(false);
-  lista.textContent = "";
-  var activos = estado.chats.filter(function (r) { return !esArchivado(r); })
-    .sort(masRecienteActividad);
-  var archivados = estado.chats.filter(esArchivado).sort(masRecienteArchivado);
-  if (!activos.length) {
-    lista.appendChild(crear("p", archivados.length ? "(sin chats activos)" : "(sin chats)", "nota"));
+/* Active chats on top (most recent first); the archived ones go in the
+   collapsible section at the bottom, most recently archived first
+   (archived.js). */
+function renderList() {
+  var list = $("chat-list");
+  closeActionMenu(false);
+  list.textContent = "";
+  var active = state.chats.filter(function (r) { return !isArchived(r); })
+    .sort(byRecentActivity);
+  var archived = state.chats.filter(isArchived).sort(byRecentlyArchived);
+  if (!active.length) {
+    list.appendChild(el("p", archived.length ? t("chatList.noActive") : t("chatList.empty"), "note"));
   }
-  activos.forEach(function (resumen) { lista.appendChild(itemChat(resumen)); });
-  renderArchivados(archivados);
-  estado.movido = null;
+  active.forEach(function (summary) { list.appendChild(chatItem(summary)); });
+  renderArchived(archived);
+  state.moved = null;
 }
 
-function itemChat(resumen) {
-  var item = crear("div", "", "item-chat");
+function chatItem(summary) {
+  var item = el("div", "", "chat-item");
   item.setAttribute("role", "listitem");
-  item.dataset.id = resumen.id;
-  if (estado.chat && estado.chat.id === resumen.id) {
-    item.classList.add("sel");
+  item.dataset.id = summary.id;
+  if (state.chat && state.chat.id === summary.id) {
+    item.classList.add("selected");
   }
-  if (estado.movido === resumen.id) { item.classList.add("item-movido"); }
-  var boton = crear("button", "", "boton-chat");
-  boton.type = "button";
-  boton.appendChild(crear("span", resumen.title || resumen.id, "titulo-chat"));
-  var sub = crear("span", "", "sub-chat");
-  sub.appendChild(insigniaPerfil(resumen.perfil, true));
-  sub.appendChild(document.createTextNode(" " + modoTexto(resumen)));
-  boton.appendChild(sub);
-  boton.addEventListener("click", function () {
-    entrarAChat(resumen.id).catch(function (error) { $("error-envio").textContent = error.message; });
+  if (state.moved === summary.id) { item.classList.add("item-moved"); }
+  var button = el("button", "", "chat-button");
+  button.type = "button";
+  button.appendChild(el("span", displayTitle(summary), "chat-title-text"));
+  var sub = el("span", "", "chat-sub");
+  sub.appendChild(profileBadge(summary.profile, true));
+  sub.appendChild(document.createTextNode(" " + modeText(summary)));
+  button.appendChild(sub);
+  button.addEventListener("click", function () {
+    enterChat(summary.id).catch(function (error) { $("send-error").textContent = error.message; });
   });
-  item.appendChild(boton);
-  item.appendChild(menuAcciones(resumen.title || resumen.id, opcionesChat(resumen)));
+  item.appendChild(button);
+  item.appendChild(actionMenu(displayTitle(summary), chatOptions(summary)));
   return item;
 }
 
-/* Acciones del menu "..." de un chat: editar (nombre y objetivo),
-   archivar o desarchivar segun su estado, y borrar. */
-function opcionesChat(resumen) {
-  var archivado = esArchivado(resumen);
+/* Title to show: the draft and a chat still waiting for its automatic
+   title (the server's provisional "New chat") show the translated text. */
+function displayTitle(chat) {
+  if (chat.draft || (chat.title_auto && chat.title === "New chat")) { return t("chat.new"); }
+  return chat.title || chat.id;
+}
+
+/* Actions of the "..." menu of a chat: edit (name and goal), archive or
+   unarchive depending on its status, and delete. */
+function chatOptions(summary) {
+  var archived = isArchived(summary);
   return [
-    { texto: "Editar", accion: conAviso(function () { return abrirDialogoEditar(resumen.id); }) },
+    { text: t("chatList.edit"), action: withErrorNotice(function () { return openEditDialog(summary.id); }) },
     {
-      texto: archivado ? "Desarchivar" : "Archivar",
-      accion: conAviso(function () { return cambiarEstado(resumen.id, archivado ? "desarchivar" : "archivar"); })
+      text: archived ? t("chat.unarchive") : t("chatList.archive"),
+      action: withErrorNotice(function () { return changeArchiveState(summary.id, archived ? "unarchive" : "archive"); })
     },
-    { texto: "Borrar", peligro: true, accion: function () { pedirBorrarChat(resumen); } }
+    { text: t("chatList.delete"), danger: true, action: function () { askDeleteChat(summary); } }
   ];
 }
 
-/* accion: "archivar" o "desarchivar". El chat sale de su lista con una
-   transicion corta y entra en la otra (archivados.js). */
-async function cambiarEstado(id, accion) {
-  await animarSalida(id);
-  await accionSimple(id, accion);
-  estado.movido = id;
-  if (estado.chat && estado.chat.id === id) {
-    await abrirChat(id);
+/* action: "archive" or "unarchive". The chat leaves its list with a
+   short transition and enters the other one (archived.js). */
+async function changeArchiveState(id, action) {
+  await animateLeave(id);
+  await simpleAction(id, action);
+  state.moved = id;
+  if (state.chat && state.chat.id === id) {
+    await openChat(id);
   }
-  await refrescarLista();
-  enfocarMovido(id);
+  await refreshList();
+  focusMoved(id);
 }
 
-function conAviso(accion) {
+function withErrorNotice(action) {
   return function () {
-    accion().catch(function (error) { $("error-envio").textContent = error.message; });
+    action().catch(function (error) { $("send-error").textContent = error.message; });
   };
 }
 
-function modoTexto(resumen) {
-  if (esArchivado(resumen)) {
-    return resumen.mode + " - archivado " + (resumen.archived_at || "");
+function modeText(summary) {
+  var mode = t("chat.mode." + summary.mode);
+  if (isArchived(summary)) {
+    return t("chatList.archivedLine", { mode: mode, date: summary.archived_at || "" });
   }
-  return resumen.mode + " - " + resumen.status + " - " + resumen.updated;
+  return mode + " - " + t("chat.status." + summary.status) + " - " + summary.updated;
 }
 
-async function accionSimple(id, accion) {
-  await api("POST", "/api/chats/" + id + "/" + accion, {});
+async function simpleAction(id, action) {
+  await api("POST", "/api/chats/" + id + "/" + action, {});
 }
 
 /* ------------------------------------------------------------------ */
-/* Borrar y editar chat                                                */
+/* Delete and edit a chat                                              */
 /* ------------------------------------------------------------------ */
 
-var chatPorBorrar = null;
+var chatToDelete = null;
 
-function pedirBorrarChat(resumen) {
-  chatPorBorrar = resumen.id;
-  var nombre = resumen.title || "(sin titulo)";
-  $("borrar-texto").textContent =
-    "Se borrara el chat " + nombre +
-    (resumen.mode === "carpeta" ? " y su carpeta de trabajo. " : ". ") +
-    "Esta accion no se puede deshacer.";
-  $("dialog-borrar").showModal();
+function askDeleteChat(summary) {
+  chatToDelete = summary.id;
+  var name = summary.title || t("chat.untitled");
+  $("delete-text").textContent = summary.mode === "folder" ?
+    t("deleteDialog.textFolder", { name: name }) : t("deleteDialog.text", { name: name });
+  $("dialog-delete").showModal();
 }
 
-async function confirmarBorrarChat() {
-  var id = chatPorBorrar;
-  cerrarDialogoBorrar();
+async function confirmDeleteChat() {
+  var id = chatToDelete;
+  closeDeleteDialog();
   if (!id) { return; }
   await api("DELETE", "/api/chats/" + id);
-  if (estado.chat && estado.chat.id === id) {
-    // Se borro el chat abierto: queda un chat nuevo en borrador.
-    abrirBorrador();
+  if (state.chat && state.chat.id === id) {
+    // The open chat was deleted: a new draft chat takes its place.
+    openDraft();
   }
-  await refrescarLista();
+  await refreshList();
 }
 
-function cerrarDialogoBorrar() {
-  var dialogo = $("dialog-borrar");
-  if (dialogo.open) { dialogo.close(); }
-  chatPorBorrar = null;
+function closeDeleteDialog() {
+  var dialog = $("dialog-delete");
+  if (dialog.open) { dialog.close(); }
+  chatToDelete = null;
 }
 
-var chatPorEditar = null;
+var chatToEdit = null;
 
-/* Editar (menu "..." de la lista): un dialogo con nombre y objetivo a la
-   vez; carga el chat (ver un chat no cuenta como actividad) y enfoca el
-   nombre. Esc lo cierra (dialog nativo). */
-async function abrirDialogoEditar(id) {
+/* Edit (list "..." menu): one dialog with name and goal together; it
+   loads the chat (viewing a chat does not count as activity) and focuses
+   the name. Esc closes it (native dialog). */
+async function openEditDialog(id) {
   var chat = await api("GET", "/api/chats/" + id);
-  chatPorEditar = id;
-  $("error-editar").textContent = "";
-  $("editar-titulo").value = chat.title || "";
-  $("editar-objetivo").value = chat.goal || "";
-  $("dialog-editar").showModal();
-  $("editar-titulo").focus();
+  chatToEdit = id;
+  $("error-edit").textContent = "";
+  $("edit-title").value = chat.title || "";
+  $("edit-goal").value = chat.goal || "";
+  $("dialog-edit").showModal();
+  $("edit-title").focus();
 }
 
-function cerrarDialogoEditar() {
-  var dialogo = $("dialog-editar");
-  if (dialogo.open) { dialogo.close(); }
-  chatPorEditar = null;
+function closeEditDialog() {
+  var dialog = $("dialog-edit");
+  if (dialog.open) { dialog.close(); }
+  chatToEdit = null;
 }
 
-async function guardarEdicionChat() {
-  var id = chatPorEditar;
+async function saveChatEdit() {
+  var id = chatToEdit;
   if (!id) { return; }
   try {
-    await api("POST", "/api/chats/" + id + "/editar", {
-      title: $("editar-titulo").value,
-      goal: $("editar-objetivo").value
+    await api("POST", "/api/chats/" + id + "/edit", {
+      title: $("edit-title").value,
+      goal: $("edit-goal").value
     });
-    cerrarDialogoEditar();
-    if (estado.chat && estado.chat.id === id) { await abrirChat(id); }
-    await refrescarLista();
+    closeEditDialog();
+    if (state.chat && state.chat.id === id) { await openChat(id); }
+    await refreshList();
   } catch (error) {
-    $("error-editar").textContent = error.message;
+    $("error-edit").textContent = error.message;
   }
 }
 
 
 /* ------------------------------------------------------------------ */
-/* Chat abierto                                                        */
+/* Open chat                                                           */
 /* ------------------------------------------------------------------ */
 
-async function abrirChat(id) {
-  estado.chat = await api("GET", "/api/chats/" + id);
-  pintarChat();
-  if (estado.chat.title_auto) { seguirTitulo(estado.chat.id); }
+async function openChat(id) {
+  state.chat = await api("GET", "/api/chats/" + id);
+  paintChat();
+  if (state.chat.title_auto) { followTitle(state.chat.id); }
 }
 
-/* Encabezado: insignia fija del perfil en un chat creado; selector de
-   perfil solo en el borrador (se fija al primer envio). */
-function pintarEncabezado(chat) {
-  var borrador = !!chat.borrador;
-  $("encabezado").hidden = false;
-  $("chat-titulo").textContent = chat.title || chat.id;
-  $("chat-perfil").hidden = borrador;
-  $("caja-borrador-perfil").hidden = !borrador;
-  $("nota-borrador-perfil").hidden = !borrador;
-  if (borrador) {
-    $("borrador-perfil").value = chat.perfil;
+/* Header: fixed profile badge in a created chat; profile selector only
+   in the draft (it becomes fixed on the first send). */
+function paintHeader(chat) {
+  var draft = !!chat.draft;
+  $("chat-header").hidden = false;
+  $("chat-title").textContent = displayTitle(chat);
+  $("chat-profile").hidden = draft;
+  $("draft-profile-box").hidden = !draft;
+  $("draft-profile-note").hidden = !draft;
+  if (draft) {
+    $("draft-profile").value = chat.profile;
   } else {
-    $("chat-perfil").textContent = nombrePerfil(chat.perfil);
-    $("chat-perfil").title = "Perfil fijo del chat: " + nombrePerfil(chat.perfil);
+    $("chat-profile").textContent = profileName(chat.profile);
+    $("chat-profile").title = t("profile.fixedTitle", { name: profileName(chat.profile) });
   }
-  $("chat-objetivo").textContent = chat.goal || "";
+  $("chat-goal").textContent = chat.goal || "";
 }
 
-/* Pinta el chat de estado.chat (creado o borrador). */
-function pintarChat() {
-  var chat = estado.chat;
-  pintarEncabezado(chat);
-  actualizarTokens();
-  mostrarSoloLectura(chat);
-  // Ruta y mensaje inicial solo existen en los chats viejos de modo carpeta.
-  var carpeta = chat.mode === "carpeta";
-  $("chat-carpeta").hidden = !carpeta;
-  $("chat-inicial-texto").hidden = !carpeta;
-  $("btn-copiar-inicial").hidden = !carpeta;
-  $("chat-ruta").textContent = chat.workspace_path || "";
-  $("chat-inicial-texto").textContent = chat.starter_message || "";
-  actualizarBotones();
-  renderLineaTiempo();
+/* Paints the chat of state.chat (created or draft). */
+function paintChat() {
+  var chat = state.chat;
+  paintHeader(chat);
+  updateTokens();
+  showReadOnly(chat);
+  // Path and starter message only exist in old folder mode chats.
+  var folder = chat.mode === "folder";
+  $("chat-folder").hidden = !folder;
+  $("chat-starter-text").hidden = !folder;
+  $("btn-copy-starter").hidden = !folder;
+  $("chat-path").textContent = chat.workspace_path || "";
+  $("chat-starter-text").textContent = chat.starter_message || "";
+  updateButtons();
+  renderTimeline();
   renderPanel();
-  ajustarFragmentosAlPerfil();
-  renderFragmentos();
-  renderLista();
-  // El borrador vuelve a la lista; un chat creado conserva la vista.
-  mostrarVistaMenu(estado.vistaMenu);
+  fitFragmentsToProfile();
+  renderFragments();
+  renderList();
+  // The draft goes back to the list; a created chat keeps the view.
+  showMenuView(state.menuView);
 }
 
 /* ------------------------------------------------------------------ */
-/* Consumo de tokens: icono junto al selector de modelo y su popover   */
+/* Token usage: icon next to the model selector and its popover        */
 /* ------------------------------------------------------------------ */
 
-/* Icono + cifra compacta "entrada / salida". Sin chat o sin dato queda
-   atenuado y deshabilitado. Se llama al abrir un chat (tras cada envio
-   abrirChat lo recarga) y al cerrarlo. */
-function actualizarTokens() {
-  var chat = estado.chat;
+/* Icon + compact "input / output" figure. Without a chat or data it is
+   dimmed and disabled. Called when a chat opens (after each send openChat
+   reloads it) and when it closes. */
+function updateTokens() {
+  var chat = state.chat;
   var total = chat ? chat.tokens : null;
-  var boton = $("btn-tokens");
-  boton.disabled = !total;
-  $("tokens-resumen").textContent = resumenTokens(total);
-  boton.title = total ?
-    "Tokens del chat: " + textoTokens(total) + (total.parcial ? " (parcial)" : "") :
-    "Sin datos de tokens todavia";
-  if (!total) { cerrarTokens(false); } else if (!$("popover-tokens").hidden) { renderTokens(); }
+  var button = $("btn-tokens");
+  button.disabled = !total;
+  $("tokens-summary").textContent = tokensSummary(total);
+  button.title = total ?
+    t("tokens.chatTitle", { tokens: tokensText(total) }) + (total.partial ? t("tokens.partialSuffix") : "") :
+    t("tokens.noData");
+  if (!total) { closeTokens(false); } else if (!$("tokens-popover").hidden) { renderTokens(); }
 }
 
-function filaTokensTexto(rotulo, valor) {
-  var fila = crear("p", "", "tokens-linea");
-  fila.appendChild(crear("span", rotulo));
-  fila.appendChild(crear("strong", valor));
-  return fila;
+function tokensRow(label, value) {
+  var row = el("p", "", "tokens-line");
+  row.appendChild(el("span", label));
+  row.appendChild(el("strong", value));
+  return row;
 }
 
 function renderTokens() {
-  var chat = estado.chat;
+  var chat = state.chat;
   var total = chat && chat.tokens;
-  var cuerpo = $("popover-tokens");
-  cuerpo.textContent = "";
+  var body = $("tokens-popover");
+  body.textContent = "";
   if (!total) { return; }
-  var cabecera = crear("div", "", "tokens-cabecera");
-  cabecera.appendChild(crear("h3", "Consumo de tokens"));
-  var cerrar = crear("button", "Cerrar", "tokens-cerrar");
-  cerrar.type = "button";
-  cerrar.addEventListener("click", function () { cerrarTokens(true); });
-  cabecera.appendChild(cerrar);
-  cuerpo.appendChild(cabecera);
+  var head = el("div", "", "tokens-head");
+  head.appendChild(el("h3", t("tokens.title")));
+  var close = el("button", t("common.close"), "tokens-close");
+  close.type = "button";
+  close.addEventListener("click", function () { closeTokens(true); });
+  head.appendChild(close);
+  body.appendChild(head);
 
-  cuerpo.appendChild(crear("h4", "Total de la conversacion"));
-  cuerpo.appendChild(filaTokensTexto("Entrada", formatearMiles(total.entrada)));
-  cuerpo.appendChild(filaTokensTexto("Salida", formatearMiles(total.salida)));
-  cuerpo.appendChild(filaTokensTexto("Total", formatearMiles(total.entrada + total.salida)));
-  var filas = desgloseTokens(chat);
-  var sinDato = filas.filter(function (fila) { return !fila.tokens; }).length;
-  if (total.parcial) {
-    cuerpo.appendChild(crear("p", "(parcial: " + sinDato +
-      (sinDato === 1 ? " respuesta sin dato)" : " respuestas sin dato)"), "nota"));
+  body.appendChild(el("h4", t("tokens.conversationTotal")));
+  body.appendChild(tokensRow(t("tokens.input"), formatThousands(total.input)));
+  body.appendChild(tokensRow(t("tokens.output"), formatThousands(total.output)));
+  body.appendChild(tokensRow(t("tokens.total"), formatThousands(total.input + total.output)));
+  var rows = tokensBreakdown(chat);
+  var missing = rows.filter(function (row) { return !row.tokens; }).length;
+  if (total.partial) {
+    body.appendChild(el("p", t("tokens.partialNote", { count: missing }), "note"));
   }
 }
 
-/* Se ancla sobre el boton (position: fixed) para que ninguna columna con
-   scroll lo recorte, y se mantiene dentro de la ventana. */
-function ubicarTokens() {
-  var cuerpo = $("popover-tokens");
-  var caja = $("btn-tokens").getBoundingClientRect();
-  var ancho = Math.min(360, window.innerWidth - 24);
-  cuerpo.style.width = ancho + "px";
-  cuerpo.style.left = Math.max(12, Math.min(caja.right - ancho, window.innerWidth - ancho - 12)) + "px";
-  cuerpo.style.bottom = (window.innerHeight - caja.top + 6) + "px";
-  cuerpo.style.maxHeight = Math.max(160, caja.top - 18) + "px";
+/* Anchored above the button (position: fixed) so that no scrolling
+   column clips it, and kept inside the window. */
+function placeTokens() {
+  var body = $("tokens-popover");
+  var box = $("btn-tokens").getBoundingClientRect();
+  var width = Math.min(360, window.innerWidth - 24);
+  body.style.width = width + "px";
+  body.style.left = Math.max(12, Math.min(box.right - width, window.innerWidth - width - 12)) + "px";
+  body.style.bottom = (window.innerHeight - box.top + 6) + "px";
+  body.style.maxHeight = Math.max(160, box.top - 18) + "px";
 }
 
-function abrirTokens() {
+function openTokens() {
   if ($("btn-tokens").disabled) { return; }
   renderTokens();
-  $("popover-tokens").hidden = false;
+  $("tokens-popover").hidden = false;
   $("btn-tokens").setAttribute("aria-expanded", "true");
-  ubicarTokens();
-  $("popover-tokens").focus();
+  placeTokens();
+  $("tokens-popover").focus();
 }
 
-function cerrarTokens(devolverFoco) {
-  if ($("popover-tokens").hidden) { return; }
-  $("popover-tokens").hidden = true;
+function closeTokens(returnFocus) {
+  if ($("tokens-popover").hidden) { return; }
+  $("tokens-popover").hidden = true;
   $("btn-tokens").setAttribute("aria-expanded", "false");
-  if (devolverFoco) { $("btn-tokens").focus(); }
+  if (returnFocus) { $("btn-tokens").focus(); }
 }
 
-function iniciarTokens() {
+function initTokens() {
   $("btn-tokens").addEventListener("click", function () {
-    if ($("popover-tokens").hidden) { abrirTokens(); } else { cerrarTokens(true); }
+    if ($("tokens-popover").hidden) { openTokens(); } else { closeTokens(true); }
   });
-  document.addEventListener("keydown", function (evento) {
-    if (evento.key === "Escape" && !$("popover-tokens").hidden) {
-      evento.stopPropagation();
-      cerrarTokens(true);
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape" && !$("tokens-popover").hidden) {
+      event.stopPropagation();
+      closeTokens(true);
     }
   }, true);
-  document.addEventListener("click", function (evento) {
-    var cuerpo = $("popover-tokens");
-    if (cuerpo.hidden || cuerpo.contains(evento.target) || $("btn-tokens").contains(evento.target)) { return; }
-    cerrarTokens(false);
+  document.addEventListener("click", function (event) {
+    var body = $("tokens-popover");
+    if (body.hidden || body.contains(event.target) || $("btn-tokens").contains(event.target)) { return; }
+    closeTokens(false);
   });
   window.addEventListener("resize", function () {
-    if (!$("popover-tokens").hidden) { ubicarTokens(); }
+    if (!$("tokens-popover").hidden) { placeTokens(); }
   });
 }
 
-function renderChat() { abrirChat(estado.chat.id); }
+function renderChat() { openChat(state.chat.id); }
 
 /* ------------------------------------------------------------------ */
-/* Chat nuevo en borrador                                              */
+/* New draft chat                                                      */
 /* ------------------------------------------------------------------ */
 
-/* Chat en borrador (pura): con la forma de la vista de un chat, id
-   "nuevo" (las rutas /api/chats/nuevo/previsualizar y /enviar), titulo
-   provisional, perfil por defecto y terminos personales precargados. No
-   existe en disco: el servidor lo crea en el primer envio que sale bien. */
-function chatBorrador(config) {
+/* Draft chat (pure): shaped like a chat view, id "new" (the routes
+   /api/chats/new/preview and /send), provisional title, default profile
+   and personal terms preloaded. It does not exist on disk: the server
+   creates it on the first send that goes well. */
+function draftChat(config) {
   config = config || {};
   return {
-    id: "nuevo",
-    borrador: true,
-    title: "Nuevo chat",
+    id: "new",
+    draft: true,
+    title: "New chat",
     title_auto: true,
     goal: "",
     mode: "api",
-    perfil: config.perfil_por_defecto || "android",
-    status: "activo",
-    terms: (config.terminos_txt || []).slice(),
+    profile: config.default_profile || "android",
+    status: "active",
+    terms: (config.terms_txt || []).slice(),
     blocks: [],
     turns: [],
     tokens: null,
-    ultima_revision: null,
+    last_review: null,
     pending_requests: [],
-    new_pending: [],
+    new_pending: {},
     new_named: {}
   };
 }
 
-/* Abre un chat nuevo en borrador (al cargar la pagina, con "Nuevo chat"
-   o al borrar el chat abierto). No llama al servidor. */
-function abrirBorrador() {
-  estado.chat = chatBorrador(estado.config);
-  delete estado.revisiones.nuevo;
-  pintarChat();
+/* Opens a new draft chat (on page load, with "New chat" or after
+   deleting the open chat). It does not call the server. */
+function openDraft() {
+  state.chat = draftChat(state.config);
+  delete state.reviews["new"];
+  paintChat();
 }
 
-function cambiarPerfilBorrador() {
-  if (!estado.chat || !estado.chat.borrador) { return; }
-  estado.chat.perfil = $("borrador-perfil").value;
-  ajustarFragmentosAlPerfil();
-  renderFragmentos();
+function changeDraftProfile() {
+  if (!state.chat || !state.chat.draft) { return; }
+  state.chat.profile = $("draft-profile").value;
+  fitFragmentsToProfile();
+  renderFragments();
 }
 
-/* Lo que el servidor necesita para armar el borrador (pura): perfil y
-   terminos. Vacio en un chat ya creado. */
-function datosBorrador(chat) {
-  if (!chat || !chat.borrador) { return {}; }
-  return { perfil: chat.perfil, terms: (chat.terms || []).slice() };
+/* What the server needs to build the draft (pure): profile and terms.
+   Empty in an already created chat. */
+function draftData(chat) {
+  if (!chat || !chat.draft) { return {}; }
+  return { profile: chat.profile, terms: (chat.terms || []).slice() };
 }
 
-/* Antes de Revisar o Enviar: siempre hay un chat (creado o borrador);
-   uno archivado no admite escribir. Devuelve false con el motivo en
-   #error-envio. */
-async function asegurarChat() {
-  if (!estado.chat) { abrirBorrador(); }
-  if (esArchivado(estado.chat)) {
-    $("error-envio").textContent = "Chat archivado: desarchivalo para continuar.";
+/* Before Review or Send: there is always a chat (created or draft); an
+   archived one does not accept writing. Returns false with the reason in
+   #send-error. */
+async function ensureChat() {
+  if (!state.chat) { openDraft(); }
+  if (isArchived(state.chat)) {
+    $("send-error").textContent = t("chat.archivedUnarchiveFirst");
     return false;
   }
   return true;
 }
 
-/* Habilita los botones de envio segun el chat y si hay un envio en
-   curso. Un chat archivado es solo lectura. El borrador tambien admite
-   Revisar y Enviar (el primer envio lo crea). */
-function actualizarBotones() {
-  var chat = estado.chat;
-  var activo = (!chat || !esArchivado(chat)) && !estado.enviando;
-  $("btn-revisar").disabled = !activo;
-  $("btn-enviar-directo").disabled = !activo;
-  $("btn-reconstruir").disabled = !(activo && chat && chat.mode === "api" && chat.turns.length > 0);
-  if (bloqueoArranque()) {
-    $("btn-revisar").disabled = true;
-    $("btn-enviar-directo").disabled = true;
+/* Enables the send buttons depending on the chat and whether a send is
+   in progress. An archived chat is read-only. The draft also accepts
+   Review and Send (the first send creates it). */
+function updateButtons() {
+  var chat = state.chat;
+  var active = (!chat || !isArchived(chat)) && !state.sending;
+  $("btn-review").disabled = !active;
+  $("btn-send-direct").disabled = !active;
+  $("btn-rebuild").disabled = !(active && chat && chat.mode === "api" && chat.turns.length > 0);
+  if (startupBlocked()) {
+    $("btn-review").disabled = true;
+    $("btn-send-direct").disabled = true;
   }
-  aplicarCuadroArranque();
+  applyStartupBox();
 }

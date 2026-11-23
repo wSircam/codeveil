@@ -36,6 +36,7 @@ from codeveil.provider_stream import (  # noqa: E402
 from codeveil.response import restore_response  # noqa: E402
 from codeveil.restore import WORD_RE, _alias_tables, restore_prose  # noqa: E402
 from codeveil.server import STATIC_FILES, WEB_DIR  # noqa: E402
+from i18n_dicts import node_prelude  # noqa: E402
 
 
 def sse_openai(content, reasoning="", usage=True, done=True, crlf=False):
@@ -443,44 +444,52 @@ const fs = require("fs");
 const vm = require("vm");
 const ctx = {window: {}};
 vm.createContext(ctx);
-for (const ruta of process.argv.slice(1)) { vm.runInContext(fs.readFileSync(ruta, "utf8"), ctx); }
+for (const path of process.argv.slice(1)) { vm.runInContext(fs.readFileSync(path, "utf8"), ctx); }
 const r = vm.runInContext(`(function () {
-  estado.config = {proveedores: [{nombre: "p", modelos: [
-    {id: "a", razonamiento_mostrar: "vivo"}, {id: "b", razonamiento_mostrar: "final"}]}],
-    modelo_por_defecto: {proveedor: "p", modelo: "a"}};
+  state.config = {providers: [{name: "p", models: [
+    {id: "a", reasoning_display: "live"}, {id: "b", reasoning_display: "final"}]}],
+    default_model: {provider: "p", model: "a"}};
   return JSON.stringify({
-    lineas: [partirLineas(""), partirLineas('{"a":1}\\n{"b"'), partirLineas('x\\n\\ny\\n')],
-    eventos: [aplicarEvento("ab", {mas: "c"}), aplicarEvento("ab", {todo: "z"}), aplicarEvento("ab", {})],
-    vivo: [modeloEnVivo({proveedor: "p", modelo: "a"}), modeloEnVivo({proveedor: "p", modelo: "b"}),
-      modeloEnVivo({proveedor: null, modelo: null}), modeloEnVivo({proveedor: "q", modelo: "a"})]
+    lines: [splitLines(""), splitLines('{"a":1}\\n{"b"'), splitLines('x\\n\\ny\\n')],
+    events: [applyEvent("ab", {append: "c"}), applyEvent("ab", {full: "z"}), applyEvent("ab", {})],
+    live: [isLiveModel({provider: "p", model: "a"}), isLiveModel({provider: "p", model: "b"}),
+      isLiveModel({provider: null, model: null}), isLiveModel({provider: "q", model: "a"})]
   });
 })()`, ctx);
 process.stdout.write(r);
 """
 
 
+class TestLivePageFiles(unittest.TestCase):
+    def test_page_links_live_module(self):
+        self.assertIn("live.js", STATIC_FILES)
+        with open(os.path.join(str(WEB_DIR), "index.html"), encoding="utf-8") as handle:
+            html = handle.read()
+        self.assertLess(html.index("live.js"), html.index("preview.js"))
+
+    def test_page_reads_the_wire_event_names(self):
+        with open(os.path.join(str(WEB_DIR), "live.js"), encoding="utf-8") as handle:
+            js = handle.read()
+        for text in ('event.event === "done"', 'event.event === "error"',
+                     'event.event === "reasoning"', 'event.event === "text"',
+                     "event.result", "event.full", "event.append", "?stream=1"):
+            self.assertIn(text, js)
+
+
 @unittest.skipUnless(NODE, "node is not installed")
 class TestLivePage(unittest.TestCase):
-    # These two tests read the web files, which keep their old wire names
-    # until the frontend migration.
     def test_pure_functions(self):
-        paths = [os.path.join(str(WEB_DIR), n) for n in ("core.js", "envivo.js")]
+        paths = node_prelude() + [os.path.join(str(WEB_DIR), n) for n in ("core.js", "live.js")]
         output = subprocess.run([NODE, "-e", NODE_SCRIPT] + paths, capture_output=True,
                                 text=True, timeout=30, check=True)
         r = json.loads(output.stdout)
-        self.assertEqual(r["lineas"], [
-            {"lineas": [], "resto": ""},
-            {"lineas": ['{"a":1}'], "resto": '{"b"'},
-            {"lineas": ["x", "y"], "resto": ""},
+        self.assertEqual(r["lines"], [
+            {"lines": [], "rest": ""},
+            {"lines": ['{"a":1}'], "rest": '{"b"'},
+            {"lines": ["x", "y"], "rest": ""},
         ])
-        self.assertEqual(r["eventos"], ["abc", "z", "ab"])
-        self.assertEqual(r["vivo"], [True, False, True, False])
-
-    def test_page_links_live_module(self):
-        self.assertIn("envivo.js", STATIC_FILES)
-        with open(os.path.join(str(WEB_DIR), "index.html"), encoding="utf-8") as handle:
-            html = handle.read()
-        self.assertLess(html.index("envivo.js"), html.index("preview.js"))
+        self.assertEqual(r["events"], ["abc", "z", "ab"])
+        self.assertEqual(r["live"], [True, False, True, False])
 
 
 if __name__ == "__main__":

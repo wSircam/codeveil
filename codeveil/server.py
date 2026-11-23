@@ -68,31 +68,40 @@ BLOCK_RE = re.compile(r"^/api/chats/([^/]+)/blocks/(b[0-9]{1,6})$")
 # POST /api/chats/new/<action>: draft chat (does not exist on disk yet);
 # sending creates it only if the send goes well.
 DRAFT_RE = re.compile(r"^/api/chats/new/(preview|send)$")
+JS_TYPE = "text/javascript; charset=utf-8"
+# UI languages: one dictionary per file in web/i18n/ (see README,
+# "Translating the UI"). Adding a language = adding its file here and its
+# <script> tag in index.html.
+LOCALE_FILES = ("i18n/en.js", "i18n/es.js")
 STATIC_FILES = {
-    "app.js": "text/javascript; charset=utf-8",
-    "core.js": "text/javascript; charset=utf-8",
-    "perfiles.js": "text/javascript; charset=utf-8",
-    "menu.js": "text/javascript; charset=utf-8",
-    "images.js": "text/javascript; charset=utf-8",
-    "chats.js": "text/javascript; charset=utf-8",
-    "titulo.js": "text/javascript; charset=utf-8",
-    "archivados.js": "text/javascript; charset=utf-8",
-    "markdown.js": "text/javascript; charset=utf-8",
-    "linea.js": "text/javascript; charset=utf-8",
-    "panel.js": "text/javascript; charset=utf-8",
-    "snippets.js": "text/javascript; charset=utf-8",
-    "rangos.js": "text/javascript; charset=utf-8",
-    "adjuntos.js": "text/javascript; charset=utf-8",
-    "envivo.js": "text/javascript; charset=utf-8",
-    "preview.js": "text/javascript; charset=utf-8",
-    "recrear.js": "text/javascript; charset=utf-8",
-    "bloques.js": "text/javascript; charset=utf-8",
-    "arranque.js": "text/javascript; charset=utf-8",
-    "ajustes_nav.js": "text/javascript; charset=utf-8",
-    "ajustes.js": "text/javascript; charset=utf-8",
-    "ajustes_prov.js": "text/javascript; charset=utf-8",
+    "theme.js": JS_TYPE,
+    "theme_ui.js": JS_TYPE,
+    "i18n/i18n.js": JS_TYPE,
+    "app.js": JS_TYPE,
+    "core.js": JS_TYPE,
+    "profiles.js": JS_TYPE,
+    "menu.js": JS_TYPE,
+    "images.js": JS_TYPE,
+    "chats.js": JS_TYPE,
+    "title.js": JS_TYPE,
+    "archived.js": JS_TYPE,
+    "markdown.js": JS_TYPE,
+    "timeline.js": JS_TYPE,
+    "panel.js": JS_TYPE,
+    "snippets.js": JS_TYPE,
+    "ranges.js": JS_TYPE,
+    "attachments.js": JS_TYPE,
+    "live.js": JS_TYPE,
+    "preview.js": JS_TYPE,
+    "rebuild.js": JS_TYPE,
+    "blocks.js": JS_TYPE,
+    "startup.js": JS_TYPE,
+    "settings_nav.js": JS_TYPE,
+    "settings.js": JS_TYPE,
+    "settings_providers.js": JS_TYPE,
     "style.css": "text/css; charset=utf-8",
 }
+STATIC_FILES.update({name: JS_TYPE for name in LOCALE_FILES})
 ACTIONS = (
     "preview",
     "send",

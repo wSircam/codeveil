@@ -1,346 +1,347 @@
 "use strict";
 
-/* Menu lateral: sus dos vistas (lista de chats o contexto del chat
-   abierto), preguntas de la IA, NEW_ pendientes y fragmentos del chat, y
-   la revision del ultimo envio en el panel derecho (06, seccion 4). */
+/* Side menu: its two views (chat list or context of the open chat), the
+   AI questions, pending NEW_ names and chat fragments, and the review of
+   the last send in the right panel. */
 
 /* ------------------------------------------------------------------ */
-/* Vistas del menu lateral: lista de chats o contexto del chat         */
+/* Side menu views: chat list or chat context                          */
 /* ------------------------------------------------------------------ */
 
-var CLAVE_PLEGADAS = "codeveil.contexto.plegadas";
-var SECCIONES_CONTEXTO = ["sec-preguntas", "sec-nuevos", "sec-fragmentos"];
+var KEY_COLLAPSED = "codeveil.context.collapsed";
+var CONTEXT_SECTIONS = ["sec-questions", "sec-new", "sec-fragments"];
 
-/* Vista que corresponde (pura): el contexto solo existe para un chat
-   creado (no para el borrador, que aun no esta en disco); cualquier otra
-   cosa es la lista. */
-function vistaMenuPara(chat, pedida) {
-  if (!chat || chat.borrador) { return "lista"; }
-  return pedida === "contexto" ? "contexto" : "lista";
+/* View that applies (pure): the context only exists for a created chat
+   (not for the draft, which is not on disk yet); anything else is the
+   list. */
+function menuViewFor(chat, requested) {
+  if (!chat || chat.draft) { return "list"; }
+  return requested === "context" ? "context" : "list";
 }
 
-/* Muestra una de las dos vistas (nunca las dos). opciones.foco mueve el
-   foco a "<- Chats" (al entrar) o al item del chat en la lista (al
-   volver), solo si la vista cambia y el menu esta visible. Sin cambio de
-   vista no anima ni mueve el foco. */
-function mostrarVistaMenu(pedida, opciones) {
-  var vista = vistaMenuPara(estado.chat, pedida);
-  var cambio = estado.vistaMenu !== vista;
-  estado.vistaMenu = vista;
-  var contexto = vista === "contexto";
-  $("vista-lista").hidden = contexto;
-  $("vista-contexto").hidden = !contexto;
-  if (contexto) { pintarContexto(estado.chat); }
-  if (cambio) { animarVista(contexto ? "vista-contexto" : "vista-lista", contexto); }
-  if (cambio && opciones && opciones.foco && !document.body.classList.contains("menu-oculto")) {
-    if (contexto) { $("btn-volver-chats").focus(); } else { enfocarItemAbierto(); }
+/* Shows one of the two views (never both). options.focus moves the focus
+   to "<- Chats" (when entering) or to the chat item in the list (when
+   going back), only if the view changes and the menu is visible. Without
+   a view change it neither animates nor moves the focus. */
+function showMenuView(requested, options) {
+  var view = menuViewFor(state.chat, requested);
+  var changed = state.menuView !== view;
+  state.menuView = view;
+  var context = view === "context";
+  $("list-view").hidden = context;
+  $("context-view").hidden = !context;
+  if (context) { paintContext(state.chat); }
+  if (changed) { animateView(context ? "context-view" : "list-view", context); }
+  if (changed && options && options.focus && !document.body.classList.contains("menu-hidden")) {
+    if (context) { $("btn-back-to-chats").focus(); } else { focusOpenItem(); }
   }
 }
 
-/* Entrada suave: el contexto llega desde la derecha y la lista desde la
-   izquierda. Con prefers-reduced-motion la clase no anima (style.css). */
-function animarVista(id, adelante) {
-  var nodo = $(id);
-  if (!document.body.classList.contains("listo")) { return; }
-  nodo.classList.remove("vista-entra-adelante", "vista-entra-atras");
-  void nodo.offsetWidth; // reinicia la animacion
-  nodo.classList.add(adelante ? "vista-entra-adelante" : "vista-entra-atras");
+/* Smooth entry: the context comes from the right and the list from the
+   left. With prefers-reduced-motion the class does not animate (style.css). */
+function animateView(id, forward) {
+  var node = $(id);
+  if (!document.body.classList.contains("ready")) { return; }
+  node.classList.remove("view-enter-forward", "view-enter-back");
+  void node.offsetWidth; // restarts the animation
+  node.classList.add(forward ? "view-enter-forward" : "view-enter-back");
 }
 
-/* Cabecera del contexto: titulo (sin pisar la maquina de escribir de
-   titulo.js), insignia de perfil y la marca de solo lectura. */
-function pintarContexto(chat) {
-  var titulo = $("contexto-titulo");
-  if (!titulo.dataset.escribiendo) { titulo.textContent = chat.title || chat.id; }
-  $("contexto-perfil").textContent = nombrePerfil(chat.perfil);
-  $("contexto-archivado").hidden = !esArchivado(chat);
+/* Context header: title (without overwriting the typewriter of
+   title.js), profile badge and the read-only mark. */
+function paintContext(chat) {
+  var title = $("context-title");
+  if (!title.dataset.typing) { title.textContent = displayTitle(chat); }
+  $("context-profile").textContent = profileName(chat.profile);
+  $("context-archived").hidden = !isArchived(chat);
 }
 
-/* Al volver a la lista el foco va al chat abierto; si esta dentro de
-   "Archivados" plegado, la seccion se abre para poder llegar a el. */
-function enfocarItemAbierto() {
-  var id = estado.chat && estado.chat.id;
-  var item = id && document.querySelector('.item-chat[data-id="' + id + '"] .boton-chat');
-  if (!item) { $("btn-nuevo-chat").focus(); return; }
-  var seccion = $("seccion-archivados");
-  if (seccion.contains(item) && !seccion.open) {
-    // Recien abierta, su contenido aun no admite foco (sigue la transicion
-    // del plegable): el foco va a su titulo, a un Tab del chat.
-    seccion.open = true;
-    $("resumen-archivados").focus();
+/* Going back to the list the focus goes to the open chat; if it is
+   inside a collapsed "Archived", the section opens so it can be reached. */
+function focusOpenItem() {
+  var id = state.chat && state.chat.id;
+  var item = id && document.querySelector('.chat-item[data-id="' + id + '"] .chat-button');
+  if (!item) { $("btn-new-chat").focus(); return; }
+  var section = $("archived-section");
+  if (section.contains(item) && !section.open) {
+    // Just opened, its content does not take focus yet (the collapsible
+    // transition goes on): the focus goes to its title, one Tab away.
+    section.open = true;
+    $("archived-summary").focus();
     return;
   }
   item.focus();
 }
 
-/* Clic en un chat de la lista: lo abre y el menu pasa a su contexto. */
-async function entrarAChat(id) {
-  await abrirChat(id);
-  mostrarVistaMenu("contexto", { foco: true });
+/* Click on a chat of the list: it opens and the menu shows its context. */
+async function enterChat(id) {
+  await openChat(id);
+  showMenuView("context", { focus: true });
 }
 
-/* Secciones plegadas del contexto (comodidad): abiertas por defecto. */
-function leerPlegadas() {
+/* Collapsed context sections (convenience): open by default. */
+function readCollapsed() {
   try {
-    var datos = JSON.parse(window.localStorage.getItem(CLAVE_PLEGADAS) || "[]");
-    return Array.isArray(datos) ? datos : [];
+    var data = JSON.parse(window.localStorage.getItem(KEY_COLLAPSED) || "[]");
+    return Array.isArray(data) ? data : [];
   } catch (e) {
     return [];
   }
 }
 
-function guardarPlegadas() {
-  var plegadas = SECCIONES_CONTEXTO.filter(function (id) { return !$(id).open; });
+function saveCollapsed() {
+  var collapsed = CONTEXT_SECTIONS.filter(function (id) { return !$(id).open; });
   try {
-    window.localStorage.setItem(CLAVE_PLEGADAS, JSON.stringify(plegadas));
+    window.localStorage.setItem(KEY_COLLAPSED, JSON.stringify(collapsed));
   } catch (e) {
-    /* sin almacenamiento: vuelven abiertas al recargar */
+    /* no storage: they are open again after reloading */
   }
 }
 
-function iniciarVistasMenu() {
-  var plegadas = leerPlegadas();
-  SECCIONES_CONTEXTO.forEach(function (id) {
-    $(id).open = plegadas.indexOf(id) < 0;
-    $(id).addEventListener("toggle", guardarPlegadas);
+function initMenuViews() {
+  var collapsed = readCollapsed();
+  CONTEXT_SECTIONS.forEach(function (id) {
+    $(id).open = collapsed.indexOf(id) < 0;
+    $(id).addEventListener("toggle", saveCollapsed);
   });
-  $("btn-volver-chats").addEventListener("click", function () {
-    mostrarVistaMenu("lista", { foco: true });
+  $("btn-back-to-chats").addEventListener("click", function () {
+    showMenuView("list", { focus: true });
   });
-  ["vista-lista", "vista-contexto"].forEach(function (id) {
-    $(id).addEventListener("animationend", function (evento) {
-      if (evento.target === $(id)) { $(id).classList.remove("vista-entra-adelante", "vista-entra-atras"); }
+  ["list-view", "context-view"].forEach(function (id) {
+    $(id).addEventListener("animationend", function (event) {
+      if (event.target === $(id)) { $(id).classList.remove("view-enter-forward", "view-enter-back"); }
     });
   });
-  mostrarVistaMenu("lista");
+  showMenuView("list");
 }
 
 /* ------------------------------------------------------------------ */
-/* Secciones del contexto                                              */
+/* Context sections                                                    */
 /* ------------------------------------------------------------------ */
 
-/* Sin chat abierto las tres secciones dicen "(elige un chat)". */
-function seccionesSinChat() {
-  [["pedidos", "li"], ["new-pendientes", "p"], ["lista-bloques", "li"]]
-    .forEach(function (par) {
-      var seccion = $(par[0]);
-      seccion.textContent = "";
-      seccion.appendChild(crear(par[1], "(elige un chat)", "nota"));
+/* Without an open chat the three sections say "(choose a chat)". */
+function sectionsWithoutChat() {
+  [["requests", "li"], ["new-pending", "p"], ["block-list", "li"]]
+    .forEach(function (pair) {
+      var section = $(pair[0]);
+      section.textContent = "";
+      section.appendChild(el(pair[1], t("context.chooseChat"), "note"));
     });
 }
 
-/* Revision del chat abierto: la que quedo en memoria (Revisar o envio
-   que no salio) gana sobre la guardada del ultimo envio. */
-function revisionDelChat(chat) {
+/* Review of the open chat: the one kept in memory (Review or a send
+   that did not go out) wins over the saved one of the last send. */
+function chatReview(chat) {
   if (!chat) { return null; }
-  return estado.revisiones[chat.id] || chat.ultima_revision || null;
+  return state.reviews[chat.id] || chat.last_review || null;
 }
 
 function renderPanel() {
-  var chat = estado.chat;
+  var chat = state.chat;
   if (!chat) {
-    seccionesSinChat();
-    renderRevision(null, "revision");
+    sectionsWithoutChat();
+    renderReview(null, "review");
     return;
   }
-  renderPreguntas(chat);
-  renderNuevos(chat);
-  renderBloquesChat(chat);
-  renderRevision(revisionDelChat(chat), "revision");
+  renderQuestions(chat);
+  renderNew(chat);
+  renderChatBlocks(chat);
+  renderReview(chatReview(chat), "review");
 }
 
-/* Preguntas de la IA: en chats api, lo que la IA pidio en su ultima
-   respuesta (preguntas y pedidos tipicos, views.py). La casilla es solo
-   una marca visual y no se guarda. Ojo: la variable no se llama "api",
-   que es la funcion global de core.js para llamar al servidor. */
-function renderPreguntas(chat) {
-  var pedidos = $("pedidos");
-  pedidos.textContent = "";
-  var esApi = chat.mode === "api";
+/* AI questions: in api chats, what the AI asked in its last response
+   (questions and typical requests, views.py). The checkbox is only a
+   visual mark and is not saved. Note: the variable is not called "api",
+   which is the global function of core.js that calls the server. */
+function renderQuestions(chat) {
+  var requests = $("requests");
+  requests.textContent = "";
+  var isApi = chat.mode === "api";
   if (!chat.pending_requests.length) {
-    pedidos.appendChild(crear("li", esApi ? "(sin preguntas)" : "(ninguno)", "nota"));
-  } else if (esApi) {
-    pedidos.appendChild(crear("li", "Lo que la IA te pidio en su ultima respuesta:", "nota"));
+    requests.appendChild(el("li", isApi ? t("context.noQuestions") : t("common.none"), "note"));
+  } else if (isApi) {
+    requests.appendChild(el("li", t("context.questionsIntro"), "note"));
   }
-  chat.pending_requests.forEach(function (pedido) {
+  chat.pending_requests.forEach(function (request) {
     var item = document.createElement("li");
-    var etiqueta = crear("label", "", "casilla casilla-pedido");
-    var casilla = document.createElement("input");
-    casilla.type = "checkbox";
-    etiqueta.appendChild(casilla);
-    etiqueta.appendChild(document.createTextNode(pedido));
-    item.appendChild(etiqueta);
-    pedidos.appendChild(item);
+    var label = el("label", "", "checkbox request-checkbox");
+    var box = document.createElement("input");
+    box.type = "checkbox";
+    label.appendChild(box);
+    label.appendChild(document.createTextNode(request));
+    item.appendChild(label);
+    requests.appendChild(item);
   });
 }
 
-/* NEW_ pendientes: cada nombre nuevo de la IA con un campo para su nombre
-   real ("Guardar" lo bautiza en el mapa del chat: desde ahi las respuestas
-   lo muestran con ese nombre y tu codigo con ese nombre viaja como el
-   NEW_) y "Ignorar" para sacarlo de la lista sin bautizarlo. */
-function renderNuevos(chat) {
-  var contenedor = $("new-pendientes");
-  contenedor.textContent = "";
-  var nombres = Object.keys(chat.new_pending || {});
-  if (!nombres.length) {
-    contenedor.appendChild(crear("p", "(ninguno)", "nota"));
+/* Pending NEW_ names: each new name of the AI with a field for its real
+   name ("Save" names it in the chat map: from then on the responses show
+   it with that name and your code with that name travels as the NEW_)
+   and "Ignore" to remove it from the list without naming it. */
+function renderNew(chat) {
+  var container = $("new-pending");
+  container.textContent = "";
+  var names = Object.keys(chat.new_pending || {});
+  if (!names.length) {
+    container.appendChild(el("p", t("common.none"), "note"));
   } else {
-    contenedor.appendChild(crear("p", "Escribe el nombre real que usaras en tu proyecto.", "nota"));
+    container.appendChild(el("p", t("context.newIntro"), "note"));
   }
-  nombres.forEach(function (nombre, indice) {
-    contenedor.appendChild(filaNuevo(chat, nombre, indice));
+  names.forEach(function (name, index) {
+    container.appendChild(newRow(chat, name, index));
   });
-  var bautizados = chat.new_named || {};
-  var claves = Object.keys(bautizados);
-  if (claves.length) {
-    var lista = crear("ul", "", "lista lista-bautizados");
-    lista.setAttribute("aria-label", "NEW_ con nombre real");
-    claves.forEach(function (nuevo) {
-      lista.appendChild(crear("li", nuevo + " = " + bautizados[nuevo], "nota"));
+  var named = chat.new_named || {};
+  var keys = Object.keys(named);
+  if (keys.length) {
+    var list = el("ul", "", "list named-list");
+    list.setAttribute("aria-label", t("context.namedLabel"));
+    keys.forEach(function (newName) {
+      list.appendChild(el("li", newName + " = " + named[newName], "note"));
     });
-    contenedor.appendChild(lista);
+    container.appendChild(list);
   }
 }
 
-function filaNuevo(chat, nombre, indice) {
-  var fila = crear("div", "", "fila-new");
-  var idCampo = "new-real-" + indice;
-  var idError = "new-error-" + indice;
-  var rotulo = crear("label", nombre, "new-nombre");
-  rotulo.htmlFor = idCampo;
-  fila.appendChild(rotulo);
-  fila.appendChild(crear("span", chat.new_pending[nombre].join(", "), "nota new-lugar"));
-  var controles = crear("div", "", "new-controles");
-  var campo = document.createElement("input");
-  campo.type = "text";
-  campo.id = idCampo;
-  campo.spellcheck = false;
-  campo.autocomplete = "off";
-  campo.placeholder = "nombre real";
-  campo.setAttribute("aria-describedby", idError);
-  var guardar = crear("button", "Guardar", "principal");
-  guardar.type = "button";
-  var ignorar = crear("button", "Ignorar", "boton-icono");
-  ignorar.type = "button";
-  ignorar.title = "Quitarlo de la lista sin darle nombre real";
-  var error = crear("p", "", "error new-error");
-  error.id = idError;
+function newRow(chat, name, index) {
+  var row = el("div", "", "new-row");
+  var fieldId = "new-real-" + index;
+  var errorId = "new-error-" + index;
+  var label = el("label", name, "new-name");
+  label.htmlFor = fieldId;
+  row.appendChild(label);
+  row.appendChild(el("span", chat.new_pending[name].map(serverText).join(", "), "note new-place"));
+  var controls = el("div", "", "new-controls");
+  var field = document.createElement("input");
+  field.type = "text";
+  field.id = fieldId;
+  field.spellcheck = false;
+  field.autocomplete = "off";
+  field.placeholder = t("context.realNamePlaceholder");
+  field.setAttribute("aria-describedby", errorId);
+  var save = el("button", t("common.save"), "primary");
+  save.type = "button";
+  var ignore = el("button", t("context.ignore"), "icon-button");
+  ignore.type = "button";
+  ignore.title = t("context.ignoreTitle");
+  var error = el("p", "", "error new-error");
+  error.id = errorId;
   error.setAttribute("role", "alert");
-  async function enviarNuevo(cuerpo) {
+  async function sendNew(body) {
     error.textContent = "";
-    guardar.disabled = ignorar.disabled = true;
+    save.disabled = ignore.disabled = true;
     try {
-      await api("POST", "/api/chats/" + chat.id + "/nuevo-resuelto", cuerpo);
-      await abrirChat(chat.id);
-    } catch (fallo) {
-      error.textContent = fallo.message;
-      guardar.disabled = ignorar.disabled = false;
-      if (cuerpo.real_name !== undefined) { campo.focus(); }
+      await api("POST", "/api/chats/" + chat.id + "/resolve-new", body);
+      await openChat(chat.id);
+    } catch (failure) {
+      error.textContent = failure.message;
+      save.disabled = ignore.disabled = false;
+      if (body.real_name !== undefined) { field.focus(); }
     }
   }
-  guardar.addEventListener("click", function () {
-    var real = campo.value.trim();
+  save.addEventListener("click", function () {
+    var real = field.value.trim();
     if (!real) {
-      error.textContent = "escribe el nombre real";
-      campo.focus();
+      error.textContent = t("context.realNameRequired");
+      field.focus();
       return;
     }
-    enviarNuevo({ name: nombre, real_name: real });
+    sendNew({ name: name, real_name: real });
   });
-  campo.addEventListener("keydown", function (evento) {
-    if (evento.key === "Enter") {
-      evento.preventDefault();
-      guardar.click();
+  field.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      save.click();
     }
   });
-  ignorar.addEventListener("click", function () { enviarNuevo({ name: nombre }); });
-  controles.appendChild(campo);
-  controles.appendChild(guardar);
-  controles.appendChild(ignorar);
-  fila.appendChild(controles);
-  fila.appendChild(error);
-  return fila;
+  ignore.addEventListener("click", function () { sendNew({ name: name }); });
+  controls.appendChild(field);
+  controls.appendChild(save);
+  controls.appendChild(ignore);
+  row.appendChild(controls);
+  row.appendChild(error);
+  return row;
 }
 
-/* Fragmentos del chat: cada uno abre sus versiones (bloques.js). */
-function renderBloquesChat(chat) {
-  var bloques = $("lista-bloques");
-  bloques.textContent = "";
-  chat.blocks.forEach(function (bloque) {
-    if (bloque.deleted) { return; }
+/* Chat fragments: each one opens its versions (blocks.js). */
+function renderChatBlocks(chat) {
+  var blocks = $("block-list");
+  blocks.textContent = "";
+  chat.blocks.forEach(function (block) {
+    if (block.deleted) { return; }
     var item = document.createElement("li");
-    var boton = crear("button", "", "boton-fragmento");
-    boton.type = "button";
-    boton.setAttribute("aria-haspopup", "dialog");
-    boton.title = "Ver lo que se mando de este fragmento";
-    boton.appendChild(crear("span", bloque.filename_real +
-      (bloque.label ? " [" + bloque.label + "]" : ""), "fragmento-nombre"));
-    boton.appendChild(crear("span", " v" + bloque.version, "nota"));
-    boton.addEventListener("click", function () { abrirBloque(chat.id, bloque); });
-    item.appendChild(boton);
-    bloques.appendChild(item);
+    var button = el("button", "", "fragment-button");
+    button.type = "button";
+    button.setAttribute("aria-haspopup", "dialog");
+    button.title = t("context.fragmentTitle");
+    button.appendChild(el("span", block.filename_real +
+      (block.label ? " [" + block.label + "]" : ""), "fragment-name"));
+    button.appendChild(el("span", " v" + block.version, "note"));
+    button.addEventListener("click", function () { openBlock(chat.id, block); });
+    item.appendChild(button);
+    blocks.appendChild(item);
   });
   if (!chat.blocks.length) {
-    bloques.appendChild(crear("li", "(ninguno)", "nota"));
+    blocks.appendChild(el("li", t("common.none"), "note"));
   }
 }
 
-function renderRevision(datos, idPanel) {
-  var panel = $(idPanel);
+function renderReview(data, panelId) {
+  var panel = $(panelId);
   panel.textContent = "";
-  if (!datos) {
-    panel.appendChild(crear("p", "(sin envio todavia)", "nota"));
+  if (!data) {
+    panel.appendChild(el("p", t("review.noSend"), "note"));
     return;
   }
-  var errores = datos.errors || [];
-  if (errores.length) {
-    var ulErrores = document.createElement("ul");
-    errores.forEach(function (mensaje) {
+  var errors = data.errors || [];
+  if (errors.length) {
+    var errorList = document.createElement("ul");
+    errors.forEach(function (message) {
       var item = document.createElement("li");
       item.className = "error";
-      item.textContent = mensaje;
-      ulErrores.appendChild(item);
+      item.textContent = serverText(message);
+      errorList.appendChild(item);
     });
-    panel.appendChild(ulErrores);
+    panel.appendChild(errorList);
   }
-  var counts = datos.counts || {};
-  var partes = [];
-  Object.keys(counts).sort().forEach(function (tipo) {
-    partes.push(counts[tipo] + " " + tipo);
+  var counts = data.counts || {};
+  var parts = [];
+  Object.keys(counts).sort().forEach(function (type) {
+    parts.push(counts[type] + " " + type);
   });
-  if (partes.length) {
-    panel.appendChild(crear("p", "Alias creados: " + partes.join(", ")));
+  if (parts.length) {
+    panel.appendChild(el("p", t("review.aliases", { list: parts.join(", ") })));
   }
-  panel.appendChild(crear("p", "Strings reemplazados: " + datos.strings_total +
-    " (" + datos.strings_interpolated + " con interpolacion)"));
-  listaPlegable(panel, "Nombres nuevos en el prompt", datos.new_in_prompt);
-  listaPlegable(panel, "Palabras simples con alias", datos.plain_words_matching);
-  listaPlegable(panel, "Declarados y conservados", datos.declared_but_kept);
-  listaPlegable(panel, "Advertencias", datos.warnings);
-  var detalles = document.createElement("details");
-  detalles.className = "detalle-archivos";
-  detalles.appendChild(crear("summary", "Nombres dejados sin ofuscar"));
-  var kept = datos.kept || {};
-  Object.keys(kept).sort().forEach(function (categoria) {
+  panel.appendChild(el("p", t("review.strings", {
+    total: data.strings_total, interpolated: data.strings_interpolated
+  })));
+  collapsibleList(panel, t("review.newInPrompt"), data.new_in_prompt);
+  collapsibleList(panel, t("review.plainWords"), data.plain_words_matching);
+  collapsibleList(panel, t("review.declaredKept"), data.declared_but_kept);
+  collapsibleList(panel, t("review.warnings"), (data.warnings || []).map(serverText));
+  var details = document.createElement("details");
+  details.className = "file-details";
+  details.appendChild(el("summary", t("review.kept")));
+  var kept = data.kept || {};
+  Object.keys(kept).sort().forEach(function (category) {
     var ul = document.createElement("ul");
-    var textos = (kept[categoria] || []).join(", ");
-    ul.appendChild(crear("li", categoria + ": " + (textos || "(ninguno)")));
-    detalles.appendChild(ul);
+    var texts = (kept[category] || []).join(", ");
+    ul.appendChild(el("li", category + ": " + (texts || t("common.none"))));
+    details.appendChild(ul);
   });
-  panel.appendChild(detalles);
+  panel.appendChild(details);
 }
 
-function listaPlegable(panel, titulo, items) {
+function collapsibleList(panel, title, items) {
   if (!items || !items.length) { return; }
-  var detalles = document.createElement("details");
-  detalles.className = "detalle-archivos";
-  detalles.appendChild(crear("summary", titulo + " (" + items.length + ")"));
+  var details = document.createElement("details");
+  details.className = "file-details";
+  details.appendChild(el("summary", title + " (" + items.length + ")"));
   var ul = document.createElement("ul");
   items.forEach(function (item) {
-    ul.appendChild(crear("li", String(item)));
+    ul.appendChild(el("li", String(item)));
   });
-  detalles.appendChild(ul);
-  panel.appendChild(detalles);
+  details.appendChild(ul);
+  panel.appendChild(details);
 }
 
 /* ------------------------------------------------------------------ */
@@ -370,7 +371,7 @@ function initPanelWidth() {
     }
   };
   if (saved) { setWidth(saved, false); }
-  var currentWidth = function () { return current || $("panel-derecho").getBoundingClientRect().width; };
+  var currentWidth = function () { return current || $("right-panel").getBoundingClientRect().width; };
   handle.addEventListener("pointerdown", function (event) {
     event.preventDefault();
     handle.setPointerCapture(event.pointerId);

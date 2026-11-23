@@ -30,6 +30,7 @@ from codeveil.response import extract_requests, is_request  # noqa: E402
 from codeveil.restore import restore_filename, restore_prose  # noqa: E402
 from codeveil.server import WEB_DIR  # noqa: E402
 from codeveil.views import _changes, block_view, chat_view  # noqa: E402
+from i18n_dicts import node_prelude  # noqa: E402
 
 NODE = shutil.which("node")
 
@@ -289,8 +290,6 @@ def read_web(name):
 
 
 class TestStatic(unittest.TestCase):
-    # These tests read the web files, which keep their old wire names and
-    # Spanish texts until the frontend migration.
     def test_nobody_shadows_the_api_function(self):
         # Bug: `var api = chat.mode === "api"` in renderPanel shadowed the
         # global api() function and "Already renamed" failed doing nothing.
@@ -303,15 +302,19 @@ class TestStatic(unittest.TestCase):
 
     def test_page_links_dialog_and_sections(self):
         html = read_web("index.html")
-        self.assertIn('src="/static/bloques.js"', html)
-        self.assertIn('id="dialog-bloque"', html)
-        self.assertIn(">Preguntas de la IA</summary>", html)
-        self.assertIn('title="Lo que la IA te pidio en su ultima respuesta"', html)
+        self.assertIn('src="/static/blocks.js"', html)
+        self.assertIn('id="dialog-block"', html)
+        self.assertIn('<summary data-i18n-title="context.questionsTitle" data-i18n="context.questions">', html)
         panel = read_web("panel.js")
         self.assertIn("real_name: real", panel)
-        self.assertIn('"Ignorar"', panel)
-        self.assertNotIn("bloque.origin", panel)
-        self.assertIn("iniciarBloques();", read_web("app.js"))
+        self.assertIn('t("context.ignore")', panel)
+        self.assertIn('"/resolve-new"', panel)
+        self.assertNotIn("block.origin", panel)
+        self.assertIn("initBlocks();", read_web("app.js"))
+        blocks = read_web("blocks.js")
+        self.assertIn('"/blocks/"', blocks)
+        for text in ('"added"', '"removed"', '"skip"', "version.sent", "version.changes"):
+            self.assertIn(text, blocks)
 
 
 NODE_SCRIPT = r"""
@@ -319,17 +322,17 @@ const fs = require("fs");
 const vm = require("vm");
 const ctx = {};
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
-const version = {n: 2, mensaje: 3, code: "a\nb", enviado: "x",
-  cambios: [{tipo: "igual", text: "a"}, {tipo: "menos", text: "c"},
-            {tipo: "mas", text: "b"}, {tipo: "salto", text: "4 lineas iguales"}]};
+for (const path of process.argv.slice(1)) { vm.runInContext(fs.readFileSync(path, "utf8"), ctx); }
+const version = {n: 2, message: 3, code: "a\nb", sent: "x",
+  changes: [{type: "same", text: "a"}, {type: "removed", text: "c"},
+            {type: "added", text: "b"}, {type: "skip", text: "4 unchanged lines"}]};
 const r = vm.runInContext(`JSON.stringify([
-  etiquetaVersion(${JSON.stringify(version)}),
-  etiquetaVersion({n: 1, mensaje: 0}),
-  lineasVista(${JSON.stringify(version)}, "cambios"),
-  textoVista(${JSON.stringify(version)}, "codigo"),
-  textoVista(${JSON.stringify(version)}, "enviado"),
-  lineasVista(null, "codigo")
+  versionLabel(${JSON.stringify(version)}),
+  versionLabel({n: 1, message: 0}),
+  viewLines(${JSON.stringify(version)}, "changes"),
+  viewText(${JSON.stringify(version)}, "code"),
+  viewText(${JSON.stringify(version)}, "sent"),
+  viewLines(null, "code")
 ])`, ctx);
 process.stdout.write(r);
 """
@@ -337,20 +340,19 @@ process.stdout.write(r);
 
 @unittest.skipUnless(NODE, "node is not installed")
 class TestBlocksJs(unittest.TestCase):
-    # Reads web/bloques.js (old wire names until the frontend migration).
     def test_pure_functions(self):
         output = subprocess.run(
-            [NODE, "-e", NODE_SCRIPT, os.path.join(str(WEB_DIR), "bloques.js")],
+            [NODE, "-e", NODE_SCRIPT] + node_prelude() + [os.path.join(str(WEB_DIR), "blocks.js")],
             capture_output=True, text=True, timeout=30, check=True,
         )
         label, no_message, changes, code, sent, empty = json.loads(output.stdout)
-        self.assertEqual(label, "v2 - mensaje 3")
+        self.assertEqual(label, "v2 - message 3")
         self.assertEqual(no_message, "v1")
         self.assertEqual(changes, [
-            {"clase": "", "texto": "  a"},
-            {"clase": "diff-menos", "texto": "- c"},
-            {"clase": "diff-mas", "texto": "+ b"},
-            {"clase": "diff-salto", "texto": "  ... 4 lineas iguales"},
+            {"className": "", "text": "  a"},
+            {"className": "diff-removed", "text": "- c"},
+            {"className": "diff-added", "text": "+ b"},
+            {"className": "diff-skip", "text": "  ... 4 unchanged lines"},
         ])
         self.assertEqual(code, "a\nb")
         self.assertEqual(sent, "x")

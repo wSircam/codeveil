@@ -2,7 +2,7 @@
 
 What can be verified on the server side (static files, CSP, a send with
 many fragments) and, if `node` is available, the pure functions of
-rangos.js.
+ranges.js.
 """
 
 from __future__ import annotations
@@ -14,12 +14,14 @@ import shutil
 import subprocess
 import unittest
 
-from codeveil.server import STATIC_FILES, WEB_DIR
+from codeveil.server import LOCALE_FILES, STATIC_FILES, WEB_DIR
 
+from i18n_dicts import node_prelude
 from test_server import ServerBase
 
-NEW_FILES = ("rangos.js", "adjuntos.js")
+NEW_FILES = ("ranges.js", "attachments.js")
 PAGE_JS = tuple(sorted(n for n in STATIC_FILES if n.endswith(".js")))
+SCRIPT_JS = tuple(n for n in PAGE_JS if n not in LOCALE_FILES)
 
 
 def read_web(name: str) -> str:
@@ -28,10 +30,7 @@ def read_web(name: str) -> str:
 
 
 class TestAttachmentStaticFiles(ServerBase):
-    """The new modules are served and the security policy does not change.
-
-    Part of these checks read the web files, which keep their old names
-    until the frontend migration."""
+    """The new modules are served and the security policy does not change."""
 
     def test_new_static_files_and_csp(self):
         for name in NEW_FILES:
@@ -54,17 +53,17 @@ class TestAttachmentStaticFiles(ServerBase):
         # No inline JS (the CSP would block it).
         for tag in re.findall(r"<script\b[^>]*>", html):
             self.assertIn("src=", tag)
-        self.assertRegex(html, r'<input id="adj-input-archivos"[^>]*\bmultiple\b')
-        self.assertRegex(html, r'<input id="adj-input-carpeta"[^>]*\bwebkitdirectory\b')
-        self.assertIn('<dialog id="dialog-adjuntos"', html)
-        self.assertIn('<dialog id="dialog-recrear"', html)
-        self.assertIn('id="recrear-riesgo"', html)
+        self.assertRegex(html, r'<input id="att-input-files"[^>]*\bmultiple\b')
+        self.assertRegex(html, r'<input id="att-input-folder"[^>]*\bwebkitdirectory\b')
+        self.assertIn('<dialog id="dialog-attachments"', html)
+        self.assertIn('<dialog id="dialog-rebuild"', html)
+        self.assertIn('id="rebuild-risk"', html)
         # Order: the new modules go before app.js, which wires them.
-        self.assertLess(html.index("rangos.js"), html.index("app.js"))
-        self.assertLess(html.index("adjuntos.js"), html.index("app.js"))
+        self.assertLess(html.index("ranges.js"), html.index("app.js"))
+        self.assertLess(html.index("attachments.js"), html.index("app.js"))
 
     def test_js_without_innerhtml_urls_or_server_routes(self):
-        for name in PAGE_JS:
+        for name in SCRIPT_JS:
             text = read_web(name)
             self.assertNotIn("innerHTML", text, name)
             self.assertNotIn("window.confirm", text, name)
@@ -77,8 +76,8 @@ class TestAttachmentStaticFiles(ServerBase):
             self.assertNotIn("api(", text)
         # What travels is code; neither the path nor the full text leave the browser.
         self.assertNotIn("webkitRelativePath", read_web("preview.js"))
-        self.assertNotIn("completo", read_web("preview.js"))
-        self.assertNotIn("ubicacion", read_web("preview.js"))
+        self.assertNotIn(".full", read_web("preview.js"))
+        self.assertNotIn("location", read_web("preview.js"))
 
 
 class TestSendManyFragments(ServerBase):
@@ -150,7 +149,6 @@ class TestSendManyFragments(ServerBase):
              "provider": None, "model": None},
         )
         self.assertEqual(status, 200)
-        self.assertNotIn("completo", json.loads(data)["markdown"])
         self.assertNotIn("full", json.loads(data)["markdown"])
 
 
@@ -159,19 +157,19 @@ NODE = shutil.which("node")
 NODE_SCRIPT = r"""
 const fs = require("fs");
 const vm = require("vm");
-const ctx = { extensionesSoportadas: () => [".kt", ".kts"] };
+const ctx = { supportedExtensions: () => [".kt", ".kts"] };
 vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(process.argv[1], "utf8"), ctx);
+for (const path of process.argv.slice(1)) { vm.runInContext(fs.readFileSync(path, "utf8"), ctx); }
 const r = vm.runInContext(`JSON.stringify({
-  lineas: [contarLineas(""), contarLineas("a"), contarLineas("a\\n"), contarLineas("a\\nb"), contarLineas("a\\n\\n")],
-  base: [nombreBase("a/b/C.kt"), nombreBase("a\\\\b\\\\C.kt"), nombreBase("C.kt")],
-  ext: [esExtensionSoportada("X.KT"), esExtensionSoportada("X.kts"), esExtensionSoportada("X.txt"), esExtensionSoportada("Makefile"), esExtensionSoportada(".kt")],
-  ign: [enCarpetaIgnorada("p/build/X.kt"), enCarpetaIgnorada("p/a/.git/X.kt"), enCarpetaIgnorada("p/a/X.kt"), enCarpetaIgnorada("build/X.kt"), enCarpetaIgnorada("p/Pods/X.kt"), enCarpetaIgnorada("p/DerivedData/a/X.kt"), enCarpetaIgnorada("")],
-  seg: [segmentoDeLineas("a\\nb\\nc\\nd\\n", 2, 3), segmentoDeLineas("a\\nb", 2, 2), segmentoDeLineas("a\\nb", null, null)],
-  rango: [parsearRango("", "", 10), parsearRango("1", "10", 10), parsearRango("3", "", 10), parsearRango("", "4", 10), parsearRango("5", "4", 10), parsearRango("0", "4", 10), parsearRango("1", "11", 10), parsearRango("a", "", 10)],
-  tam: [formatearTamano(10), formatearTamano(2048), formatearTamano(1048576)],
-  chip: [detalleChip({code: "a\\nb\\n"}), detalleChip({completo: "x", desde: 120, hasta: 160, code: "a\\nb"}), rangoTexto({completo: "x", desde: null, hasta: null})],
-  saltos: normalizarSaltos("a\\r\\nb\\rc")
+  lines: [countLines(""), countLines("a"), countLines("a\\n"), countLines("a\\nb"), countLines("a\\n\\n")],
+  base: [baseName("a/b/C.kt"), baseName("a\\\\b\\\\C.kt"), baseName("C.kt")],
+  ext: [isSupportedExtension("X.KT"), isSupportedExtension("X.kts"), isSupportedExtension("X.txt"), isSupportedExtension("Makefile"), isSupportedExtension(".kt")],
+  ign: [inIgnoredFolder("p/build/X.kt"), inIgnoredFolder("p/a/.git/X.kt"), inIgnoredFolder("p/a/X.kt"), inIgnoredFolder("build/X.kt"), inIgnoredFolder("p/Pods/X.kt"), inIgnoredFolder("p/DerivedData/a/X.kt"), inIgnoredFolder("")],
+  seg: [lineSegment("a\\nb\\nc\\nd\\n", 2, 3), lineSegment("a\\nb", 2, 2), lineSegment("a\\nb", null, null)],
+  range: [parseRange("", "", 10), parseRange("1", "10", 10), parseRange("3", "", 10), parseRange("", "4", 10), parseRange("5", "4", 10), parseRange("0", "4", 10), parseRange("1", "11", 10), parseRange("a", "", 10)],
+  size: [formatSize(10), formatSize(2048), formatSize(1048576)],
+  chip: [chipDetail({code: "a\\nb\\n"}), chipDetail({full: "x", from: 120, to: 160, code: "a\\nb"}), rangeText({full: "x", from: null, to: null})],
+  newlines: normalizeNewlines("a\\r\\nb\\rc")
 })`, ctx);
 process.stdout.write(r);
 """
@@ -179,20 +177,20 @@ process.stdout.write(r);
 
 @unittest.skipUnless(NODE, "node is not installed")
 class TestPureFunctions(unittest.TestCase):
-    """Pure functions of rangos.js run with node (no DOM). They read the
-    web file, which keeps its old names until the frontend migration."""
+    """Pure functions of ranges.js run with node (no DOM), with the
+    English dictionary loaded."""
 
     @classmethod
     def setUpClass(cls):
-        path = os.path.join(str(WEB_DIR), "rangos.js")
+        path = os.path.join(str(WEB_DIR), "ranges.js")
         output = subprocess.run(
-            [NODE, "-e", NODE_SCRIPT, path],
+            [NODE, "-e", NODE_SCRIPT] + node_prelude() + [path],
             capture_output=True, text=True, timeout=30, check=True,
         )
         cls.r = json.loads(output.stdout)
 
     def test_count_lines(self):
-        self.assertEqual(self.r["lineas"], [0, 1, 1, 2, 2])
+        self.assertEqual(self.r["lines"], [0, 1, 1, 2, 2])
 
     def test_base_name_without_folders(self):
         self.assertEqual(self.r["base"], ["C.kt", "C.kt", "C.kt"])
@@ -209,20 +207,20 @@ class TestPureFunctions(unittest.TestCase):
         self.assertEqual(self.r["seg"], ["b\nc", "b", "a\nb"])
 
     def test_range(self):
-        range_ = self.r["rango"]
-        self.assertEqual(range_[0], {"desde": None, "hasta": None})
-        self.assertEqual(range_[1], {"desde": None, "hasta": None})
-        self.assertEqual(range_[2], {"desde": 3, "hasta": 10})
-        self.assertEqual(range_[3], {"desde": 1, "hasta": 4})
+        range_ = self.r["range"]
+        self.assertEqual(range_[0], {"from": None, "to": None})
+        self.assertEqual(range_[1], {"from": None, "to": None})
+        self.assertEqual(range_[2], {"from": 3, "to": 10})
+        self.assertEqual(range_[3], {"from": 1, "to": 4})
         for i in range(4, 8):
             self.assertIn("error", range_[i])
 
     def test_format_and_chip(self):
-        self.assertEqual(self.r["tam"], ["10 B", "2.0 KB", "1.00 MB"])
+        self.assertEqual(self.r["size"], ["10 B", "2.0 KB", "1.00 MB"])
         self.assertEqual(
-            self.r["chip"], ["2 lineas", "120-160 (2 lineas)", ""]
+            self.r["chip"], ["2 lines", "120-160 (2 lines)", ""]
         )
-        self.assertEqual(self.r["saltos"], "a\nb\nc")
+        self.assertEqual(self.r["newlines"], "a\nb\nc")
 
 
 if __name__ == "__main__":
