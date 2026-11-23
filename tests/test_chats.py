@@ -1,7 +1,7 @@
-"""Tests de chats (08 H, items 1, 2, 14, 18 y 20): ida y vuelta por
-JSON, ChatStore, check_paths, borrado con marcador y escritura atomica.
+"""Chat tests: JSON round trip, ChatStore, check_paths, deletion with
+marker and atomic writes.
 
-Se usan directorios temporales para CODEVEIL_HOME y workspace_root.
+Temporary directories are used for CODEVEIL_HOME and workspace_root.
 """
 
 from __future__ import annotations
@@ -21,23 +21,24 @@ from codeveil.chats import (
     atomic_write_text,
     check_paths,
 )
+from codeveil.errors import ErrorCode
 from codeveil.mapping import Mapping
 
 
 def build_chat() -> Chat:
-    """Chat de prueba con mapa, bloque y turno completos."""
+    """Test chat with a complete map, block and turn."""
     mapping = Mapping()
-    mapping.ensure_symbol("LibroRepository", "Cls")
+    mapping.ensure_symbol("BookRepository", "Cls")
     mapping.ensure_symbol("api", "prop")
-    mapping.ensure_string('"hola buscando $titulo"')
-    mapping.ensure_term("tienda")
-    mapping.ensure_file("LibroRepository.kt", "Cls1.kt")
+    mapping.ensure_string('"hello searching $title"')
+    mapping.ensure_term("shop")
+    mapping.ensure_file("BookRepository.kt", "Cls1.kt")
     chat = Chat(
         id="20261120-120000-abcd",
-        title="buscar por idioma",
-        goal="agregar parametro idioma",
-        mode="carpeta",
-        status="activo",
+        title="search by language",
+        goal="add language parameter",
+        mode="folder",
+        status="active",
         terms=["Marca Registrada"],
         mapping=mapping,
     )
@@ -45,86 +46,86 @@ def build_chat() -> Chat:
 
     record = BlockRecord(
         block_id="b1",
-        filename_real="LibroRepository.kt",
+        filename_real="BookRepository.kt",
         label="",
         file_alias="Cls1.kt",
     )
-    record.add_version("humano", "class Cls1 {\n    fun fn1() {}\n}", 1)
+    record.add_version("human", "class Cls1 {\n    fun fn1() {}\n}", 1)
     chat.blocks.append(record)
     chat.turns.append(
-        Turn(n=1, role="mensaje", text="mensaje real", at="2026-11-20T12:00:00", meta={})
+        Turn(n=1, role="message", text="real message", at="2026-11-20T12:00:00", meta={})
     )
-    chat.pending_requests = ["- Necesito Cls3"]
-    chat.resolved_new = ["NEW_viejo"]
+    chat.pending_requests = ["- I need Cls3"]
+    chat.resolved_new = ["NEW_old"]
     chat.control_hashes = {"PROMPT.md": "abc"}
-    chat.workspace_path = "/tmp/no-existe"
+    chat.workspace_path = "/tmp/does-not-exist"
     chat.unexpected = ["x.txt"]
     return chat
 
 
-class TestIdaYVuelta(unittest.TestCase):
-    """08 H.1: Chat hace ida y vuelta por JSON sin perdida."""
+class TestRoundTrip(unittest.TestCase):
+    """Chat makes a lossless JSON round trip."""
 
-    def test_roundtrip_completo(self):
+    def test_complete_roundtrip(self):
         chat = build_chat()
         data = chat.to_json()
         copy = Chat.from_json(data)
         self.assertEqual(json.loads(copy.to_json()), json.loads(data))
 
-    def test_mapa_anidado_se_conserva(self):
+    def test_nested_map_is_kept(self):
         chat = build_chat()
         copy = Chat.from_json(chat.to_json())
         self.assertEqual(copy.mapping.to_json(), chat.mapping.to_json())
-        self.assertEqual(copy.mapping.alias_of("LibroRepository"), "Cls1")
-        self.assertEqual(copy.mapping.ensure_string('"nuevo"'), "STR_2")
+        self.assertEqual(copy.mapping.alias_of("BookRepository"), "Cls1")
+        self.assertEqual(copy.mapping.ensure_string('"new"'), "STR_2")
 
-    def test_roundtrip_archivado(self):
+    def test_archived_roundtrip(self):
         chat = build_chat()
         chat.archive("2026-11-01T10:00:00")
         copy = Chat.from_json(chat.to_json())
-        self.assertEqual(copy.status, "archivado")
+        self.assertEqual(copy.status, "archived")
         self.assertEqual(copy.archived_at, "2026-11-01T10:00:00")
         self.assertEqual(json.loads(copy.to_json()), json.loads(chat.to_json()))
 
-    def test_json_roto_da_chat_error(self):
+    def test_broken_json_gives_chat_error(self):
         with self.assertRaises(ChatError):
-            Chat.from_json("{no es json")
+            Chat.from_json("{not json")
 
 
 class ChatTestBase(unittest.TestCase):
-    """Directorios temporales para home y workspace."""
+    """Temporary directories for home and workspace."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.home = os.path.join(self._tmp.name, "home")
-        self.workspace = os.path.join(self._tmp.name, "trabajo")
+        self.workspace = os.path.join(self._tmp.name, "work")
         os.makedirs(self.home)
         self.store = ChatStore(self.home)
 
 
 class TestChatStore(ChatTestBase):
-    """08 H.1: crear, guardar, cargar, listar y purgar."""
+    """Create, save, load, list and purge."""
 
-    def test_crear_guardar_cargar(self):
-        chat = self.store.create("titulo", "objetivo", "carpeta", ["termino"])
-        chat.goal = "objetivo"
+    def test_create_save_load(self):
+        chat = self.store.create("title", "goal", "folder", ["term"])
+        chat.goal = "goal"
         self.store.save(chat)
         loaded = self.store.load(chat.id)
-        self.assertEqual(loaded.title, "titulo")
-        self.assertEqual(loaded.goal, "objetivo")
-        self.assertEqual(loaded.terms, ["termino"])
+        self.assertEqual(loaded.title, "title")
+        self.assertEqual(loaded.goal, "goal")
+        self.assertEqual(loaded.terms, ["term"])
         self.assertEqual(json.loads(loaded.mapping.to_json())["version"], 1)
 
-    def test_guardar_en_chats_de_home(self):
-        chat = self.store.create("t", "g", "carpeta", [])
+    def test_save_in_home_chats(self):
+        chat = self.store.create("t", "g", "folder", [])
         self.store.save(chat)
         expected = os.path.join(self.home, "chats", chat.id + ".json")
         self.assertTrue(os.path.isfile(expected))
 
-    def test_listar_sin_codigo(self):
-        chat = self.store.create("titulo x", "objetivo secreto", "carpeta", [])
-        chat.goal = "objetivo real privado"
+    def test_list_without_code(self):
+        chat = self.store.create("title x", "secret goal", "folder", [])
+        chat.goal = "private real goal"
         self.store.save(chat)
         items = self.store.list()
         self.assertEqual(len(items), 1)
@@ -137,34 +138,39 @@ class TestChatStore(ChatTestBase):
                 "mode",
                 "n_blocks",
                 "n_turns",
-                "perfil",
+                "profile",
                 "status",
                 "title",
                 "title_auto",
                 "updated",
             ],
         )
-        self.assertNotIn("objetivo", json.dumps(item))
+        self.assertNotIn("goal", json.dumps(item))
 
-    def test_id_invalido_rechazado(self):
-        for bad in ("", "no-es-id", "../../etc", "20261120-120000-ZZZZ"):
-            with self.assertRaises(ChatError):
+    def test_invalid_id_rejected(self):
+        for bad in ("", "not-an-id", "../../etc", "20261120-120000-ZZZZ"):
+            with self.assertRaises(ChatError) as caught:
                 self.store.load(bad)
+            self.assertEqual(caught.exception.code, ErrorCode.INVALID_CHAT_ID)
 
-    def test_cargar_inexistente(self):
-        with self.assertRaises(ChatError):
+    def test_load_nonexistent(self):
+        with self.assertRaises(ChatError) as caught:
             self.store.load("20261120-120000-abcd")
+        self.assertEqual(caught.exception.code, ErrorCode.CHAT_NOT_FOUND)
 
-    def test_modo_invalido(self):
+    def test_invalid_mode(self):
+        with self.assertRaises(ChatError) as caught:
+            self.store.create("t", "g", "other", [])
+        self.assertEqual(caught.exception.code, ErrorCode.INVALID_CHAT_MODE)
         with self.assertRaises(ChatError):
-            self.store.create("t", "g", "otro", [])
+            self.store.create("t", "g", "carpeta", [])
 
 
 class TestDelete(ChatTestBase):
-    """08 H.14: borrar chat y carpeta de trabajo."""
+    """Deleting a chat and its work folder."""
 
-    def test_borra_json_y_carpeta_con_marcador(self):
-        chat = self.store.create("t", "g", "carpeta", [])
+    def test_deletes_json_and_folder_with_marker(self):
+        chat = self.store.create("t", "g", "folder", [])
         chat.workspace_path = os.path.join(self.workspace, chat.id)
         os.makedirs(chat.workspace_path)
         with open(os.path.join(chat.workspace_path, MARKER_NAME), "w") as handle:
@@ -177,8 +183,8 @@ class TestDelete(ChatTestBase):
             os.path.exists(os.path.join(self.home, "chats", chat.id + ".json"))
         )
 
-    def test_sin_marcador_no_borra_la_carpeta(self):
-        chat = self.store.create("t", "g", "carpeta", [])
+    def test_without_marker_does_not_delete_the_folder(self):
+        chat = self.store.create("t", "g", "folder", [])
         chat.workspace_path = os.path.join(self.workspace, chat.id)
         os.makedirs(chat.workspace_path)
         self.store.save(chat)
@@ -188,40 +194,40 @@ class TestDelete(ChatTestBase):
 
 
 class TestCheckPaths(unittest.TestCase):
-    """08 H.2 y 18: check_paths rechaza y avisa."""
+    """check_paths rejects and warns."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = self._tmp.name
 
-    def test_workspace_dentro_de_home(self):
+    def test_workspace_inside_home(self):
         home = os.path.join(self.base, "homecfg")
         ws = os.path.join(home, "ws")
         os.makedirs(ws)
         with self.assertRaises(ChatError):
             check_paths(home, ws)
 
-    def test_home_dentro_de_workspace(self):
-        ws = os.path.join(self.base, "raiz")
+    def test_home_inside_workspace(self):
+        ws = os.path.join(self.base, "root")
         home = os.path.join(ws, "homecfg")
         os.makedirs(home)
         with self.assertRaises(ChatError):
             check_paths(home, ws)
 
-    def test_iguales(self):
-        path = os.path.join(self.base, "igual")
+    def test_equal(self):
+        path = os.path.join(self.base, "same")
         os.makedirs(path)
         with self.assertRaises(ChatError):
             check_paths(path, path)
 
-    def test_directorio_personal(self):
+    def test_home_directory(self):
         import pathlib
 
         with self.assertRaises(ChatError):
             check_paths(self.base, str(pathlib.Path.home()))
 
-    def test_dentro_de_repo_git(self):
+    def test_inside_git_repo(self):
         repo = os.path.join(self.base, "repo")
         os.makedirs(os.path.join(repo, ".git"))
         ws = os.path.join(repo, "ws")
@@ -231,34 +237,34 @@ class TestCheckPaths(unittest.TestCase):
         with self.assertRaises(ChatError):
             check_paths(home, ws)
 
-    def test_home_dentro_de_ia_root(self):
-        ia_root = os.path.join(self.base, "ia")
-        home = os.path.join(ia_root, "homecfg")
-        ws = os.path.join(self.base, "trabajo")
+    def test_home_inside_ai_root(self):
+        ai_root = os.path.join(self.base, "ai")
+        home = os.path.join(ai_root, "homecfg")
+        ws = os.path.join(self.base, "work")
         os.makedirs(home)
         os.makedirs(ws)
         with self.assertRaises(ChatError):
-            check_paths(home, ws, ai_root=ia_root)
+            check_paths(home, ws, ai_root=ai_root)
 
-    def test_aviso_workspace_fuera_de_ia_root(self):
+    def test_aviso_workspace_fuera_de_ai_root(self):
         home = os.path.join(self.base, "homecfg")
-        ws = os.path.join(self.base, "afuera")
-        ia_root = os.path.join(self.base, "ia")
+        ws = os.path.join(self.base, "outside")
+        ai_root = os.path.join(self.base, "ai")
         os.makedirs(home)
         os.makedirs(ws)
-        os.makedirs(ia_root)
-        warnings = check_paths(home, ws, ai_root=ia_root)
+        os.makedirs(ai_root)
+        warnings = check_paths(home, ws, ai_root=ai_root)
         self.assertEqual(len(warnings), 1)
 
-    def test_sin_ia_root_no_avisa(self):
+    def test_without_ai_root_no_warning(self):
         home = os.path.join(self.base, "homecfg")
-        ws = os.path.join(self.base, "afuera")
+        ws = os.path.join(self.base, "outside")
         os.makedirs(home)
         os.makedirs(ws)
         self.assertEqual(check_paths(home, ws), [])
 
-    def test_configuracion_valida_pasa(self):
-        ia = os.path.join(self.base, "ia")
+    def test_valid_configuration_passes(self):
+        ia = os.path.join(self.base, "ai")
         ws = os.path.join(ia, "codeveil")
         home = os.path.join(self.base, "homecfg")
         os.makedirs(ws)
@@ -266,11 +272,11 @@ class TestCheckPaths(unittest.TestCase):
         self.assertEqual(check_paths(home, ws, ai_root=ia), [])
 
 
-class TestEscrituraAtomica(ChatTestBase):
-    """08 H.20: los temporales se crean en la carpeta del destino."""
+class TestAtomicWrite(ChatTestBase):
+    """Temporary files are created in the destination folder."""
 
-    def test_temporal_en_la_misma_carpeta(self):
-        chat = self.store.create("t", "g", "carpeta", [])
+    def test_temporary_in_the_same_folder(self):
+        chat = self.store.create("t", "g", "folder", [])
         calls = []
         original = os.replace
 

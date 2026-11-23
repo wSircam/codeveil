@@ -13,13 +13,13 @@ import unittest
 from codeveil import languages
 from codeveil.allowlist import Allowlist
 from codeveil.api import preview_turn_api
-from codeveil.carpeta import Fragment
+from codeveil.folder_mode import Fragment
 from codeveil.chats import ChatError, ChatStore
 from codeveil.checks import check_allowlist
 from codeveil.obfuscate import Block, InputDoc, obfuscate
 from codeveil.report import check_roundtrip
-from codeveil.respuesta import restaurar
-from codeveil.server import crear_servidor
+from codeveil.response import restore_response
+from codeveil.server import create_server
 from codeveil.textproc import Options
 
 FIXTURES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
@@ -54,17 +54,17 @@ class Registry(unittest.TestCase):
 
     def test_for_config(self):
         config = languages.for_config()
-        self.assertEqual(config[0], {"id": "kotlin", "extensiones": [".kt", ".kts"]})
-        self.assertIn({"id": "swift", "extensiones": [".swift"]}, config)
+        self.assertEqual(config[0], {"id": "kotlin", "extensions": [".kt", ".kts"]})
+        self.assertIn({"id": "swift", "extensions": [".swift"]}, config)
 
     def test_api_config_delivers_languages(self):
         with tempfile.TemporaryDirectory() as home:
-            server = crear_servidor(home, {"workspace_root": os.path.join(home, "w")}, puerto=0)
+            server = create_server(home, {"workspace_root": os.path.join(home, "w")}, port=0)
             try:
                 data = server.app.config_json()
             finally:
                 server.server_close()
-        self.assertEqual(data["lenguajes"], languages.for_config())
+        self.assertEqual(data["languages"], languages.for_config())
 
     def test_valid_lists(self):
         self.assertEqual(check_allowlist(), [])
@@ -148,9 +148,9 @@ class SwiftObfuscation(unittest.TestCase):
         self.assertEqual(output, 'let prop1 = ", "\nlet prop2 = #"-"#')
 
     def test_comments(self):
-        code = "/* a /* b */ */\nstruct Book {}\nlet x = 1 // note\n//@ia review Book"
+        code = "/* a /* b */ */\nstruct Book {}\nlet x = 1 // note\n//@ai review Book"
         output = _obfuscate([Block("A.swift", code)]).doc.blocks[0].code
-        self.assertEqual(output, "struct Cls1 {}\nlet x = 1\n//@ia review Cls1")
+        self.assertEqual(output, "struct Cls1 {}\nlet x = 1\n//@ai review Cls1")
 
     def test_kotlin_is_not_kept_in_swift(self):
         output = _obfuscate([Block("A.swift", "let intent = Intent()")]).doc.blocks[0].code
@@ -187,8 +187,8 @@ class Mixed(unittest.TestCase):
         text = "Change:\n```swift\n%s\n```\nArchivo: %s\n```\n%s\n```" % (
             swift, result.doc.blocks[0].filename, swift,
         )
-        restored = restaurar(text, result.mapping)
-        codes = [s["code"] for s in restored["segmentos"] if s["tipo"] == "codigo"]
+        restored = restore_response(text, result.mapping)
+        codes = [s["code"] for s in restored["segments"] if s["type"] == "code"]
         self.assertEqual(codes, ['let r = #"a"#\nstruct Book {}'] * 2)
 
 
@@ -216,7 +216,7 @@ class UnknownExtension(unittest.TestCase):
                 chat, "review", [Fragment("Book.swift", "struct Book { let bookTitle: String }")]
             )
             self.assertTrue(preview.ok, preview.error)
-            self.assertIn("```swift\nstruct Cls1 { let prop1: String }\n```", preview.texto)
+            self.assertIn("```swift\nstruct Cls1 { let prop1: String }\n```", preview.text)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
-"""CLI de arranque: --version, --help, servidor local y check-allowlist.
+"""Startup CLI: --version, --help, local server and check-allowlist.
 
-Sin subcomando (o con el subcomando servidor) arranca la pagina local
-(06). El resto de los subcomandos (ofuscar, desofuscar, demo) llegan en
-etapas posteriores.
+Without a subcommand (or with the server subcommand) it starts the local
+page. The rest of the subcommands (obfuscate, deobfuscate, demo) arrive
+in later stages.
 """
 
 from __future__ import annotations
@@ -15,10 +15,10 @@ from .checks import check_allowlist
 
 
 def build_parser() -> "argparse.ArgumentParser":
-    """Construye el parser de argumentos de la CLI con subcomandos."""
+    """Builds the CLI argument parser with subcommands."""
     parser = argparse.ArgumentParser(
         prog="codeveil",
-        description="Ofusca codigo para compartirlo con IA.",
+        description="Obfuscates code so it can be shared with an AI.",
     )
     parser.add_argument(
         "--version",
@@ -26,34 +26,34 @@ def build_parser() -> "argparse.ArgumentParser":
         version="codeveil " + VERSION,
     )
     parser.add_argument(
-        "--puerto",
+        "--port",
         type=int,
         default=None,
-        help="Puerto del servidor (por defecto 8765 o config.json).",
+        help="Server port (default 8765 or config.json).",
     )
     parser.add_argument(
-        "--abrir",
+        "--open",
         action="store_true",
-        help="Abre el navegador al arrancar el servidor.",
+        help="Opens the browser when the server starts.",
     )
     subparsers = parser.add_subparsers(dest="command")
     subparsers.add_parser(
-        "servidor",
-        help="Levanta la pagina local (tambien es el modo por defecto).",
+        "server",
+        help="Starts the local page (also the default mode).",
     )
     subparsers.add_parser(
         "check-allowlist",
-        help="Valida el formato de las listas de data/ (04 B.2).",
+        help="Validates the format of the data/ lists.",
     )
     return parser
 
 
 def _run_check_allowlist() -> int:
-    """Ejecuta check_allowlist e imprime el resultado. Nunca lanza."""
+    """Runs check_allowlist and prints the result. Never raises."""
     try:
         problems = check_allowlist()
-    except Exception:  # noqa: BLE001 - la CLI nunca lanza
-        print("check-allowlist: error inesperado")
+    except Exception:  # noqa: BLE001 - the CLI never raises
+        print("check-allowlist: unexpected error")
         return 1
     if not problems:
         print("check-allowlist: OK")
@@ -64,15 +64,15 @@ def _run_check_allowlist() -> int:
 
 
 def main(argv=None) -> int:
-    """Punto de entrada de la CLI. Devuelve el codigo de salida."""
+    """CLI entry point. Returns the exit code."""
     parser = build_parser()
     arguments = parser.parse_args(argv)
     if arguments.command == "check-allowlist":
         return _run_check_allowlist()
-    if arguments.command in (None, "servidor"):
-        from .server import lanzar_servidor
+    if arguments.command in (None, "server"):
+        from .server import launch_server
 
-        return lanzar_servidor(puerto=arguments.puerto, abrir=arguments.abrir)
+        return launch_server(port=arguments.port, open_browser=arguments.open)
     return 0
 
 

@@ -42,7 +42,7 @@ final class BookService: NSObject, BookRepository {
         guard let searchTerm = bookTitle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
             return []
         }
-        //@ia review how BookService handles a network failure
+        //@ai review how BookService handles a network failure
         let (payload, _) = try await connection.data(from: URL(string: "https://api.library.com/search?q=\(searchTerm)")!)
         let books = try JSONDecoder().decode([Book].self, from: payload)
         for book in books where book.authorName != nil {

@@ -1,5 +1,5 @@
-"""Claves de config.json en ingles y compatibilidad con las antiguas
-en espanol (config.normalize_config, un solo punto de normalizacion)."""
+"""config.json keys: loading, defaults, maintenance days, provider
+resolution, view access and server startup."""
 
 from __future__ import annotations
 
@@ -14,13 +14,15 @@ from unittest import mock
 
 from codeveil import server
 from codeveil.chats import ChatStore
-from codeveil.config import LEGACY_KEYS, load_config, maintenance_days, normalize_config
-from codeveil.proveedor import resolver
+from codeveil.config import (
+    load_config, maintenance_days, model_for_page, model_reasoning,
+)
+from codeveil.provider import resolve
 
-NUEVO = {
+SAMPLE = {
     "providers": [{
         "name": "local", "type": "anthropic", "baseURL": "http://127.0.0.1:1",
-        "models": [{"id": "m1", "name": "Uno", "reasoning_display": "final",
+        "models": [{"id": "m1", "name": "One", "reasoning_display": "final",
                     "reasoning_effort": "default"}],
         "timeout": 7, "max_tokens": 99,
     }],
@@ -30,24 +32,8 @@ NUEVO = {
     "chat_delete_after_archived_days": 40,
     "view_access": ["view_binding"],
     "port": 9001,
-    "ai_root": "ia",
+    "ai_root": "ai",
     "teams": ["mmm"],
-}
-
-ANTIGUO = {
-    "proveedores": [{
-        "nombre": "local", "tipo": "anthropic", "baseURL": "http://127.0.0.1:1",
-        "modelos": [{"id": "m1", "nombre": "Uno", "reasoning": True}],
-        "timeout": 7, "max_tokens": 99,
-    }],
-    "modelo_por_defecto": {"proveedor": "local", "modelo": "m1"},
-    "api_timeout": 33,
-    "dias": 4,
-    "chat_delete_after_archived_days": 40,
-    "acceso_vistas": ["view_binding"],
-    "puerto": 9001,
-    "ia_root": "ia",
-    "equipos": ["mmm"],
 }
 
 
@@ -57,60 +43,16 @@ class _Home(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.home = self._tmp.name
 
-    def escribir(self, datos):
+    def write(self, data):
         with open(os.path.join(self.home, "config.json"), "w", encoding="utf-8") as handle:
-            json.dump(datos, handle)
+            json.dump(data, handle)
 
-    def cargar(self, datos):
-        self.escribir(datos)
+    def load(self, data):
+        self.write(data)
         return load_config(Path(self.home))
 
 
-class TestNormalizar(unittest.TestCase):
-    def test_antiguo_y_nuevo_dan_lo_mismo(self):
-        self.assertEqual(normalize_config(ANTIGUO), NUEVO)
-        self.assertEqual(normalize_config(NUEVO), NUEVO)
-
-    def test_idempotente_y_no_muta_la_entrada(self):
-        copia = json.loads(json.dumps(ANTIGUO))
-        once = normalize_config(ANTIGUO)
-        self.assertEqual(ANTIGUO, copia)
-        self.assertEqual(normalize_config(once), once)
-
-    def test_mezcla_gana_la_inglesa(self):
-        raw = {
-            "puerto": 1, "port": 2,
-            "dias": 7, "chat_expiration_days": 8,
-            "providers": [{"nombre": "viejo", "name": "nuevo", "tipo": "openai",
-                           "models": [{"id": "a", "nombre": "A", "name": "B"}]}],
-            "default_model": {"proveedor": "x", "provider": "y", "modelo": "z"},
-        }
-        out = normalize_config(raw)
-        self.assertEqual(out["port"], 2)
-        self.assertEqual(out["chat_archive_after_days"], 8)
-        self.assertEqual(out["providers"][0]["name"], "nuevo")
-        self.assertEqual(out["providers"][0]["type"], "openai")
-        self.assertEqual(out["providers"][0]["models"][0]["name"], "B")
-        self.assertEqual(out["default_model"], {"provider": "y", "model": "z"})
-        for vieja in list(LEGACY_KEYS) + ["nombre", "tipo", "modelos"]:
-            self.assertNotIn(vieja, out)
-
-    def test_chat_expiration_days_es_dias_para_archivar(self):
-        self.assertEqual(
-            normalize_config({"chat_expiration_days": 5}),
-            {"chat_archive_after_days": 5},
-        )
-        # Entre las dos antiguas gana chat_expiration_days; la nueva gana a ambas.
-        self.assertEqual(
-            normalize_config({"dias": 2, "chat_expiration_days": 5}),
-            {"chat_archive_after_days": 5},
-        )
-        self.assertEqual(
-            normalize_config({"dias": 2, "chat_expiration_days": 5,
-                              "chat_archive_after_days": 9}),
-            {"chat_archive_after_days": 9},
-        )
-
+class TestMaintenanceDays(unittest.TestCase):
     def test_maintenance_days(self):
         self.assertEqual(maintenance_days({}), (7, 30))
         self.assertEqual(
@@ -118,145 +60,120 @@ class TestNormalizar(unittest.TestCase):
                               "chat_delete_after_archived_days": "15"}),
             (2, 15),
         )
-        for malo in (0, 3651, "x", None, True, -1):
+        for bad in (0, 3651, "x", None, True, -1):
             self.assertEqual(
-                maintenance_days({"chat_archive_after_days": malo,
-                                  "chat_delete_after_archived_days": malo}),
+                maintenance_days({"chat_archive_after_days": bad,
+                                  "chat_delete_after_archived_days": bad}),
                 (7, 30),
             )
 
-    def test_conserva_claves_desconocidas_y_tolera_basura(self):
-        out = normalize_config({"otra": 1, "proveedores": "no lista", "modelo_por_defecto": 3})
-        self.assertEqual(out["otra"], 1)
-        self.assertEqual(out["providers"], "no lista")
-        self.assertEqual(normalize_config(None), {})
-        self.assertEqual(normalize_config([1]), {})
-
 
 class TestLoadConfig(_Home):
-    def test_claves_inglesas(self):
-        config = self.cargar(NUEVO)
-        for clave, valor in NUEVO.items():
-            self.assertEqual(config[clave], valor, clave)
+    def test_keys(self):
+        config = self.load(SAMPLE)
+        for key, value in SAMPLE.items():
+            self.assertEqual(config[key], value, key)
 
-    def test_claves_antiguas_siguen_funcionando(self):
-        config = self.cargar(ANTIGUO)
-        for clave, valor in NUEVO.items():
-            self.assertEqual(config[clave], valor, clave)
-        for vieja in LEGACY_KEYS:
-            self.assertNotIn(vieja, config)
-
-    def test_mezcla_gana_la_inglesa(self):
-        config = self.cargar({"puerto": 1, "port": 2, "dias": 9})
-        self.assertEqual(config["port"], 2)
-        self.assertEqual(config["chat_archive_after_days"], 9)
+    def test_old_spanish_keys_are_ignored(self):
+        config = self.load({"puerto": 1, "dias": 9, "proveedores": [{"nombre": "x"}]})
+        self.assertEqual(config["port"], 8765)
+        self.assertEqual(config["chat_archive_after_days"], 7)
+        self.assertEqual(config["providers"], [])
+        for key in ("puerto", "dias", "proveedores"):
+            self.assertNotIn(key, config)
 
     def test_defaults(self):
-        config = self.cargar({})
+        config = self.load({})
         self.assertEqual(config["port"], 8765)
         self.assertEqual(config["chat_archive_after_days"], 7)
         self.assertEqual(config["chat_delete_after_archived_days"], 30)
         self.assertEqual(config["timeout"], 120)
         self.assertEqual(config["providers"], [])
+        self.assertEqual(config["default_mode"], "folder")
+        self.assertTrue(config["workspace_root"].endswith("CodeveilWorkspace"))
         self.assertIsNone(config["view_access"])
 
-    def test_resolver_con_claves_antiguas(self):
-        destino = resolver(self.cargar(ANTIGUO))
-        self.assertEqual((destino.nombre, destino.tipo, destino.modelo), ("local", "anthropic", "m1"))
-        self.assertEqual((destino.timeout, destino.max_tokens), (7.0, 99))
+    def test_resolve_reads_the_config(self):
+        target = resolve(self.load(SAMPLE))
+        self.assertEqual((target.name, target.type, target.model), ("local", "anthropic", "m1"))
+        self.assertEqual((target.timeout, target.max_tokens), (7.0, 99))
 
-    def test_resolver_timeout_global_ingles_y_antiguo(self):
-        base = {"name": "p", "baseURL": "https://modelos.ejemplo.test/v1", "models": ["m"]}
-        self.assertEqual(resolver(self.cargar({"providers": [base], "timeout": 44})).timeout, 44.0)
-        viejo = {"nombre": "p", "baseURL": "https://modelos.ejemplo.test/v1", "modelos": ["m"]}
-        self.assertEqual(resolver(self.cargar({"proveedores": [viejo], "api_timeout": 55})).timeout, 55.0)
+    def test_resolve_global_timeout(self):
+        base = {"name": "p", "baseURL": "https://models.example.test/v1", "models": ["m"]}
+        self.assertEqual(resolve(self.load({"providers": [base], "timeout": 44})).timeout, 44.0)
+
+    def test_malformed_file_gives_defaults(self):
+        with open(os.path.join(self.home, "config.json"), "w", encoding="utf-8") as handle:
+            handle.write("{not json")
+        self.assertEqual(load_config(Path(self.home))["port"], 8765)
 
 
 class TestViewAccess(_Home):
-    def nombres(self, datos):
+    def names(self, data):
         from codeveil.android import view_access
 
-        self.escribir(datos)
+        self.write(data)
         with mock.patch.dict(os.environ, {"CODEVEIL_HOME": self.home}):
             view_access._CONFIG["key"] = None
             return [p.name for p in view_access.active()]
 
-    def test_view_access_y_acceso_vistas(self):
-        self.assertEqual(self.nombres({"view_access": ["find_view_by_id"]}), ["find_view_by_id"])
-        self.assertEqual(self.nombres({"acceso_vistas": ["find_view_by_id"]}), ["find_view_by_id"])
-        self.assertEqual(self.nombres({"view_access": []}), [])
-        # Mezcla: gana la inglesa.
-        self.assertEqual(
-            self.nombres({"acceso_vistas": [], "view_access": ["find_view_by_id"]}),
-            ["find_view_by_id"],
-        )
+    def test_view_access(self):
+        self.assertEqual(self.names({"view_access": ["find_view_by_id"]}), ["find_view_by_id"])
+        self.assertEqual(self.names({"view_access": []}), [])
 
 
-class TestArranque(_Home):
-    """lanzar_servidor lee port y los dias de mantenimiento (o sus claves
-    antiguas) y corre el mantenimiento al arrancar."""
+class TestStartup(_Home):
+    """launch_server reads port and the maintenance days and runs the
+    maintenance at startup."""
 
-    def lanzar(self, datos):
-        trabajo = tempfile.TemporaryDirectory()
-        self.addCleanup(trabajo.cleanup)
-        self.escribir(dict(datos, workspace_root=os.path.join(trabajo.name, "trabajo")))
-        casos = {}
+    def launch(self, data):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.write(dict(data, workspace_root=os.path.join(work.name, "work")))
+        cases = {}
 
-        def crear(home, config, puerto):
-            casos["puerto"] = puerto
-            raise OSError("ocupado")
+        def create(home, config, port):
+            cases["port"] = port
+            raise OSError("busy")
 
-        def mantener(_store, archivar, borrar):
-            casos["dias"] = (archivar, borrar)
+        def maintain(_store, archive, delete):
+            cases["days"] = (archive, delete)
             return {"archived": [], "deleted": []}
 
         with mock.patch.dict(os.environ, {"CODEVEIL_HOME": self.home}), \
-                mock.patch.object(server, "crear_servidor", crear), \
-                mock.patch.object(ChatStore, "maintain", mantener), \
-                contextlib.redirect_stdout(io.StringIO()) as salida:
-            codigo = server.lanzar_servidor()
-        self.assertEqual(codigo, 1, salida.getvalue())
-        return casos
+                mock.patch.object(server, "create_server", create), \
+                mock.patch.object(ChatStore, "maintain", maintain), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            code = server.launch_server()
+        self.assertEqual(code, 1, output.getvalue())
+        return cases
 
-    def test_claves_inglesas(self):
-        casos = self.lanzar({"port": 9123, "chat_archive_after_days": 11,
+    def test_keys(self):
+        cases = self.launch({"port": 9123, "chat_archive_after_days": 11,
                              "chat_delete_after_archived_days": 22})
-        self.assertEqual(casos, {"puerto": 9123, "dias": (11, 22)})
-
-    def test_claves_antiguas(self):
-        casos = self.lanzar({"puerto": 9124, "dias": 12})
-        self.assertEqual(casos, {"puerto": 9124, "dias": (12, 30)})
-        casos = self.lanzar({"port": 9125, "chat_expiration_days": 13})
-        self.assertEqual(casos, {"puerto": 9125, "dias": (13, 30)})
+        self.assertEqual(cases, {"port": 9123, "days": (11, 22)})
 
     def test_defaults(self):
-        self.assertEqual(self.lanzar({}), {"puerto": 8765, "dias": (7, 30)})
+        self.assertEqual(self.launch({}), {"port": 8765, "days": (7, 30)})
 
 
-class TestRazonamientoConfig(unittest.TestCase):
-    def test_migra_reasoning_y_valores_de_la_pagina(self):
-        from codeveil.config import model_for_page, model_reasoning
-
-        viejo = normalize_config({"providers": [{"name": "p", "models": [
-            {"id": "a", "reasoning": True}, {"id": "b", "reasoning": False},
-            {"id": "c", "razonamiento_mostrar": "vivo", "razonamiento_pedir": "bajo"},
-            {"id": "d", "reasoning_display": "hidden", "reasoning_effort": "high", "reasoning": True},
-        ]}]})
-        modelos = viejo["providers"][0]["models"]
-        self.assertEqual(modelos[0], {"id": "a", "reasoning_display": "final",
-                                      "reasoning_effort": "default"})
-        self.assertEqual(modelos[1]["reasoning_display"], "final")
-        self.assertEqual(modelos[2], {"id": "c", "reasoning_display": "live",
-                                      "reasoning_effort": "low"})
-        self.assertEqual(modelos[3], {"id": "d", "reasoning_display": "hidden",
-                                      "reasoning_effort": "high"})
-        self.assertEqual(normalize_config(viejo), viejo)
+class TestReasoningConfig(unittest.TestCase):
+    def test_reasoning_values(self):
         self.assertEqual(model_reasoning({"id": "x"}), ("final", "default"))
-        self.assertEqual(model_reasoning({"reasoning_display": "raro", "reasoning_effort": 3}),
+        self.assertEqual(model_reasoning({"reasoning_display": "odd", "reasoning_effort": 3}),
                          ("final", "default"))
-        self.assertEqual(model_for_page("solo-id"), {
-            "id": "solo-id", "nombre": "solo-id",
-            "razonamiento_mostrar": "final", "razonamiento_pedir": "defecto"})
+        self.assertEqual(model_reasoning({"reasoning_display": "live", "reasoning_effort": "low"}),
+                         ("live", "low"))
+        self.assertEqual(model_reasoning(None), ("final", "default"))
+
+    def test_model_for_page(self):
+        self.assertEqual(model_for_page("only-id"), {
+            "id": "only-id", "name": "only-id",
+            "reasoning_display": "final", "reasoning_effort": "default"})
+        self.assertEqual(
+            model_for_page({"id": "a", "name": "A", "reasoning_display": "hidden",
+                            "reasoning_effort": "high"}),
+            {"id": "a", "name": "A", "reasoning_display": "hidden", "reasoning_effort": "high"})
 
 
 if __name__ == "__main__":

@@ -92,7 +92,7 @@ class Registry(unittest.TestCase):
         self.assertEqual(languages.by_filename("activity_cart.xml").id, "xml")
         self.assertEqual(languages.by_filename("AndroidManifest.XML").id, "xml")
         self.assertEqual(languages.by_fence_tag("xml").id, "xml")
-        self.assertIn({"id": "xml", "extensiones": [".xml"]}, languages.for_config())
+        self.assertIn({"id": "xml", "extensions": [".xml"]}, languages.for_config())
 
 
 if __name__ == "__main__":

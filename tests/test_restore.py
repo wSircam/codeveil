@@ -179,8 +179,8 @@ class TestStrings(unittest.TestCase):
         self.assertIn("interpolation", result.warnings[0])
 
     def test_in_comment(self):
-        result = restore_code("//@ia review STR_1 and Cls1", self.mapping)
-        self.assertEqual(result.text, '//@ia review "hello world" and BookRepository')
+        result = restore_code("//@ai review STR_1 and Cls1", self.mapping)
+        self.assertEqual(result.text, '//@ai review "hello world" and BookRepository')
 
 
 class TestNamesWithSpaces(unittest.TestCase):
@@ -198,10 +198,10 @@ class TestIncompleteCode(unittest.TestCase):
         code = (
             "fun fn1(...) {\n"
             "...\n"
-            "    // resto igual\n"
+            "    // rest unchanged\n"
             "}\n"
             "// existing code\n"
-            "// sin cambios\n"
+            "// no changes\n"
             'val x = println("...")\n'
         )
         result = restore_code(code, build_mapping())

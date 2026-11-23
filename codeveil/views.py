@@ -6,7 +6,8 @@ served; on disk they stay obfuscated. The chat list never includes code
 or code names.
 
 The JSON keys and the role/meta values are the HTTP and on-disk wire
-format shared with the page; they keep their current names.
+format shared with the page. Error fields ("error") are the error
+objects of errors.py ({code, message, params}) or null.
 """
 
 from __future__ import annotations
@@ -14,33 +15,33 @@ from __future__ import annotations
 import difflib
 
 from . import languages
-from .carpeta import new_names_pending
+from .folder_mode import new_names_pending
 from .chats import ChatError
 from .config import find_model, model_for_page, model_reasoning
-from .respuesta import nuevos_en_respuestas, pedidos, restaurar
+from .errors import ErrorCode
+from .response import extract_requests, new_in_responses, restore_response
 from .restore import restore_code, restore_prose
 from .template import STARTER_MESSAGE
 
 
 def config_view(config: dict) -> dict:
-    """Configuration visible to the page. The internal keys are in
-    English; the page API keeps its current names."""
+    """Configuration visible to the page."""
     config = config or {}
     return {
         "workspace_root": str(config.get("workspace_root") or ""),
-        "equipos": list(config.get("teams") or []),
-        "default_mode": str(config.get("default_mode") or "carpeta"),
+        "teams": list(config.get("teams") or []),
+        "default_mode": str(config.get("default_mode") or "folder"),
         "cli_instructions_filename": config.get("cli_instructions_filename"),
-        "proveedores": _providers_view(config.get("providers")),
-        "modelo_por_defecto": _default_view(config.get("default_model")),
+        "providers": _providers_view(config.get("providers")),
+        "default_model": _default_view(config.get("default_model")),
     }
 
 
 def _default_view(value):
-    """Internal default_model (English) -> {proveedor, modelo} of the page."""
+    """default_model -> {provider, model} for the page."""
     if not isinstance(value, dict):
         return None
-    return {"proveedor": value.get("provider"), "modelo": value.get("model")}
+    return {"provider": value.get("provider"), "model": value.get("model")}
 
 
 def _providers_view(providers) -> list:
@@ -58,9 +59,9 @@ def _providers_view(providers) -> list:
             if model:
                 models.append(model_for_page(model))
         result.append({
-            "nombre": str(item.get("name") or ""),
-            "tipo": str(item.get("type") or "openai"),
-            "modelos": models,
+            "name": str(item.get("name") or ""),
+            "type": str(item.get("type") or "openai"),
+            "models": models,
         })
     return result
 
@@ -68,119 +69,119 @@ def _providers_view(providers) -> list:
 def _meta_summary(meta: dict) -> str:
     """Summary of what was sent: 2 new, 1 updated, 1 unchanged."""
     meta = meta or {}
-    return "%d nuevos, %d actualizados, %d sin cambios" % (
-        len(meta.get("nuevos") or []),
-        len(meta.get("actualizados") or []),
-        len(meta.get("sin_cambios") or []),
+    return "%d new, %d updated, %d unchanged" % (
+        len(meta.get("new") or []),
+        len(meta.get("updated") or []),
+        len(meta.get("unchanged") or []),
     )
 
 
 def _turn_tokens(turn, key="tokens"):
-    """{"entrada", "salida"} stored in the turn (meta[key]: "tokens" in
-    the answer, "tokens_resumen" in a rebuild message with a summary), or
-    None if it is not valid."""
+    """{"input", "output"} stored in the turn (meta[key]: "tokens" in
+    the response, "tokens_summary" in a rebuild message with a summary),
+    or None if it is not valid."""
     tokens = (turn.meta or {}).get(key)
     if not isinstance(tokens, dict):
         return None
     counts = []
-    for field in ("entrada", "salida"):
+    for field in ("input", "output"):
         count = tokens.get(field)
         if isinstance(count, bool) or not isinstance(count, int) or count < 0:
             return None
         counts.append(count)
-    return {"entrada": counts[0], "salida": counts[1]}
+    return {"input": counts[0], "output": counts[1]}
 
 
 def chat_tokens(chat):
-    """Total tokens of the chat: sum of the answers with data and of the
-    summary calls of "Rebuild context" (meta.tokens_resumen of the rebuild
-    message that has meta.resumen) and of the automatic title
-    (meta.tokens_titulo of the first message, only if the provider gave it).
+    """Total tokens of the chat: sum of the responses with data, of the
+    summary calls of "Rebuild context" (meta.tokens_summary of the rebuild
+    message that has meta.summary) and of the automatic title
+    (meta.tokens_title of the first message, only if the provider gave it).
 
-    None if no call has it (never a false 0). "parcial" is True if some
+    None if no call has it (never a false 0). "partial" is True if some
     call has no data.
     """
     input_tokens = output_tokens = with_data = without_data = 0
     for turn in chat.turns:
-        if turn.role == "mensaje" and "tokens_titulo" in (turn.meta or {}):
-            # Automatic title (titulo.py): only stored if there was data.
-            title = _turn_tokens(turn, "tokens_titulo")
+        if turn.role == "message" and "tokens_title" in (turn.meta or {}):
+            # Automatic title (auto_title.py): only stored if there was data.
+            title = _turn_tokens(turn, "tokens_title")
             if title is not None:
                 with_data += 1
-                input_tokens += title["entrada"]
-                output_tokens += title["salida"]
-        if turn.role == "respuesta":
+                input_tokens += title["input"]
+                output_tokens += title["output"]
+        if turn.role == "response":
             tokens = _turn_tokens(turn)
-        elif turn.role == "mensaje" and (turn.meta or {}).get("resumen"):
-            tokens = _turn_tokens(turn, "tokens_resumen")
+        elif turn.role == "message" and (turn.meta or {}).get("summary"):
+            tokens = _turn_tokens(turn, "tokens_summary")
         else:
             continue
         if tokens is None:
             without_data += 1
             continue
         with_data += 1
-        input_tokens += tokens["entrada"]
-        output_tokens += tokens["salida"]
+        input_tokens += tokens["input"]
+        output_tokens += tokens["output"]
     if not with_data:
         return None
-    return {"entrada": input_tokens, "salida": output_tokens, "parcial": without_data > 0}
+    return {"input": input_tokens, "output": output_tokens, "partial": without_data > 0}
 
 
 def _context_summary(chat, turn, view) -> None:
     """Summary used in a "Rebuild context" with a summary, restored with
-    the map like an answer (respuesta.restaurar: text and segments, never
-    aliases). It goes in "resumen_contexto" because "resumen" is already
-    the summary of what was sent (2 new, ...)."""
+    the map like a response (response.restore_response: text and segments,
+    never aliases). It goes in "context_summary" because "summary" is
+    already the summary of what was sent (2 new, ...)."""
     meta = turn.meta or {}
-    text = meta.get("resumen")
+    text = meta.get("summary")
     if not meta.get("rebuild") or not isinstance(text, str) or not text.strip():
         return
-    restored = restaurar(text, chat.mapping)
-    view["resumen_contexto"] = restored["text"]
-    view["resumen_segmentos"] = restored["segmentos"]
-    tokens = _turn_tokens(turn, "tokens_resumen")
+    restored = restore_response(text, chat.mapping)
+    view["context_summary"] = restored["text"]
+    view["context_summary_segments"] = restored["segments"]
+    tokens = _turn_tokens(turn, "tokens_summary")
     if tokens:
-        view["tokens_resumen"] = tokens
+        view["tokens_summary"] = tokens
 
 
 def reasoning_hidden(config, meta) -> bool:
-    """True if the turn model has "Reasoning: show" set to no.
+    """True if the turn model has "Reasoning: display" set to hidden.
 
-    The reasoning is stored anyway (meta.razonamiento): changing the
+    The reasoning is stored anyway (meta.reasoning): changing the
     setting to final or live shows it again in old turns. A model that is
     no longer in the config is shown (default final)."""
     if not config:
         return False
     meta = meta or {}
-    model = find_model(config, str(meta.get("proveedor") or ""), str(meta.get("modelo") or ""))
+    model = find_model(config, str(meta.get("provider") or ""), str(meta.get("model") or ""))
     return model is not None and model_reasoning(model)[0] == "hidden"
 
 
 def _turn_view(chat, turn, config=None) -> dict:
-    """A turn for the page: real message or restored answer.
+    """A turn for the page: real message or restored response.
 
-    In api mode the answer is split into text segments and code blocks,
-    each one restored (respuesta.py), with the restoration warnings
+    In api mode the response is split into text segments and code blocks,
+    each one restored (response.py), with the restoration warnings
     (unknown aliases, compound names, warnings).
     """
-    view = {"n": turn.n, "role": turn.role, "text": "", "resumen": ""}
-    if turn.role == "mensaje":
+    view = {"n": turn.n, "role": turn.role, "text": "", "summary": ""}
+    if turn.role == "message":
         view["text"] = turn.text
-        view["resumen"] = _meta_summary(turn.meta)
+        view["summary"] = _meta_summary(turn.meta)
         view["rebuild"] = bool((turn.meta or {}).get("rebuild"))
         _context_summary(chat, turn, view)
     elif chat.mode == "api":
-        restored = restaurar(turn.text or "", chat.mapping)
+        restored = restore_response(turn.text or "", chat.mapping)
         view["text"] = restored["text"]
-        view["segmentos"] = restored["segmentos"]
-        view["avisos"] = restored["avisos"]
-        view["modelo"] = str((turn.meta or {}).get("modelo") or "")
+        view["segments"] = restored["segments"]
+        view["warnings"] = restored["warnings"]
+        view["model"] = str((turn.meta or {}).get("model") or "")
         tokens = _turn_tokens(turn)
         if tokens:
             view["tokens"] = tokens
-        reasoning = (turn.meta or {}).get("razonamiento")
+        reasoning = (turn.meta or {}).get("reasoning")
         if isinstance(reasoning, str) and reasoning.strip() and not reasoning_hidden(config, turn.meta):
-            view["razonamiento"] = restore_prose(reasoning, chat.mapping).text
+            view["reasoning"] = restore_prose(reasoning, chat.mapping).text
     else:
         view["text"] = restore_prose(turn.text or "", chat.mapping).text
     return view
@@ -188,19 +189,19 @@ def _turn_view(chat, turn, config=None) -> dict:
 
 def _new_pending(chat) -> dict:
     """Pending NEW_ names: those of the blocks and, in api, those of the
-    answers (only files, or "mentioned in answer N"). Those named with
-    their real name (bautizo.py) are no longer pending."""
+    responses (only files, or "mentioned in response N"). Those named
+    with their real name (naming.py) are no longer pending."""
     pending = new_names_pending(chat)
     if chat.mode == "api":
-        pending = nuevos_en_respuestas(chat, pending)
+        pending = new_in_responses(chat, pending)
     named = chat.mapping.assigned_new_names()
     return {name: places for name, places in pending.items()
             if name not in named}
 
 
 def chat_view(chat, config=None) -> dict:
-    """ChatView: real texts and restored answers. With config, omits the
-    reasoning of the models with "show: no"."""
+    """ChatView: real texts and restored responses. With config, omits the
+    reasoning of the models with "display: hidden"."""
     turns = [_turn_view(chat, turn, config) for turn in chat.turns]
     blocks = []
     for record in chat.blocks:
@@ -211,7 +212,7 @@ def chat_view(chat, config=None) -> dict:
                 "filename_real": record.filename_real,
                 "label": record.label,
                 "version": last.n if last else 0,
-                "versiones": len(record.versions),
+                "version_count": len(record.versions),
                 "deleted": bool(record.deleted),
             }
         )
@@ -220,17 +221,17 @@ def chat_view(chat, config=None) -> dict:
         "title": chat.title,
         "title_auto": bool(chat.title_auto),
         "mode": chat.mode,
-        "perfil": chat.perfil,
+        "profile": chat.profile,
         "status": chat.status,
         "archived_at": chat.archived_at,
         "goal": chat.goal,
         "terms": list(chat.terms),
         "workspace_path": chat.workspace_path,
-        "starter_message": STARTER_MESSAGE if chat.mode == "carpeta" else "",
+        "starter_message": STARTER_MESSAGE if chat.mode == "folder" else "",
         "blocks": blocks,
         "turns": turns,
         "tokens": chat_tokens(chat),
-        "ultima_revision": _last_review(chat),
+        "last_review": _last_review(chat),
         "pending_requests": _requests(chat, turns),
         "new_pending": _new_pending(chat),
         "new_named": chat.mapping.assigned_new_names(),
@@ -238,23 +239,23 @@ def chat_view(chat, config=None) -> dict:
 
 
 def _last_review(chat):
-    """Review report of the last sent message that stored it (meta.revision,
+    """Review report of the last sent message that stored it (meta.review,
     api.py); None if the chat has no submissions with data."""
     for turn in reversed(chat.turns):
-        if turn.role == "mensaje":
-            review = (turn.meta or {}).get("revision")
+        if turn.role == "message":
+            review = (turn.meta or {}).get("review")
             if isinstance(review, dict):
                 return review
     return None
 
 
 def _requests(chat, turns: list) -> list:
-    """Requests from the AI: in api, the questions of the LAST answer
-    (respuesta.pedidos); in folder mode (legacy), the stored ones restored."""
+    """Requests from the AI: in api, the questions of the LAST response
+    (response.extract_requests); in folder mode, the stored ones restored."""
     if chat.mode == "api":
         for view in reversed(turns):
-            if view["role"] == "respuesta":
-                return pedidos(view.get("segmentos") or [])
+            if view["role"] == "response":
+                return extract_requests(view.get("segments") or [])
         return []
     return [restore_prose(request, chat.mapping).text for request in chat.pending_requests]
 
@@ -264,7 +265,7 @@ def _message_number(chat, turn_number: int) -> int:
     found (old versions without a turn)."""
     number = 0
     for turn in chat.turns:
-        if turn.role == "mensaje":
+        if turn.role == "message":
             number += 1
             if turn.n == turn_number:
                 return number
@@ -272,8 +273,8 @@ def _message_number(chat, turn_number: int) -> int:
 
 
 def _changes(previous: str, current: str, context: int = 3) -> list:
-    """Simple line diff (difflib) for the page: [{tipo, text}] with tipo
-    igual | mas | menos | salto ("N lineas iguales")."""
+    """Simple line diff (difflib) for the page: [{type, text}] with type
+    same | added | removed | skip ("N unchanged lines")."""
     old_lines = previous.split("\n")
     new_lines = current.split("\n")
     changes = []
@@ -285,14 +286,14 @@ def _changes(previous: str, current: str, context: int = 3) -> list:
                 first = equal[:context] if changes else []
                 last = equal[-context:] if i2 < len(old_lines) else []
                 skipped = len(equal) - len(first) - len(last)
-                changes.extend({"tipo": "igual", "text": t} for t in first)
-                changes.append({"tipo": "salto", "text": "%d lineas iguales" % skipped})
-                changes.extend({"tipo": "igual", "text": t} for t in last)
+                changes.extend({"type": "same", "text": t} for t in first)
+                changes.append({"type": "skip", "text": "%d unchanged lines" % skipped})
+                changes.extend({"type": "same", "text": t} for t in last)
             else:
-                changes.extend({"tipo": "igual", "text": t} for t in equal)
+                changes.extend({"type": "same", "text": t} for t in equal)
             continue
-        changes.extend({"tipo": "menos", "text": t} for t in old_lines[i1:i2])
-        changes.extend({"tipo": "mas", "text": t} for t in new_lines[j1:j2])
+        changes.extend({"type": "removed", "text": t} for t in old_lines[i1:i2])
+        changes.extend({"type": "added", "text": t} for t in new_lines[j1:j2])
     return changes
 
 
@@ -300,14 +301,14 @@ def block_view(chat, block_id: str) -> dict:
     """Versions of a chat fragment: each with its restored code (real
     names), what was sent (obfuscated) and the line diff against the
     previous stored version. Requested on demand
-    (GET /api/chats/<id>/bloques/<block_id>) so as not to restore all the
+    (GET /api/chats/<id>/blocks/<block_id>) so as not to restore all the
     versions in every chat_view."""
     record = None
     for candidate in chat.blocks:
         if candidate.block_id == block_id:
             record = candidate
     if record is None:
-        raise ChatError("fragmento no encontrado")
+        raise ChatError(ErrorCode.BLOCK_NOT_FOUND, "fragment not found")
     language = languages.for_file(record.filename_real)
     versions = []
     previous = None
@@ -315,11 +316,11 @@ def block_view(chat, block_id: str) -> dict:
         code = restore_code(version.obf_text or "", chat.mapping, language).text
         versions.append({
             "n": version.n,
-            "turno": version.turn,
-            "mensaje": _message_number(chat, version.turn),
+            "turn": version.turn,
+            "message": _message_number(chat, version.turn),
             "code": code,
-            "enviado": version.obf_text or "",
-            "cambios": _changes(previous, code) if previous is not None else None,
+            "sent": version.obf_text or "",
+            "changes": _changes(previous, code) if previous is not None else None,
         })
         previous = code
     return {
@@ -327,7 +328,7 @@ def block_view(chat, block_id: str) -> dict:
         "filename_real": record.filename_real,
         "label": record.label,
         "deleted": bool(record.deleted),
-        "versiones": versions,
+        "versions": versions,
     }
 
 
@@ -394,7 +395,7 @@ def preview_view(result) -> dict:
         "report": report_view(result.report),
         "conflicts": [dict(c) for c in result.conflicts],
         "error": result.error,
-        "bloquea": bool(result.bloquea),
+        "blocking": bool(result.blocking),
     }
 
 
@@ -402,13 +403,13 @@ def api_preview_view(result) -> dict:
     """Api mode preview: the exact text of the messages."""
     return {
         "ok": bool(result.ok),
-        "markdown": result.texto,
-        "sistema": result.sistema,
-        "mensajes": [dict(m) for m in result.mensajes],
+        "markdown": result.text,
+        "system": result.system,
+        "messages": [dict(m) for m in result.messages],
         "report": report_view(result.report),
         "conflicts": [],
         "error": result.error,
-        "bloquea": bool(result.bloquea),
+        "blocking": bool(result.blocking),
     }
 
 
@@ -422,9 +423,9 @@ def api_result_view(result) -> dict:
         "conflicts": [],
         "starter_message": "",
         "error": result.error,
-        "proveedor": result.proveedor,
-        "modelo": result.modelo,
-        "respuesta": result.respuesta,
+        "provider": result.provider,
+        "model": result.model,
+        "response": result.response,
         "tokens": result.tokens,
-        "tokens_resumen": result.tokens_resumen,
+        "tokens_summary": result.tokens_summary,
     }

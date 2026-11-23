@@ -32,7 +32,7 @@ class Profile:
     name: str
     # Language ids from the registry, in order (the first is the main one).
     languages: tuple
-    # System message pieces (templates/sistema_api.md): how the languages
+    # System message pieces (templates/system_api.md): how the languages
     # are named, the block tags, an example of a new file and extra
     # profile-specific rule lines. They are prompt text and stay as is.
     system_languages: str
@@ -62,13 +62,13 @@ ANDROID = Profile(
     id="android",
     name="Android (Kotlin, Java, Gradle + XML)",
     languages=("kotlin", "java", "groovy", "xml"),
-    system_languages="Kotlin, Java, scripts de Gradle y layouts XML de Android",
-    system_tags="kotlin, java, groovy o xml",
-    system_example="NEW_idioma, NEW_Cls.kt o @+id/NEW_tv_aviso",
+    system_languages="Kotlin, Java, Gradle scripts and Android XML layouts",
+    system_tags="kotlin, java, groovy or xml",
+    system_example="NEW_language, NEW_Cls.kt or @+id/NEW_tv_notice",
     system_extra=(
-        "- Los recursos de Android aparecen como res_id_N, res_string_N,"
-        " res_layout_N, etc. (en View Binding se ven como resIdN y"
-        " ResLayoutNBinding). Usalos tal cual.",
+        "- Android resources appear as res_id_N, res_string_N,"
+        " res_layout_N, etc. (in View Binding they look like resIdN and"
+        " ResLayoutNBinding). Use them exactly as they are.",
     ),
 )
 
@@ -78,7 +78,7 @@ IOS = Profile(
     languages=("swift",),
     system_languages="Swift",
     system_tags="swift",
-    system_example="NEW_idioma o NEW_Cls.swift",
+    system_example="NEW_language or NEW_Cls.swift",
 )
 
 _REGISTRY = {}
@@ -109,13 +109,13 @@ def default() -> Profile:
 
 def for_chat(chat) -> Profile:
     """Profile of a chat; the default one if the field is missing or unknown."""
-    return by_id(getattr(chat, "perfil", "")) or default()
+    return by_id(getattr(chat, "profile", "")) or default()
 
 
 def for_config() -> list:
-    """List for /api/config: [{id, nombre, extensiones}]."""
+    """List for /api/config: [{id, name, extensions}]."""
     return [
-        {"id": profile.id, "nombre": profile.name, "extensiones": profile.extensions()}
+        {"id": profile.id, "name": profile.name, "extensions": profile.extensions()}
         for profile in _REGISTRY.values()
     ]
 

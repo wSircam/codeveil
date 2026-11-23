@@ -1,22 +1,22 @@
-"""Modo API directa en chats (etapa 7, version simplificada).
+"""Direct API mode in chats (simplified version).
 
-La herramienta arma la conversacion ofuscada y la envia ella misma al
-modelo configurado (proveedor.py). No toca la carpeta de trabajo.
+The tool builds the obfuscated conversation and sends it itself to the
+configured model (provider.py). It does not touch the work folder.
 
-Conversacion: un mensaje de sistema fijo (templates/sistema_api.md) y
-los turnos previos del chat como mensajes user/assistant. Los mensajes
-del humano se reofuscan con el mapa actual (transform_prose) en cada
-envio; el codigo viaja ya ofuscado. El turno nuevo lleva el prompt
-ofuscado y cada snippet como bloque ``` con su nombre de archivo alias.
-Desde un turno marcado rebuild=true la conversacion empieza de nuevo.
-Con resumen=True el rebuild pide antes al modelo un resumen de lo
-hablado (templates/resumen_api.md) y lo incluye en el mensaje
-reconstruido; queda en meta["resumen"] del turno rebuild.
+Conversation: a fixed system message (templates/system_api.md) and the
+previous turns of the chat as user/assistant messages. The human
+messages are re-obfuscated with the current map (transform_prose) on
+every send; code travels already obfuscated. The new turn carries the
+obfuscated prompt and each snippet as a ``` block with its alias file
+name. From a turn marked rebuild=true the conversation starts over.
+With summary=True the rebuild first asks the model for a summary of what
+was discussed (templates/summary_api.md) and includes it in the rebuilt
+message; it is kept in meta["summary"] of the rebuild turn.
 
-Red de seguridad igual que en carpeta: ida y vuelta por fragmento (no
-se puede forzar) y escaneo de fugas sobre todo el texto del humano que
-sale (sin force no se envia). La respuesta se guarda ofuscada; se
-restaura al servirla (respuesta.py).
+Same safety net as in folder mode: round trip per fragment (it cannot
+be forced) and leak scan over all the human text that goes out (without
+force it is not sent). The response is stored obfuscated; it is
+restored when served (response.py).
 """
 
 from __future__ import annotations
@@ -28,18 +28,19 @@ import re
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
-from .carpeta import (
+from .folder_mode import (
     _build_allowlist,
     _commit,
     _file_alias,
     _next_block_id,
     _scan_written_text,
-    _validate_envio,
+    _validate_send,
 )
 from . import languages
 from .languages import profiles
+from .errors import LEAKS_ERROR, ErrorCode, error_payload
 from .chats import (
-    ARCHIVED_MESSAGE,
+    archived_error,
     STATUS_ACTIVE,
     BlockRecord,
     ChatError,
@@ -48,93 +49,90 @@ from .chats import (
     now_iso,
 )
 from .obfuscate import Block, InputDoc, obfuscate
-from .envivo import LiveStream
-from .proveedor import ProviderError, leer_api_key, llamar_completo, resolver
-from .proveedor_stream import llamar_en_vivo
+from .live import LiveStream
+from .provider import ProviderError, call_full, read_api_key, resolve
+from .provider_stream import call_live
 from .report import check_roundtrip
-from .respuesta import restaurar
-from .template import load_api_resumen, load_api_system
+from .response import restore_response
+from .template import load_api_summary, load_api_system
 from .views import report_view
 from .textproc import Options, Report, transform_prose
 
-SIN_MENSAJE = "(sin mensaje nuevo; revisa los archivos)"
-SIN_MENSAJE_REBUILD = (
-    "(contexto recreado: retoma el objetivo con los archivos de arriba)"
+NO_MESSAGE = "(no new message; review the files)"
+NO_MESSAGE_REBUILD = (
+    "(context rebuilt: resume the goal using the files above)"
 )
-TITULO_RESUMEN = "Resumen de la conversacion anterior:"
-MSG_FUGAS = "fugas detectadas: revisa el reporte"
-MSG_RESUMEN = "no se pudo obtener el resumen (el chat no cambio): "
+SUMMARY_TITLE = "Summary of the previous conversation:"
 BACKTICKS_RE = re.compile(r"`{3,}")
 
 
 @dataclass
 class ApiResult:
-    """Resultado de previsualizar o enviar en modo API."""
+    """Result of previewing or sending in API mode."""
 
     ok: bool
     report: Report
-    sistema: str = ""
-    mensajes: list = field(default_factory=list)
-    texto: str = ""
-    error: str = None
-    bloquea: bool = False
-    proveedor: str = ""
-    modelo: str = ""
-    respuesta: dict = None
+    system: str = ""
+    messages: list = field(default_factory=list)
+    text: str = ""
+    error: dict = None
+    blocking: bool = False
+    provider: str = ""
+    model: str = ""
+    response: dict = None
     tokens: dict = None
-    tokens_resumen: dict = None
+    tokens_summary: dict = None
 
 
 def _lang(alias: str) -> str:
-    """Etiqueta del bloque cercado segun la extension ("" si no tiene)."""
+    """Tag of the fenced block according to the extension ("" if it has none)."""
     if not languages.extension(alias):
         return ""
-    lenguaje = languages.by_filename(alias)
-    return lenguaje.id if lenguaje is not None else ""
+    language = languages.by_filename(alias)
+    return language.id if language is not None else ""
 
 
-def _cercar(alias: str, code: str) -> str:
-    """Bloque cercado con su nombre de archivo alias en la linea previa."""
-    largo = max([3] + [len(m) + 1 for m in BACKTICKS_RE.findall(code or "")])
-    cerco = "`" * largo
-    return "Archivo: %s\n%s%s\n%s\n%s" % (alias, cerco, _lang(alias), code, cerco)
+def _fence(alias: str, code: str) -> str:
+    """Fenced block with its alias file name on the previous line."""
+    length = max([3] + [len(m) + 1 for m in BACKTICKS_RE.findall(code or "")])
+    fence = "`" * length
+    return "File: %s\n%s%s\n%s\n%s" % (alias, fence, _lang(alias), code, fence)
 
 
-def _contenido_usuario(objetivo, mensaje, enviados, sin_cambios, vacio,
-                       resumen=None) -> str:
-    """Texto de un turno del humano tal como viaja (ya ofuscado).
+def _user_content(goal, message, sent, unchanged, empty, summary=None) -> str:
+    """Text of a human turn as it travels (already obfuscated).
 
-    resumen: el de un rebuild con resumen (ofuscado), tras el objetivo.
+    summary: that of a rebuild with summary (obfuscated), after the goal.
     """
-    partes = []
-    if objetivo is not None and objetivo.strip():
-        partes.append("Objetivo: " + objetivo.strip())
-    if isinstance(resumen, str) and resumen.strip():
-        partes.append(TITULO_RESUMEN + "\n" + resumen.strip())
-    partes.append((mensaje or "").strip() or vacio)
-    for alias, code in enviados:
-        partes.append(_cercar(alias, code))
-    if sin_cambios:
-        partes.append("Sin cambios desde el envio anterior: " + ", ".join(sin_cambios))
-    return "\n\n".join(partes)
+    parts = []
+    if goal is not None and goal.strip():
+        parts.append("Goal: " + goal.strip())
+    if isinstance(summary, str) and summary.strip():
+        parts.append(SUMMARY_TITLE + "\n" + summary.strip())
+    parts.append((message or "").strip() or empty)
+    for alias, code in sent:
+        parts.append(_fence(alias, code))
+    if unchanged:
+        parts.append("Unchanged since the previous submission: " + ", ".join(unchanged))
+    return "\n\n".join(parts)
 
 
-def _anexar(mensajes: list, role: str, content: str) -> None:
-    """Agrega un mensaje; dos seguidos del mismo rol se unen."""
-    if mensajes and mensajes[-1]["role"] == role:
-        mensajes[-1]["content"] += "\n\n" + content
+def _append(messages: list, role: str, content: str) -> None:
+    """Adds a message; two in a row with the same role are joined."""
+    if messages and messages[-1]["role"] == role:
+        messages[-1]["content"] += "\n\n" + content
     else:
-        mensajes.append({"role": role, "content": content})
+        messages.append({"role": role, "content": content})
 
 
-def _alias_api(base: str, numero: int) -> str:
-    """Segundo bloque de un mismo archivo: Cls1.kt #2 (10, seccion 7)."""
-    return base if numero <= 1 else "%s #%d" % (base, numero)
+def _api_alias(base: str, number: int) -> str:
+    """Second block of the same file: Cls1.kt #2."""
+    return base if number <= 1 else "%s #%d" % (base, number)
 
 
-def _aplicar_fragmentos(work, fragments, obf_blocks, allowlist, turno_n) -> dict:
-    """Crea o actualiza bloques en la copia del chat; clasifica cada uno."""
-    nuevos, actualizados, sin_cambios, enviados = [], [], [], []
+def _apply_fragments(work, fragments, obf_blocks, allowlist, turn_n) -> dict:
+    """Creates or updates blocks in the chat copy; classifies each one."""
+    new, updated, unchanged, sent = [], [], [], []
     for fragment, obf in zip(fragments, obf_blocks):
         label = fragment.label or ""
         record = next(
@@ -144,7 +142,7 @@ def _aplicar_fragmentos(work, fragments, obf_blocks, allowlist, turno_n) -> dict
         )
         if record is None:
             base = _file_alias(fragment.filename, work.mapping, allowlist)
-            usados = sum(
+            used = sum(
                 1 for r in work.blocks
                 if r.filename_real == fragment.filename and not r.deleted
             )
@@ -152,62 +150,62 @@ def _aplicar_fragmentos(work, fragments, obf_blocks, allowlist, turno_n) -> dict
                 block_id=_next_block_id(work),
                 filename_real=fragment.filename,
                 label=label,
-                file_alias=_alias_api(base, usados + 1),
+                file_alias=_api_alias(base, used + 1),
             )
             work.blocks.append(record)
-            nuevos.append(record.file_alias)
+            new.append(record.file_alias)
         else:
             last = record.last_version()
             if last is not None and normalize_text(obf.code) == normalize_text(last.obf_text):
-                sin_cambios.append(record.file_alias)
+                unchanged.append(record.file_alias)
                 continue
-            actualizados.append(record.file_alias)
-        record.add_version("humano", obf.code, turno_n)
-        enviados.append([record.file_alias, obf.code])
+            updated.append(record.file_alias)
+        record.add_version("human", obf.code, turn_n)
+        sent.append([record.file_alias, obf.code])
     return {
-        "nuevos": nuevos,
-        "actualizados": actualizados,
-        "sin_cambios": sin_cambios,
-        "enviados": enviados,
+        "new": new,
+        "updated": updated,
+        "unchanged": unchanged,
+        "sent": sent,
     }
 
 
-def _historial(work, goal_obf, reofuscar) -> list:
-    """Turnos previos como mensajes user/assistant desde el ultimo rebuild."""
-    inicio = 0
-    for indice, turn in enumerate(work.turns):
-        if turn.role == "mensaje" and turn.meta.get("rebuild"):
-            inicio = indice
-    mensajes = []
-    for turn in work.turns[inicio:]:
-        if turn.role == "mensaje":
-            primero = not any(m["role"] == "user" for m in mensajes)
+def _history(work, goal_obf, reobfuscate) -> list:
+    """Previous turns as user/assistant messages since the last rebuild."""
+    start = 0
+    for index, turn in enumerate(work.turns):
+        if turn.role == "message" and turn.meta.get("rebuild"):
+            start = index
+    messages = []
+    for turn in work.turns[start:]:
+        if turn.role == "message":
+            first = not any(m["role"] == "user" for m in messages)
             rebuild = bool(turn.meta.get("rebuild"))
-            contenido = _contenido_usuario(
-                goal_obf if primero else None,
-                reofuscar(turn.text),
-                [tuple(item) for item in turn.meta.get("enviados") or []],
-                [] if rebuild else list(turn.meta.get("sin_cambios") or []),
-                SIN_MENSAJE_REBUILD if rebuild else SIN_MENSAJE,
-                turn.meta.get("resumen") if rebuild else None,
+            content = _user_content(
+                goal_obf if first else None,
+                reobfuscate(turn.text),
+                [tuple(item) for item in turn.meta.get("sent") or []],
+                [] if rebuild else list(turn.meta.get("unchanged") or []),
+                NO_MESSAGE_REBUILD if rebuild else NO_MESSAGE,
+                turn.meta.get("summary") if rebuild else None,
             )
-            _anexar(mensajes, "user", contenido)
+            _append(messages, "user", content)
         else:
-            _anexar(mensajes, "assistant", turn.text or "")
-    return mensajes
+            _append(messages, "assistant", turn.text or "")
+    return messages
 
 
-def _componer(work, message, fragments, options, allowlist, rebuild,
-              con_resumen=False, resumen=None) -> dict:
-    """Ofusca, chequea y arma la conversacion completa sobre la copia.
+def _compose(work, message, fragments, options, allowlist, rebuild,
+             with_summary=False, summary=None) -> dict:
+    """Obfuscates, checks and builds the whole conversation on the copy.
 
-    ChatError si falla la ida y vuelta (no se puede forzar). Muta work:
-    mapa y versiones de bloque del turno nuevo.
+    ChatError if the round trip fails (it cannot be forced). Mutates
+    work: map and block versions of the new turn.
 
-    Rebuild con con_resumen: arma tambien "pedido_resumen" (el historial
-    tal como viajaria hoy mas la instruccion de resumen) y lo incluye en
-    el escaneo de fugas. resumen (ofuscado, ya obtenido) va en el
-    mensaje reconstruido y tambien se escanea.
+    Rebuild with with_summary: also builds "summary_request" (the history
+    as it would travel today plus the summary instruction) and includes
+    it in the leak scan. summary (obfuscated, already obtained) goes in
+    the rebuilt message and is also scanned.
     """
     doc = InputDoc(
         prompt=message,
@@ -221,277 +219,289 @@ def _componer(work, message, fragments, options, allowlist, rebuild,
             languages.for_file(fragment.filename),
         )
         if failure is not None:
-            raise ChatError(failure)
-    turno_n = len(work.turns) + 1
-    plan = _aplicar_fragmentos(work, fragments, result.doc.blocks, allowlist, turno_n)
+            raise ChatError(ErrorCode.ROUNDTRIP_FAILED, failure)
+    turn_n = len(work.turns) + 1
+    plan = _apply_fragments(work, fragments, result.doc.blocks, allowlist, turn_n)
     prose_report = Report()
 
-    def reofuscar(texto):
-        return transform_prose(texto or "", work.mapping, allowlist, options, prose_report)
+    def reobfuscate(text):
+        return transform_prose(text or "", work.mapping, allowlist, options, prose_report)
 
-    goal_obf = reofuscar(work.goal)
-    mensajes = [] if rebuild else _historial(work, goal_obf, reofuscar)
-    pedido_resumen = None
-    if rebuild and con_resumen:
-        pedido_resumen = _historial(work, goal_obf, reofuscar)
-        if pedido_resumen:
-            _anexar(pedido_resumen, "user", load_api_resumen())
+    goal_obf = reobfuscate(work.goal)
+    messages = [] if rebuild else _history(work, goal_obf, reobfuscate)
+    summary_request = None
+    if rebuild and with_summary:
+        summary_request = _history(work, goal_obf, reobfuscate)
+        if summary_request:
+            _append(summary_request, "user", load_api_summary())
         else:
-            pedido_resumen = None
-    enviados = plan["enviados"]
+            summary_request = None
+    sent = plan["sent"]
     if rebuild:
-        enviados = [
+        sent = [
             [r.file_alias, r.last_version().obf_text]
             for r in work.blocks if not r.deleted and r.versions
         ]
-    primero = not any(m["role"] == "user" for m in mensajes)
-    _anexar(mensajes, "user", _contenido_usuario(
-        goal_obf if primero else None,
+    first = not any(m["role"] == "user" for m in messages)
+    _append(messages, "user", _user_content(
+        goal_obf if first else None,
         result.doc.prompt,
-        enviados,
-        [] if rebuild else plan["sin_cambios"],
-        SIN_MENSAJE_REBUILD if rebuild else SIN_MENSAJE,
-        resumen if rebuild else None,
+        sent,
+        [] if rebuild else plan["unchanged"],
+        NO_MESSAGE_REBUILD if rebuild else NO_MESSAGE,
+        summary if rebuild else None,
     ))
-    sistema = load_api_system(profiles.for_chat(work))
-    salida = "\n\n".join([sistema] + [m["content"] for m in mensajes if m["role"] == "user"])
-    if pedido_resumen:
-        salida += "\n\n" + "\n\n".join(
-            m["content"] for m in pedido_resumen if m["role"] == "user"
+    system = load_api_system(profiles.for_chat(work))
+    output = "\n\n".join([system] + [m["content"] for m in messages if m["role"] == "user"])
+    if summary_request:
+        output += "\n\n" + "\n\n".join(
+            m["content"] for m in summary_request if m["role"] == "user"
         )
     report = result.report
-    _scan_written_text(salida, work, message, report, prose_report)
-    plan["enviados"] = enviados
-    return {"report": report, "sistema": sistema, "mensajes": mensajes, "plan": plan,
-            "pedido_resumen": pedido_resumen, "prompt_obf": result.doc.prompt}
+    _scan_written_text(output, work, message, report, prose_report)
+    plan["sent"] = sent
+    return {"report": report, "system": system, "messages": messages, "plan": plan,
+            "summary_request": summary_request, "prompt_obf": result.doc.prompt}
 
 
-def render_conversacion(sistema: str, mensajes: list) -> str:
-    """Texto legible de lo que se envia (vista previa)."""
-    partes = ["=== system ===\n" + sistema]
-    for mensaje in mensajes:
-        partes.append("=== %s ===\n%s" % (mensaje["role"], mensaje["content"]))
-    return "\n\n".join(partes)
+def render_conversation(system: str, messages: list) -> str:
+    """Readable text of what is sent (preview)."""
+    parts = ["=== system ===\n" + system]
+    for message in messages:
+        parts.append("=== %s ===\n%s" % (message["role"], message["content"]))
+    return "\n\n".join(parts)
 
 
-def _validar(chat, message, fragments, rebuild) -> str:
-    """Validacion del envio; un rebuild puede ir sin mensaje ni snippets."""
+def _validate(chat, message, fragments, rebuild) -> str:
+    """Send validation; a rebuild can go without a message or snippets."""
     if rebuild and not (message or "").strip() and not fragments:
         if chat.status != STATUS_ACTIVE:
-            raise ChatError(ARCHIVED_MESSAGE)
+            raise archived_error()
         return ""
-    return _validate_envio(chat, message, fragments)
+    return _validate_send(chat, message, fragments)
 
 
-MAX_RAZONAMIENTO = 200 * 1024
-AVISO_RAZONAMIENTO = "\n[... razonamiento truncado ...]"
+MAX_REASONING = 200 * 1024
+REASONING_NOTICE = "\n[... reasoning truncated ...]"
 
 
-def _acotar_razonamiento(razon: str) -> str:
-    """Tope de tamano del razonamiento guardado (200 KB), con aviso."""
-    if len(razon.encode("utf-8")) <= MAX_RAZONAMIENTO:
-        return razon
-    corte = razon.encode("utf-8")[:MAX_RAZONAMIENTO].decode("utf-8", "ignore")
-    return corte + AVISO_RAZONAMIENTO
+def _cap_reasoning(reasoning: str) -> str:
+    """Size cap of the stored reasoning (200 KB), with a notice."""
+    if len(reasoning.encode("utf-8")) <= MAX_REASONING:
+        return reasoning
+    cut = reasoning.encode("utf-8")[:MAX_REASONING].decode("utf-8", "ignore")
+    return cut + REASONING_NOTICE
 
 
-MAX_RESUMEN = 64 * 1024
-AVISO_RESUMEN = "\n[... resumen truncado ...]"
+MAX_SUMMARY = 64 * 1024
+SUMMARY_NOTICE = "\n[... summary truncated ...]"
 
-# Resumenes ya pagados y aun no usados (en memoria del proceso): si el
-# rebuild no sale (fugas sin force, error del proveedor en la segunda
-# llamada), el reintento con el MISMO pedido reusa el resumen en vez de
-# pagarlo de nuevo. La clave es un hash del pedido exacto (chat,
-# proveedor, modelo, sistema y mensajes): si el historial cambia, se
-# vuelve a pedir. Reiniciar el servidor lo vacia.
-MAX_RESUMENES_PENDIENTES = 16
-_RESUMENES_PENDIENTES = OrderedDict()
-
-
-def _clave_resumen(chat_id, destino, sistema, mensajes) -> str:
-    datos = json.dumps([chat_id, destino.nombre, destino.modelo, sistema, mensajes],
-                       sort_keys=True, ensure_ascii=True)
-    return hashlib.sha256(datos.encode("ascii")).hexdigest()
+# Summaries already paid for and not yet used (in process memory): if the
+# rebuild does not go through (leaks without force, provider error on the
+# second call), the retry with the SAME request reuses the summary
+# instead of paying for it again. The key is a hash of the exact request
+# (chat, provider, model, system and messages): if the history changes,
+# it is requested again. Restarting the server empties it.
+MAX_PENDING_SUMMARIES = 16
+_PENDING_SUMMARIES = OrderedDict()
 
 
-def _guardar_resumen_pendiente(clave, resumen, uso) -> None:
-    _RESUMENES_PENDIENTES[clave] = (resumen, dict(uso) if uso else None)
-    _RESUMENES_PENDIENTES.move_to_end(clave)
-    while len(_RESUMENES_PENDIENTES) > MAX_RESUMENES_PENDIENTES:
-        _RESUMENES_PENDIENTES.popitem(last=False)
+def _summary_key(chat_id, target, system, messages) -> str:
+    data = json.dumps([chat_id, target.name, target.model, system, messages],
+                      sort_keys=True, ensure_ascii=True)
+    return hashlib.sha256(data.encode("ascii")).hexdigest()
 
 
-def _acotar_resumen(resumen: str) -> str:
-    """Tope de tamano del resumen guardado (64 KB), con aviso."""
-    resumen = (resumen or "").strip()
-    if len(resumen.encode("utf-8")) <= MAX_RESUMEN:
-        return resumen
-    corte = resumen.encode("utf-8")[:MAX_RESUMEN].decode("utf-8", "ignore")
-    return corte + AVISO_RESUMEN
+def _summary_error(error) -> dict:
+    """Error payload when the summary call fails (the chat did not change).
+    A provider HTTP error is passed through unmodified."""
+    if error.code == ErrorCode.PROVIDER_ERROR:
+        return error.payload()
+    return error_payload(
+        ErrorCode.SUMMARY_FAILED,
+        "could not get the summary (the chat did not change): " + str(error),
+        {"reason_code": error.code})
 
 
-def _obtener_resumen(chat, destino, key, sistema, pedido):
-    """(resumen ofuscado, uso, clave): del cache o de una llamada nueva.
+def _save_pending_summary(key, summary, usage) -> None:
+    _PENDING_SUMMARIES[key] = (summary, dict(usage) if usage else None)
+    _PENDING_SUMMARIES.move_to_end(key)
+    while len(_PENDING_SUMMARIES) > MAX_PENDING_SUMMARIES:
+        _PENDING_SUMMARIES.popitem(last=False)
 
-    ProviderError si la llamada falla (nada cambia).
+
+def _cap_summary(summary: str) -> str:
+    """Size cap of the stored summary (64 KB), with a notice."""
+    summary = (summary or "").strip()
+    if len(summary.encode("utf-8")) <= MAX_SUMMARY:
+        return summary
+    cut = summary.encode("utf-8")[:MAX_SUMMARY].decode("utf-8", "ignore")
+    return cut + SUMMARY_NOTICE
+
+
+def _get_summary(chat, target, key, system, request):
+    """(obfuscated summary, usage, key): from the cache or from a new call.
+
+    ProviderError if the call fails (nothing changes).
     """
-    clave = _clave_resumen(chat.id, destino, sistema, pedido)
-    guardado = _RESUMENES_PENDIENTES.get(clave)
-    if guardado is not None:
-        return guardado[0], guardado[1], clave
-    texto, uso, _ = llamar_completo(destino, key, sistema, pedido)
-    resumen = _acotar_resumen(texto)
-    _guardar_resumen_pendiente(clave, resumen, uso)
-    return resumen, uso, clave
+    cache_key = _summary_key(chat.id, target, system, request)
+    saved = _PENDING_SUMMARIES.get(cache_key)
+    if saved is not None:
+        return saved[0], saved[1], cache_key
+    text, usage, _ = call_full(target, key, system, request)
+    summary = _cap_summary(text)
+    _save_pending_summary(cache_key, summary, usage)
+    return summary, usage, cache_key
 
 
 def preview_turn_api(chat, message, fragments, options=None, rebuild=False) -> ApiResult:
-    """Vista previa: exactamente lo que se enviaria, sin efectos."""
+    """Preview: exactly what would be sent, without effects."""
     options = options or Options()
-    message = _validar(chat, message, fragments, rebuild)
+    message = _validate(chat, message, fragments, rebuild)
     work = copy.deepcopy(chat)
     allowlist = _build_allowlist(work, options, fragments)
     try:
-        compuesto = _componer(work, message, fragments, options, allowlist, rebuild)
+        composed = _compose(work, message, fragments, options, allowlist, rebuild)
     except ChatError as error:
-        return ApiResult(ok=False, report=Report(), error=str(error), bloquea=True)
-    report = compuesto["report"]
+        return ApiResult(ok=False, report=Report(), error=error.payload(), blocking=True)
+    report = composed["report"]
     return ApiResult(
         ok=not report.errors,
         report=report,
-        sistema=compuesto["sistema"],
-        mensajes=compuesto["mensajes"],
-        texto=render_conversacion(compuesto["sistema"], compuesto["mensajes"]),
-        error=MSG_FUGAS if report.errors else None,
+        system=composed["system"],
+        messages=composed["messages"],
+        text=render_conversation(composed["system"], composed["messages"]),
+        error=LEAKS_ERROR if report.errors else None,
     )
 
 
-MAX_ITEMS_REVISION = 200
+MAX_REVIEW_ITEMS = 200
 
 
-def _revision_guardada(report) -> dict:
-    """Reporte de revision para guardar en el meta del turno (el panel
-    derecho lo muestra por chat). Mismo dict que la pagina ya recibe, con
-    las listas acotadas; solo nombres que ya estan en el mapa del chat y
-    mensajes genericos, nada de texto del usuario."""
-    vista = report_view(report)
-    for clave in ("new_in_prompt", "plain_words_matching", "declared_but_kept",
-                  "errors", "warnings"):
-        vista[clave] = vista[clave][:MAX_ITEMS_REVISION]
-    vista["kept"] = {cat: items[:MAX_ITEMS_REVISION]
-                     for cat, items in vista["kept"].items()}
-    return vista
+def _saved_review(report) -> dict:
+    """Review report to store in the turn meta (the right panel shows it
+    per chat). Same dict the page already receives, with the lists capped;
+    only names that are already in the chat map and generic messages,
+    nothing from the user text."""
+    view = report_view(report)
+    for key in ("new_in_prompt", "plain_words_matching", "declared_but_kept",
+                "errors", "warnings"):
+        view[key] = view[key][:MAX_REVIEW_ITEMS]
+    view["kept"] = {cat: items[:MAX_REVIEW_ITEMS]
+                    for cat, items in view["kept"].items()}
+    return view
 
 
-def _llamar(destino, key, compuesto, mapping, al_avanzar):
-    """Llamada final al modelo: en vivo si el modelo lo pide y hay a quien
-    avisar; si no, la llamada completa de siempre."""
-    if al_avanzar is None or destino.razonamiento_mostrar != "live":
-        return llamar_completo(destino, key, compuesto["sistema"], compuesto["mensajes"])
-    vivo = LiveStream(mapping, al_avanzar)
-    resultado = llamar_en_vivo(destino, key, compuesto["sistema"], compuesto["mensajes"],
-                               vivo.delta)
-    vivo.terminar()
-    return resultado
+def _call(target, key, composed, mapping, on_progress):
+    """Final call to the model: live if the model asks for it and there
+    is someone to notify; otherwise the usual full call."""
+    if on_progress is None or target.reasoning_display != "live":
+        return call_full(target, key, composed["system"], composed["messages"])
+    live = LiveStream(mapping, on_progress)
+    result = call_live(target, key, composed["system"], composed["messages"],
+                       live.delta)
+    live.finish()
+    return result
 
 
 def send_turn_api(chat, message, fragments, options, config, home,
-                  proveedor=None, modelo=None, force=False, rebuild=False,
-                  store=None, resumen=False, al_avanzar=None, titulo=None) -> ApiResult:
-    """Envia un turno al modelo y guarda mensaje y respuesta (ofuscada).
+                  provider=None, model=None, force=False, rebuild=False,
+                  store=None, summary=False, on_progress=None, title=None) -> ApiResult:
+    """Sends a turn to the model and saves the message and the (obfuscated) response.
 
-    Con fugas y force=False no envia. Falla de ida y vuelta: ChatError.
-    Error del proveedor: ok=False con un mensaje generico; el chat no
-    cambia. Nunca escribe en workspace_root.
+    With leaks and force=False it does not send. Round-trip failure:
+    ChatError. Provider error: ok=False with a generic message; the chat
+    does not change. Never writes to workspace_root.
 
-    rebuild con resumen=True: primero pide el resumen de lo hablado
-    (mismo sistema, historial actual e instruccion de resumen); si esa
-    llamada falla, nada cambia. Despues hace el rebuild con el resumen
-    en el mensaje reconstruido (meta["resumen"], meta["tokens_resumen"]).
+    rebuild with summary=True: first asks for the summary of what was
+    discussed (same system, current history and summary instruction); if
+    that call fails, nothing changes. Then it does the rebuild with the
+    summary in the rebuilt message (meta["summary"], meta["tokens_summary"]).
 
-    al_avanzar(tipo, datos): si se da y el modelo tiene "Razonamiento:
-    mostrar" en vivo, la llamada final (no la del resumen) va en streaming
-    y recibe el razonamiento y el texto ya RESTAURADOS mientras llegan
-    (envivo.LiveStream). Todo lo demas (chequeos antes de llamar, guardado al
-    final, nada cambia si falla a mitad) es igual.
+    on_progress(kind, data): if given and the model has "Reasoning:
+    display" set to live, the final call (not the summary one) is
+    streamed and receives the reasoning and the text already RESTORED as
+    they arrive (live.LiveStream). Everything else (checks before
+    calling, saving at the end, nothing changes if it fails midway) is
+    the same.
 
-    titulo: un titulo.AutoTitle (primer envio de un chat nuevo); justo
-    antes de la llamada principal lanza en paralelo el pedido del titulo
-    (solo el mensaje ofuscado y los nombres alias). Quien llama avisa con
-    titulo.terminar(ok) cuando el envio termino.
+    title: an auto_title.AutoTitle (first send of a new chat); right
+    before the main call it launches the title request in parallel (only
+    the obfuscated message and the alias names). The caller notifies with
+    title.finish(ok) when the send is over.
     """
     options = options or Options()
-    message = _validar(chat, message, fragments, rebuild)
+    message = _validate(chat, message, fragments, rebuild)
     try:
-        destino = resolver(config, proveedor, modelo)
-        key = leer_api_key(home, destino.nombre)
+        target = resolve(config, provider, model)
+        key = read_api_key(home, target.name)
     except ProviderError as error:
-        return ApiResult(ok=False, report=Report(), error=str(error))
-    con_resumen = bool(rebuild and resumen)
+        return ApiResult(ok=False, report=Report(), error=error.payload())
+    with_summary = bool(rebuild and summary)
     work = copy.deepcopy(chat)
     allowlist = _build_allowlist(work, options, fragments)
-    compuesto = _componer(work, message, fragments, options, allowlist, rebuild,
-                          con_resumen=con_resumen)
-    report = compuesto["report"]
-    base = dict(report=report, sistema=compuesto["sistema"], mensajes=compuesto["mensajes"],
-                proveedor=destino.nombre, modelo=destino.modelo)
+    composed = _compose(work, message, fragments, options, allowlist, rebuild,
+                        with_summary=with_summary)
+    report = composed["report"]
+    base = dict(report=report, system=composed["system"], messages=composed["messages"],
+                provider=target.name, model=target.model)
     if report.errors and not force:
-        return ApiResult(ok=False, error=MSG_FUGAS, **base)
-    texto_resumen = uso_resumen = clave_resumen = None
-    if compuesto["pedido_resumen"]:
+        return ApiResult(ok=False, error=LEAKS_ERROR, **base)
+    summary_text = summary_usage = summary_key = None
+    if composed["summary_request"]:
         try:
-            texto_resumen, uso_resumen, clave_resumen = _obtener_resumen(
-                chat, destino, key, compuesto["sistema"], compuesto["pedido_resumen"])
+            summary_text, summary_usage, summary_key = _get_summary(
+                chat, target, key, composed["system"], composed["summary_request"])
         except ProviderError as error:
-            return ApiResult(ok=False, error=MSG_RESUMEN + str(error), **base)
-        # Se vuelve a componer sobre una copia limpia, ahora con el resumen
-        # dentro del mensaje reconstruido (y en el escaneo de fugas).
+            return ApiResult(ok=False, error=_summary_error(error), **base)
+        # Composed again on a clean copy, now with the summary inside the
+        # rebuilt message (and in the leak scan).
         work = copy.deepcopy(chat)
         allowlist = _build_allowlist(work, options, fragments)
-        compuesto = _componer(work, message, fragments, options, allowlist, rebuild,
-                              con_resumen=True, resumen=texto_resumen)
-        report = compuesto["report"]
-        base = dict(report=report, sistema=compuesto["sistema"],
-                    mensajes=compuesto["mensajes"],
-                    proveedor=destino.nombre, modelo=destino.modelo)
+        composed = _compose(work, message, fragments, options, allowlist, rebuild,
+                            with_summary=True, summary=summary_text)
+        report = composed["report"]
+        base = dict(report=report, system=composed["system"],
+                    messages=composed["messages"],
+                    provider=target.name, model=target.model)
         if report.errors and not force:
-            return ApiResult(ok=False, error=MSG_FUGAS, **base)
-    if titulo is not None and not rebuild:
-        archivos = [alias for alias, _ in compuesto["plan"]["enviados"]]
-        titulo.iniciar(destino, key, compuesto["prompt_obf"], archivos, work, message, report)
+            return ApiResult(ok=False, error=LEAKS_ERROR, **base)
+    if title is not None and not rebuild:
+        files = [alias for alias, _ in composed["plan"]["sent"]]
+        title.start(target, key, composed["prompt_obf"], files, work, message, report)
     try:
-        texto, uso, razon = _llamar(destino, key, compuesto, work.mapping, al_avanzar)
+        text, usage, reasoning = _call(target, key, composed, work.mapping, on_progress)
     except ProviderError as error:
-        return ApiResult(ok=False, error=str(error), **base)
-    plan = compuesto["plan"]
+        return ApiResult(ok=False, error=error.payload(), **base)
+    plan = composed["plan"]
     meta = {
-        "nuevos": plan["nuevos"],
-        "actualizados": plan["actualizados"],
-        "sin_cambios": plan["sin_cambios"],
-        "enviados": plan["enviados"],
+        "new": plan["new"],
+        "updated": plan["updated"],
+        "unchanged": plan["unchanged"],
+        "sent": plan["sent"],
         "rebuild": bool(rebuild),
-        "proveedor": destino.nombre,
-        "modelo": destino.modelo,
-        "revision": _revision_guardada(report),
+        "provider": target.name,
+        "model": target.model,
+        "review": _saved_review(report),
     }
-    if texto_resumen is not None:
-        meta["resumen"] = texto_resumen
-        if uso_resumen:
-            meta["tokens_resumen"] = dict(uso_resumen)
-    work.turns.append(Turn(n=len(work.turns) + 1, role="mensaje", text=message,
+    if summary_text is not None:
+        meta["summary"] = summary_text
+        if summary_usage:
+            meta["tokens_summary"] = dict(summary_usage)
+    work.turns.append(Turn(n=len(work.turns) + 1, role="message", text=message,
                            at=now_iso(), meta=meta))
-    meta_respuesta = {"proveedor": destino.nombre, "modelo": destino.modelo}
-    if uso:
-        meta_respuesta["tokens"] = dict(uso)
-    if razon:
-        meta_respuesta["razonamiento"] = _acotar_razonamiento(razon)
-    work.turns.append(Turn(n=len(work.turns) + 1, role="respuesta", text=texto,
-                           at=now_iso(), meta=meta_respuesta))
+    response_meta = {"provider": target.name, "model": target.model}
+    if usage:
+        response_meta["tokens"] = dict(usage)
+    if reasoning:
+        response_meta["reasoning"] = _cap_reasoning(reasoning)
+    work.turns.append(Turn(n=len(work.turns) + 1, role="response", text=text,
+                           at=now_iso(), meta=response_meta))
     _commit(chat, work)
-    if clave_resumen is not None:
-        _RESUMENES_PENDIENTES.pop(clave_resumen, None)
+    if summary_key is not None:
+        _PENDING_SUMMARIES.pop(summary_key, None)
     if store is not None:
         store.save(chat)
-    return ApiResult(ok=True, respuesta=restaurar(texto, chat.mapping),
-                     tokens=dict(uso) if uso else None,
-                     tokens_resumen=dict(uso_resumen) if uso_resumen else None, **base)
+    return ApiResult(ok=True, response=restore_response(text, chat.mapping),
+                     tokens=dict(usage) if usage else None,
+                     tokens_summary=dict(summary_usage) if summary_usage else None, **base)

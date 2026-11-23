@@ -1,13 +1,13 @@
-"""Plantillas del modo carpeta (07, secciones 5 y 6).
+"""Folder mode and API mode templates.
 
-load_folder_instructions() lee instrucciones_carpeta.md y reemplaza
-{{CONVENCIONES}} por el contenido de convenciones.txt (o por el texto de
-respaldo si falta o esta vacio). render_prompt_md() rellena
-prompt_carpeta.md con el turno, el objetivo, el mensaje, el estado de
-los archivos, los pedidos abiertos y el historial reofuscado.
+load_folder_instructions() reads folder_instructions.md and replaces
+{{CONVENTIONS}} with the content of conventions.txt (or with the
+fallback text if it is missing or empty). render_prompt_md() fills
+folder_prompt.md with the turn, the goal, the message, the state of the
+files, the open requests and the re-obfuscated history.
 
-Cada plantilla tiene una constante de respaldo con el mismo texto por
-si falta el archivo. Todos los textos son ASCII.
+Every template has a fallback constant with the same text in case the
+file is missing. All the texts are ASCII.
 """
 
 from __future__ import annotations
@@ -17,118 +17,118 @@ import os
 TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
 
 HISTORY_LIMIT = 20000
-NO_CONVENCIONES = "- (sin convenciones adicionales)"
-NO_MESSAGE = "(sin mensaje; revisa los archivos nuevos o actualizados)"
-NONE_TEXT = "(ninguno)"
-NO_HISTORY = "(sin mensajes anteriores)"
-HISTORY_CUT = "(historial recortado)"
+NO_CONVENTIONS = "- (no additional conventions)"
+NO_MESSAGE = "(no message; review the new or updated files)"
+NONE_TEXT = "(none)"
+NO_HISTORY = "(no previous messages)"
+HISTORY_CUT = "(history trimmed)"
 
 STARTER_MESSAGE = (
-    "Lee INSTRUCCIONES.md y PROMPT.md en esta carpeta, resuelve la tarea "
-    "editando los archivos y escribe RESPUESTA.md."
+    "Read INSTRUCTIONS.md and PROMPT.md in this folder, solve the task "
+    "by editing the files and write RESPONSE.md."
 )
 
-# Respaldo del mensaje de sistema del modo API (templates/sistema_api.md),
-# con los mismos huecos que la plantilla (se llenan segun el perfil).
-SISTEMA_API_FALLBACK = (
-    "Eres un asistente de programacion que trabaja con codigo ofuscado."
-    " Este chat es de {{LENGUAJES}}. Los nombres son alias (Cls1, fn1,"
-    " prop1, CONST_1, STR_1, TERM_1): usalos tal cual.\n{{EXTRA}}Todo nombre"
-    " nuevo, id o recurso empieza con NEW_ (por ejemplo {{EJEMPLO}})."
-    " Responde en markdown y pon el codigo en bloques ``` con el lenguaje"
-    " correcto ({{ETIQUETAS}}); si es un archivo, escribe antes Archivo:"
-    " <nombre alias>, por ejemplo Archivo: Cls1{{EXTENSION}}."
+# Fallback of the API mode system message (templates/system_api.md),
+# with the same gaps as the template (filled in according to the profile).
+SYSTEM_API_FALLBACK = (
+    "You are a programming assistant that works with obfuscated code."
+    " This chat is about {{LANGUAGES}}. Names are aliases (Cls1, fn1,"
+    " prop1, CONST_1, STR_1, TERM_1): use them exactly as they are.\n{{EXTRA}}Every new"
+    " name, id or resource starts with NEW_ (for example {{EXAMPLE}})."
+    " Answer in markdown and put code in ``` blocks with the correct"
+    " language ({{TAGS}}); if it is a file, write before it File:"
+    " <alias name>, for example File: Cls1{{EXTENSION}}."
 )
 
-# Respaldo de la instruccion de resumen de "Recrear contexto" con resumen
-# (templates/resumen_api.md).
-RESUMEN_API_FALLBACK = (
-    "Antes de seguir, resume la conversacion hasta aqui. Este resumen"
-    " reemplazara el historial. Escribe un resumen conciso en markdown con:"
-    " objetivo, bugs y hallazgos, decisiones, cambios propuestos (con el"
-    " nombre de archivo), pendientes y preguntas abiertas. Usa los mismos"
-    " identificadores tal cual aparecen; no reescribas el codigo completo."
-    " Responde solo con el resumen."
+# Fallback of the summary instruction of "Rebuild context" with summary
+# (templates/summary_api.md).
+SUMMARY_API_FALLBACK = (
+    "Before continuing, summarize the conversation so far. This summary"
+    " will replace the history. Write a concise summary in markdown with:"
+    " goal, bugs and findings, decisions, proposed changes (with the"
+    " file name), pending items and open questions. Use the same"
+    " identifiers exactly as they appear; do not rewrite the complete code."
+    " Answer only with the summary."
 )
 
-# Respaldo de la instruccion del titulo automatico de un chat nuevo
-# (templates/titulo_api.md).
-TITULO_API_FALLBACK = (
-    "Escribe un titulo corto (3 a 6 palabras, en el idioma del mensaje,"
-    " una sola linea, sin comillas ni markdown) para una conversacion que"
-    " empieza con el mensaje de abajo. Usa los identificadores tal cual"
-    " aparecen. Responde solo con el titulo."
+# Fallback of the automatic title instruction of a new chat
+# (templates/title_api.md).
+TITLE_API_FALLBACK = (
+    "Write a short title (3 to 6 words, in the language of the message,"
+    " a single line, without quotes or markdown) for a conversation that"
+    " starts with the message below. Use the identifiers exactly as they"
+    " appear. Answer only with the title."
 )
 
-INSTRUCCIONES_CARPETA_FALLBACK = """# INSTRUCCIONES (modo carpeta)
+FOLDER_INSTRUCTIONS_FALLBACK = """# INSTRUCTIONS (folder mode)
 
-Eres un ingeniero Android/Kotlin senior. Esta carpeta contiene codigo OFUSCADO a proposito por privacidad, en fragmentos. La tarea esta en PROMPT.md.
+You are a senior Android/Kotlin engineer. This folder contains code that was deliberately OBFUSCATED for privacy, in fragments. The task is in PROMPT.md.
 
-## 1. Como leer el codigo ofuscado
+## 1. How to read the obfuscated code
 
-- Los nombres reales fueron reemplazados por alias con prefijo de tipo: Cls = clase, interfaz u objeto; fn = funcion; prop = propiedad, parametro o variable; CONST_ = constante o entrada de enum; pkg = paquete; STR_ = texto literal; TERM_ = termino sensible.
-- Para ti los alias SON los nombres reales. No los traduzcas, no los renombres, no intentes adivinar el nombre original y no menciones que estan ofuscados.
-- Los nombres de Kotlin, Android y librerias conocidas (ViewModel, Flow, Retrofit, Hilt, etc.) NO estan ofuscados.
-- Cada archivo es un FRAGMENTO PARCIAL de un archivo real mayor. Lo que no aparece (imports, otras propiedades, constructores, otras funciones, otras clases) EXISTE y funciona. No lo inventes ni lo reescribas.
-- `...` significa codigo omitido por el humano. Dejalo como esta; no lo borres ni lo completes.
-- Los comentarios que empiezan con //@ia son notas del humano para ti.
+- Real names were replaced by aliases with a type prefix: Cls = class, interface or object; fn = function; prop = property, parameter or variable; CONST_ = constant or enum entry; pkg = package; STR_ = string literal; TERM_ = sensitive term.
+- To you the aliases ARE the real names. Do not translate them, do not rename them, do not try to guess the original name and do not mention that they are obfuscated.
+- Names from Kotlin, Android and well-known libraries (ViewModel, Flow, Retrofit, Hilt, etc.) are NOT obfuscated.
+- Each file is a PARTIAL FRAGMENT of a larger real file. Whatever does not appear (imports, other properties, constructors, other functions, other classes) EXISTS and works. Do not invent it and do not rewrite it.
+- `...` means code omitted by the human. Leave it as it is; do not delete it and do not complete it.
+- Comments that start with //@ai are notes from the human to you.
 
-## 2. Que puedes hacer en esta carpeta
+## 2. What you can do in this folder
 
-- Edita los archivos de codigo EN SITIO.
-- Para crear codigo en un archivo nuevo, crea un archivo cuyo nombre empiece con NEW_ (por ejemplo NEW_Validador.kt).
-- No borres, no renombres y no muevas archivos.
-- No edites INSTRUCCIONES.md ni PROMPT.md.
-- No ejecutes comandos, no compiles y no instales nada. No leas ni escribas fuera de esta carpeta.
-- Escribe tu respuesta en RESPUESTA.md (sobrescribelo en cada turno) con exactamente estas secciones:
-  - "## Notas": que cambiaste y por que, breve y en espanol.
-  - "## Pedidos": una linea por pedido, cada una empezando con "- ", con lo que te falta para resolver bien (nombrando el alias o describiendo que falta). Omite la seccion si no te falta nada.
+- Edit the code files IN PLACE.
+- To create code in a new file, create a file whose name starts with NEW_ (for example NEW_Validator.kt).
+- Do not delete, rename or move files.
+- Do not edit INSTRUCTIONS.md or PROMPT.md.
+- Do not run commands, do not compile and do not install anything. Do not read or write outside this folder.
+- Write your answer in RESPONSE.md (overwrite it every turn) with exactly these sections:
+  - "## Notes": what you changed and why, brief and in English.
+  - "## Requests": one line per request, each starting with "- ", with what you are missing to solve it properly (naming the alias or describing what is missing). Omit the section if you are not missing anything.
 
-## 3. Reglas de codigo
+## 3. Code rules
 
-1. Resuelve solo lo que pide PROMPT.md. No refactorices ni "mejores" codigo que no esta relacionado.
-2. No cambies nombres ni firmas existentes salvo que PROMPT.md lo pida.
-3. Todo nombre NUEVO (funcion, clase, propiedad, parametro, constante, archivo) debe empezar con NEW_, por ejemplo NEW_validarMonto. Esta prohibido construir nombres nuevos a partir de un alias (nada de Cls2Impl, fn3Mapper, prop4Id). Si necesitas un nombre derivado, usa NEW_ mas palabras descriptivas propias.
-4. Los textos existentes aparecen como "STR_n": reutilizalos tal cual. Los textos nuevos escribelos normales.
-5. No inventes lo que no esta en la carpeta. Si te falta informacion, pidela en "## Pedidos".
-6. Deja el codigo completo en cada archivo que modifiques. Nunca uses "// resto igual", "// existing code" ni "// sin cambios".
-7. Si PROMPT.md solo pide analisis o explicacion, no toques los archivos y responde solo en RESPUESTA.md.
+1. Solve only what PROMPT.md asks. Do not refactor or "improve" code that is unrelated.
+2. Do not change existing names or signatures unless PROMPT.md asks for it.
+3. Every NEW name (function, class, property, parameter, constant, file) must start with NEW_, for example NEW_validateAmount. Building new names from an alias is forbidden (no Cls2Impl, fn3Mapper, prop4Id). If you need a derived name, use NEW_ plus your own descriptive words.
+4. Existing strings appear as "STR_n": reuse them as they are. Write new strings normally.
+5. Do not invent what is not in the folder. If you are missing information, ask for it in "## Requests".
+6. Leave the code complete in every file you modify. Never use "// rest unchanged", "// existing code" or "// no changes".
+7. If PROMPT.md only asks for analysis or explanation, do not touch the files and answer only in RESPONSE.md.
 
-## 4. Convenciones del equipo
+## 4. Team conventions
 
-{{CONVENCIONES}}
+{{CONVENTIONS}}
 """
 
-PROMPT_CARPETA_FALLBACK = """# TAREA - turno {{TURNO}}
+FOLDER_PROMPT_FALLBACK = """# TASK - turn {{TURN}}
 
-Lee primero INSTRUCCIONES.md. Despues resuelve lo que pide este archivo, editando los archivos de esta carpeta, y escribe RESPUESTA.md.
+Read INSTRUCTIONS.md first. Then solve what this file asks, editing the files in this folder, and write RESPONSE.md.
 
-## Objetivo del chat
+## Chat goal
 
-{{OBJETIVO}}
+{{GOAL}}
 
-## Mensaje de este turno
+## Message of this turn
 
-{{MENSAJE}}
+{{MESSAGE}}
 
-## Estado de los archivos
+## State of the files
 
-- nuevos en este turno: {{NUEVOS}}
-- actualizados por el humano (version nueva, sustituye lo que habia): {{ACTUALIZADOS}}
-- sin cambios: {{SIN_CAMBIOS}}
+- new in this turn: {{NEW}}
+- updated by the human (new version, replaces what was there): {{UPDATED}}
+- unchanged: {{UNCHANGED}}
 
-## Pedidos tuyos que siguen abiertos
+## Your requests that are still open
 
-{{PEDIDOS}}
+{{REQUESTS}}
 
-## Historial de mensajes anteriores
+## History of previous messages
 
-{{HISTORIAL}}
+{{HISTORY}}
 """
 
 
 def _read_file(name: str):
-    """Lee un archivo de plantillas; None si no existe."""
+    """Reads a template file; None if it does not exist."""
     path = os.path.join(TEMPLATE_DIR, name)
     try:
         with open(path, "r", encoding="utf-8") as handle:
@@ -137,123 +137,123 @@ def _read_file(name: str):
         return None
 
 
-def _load_convenciones() -> str:
-    """Contenido de convenciones.txt o el texto de respaldo (07, seccion 6)."""
-    text = _read_file("convenciones.txt")
+def _load_conventions() -> str:
+    """Content of conventions.txt or the fallback text."""
+    text = _read_file("conventions.txt")
     if text is None or not text.strip():
-        return NO_CONVENCIONES
+        return NO_CONVENTIONS
     return text.rstrip("\n")
 
 
 def _fill(text: str, replacements: dict) -> str:
-    """Reemplaza claves {{X}} en orden fijo."""
+    """Replaces {{X}} keys in a fixed order."""
     for key, value in replacements.items():
         text = text.replace("{{%s}}" % key, value)
     return text
 
 
-def load_api_system(perfil=None) -> str:
-    """Mensaje de sistema del modo API (templates/sistema_api.md) con los
-    huecos llenos segun el perfil del chat (None: el por defecto)."""
+def load_api_system(profile=None) -> str:
+    """API mode system message (templates/system_api.md) with the gaps
+    filled in according to the chat profile (None: the default)."""
     from .languages import profiles
 
-    perfil = perfil or profiles.default()
-    text = _read_file("sistema_api.md")
+    profile = profile or profiles.default()
+    text = _read_file("system_api.md")
     if text is None or not text.strip():
-        text = SISTEMA_API_FALLBACK
-    extra = "".join(linea + "\n" for linea in perfil.system_extra)
+        text = SYSTEM_API_FALLBACK
+    extra = "".join(line + "\n" for line in profile.system_extra)
     text = _fill(text.replace("\r\n", "\n"), {
-        "LENGUAJES": perfil.system_languages,
-        "ETIQUETAS": perfil.system_tags,
-        "EJEMPLO": perfil.system_example,
-        "EXTENSION": perfil.extensions()[0],
+        "LANGUAGES": profile.system_languages,
+        "TAGS": profile.system_tags,
+        "EXAMPLE": profile.system_example,
+        "EXTENSION": profile.extensions()[0],
         "EXTRA": extra,
     })
     return text.rstrip("\n")
 
 
-def load_api_resumen() -> str:
-    """Instruccion de resumen de "Recrear contexto" (templates/resumen_api.md)."""
-    text = _read_file("resumen_api.md")
+def load_api_summary() -> str:
+    """Summary instruction of "Rebuild context" (templates/summary_api.md)."""
+    text = _read_file("summary_api.md")
     if text is None or not text.strip():
-        text = RESUMEN_API_FALLBACK
+        text = SUMMARY_API_FALLBACK
     return text.replace("\r\n", "\n").strip()
 
 
-def load_api_titulo() -> str:
-    """Instruccion del titulo automatico (templates/titulo_api.md)."""
-    text = _read_file("titulo_api.md")
+def load_api_title() -> str:
+    """Automatic title instruction (templates/title_api.md)."""
+    text = _read_file("title_api.md")
     if text is None or not text.strip():
-        text = TITULO_API_FALLBACK
+        text = TITLE_API_FALLBACK
     return text.replace("\r\n", "\n").strip()
 
 
 def load_folder_instructions() -> str:
-    """Devuelve INSTRUCCIONES.md con {{CONVENCIONES}} ya reemplazado."""
-    text = _read_file("instrucciones_carpeta.md")
+    """Returns INSTRUCTIONS.md with {{CONVENTIONS}} already replaced."""
+    text = _read_file("folder_instructions.md")
     if text is None:
-        text = INSTRUCCIONES_CARPETA_FALLBACK
-    return _fill(text, {"CONVENCIONES": _load_convenciones()})
+        text = FOLDER_INSTRUCTIONS_FALLBACK
+    return _fill(text, {"CONVENTIONS": _load_conventions()})
 
 
-def render_historial(entries: list) -> str:
-    """Historial con encabezados por turno y recorte (07, seccion 5.2).
+def render_history(entries: list) -> str:
+    """History with per-turn headings and trimming.
 
-    Recibe pares (numero de turno, texto ya ofuscado). Si el conjunto
-    pasa de 20000 caracteres, se recorta desde el mas viejo y se antepone
-    la linea de historial recortado.
+    Receives pairs (turn number, already obfuscated text). If the whole
+    exceeds 20000 characters, it is trimmed from the oldest and the
+    history-trimmed line is prepended.
     """
     if not entries:
         return NO_HISTORY
     blocks = []
     for number, text in entries:
-        blocks.append("### Turno %d\n%s" % (number, text))
-    historial = "\n\n".join(blocks)
+        blocks.append("### Turn %d\n%s" % (number, text))
+    history = "\n\n".join(blocks)
     cut = False
-    while len(historial) > HISTORY_LIMIT and len(blocks) > 1:
+    while len(history) > HISTORY_LIMIT and len(blocks) > 1:
         blocks = blocks[1:]
         cut = True
-        historial = "\n\n".join(blocks)
-    if len(historial) > HISTORY_LIMIT:
+        history = "\n\n".join(blocks)
+    if len(history) > HISTORY_LIMIT:
         cut = True
-        historial = historial[-HISTORY_LIMIT:]
+        history = history[-HISTORY_LIMIT:]
     if cut:
-        historial = HISTORY_CUT + "\n\n" + historial
-    return historial
+        history = HISTORY_CUT + "\n\n" + history
+    return history
 
 
 def render_prompt_md(
-    turno: int,
-    objetivo: str,
-    mensaje: str,
-    nuevos: list,
-    actualizados: list,
-    sin_cambios: list,
-    pedidos: list,
-    historial: list,
+    turn: int,
+    goal: str,
+    message: str,
+    new: list,
+    updated: list,
+    unchanged: list,
+    requests: list,
+    history: list,
 ) -> str:
-    """Rellena la plantilla de PROMPT.md (07, seccion 5.2).
+    """Fills the PROMPT.md template.
 
-    objetivo y mensaje llegan ya ofuscados con el mapa actual. Las
-    listas de archivos son nombres en alias. Los pedidos son lineas ya
-    ofuscadas. historial es una lista de pares (numero de turno, texto
-    ofuscado) de los mensajes anteriores.
+    goal and message arrive already obfuscated with the current map. The
+    file lists are alias names. The requests are already obfuscated
+    lines. history is a list of pairs (turn number, obfuscated text) of
+    the previous messages.
     """
-    text = _read_file("prompt_carpeta.md")
+    text = _read_file("folder_prompt.md")
     if text is None:
-        text = PROMPT_CARPETA_FALLBACK
-    if not mensaje:
-        mensaje = NO_MESSAGE
+        text = FOLDER_PROMPT_FALLBACK
+    if not message:
+        message = NO_MESSAGE
     return _fill(
         text,
         {
-            "TURNO": str(turno),
-            "OBJETIVO": objetivo or "",
-            "MENSAJE": mensaje,
-            "NUEVOS": ", ".join(nuevos) if nuevos else NONE_TEXT,
-            "ACTUALIZADOS": ", ".join(actualizados) if actualizados else NONE_TEXT,
-            "SIN_CAMBIOS": ", ".join(sin_cambios) if sin_cambios else NONE_TEXT,
-            "PEDIDOS": "\n".join(pedidos) if pedidos else NONE_TEXT,
-            "HISTORIAL": render_historial(historial),
+            "TURN": str(turn),
+            "GOAL": goal or "",
+            "MESSAGE": message,
+            "NEW": ", ".join(new) if new else NONE_TEXT,
+            "UPDATED": ", ".join(updated) if updated else NONE_TEXT,
+            "UNCHANGED": ", ".join(unchanged) if unchanged else NONE_TEXT,
+            "REQUESTS": "\n".join(requests) if requests else NONE_TEXT,
+            "HISTORY": render_history(history),
         },
     )

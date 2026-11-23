@@ -90,7 +90,7 @@ class Allowlist:
         max_short_len: int = 2,
         active_languages=(),
     ) -> "Allowlist":
-        """Load data/base/<language>, data/teams and home/usuario.txt."""
+        """Load data/base/<language>, data/teams and home/user.txt."""
         data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
         base = {}
         prefixes = {}
@@ -119,8 +119,8 @@ class Allowlist:
         user_names = {}
         if home:
             # The user list file name is part of the on-disk settings
-            # protocol written by ajustes.py.
-            user_path = os.path.join(str(home), "usuario.txt")
+            # protocol written by settings.py.
+            user_path = os.path.join(str(home), "user.txt")
             for name in _read_names(user_path):
                 user_names.setdefault(name, "user")
         lists["user"] = user_names

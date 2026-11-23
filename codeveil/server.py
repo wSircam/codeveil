@@ -1,10 +1,14 @@
-"""Servidor local de la pagina (06).
+"""Local server of the page.
 
-ThreadingHTTPServer de la libreria estandar, enlazado solo a
-127.0.0.1. Defensas: valida el header Host (DNS rebinding), exige un
-token por arranque en el header X-Token de toda ruta /api/*, limita el
-cuerpo a 5 MB y sirve solo la lista blanca de rutas estaticas. Los
-logs quedan silenciosos: nunca se imprimen cuerpos, codigo ni nombres.
+ThreadingHTTPServer from the standard library, bound only to
+127.0.0.1. Defenses: validates the Host header (DNS rebinding), requires
+a per-start token in the X-Token header of every /api/* route, limits
+the body to 5 MB and serves only the whitelist of static routes. Logs
+are silent: bodies, code and names are never printed.
+
+Every error answer is {"error": {"code", "message", "params"?}} (see
+errors.py); an AI provider HTTP error is passed through as
+{"error": {"code": "provider_error", "status", "message"}}.
 """
 
 from __future__ import annotations
@@ -18,17 +22,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from . import ajustes_key, languages
+from . import languages, settings_key
 from .languages import profiles
 from .api import preview_turn_api, send_turn_api
-from .bautizo import bautizar
-from .carpeta import Fragment, collect_changes, preview_turn, send_turn
+from .errors import AppError, ErrorCode, error_payload
+from .folder_mode import Fragment, collect_changes, preview_turn, send_turn
+from .naming import name_new
 from .chats import (
-    ARCHIVED_MESSAGE,
     CHAT_ID_RE,
+    NEW_CHAT_TITLE,
     ChatError,
     ChatStore,
-    TITULO_NUEVO,
+    archived_error,
     check_paths,
     validate_id,
 )
@@ -40,7 +45,7 @@ from .config import (
     maintenance_days,
 )
 from .textproc import Options
-from .titulo import AutoTitle
+from .auto_title import AutoTitle
 from .views import (
     api_preview_view,
     api_result_view,
@@ -54,16 +59,16 @@ from .views import (
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 MAX_BODY = 5 * 1024 * 1024
-# Un cuerpo demasiado grande se lee y descarta hasta este tope antes de
-# responder 413, para que el cliente reciba la respuesta y no un reset.
-MAX_DESCARTE = 64 * 1024 * 1024
+# A body that is too large is read and discarded up to this cap before
+# answering 413, so that the client receives the answer and not a reset.
+MAX_DISCARD = 64 * 1024 * 1024
 TOKEN_MARK = "__CODEVEIL_TOKEN__"
-# GET /api/chats/<id>/bloques/<block_id>: versiones de un fragmento.
-BLOQUE_RE = re.compile(r"^/api/chats/([^/]+)/bloques/(b[0-9]{1,6})$")
-# POST /api/chats/nuevo/<accion>: chat en borrador (todavia no existe en
-# disco); enviar lo crea solo si el envio sale bien.
-BORRADOR_RE = re.compile(r"^/api/chats/nuevo/(previsualizar|enviar)$")
-ESTATICOS = {
+# GET /api/chats/<id>/blocks/<block_id>: versions of a fragment.
+BLOCK_RE = re.compile(r"^/api/chats/([^/]+)/blocks/(b[0-9]{1,6})$")
+# POST /api/chats/new/<action>: draft chat (does not exist on disk yet);
+# sending creates it only if the send goes well.
+DRAFT_RE = re.compile(r"^/api/chats/new/(preview|send)$")
+STATIC_FILES = {
     "app.js": "text/javascript; charset=utf-8",
     "core.js": "text/javascript; charset=utf-8",
     "perfiles.js": "text/javascript; charset=utf-8",
@@ -88,188 +93,182 @@ ESTATICOS = {
     "ajustes_prov.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
 }
-ACCIONES = (
-    "previsualizar",
-    "enviar",
-    "recoger",
-    "reconstruir",
-    "nuevo-resuelto",
-    "editar",
-    "titulo",
-    "archivar",
-    "desarchivar",
-    # Alias por compatibilidad de "archivar" y "desarchivar".
-    "cerrar",
-    "reabrir",
+ACTIONS = (
+    "preview",
+    "send",
+    "collect",
+    "rebuild",
+    "resolve-new",
+    "edit",
+    "title",
+    "archive",
+    "unarchive",
 )
-ALIAS_ACCIONES = {"cerrar": "archivar", "reabrir": "desarchivar"}
-# Acciones que un chat archivado (solo lectura) rechaza con 400.
-ACCIONES_ESCRITURA = ("previsualizar", "enviar", "reconstruir")
-# Segundos entre dos mantenimientos de chats mientras el servidor corre.
-INTERVALO_MANTENIMIENTO = 3600
+# Actions that an archived (read-only) chat rejects with 400.
+WRITE_ACTIONS = ("preview", "send", "rebuild")
+# Seconds between two chat maintenance runs while the server is running.
+MAINTENANCE_INTERVAL = 3600
 
 
-class InvalidRequest(Exception):
-    """Peticion malformada; el codigo indica el estado HTTP."""
+class InvalidRequest(AppError):
+    """Malformed request; `status` is the HTTP status."""
 
-    def __init__(self, codigo: int, mensaje: str):
-        super().__init__(mensaje)
-        self.codigo = codigo
-        self.mensaje = mensaje
+    def __init__(self, status: int, code: str, message: str, params: dict = None):
+        super().__init__(code, message, params, status)
 
 
 class Application:
-    """Estado del servidor: configuracion, chats y token por arranque."""
+    """Server state: configuration, chats and per-start token."""
 
     def __init__(self, home, config: dict, store: ChatStore):
         self.home = str(home)
         self.config = dict(config or {})
         self.store = store
         self.token = secrets.token_urlsafe(32)
-        self._candados = {}
-        self._candado_global = threading.Lock()
-        self._candado_mantenimiento = threading.Lock()
-        self._ultimo_mantenimiento = None
-        # Reloj monotono inyectable (pruebas).
-        self.reloj = time.monotonic
+        self._locks = {}
+        self._global_lock = threading.Lock()
+        self._maintenance_lock = threading.Lock()
+        self._last_maintenance = None
+        # Injectable monotonic clock (tests).
+        self.clock = time.monotonic
 
-    def mantener(self, forzar: bool = False) -> dict:
-        """Mantenimiento de chats (archivar y borrar, 10 seccion 3), como
-        mucho una vez cada INTERVALO_MANTENIMIENTO segundos salvo forzar.
-        Devuelve el resultado de ChatStore.maintain o None si no toco."""
-        with self._candado_mantenimiento:
-            ahora = self.reloj()
-            ultimo = self._ultimo_mantenimiento
-            if not forzar and ultimo is not None and ahora - ultimo < INTERVALO_MANTENIMIENTO:
+    def maintain(self, force: bool = False) -> dict:
+        """Chat maintenance (archive and delete), at most once every
+        MAINTENANCE_INTERVAL seconds unless force.
+        Returns the result of ChatStore.maintain or None if it did not run."""
+        with self._maintenance_lock:
+            now = self.clock()
+            last = self._last_maintenance
+            if not force and last is not None and now - last < MAINTENANCE_INTERVAL:
                 return None
-            self._ultimo_mantenimiento = ahora
-            archivar, borrar = maintenance_days(self.config)
+            self._last_maintenance = now
+            archive, delete = maintenance_days(self.config)
             try:
-                return self.store.maintain(archivar, borrar)
+                return self.store.maintain(archive, delete)
             except (ChatError, OSError):
                 return None
 
-    def candado(self, chat_id: str):
-        """Lock por chat: un solo envio api a la vez sobre el mismo chat."""
-        with self._candado_global:
-            return self._candados.setdefault(chat_id, threading.Lock())
+    def lock(self, chat_id: str):
+        """Per-chat lock: only one api send at a time on the same chat."""
+        with self._global_lock:
+            return self._locks.setdefault(chat_id, threading.Lock())
 
     @property
     def workspace_root(self) -> str:
         return str(self.config.get("workspace_root") or "")
 
-    def terminos_precargados(self) -> list:
-        """Terminos personales de CODEVEIL_HOME/terminos.txt."""
-        return _leer_lista(Path(self.home) / "terminos.txt")
+    def preloaded_terms(self) -> list:
+        """Personal terms from CODEVEIL_HOME/terms.txt."""
+        return _read_list(Path(self.home) / "terms.txt")
 
-    def usuario_nombres(self) -> list:
-        """Nombres personales de CODEVEIL_HOME/usuario.txt."""
-        return _leer_lista(Path(self.home) / "usuario.txt")
+    def user_names(self) -> list:
+        """Personal names from CODEVEIL_HOME/user.txt."""
+        return _read_list(Path(self.home) / "user.txt")
 
     def config_json(self) -> dict:
-        """Configuracion visible para la pagina, con listas precargadas."""
-        datos = config_view(self.config)
-        datos["terminos_txt"] = self.terminos_precargados()
-        datos["usuario_txt"] = self.usuario_nombres()
-        datos["lenguajes"] = languages.for_config()
-        datos["perfiles"] = profiles.for_config()
-        datos["perfil_por_defecto"] = profiles.DEFAULT
-        for proveedor in datos["proveedores"]:
-            # Solo un booleano: la key nunca sale (ni parte de ella).
-            proveedor["key_configurada"] = self.key_configurada(proveedor["nombre"])
-        return datos
+        """Configuration visible to the page, with the preloaded lists."""
+        data = config_view(self.config)
+        data["terms_txt"] = self.preloaded_terms()
+        data["user_txt"] = self.user_names()
+        data["languages"] = languages.for_config()
+        data["profiles"] = profiles.for_config()
+        data["default_profile"] = profiles.DEFAULT
+        for provider in data["providers"]:
+            # Only a boolean: the key never leaves (not even part of it).
+            provider["key_configured"] = self.key_configured(provider["name"])
+        return data
 
-    def key_configurada(self, nombre: str) -> bool:
-        """True si hay key (archivo o variable de entorno) para el proveedor."""
-        if not ajustes_key.NOMBRE_RE.match(nombre or ""):
+    def key_configured(self, name: str) -> bool:
+        """True if there is a key (file or environment variable) for the provider."""
+        if not settings_key.NAME_RE.match(name or ""):
             return False
-        return ajustes_key.estado_key(self.home, nombre)["estado"] != "sin_configurar"
+        return settings_key.key_status(self.home, name)["status"] != "not_configured"
 
 
-def _leer_lista(path: Path) -> list:
-    """Lineas de texto de una lista local, sin vacias ni comentarios."""
+def _read_list(path: Path) -> list:
+    """Text lines of a local list, without empty ones or comments."""
     try:
         text = path.read_text(encoding="utf-8")
     except OSError:
         return []
-    lineas = []
-    for linea in text.split("\n"):
-        linea = linea.strip()
-        if linea and not linea.startswith("#"):
-            lineas.append(linea)
-    return lineas
+    lines = []
+    for line in text.split("\n"):
+        line = line.strip()
+        if line and not line.startswith("#"):
+            lines.append(line)
+    return lines
 
 
 class CodeveilServer(ThreadingHTTPServer):
-    """Servidor enlazado a 127.0.0.1 (06, seccion 1)."""
+    """Server bound to 127.0.0.1."""
 
     daemon_threads = True
     allow_reuse_address = True
 
 
-def crear_servidor(home, config: dict = None, puerto=None) -> CodeveilServer:
-    """Crea el servidor en 127.0.0.1; puerto 0 para pruebas."""
+def create_server(home, config: dict = None, port=None) -> CodeveilServer:
+    """Creates the server on 127.0.0.1; port 0 for tests."""
     config = dict(config or {})
     if not config.get("workspace_root"):
         config["workspace_root"] = str(default_workspace_root())
     server = CodeveilServer(
-        ("127.0.0.1", int(puerto if puerto is not None else 8765)), RequestHandler
+        ("127.0.0.1", int(port if port is not None else 8765)), RequestHandler
     )
     server.app = Application(home, config, ChatStore(home))
     return server
 
 
 class LiveStreamWriter:
-    """Escritor NDJSON de un envio en vivo: cabeceras al primer evento,
-    una linea JSON por evento, conexion cerrada al final (HTTP/1.0, sin
-    Content-Length). Un fallo de escritura (pagina cerrada) no corta el
-    envio: solo deja de escribir."""
+    """NDJSON writer of a live send: headers at the first event, one
+    JSON line per event, connection closed at the end (HTTP/1.0, no
+    Content-Length). A write failure (page closed) does not cut the send:
+    it just stops writing."""
 
-    def __init__(self, manejador):
-        self.manejador = manejador
-        self.iniciado = False
-        self.roto = False
+    def __init__(self, handler):
+        self.handler = handler
+        self.started = False
+        self.broken = False
 
-    def evento(self, tipo: str, datos: dict) -> None:
-        linea = {"evento": tipo}
-        linea.update(datos)
-        self.escribir(linea)
+    def event(self, kind: str, data: dict) -> None:
+        line = {"event": kind}
+        line.update(data)
+        self.write(line)
 
-    def escribir(self, datos: dict) -> None:
-        if not self.iniciado:
-            self._cabeceras()
-        if self.roto:
+    def write(self, data: dict) -> None:
+        if not self.started:
+            self._headers()
+        if self.broken:
             return
         try:
-            cuerpo = json.dumps(datos, ensure_ascii=False).encode("utf-8") + b"\n"
-            self.manejador.wfile.write(cuerpo)
-            self.manejador.wfile.flush()
+            body = json.dumps(data, ensure_ascii=False).encode("utf-8") + b"\n"
+            self.handler.wfile.write(body)
+            self.handler.wfile.flush()
         except OSError:
-            self.roto = True
+            self.broken = True
 
-    def _cabeceras(self) -> None:
-        self.iniciado = True
-        m = self.manejador
-        m.close_connection = True
+    def _headers(self) -> None:
+        self.started = True
+        h = self.handler
+        h.close_connection = True
         try:
-            m.send_response(200)
-            m.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
-            m.send_header("Cache-Control", "no-store")
-            m.send_header("X-Content-Type-Options", "nosniff")
-            m.send_header("Referrer-Policy", "no-referrer")
-            m.send_header("Connection", "close")
-            m.end_headers()
+            h.send_response(200)
+            h.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            h.send_header("Cache-Control", "no-store")
+            h.send_header("X-Content-Type-Options", "nosniff")
+            h.send_header("Referrer-Policy", "no-referrer")
+            h.send_header("Connection", "close")
+            h.end_headers()
         except OSError:
-            self.roto = True
+            self.broken = True
 
 
 class RequestHandler(BaseHTTPRequestHandler):
-    """Atiende GET, POST y DELETE con la seguridad de 06, seccion 2."""
+    """Serves GET, POST and DELETE with the security of the page server."""
 
     server_version = "codeveil"
 
-    # No-op: nunca se imprimen cuerpos, codigo ni nombres (06, seccion 1).
-    def log_message(self, formato, *argumentos):
+    # No-op: bodies, code and names are never printed.
+    def log_message(self, format, *args):
         return
 
     @property
@@ -277,110 +276,119 @@ class RequestHandler(BaseHTTPRequestHandler):
         return self.server.app
 
     # ------------------------------------------------------------------
-    # Respuestas
+    # Responses
     # ------------------------------------------------------------------
 
-    def _responder(self, codigo: int, cuerpo: bytes, tipo: str, html: bool = False) -> None:
-        self.send_response(codigo)
-        self.send_header("Content-Type", tipo)
-        self.send_header("Content-Length", str(len(cuerpo)))
+    def _respond(self, status: int, body: bytes, content_type: str, html: bool = False) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
-        if getattr(self, "_cerrar", False):
+        if getattr(self, "_close", False):
             self.send_header("Connection", "close")
         if html:
             self.send_header("Content-Security-Policy", "default-src 'self'")
         self.end_headers()
-        if cuerpo:
-            self.wfile.write(cuerpo)
+        if body:
+            self.wfile.write(body)
 
-    def _json(self, codigo: int, datos) -> None:
-        self._responder(
-            codigo,
-            json.dumps(datos, ensure_ascii=False).encode("utf-8"),
+    def _json(self, status: int, data) -> None:
+        self._respond(
+            status,
+            json.dumps(data, ensure_ascii=False).encode("utf-8"),
             "application/json; charset=utf-8",
         )
 
-    def _error(self, codigo: int, mensaje: str) -> None:
-        # Un rechazo temprano (host, ruta, token) deja el cuerpo sin leer;
-        # en Windows cerrar el socket asi manda RST y el cliente pierde la
-        # respuesta. Se descarta el cuerpo antes de responder.
-        if not getattr(self, "_cuerpo_leido", False):
+    def _error(self, status: int, code: str, message: str, params: dict = None) -> None:
+        self._error_payload(status, error_payload(code, message, params))
+
+    def _error_payload(self, status: int, payload: dict) -> None:
+        # An early rejection (host, route, token) leaves the body unread;
+        # on Windows closing the socket like that sends RST and the client
+        # loses the response. The body is discarded before answering.
+        if not getattr(self, "_body_read", False):
             try:
-                largo = int(self.headers.get("Content-Length") or 0)
+                length = int(self.headers.get("Content-Length") or 0)
             except (ValueError, AttributeError):
-                largo = 0
-            if largo > 0:
-                self._descartar(largo)
-        self._json(codigo, {"error": mensaje})
+                length = 0
+            if length > 0:
+                self._discard(length)
+        self._json(status, {"error": payload})
+
+    def _app_error(self, error: AppError) -> None:
+        self._error_payload(error.status, error.payload())
+
+    def _not_found(self) -> None:
+        self._error(404, ErrorCode.ROUTE_NOT_FOUND, "route not found")
 
     # ------------------------------------------------------------------
-    # Seguridad de entrada
+    # Input security
     # ------------------------------------------------------------------
 
-    def _host_valido(self) -> bool:
+    def _valid_host(self) -> bool:
         host = (self.headers.get("Host") or "").strip().lower()
         if host in ("127.0.0.1", "localhost"):
             return True
         return host.startswith(("127.0.0.1:", "localhost:"))
 
-    def _token_valido(self) -> bool:
-        recibido = self.headers.get("X-Token") or ""
-        return bool(recibido) and secrets.compare_digest(recibido, self.app.token)
+    def _valid_token(self) -> bool:
+        received = self.headers.get("X-Token") or ""
+        return bool(received) and secrets.compare_digest(received, self.app.token)
 
-    def _cuerpo(self) -> dict:
+    def _body(self) -> dict:
         try:
-            largo = int(self.headers.get("Content-Length") or 0)
+            length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
-            raise InvalidRequest(400, "longitud de cuerpo invalida")
-        if largo > MAX_BODY:
-            self._descartar(largo)
-            raise InvalidRequest(413, "cuerpo demasiado grande (maximo 5 MB)")
-        bruto = self.rfile.read(largo) if largo > 0 else b""
-        self._cuerpo_leido = True
+            raise InvalidRequest(400, ErrorCode.INVALID_BODY_LENGTH, "invalid body length")
+        if length > MAX_BODY:
+            self._discard(length)
+            raise InvalidRequest(413, ErrorCode.BODY_TOO_LARGE, "body too large (maximum 5 MB)")
+        raw = self.rfile.read(length) if length > 0 else b""
+        self._body_read = True
         try:
-            datos = json.loads(bruto.decode("utf-8") if bruto else "{}")
+            data = json.loads(raw.decode("utf-8") if raw else "{}")
         except (ValueError, UnicodeDecodeError):
-            raise InvalidRequest(400, "JSON invalido")
-        if not isinstance(datos, dict):
-            raise InvalidRequest(400, "JSON invalido")
-        return datos
+            raise InvalidRequest(400, ErrorCode.INVALID_JSON, "invalid JSON")
+        if not isinstance(data, dict):
+            raise InvalidRequest(400, ErrorCode.INVALID_JSON, "invalid JSON")
+        return data
 
-    def _descartar(self, largo: int) -> None:
-        """Lee y descarta un cuerpo rechazado (hasta MAX_DESCARTE).
+    def _discard(self, length: int) -> None:
+        """Reads and discards a rejected body (up to MAX_DISCARD).
 
-        Sin esto el servidor responde 413 con datos sin leer en el
-        socket y algunos sistemas (Windows) resetean la conexion antes
-        de que el cliente lea la respuesta. La conexion se cierra
-        despues de responder.
+        Without this the server answers 413 with unread data in the
+        socket and some systems (Windows) reset the connection before
+        the client reads the answer. The connection is closed after
+        answering.
         """
-        self._cerrar = True
+        self._close = True
         self.close_connection = True
-        self._cuerpo_leido = True
-        restante = min(largo, MAX_DESCARTE)
+        self._body_read = True
+        remaining = min(length, MAX_DISCARD)
         try:
             self.connection.settimeout(10)
-            while restante > 0:
-                trozo = self.rfile.read(min(65536, restante))
-                if not trozo:
+            while remaining > 0:
+                piece = self.rfile.read(min(65536, remaining))
+                if not piece:
                     break
-                restante -= len(trozo)
+                remaining -= len(piece)
         except OSError:
             pass
 
-    def _partes(self, ruta: str):
-        """Id y accion de /api/chats/<id>(/<accion>)?; 400 si el id no es valido."""
-        partes = [part for part in ruta.split("/") if part]
-        if len(partes) < 3 or partes[0] != "api" or partes[1] != "chats":
-            raise InvalidRequest(404, "ruta no encontrada")
-        chat_id = partes[2]
-        if len(partes) > 4 or not isinstance(chat_id, str) or not re.match(CHAT_ID_RE, chat_id):
-            raise InvalidRequest(400, "id de chat invalido")
-        accion = partes[3] if len(partes) > 3 else None
-        if accion is not None and accion not in ACCIONES:
-            raise InvalidRequest(404, "ruta no encontrada")
-        return chat_id, accion
+    def _parts(self, path: str):
+        """Id and action of /api/chats/<id>(/<action>)?; 400 if the id is not valid."""
+        parts = [part for part in path.split("/") if part]
+        if len(parts) < 3 or parts[0] != "api" or parts[1] != "chats":
+            raise InvalidRequest(404, ErrorCode.ROUTE_NOT_FOUND, "route not found")
+        chat_id = parts[2]
+        if len(parts) > 4 or not isinstance(chat_id, str) or not re.match(CHAT_ID_RE, chat_id):
+            raise InvalidRequest(400, ErrorCode.INVALID_CHAT_ID, "invalid chat id")
+        action = parts[3] if len(parts) > 3 else None
+        if action is not None and action not in ACTIONS:
+            raise InvalidRequest(404, ErrorCode.ROUTE_NOT_FOUND, "route not found")
+        return chat_id, action
 
     # ------------------------------------------------------------------
     # GET
@@ -388,55 +396,54 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         try:
-            self._atender_get()
-        except InvalidRequest as error:
-            self._error(error.codigo, error.mensaje)
-        except ChatError as error:
-            self._error(400, str(error))
+            self._handle_get()
+        except AppError as error:
+            self._app_error(error)
         except OSError:
-            self._error(400, "no se pudo leer el recurso")
+            self._error(400, ErrorCode.RESOURCE_UNREADABLE, "could not read the resource")
         except Exception:
-            self._error(400, "error interno")
+            self._error(400, ErrorCode.INTERNAL_ERROR, "internal error")
 
-    def _atender_get(self):
-        if not self._host_valido():
-            return self._error(403, "host no permitido")
-        ruta = urlparse(self.path).path
-        if ruta == "/":
+    def _handle_get(self):
+        if not self._valid_host():
+            return self._error(403, ErrorCode.HOST_NOT_ALLOWED, "host not allowed")
+        path = urlparse(self.path).path
+        if path == "/":
             html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
             html = html.replace(TOKEN_MARK, self.app.token)
-            return self._responder(
+            return self._respond(
                 200, html.encode("utf-8"), "text/html; charset=utf-8", html=True
             )
-        if ruta.startswith("/static/"):
-            nombre = ruta[len("/static/"):]
-            if nombre not in ESTATICOS:
-                return self._error(404, "ruta no encontrada")
-            text = (WEB_DIR / nombre).read_text(encoding="utf-8")
-            return self._responder(200, text.encode("utf-8"), ESTATICOS[nombre])
-        if ruta.startswith("/api/"):
-            if not self._token_valido():
-                return self._error(403, "token invalido")
-            if ruta == "/api/config":
+        if path.startswith("/static/"):
+            name = path[len("/static/"):]
+            if name not in STATIC_FILES:
+                return self._not_found()
+            text = (WEB_DIR / name).read_text(encoding="utf-8")
+            return self._respond(200, text.encode("utf-8"), STATIC_FILES[name])
+        if path.startswith("/api/"):
+            if not self._valid_token():
+                return self._error(403, ErrorCode.INVALID_TOKEN, "invalid token")
+            if path == "/api/config":
                 return self._json(200, self.app.config_json())
-            if ruta == "/api/ajustes":
-                return self._json(200, ajustes_key.vista(self.app))
-            if ruta == "/api/chats":
-                self.app.mantener()
+            if path == "/api/settings":
+                return self._json(200, settings_key.view(self.app))
+            if path == "/api/chats":
+                self.app.maintain()
                 return self._json(200, self.app.store.list())
-            bloque = BLOQUE_RE.match(ruta)
-            if bloque is not None:
-                validate_id(bloque.group(1))
-                chat = self.app.store.load(bloque.group(1))
-                return self._json(200, block_view(chat, bloque.group(2)))
-            if ruta.startswith("/api/chats/"):
-                chat_id, accion = self._partes(ruta)
-                if accion == "titulo":
-                    return self._json(200, self._titulo(chat_id))
-                if accion is not None:
-                    return self._error(405, "metodo no permitido")
+            block = BLOCK_RE.match(path)
+            if block is not None:
+                validate_id(block.group(1))
+                chat = self.app.store.load(block.group(1))
+                return self._json(200, block_view(chat, block.group(2)))
+            if path.startswith("/api/chats/"):
+                chat_id, action = self._parts(path)
+                if action == "title":
+                    return self._json(200, self._title(chat_id))
+                if action is not None:
+                    return self._error(
+                        405, ErrorCode.METHOD_NOT_ALLOWED, "method not allowed")
                 return self._json(200, chat_view(self.app.store.load(chat_id), self.app.config))
-        return self._error(404, "ruta no encontrada")
+        return self._not_found()
 
     # ------------------------------------------------------------------
     # POST
@@ -444,134 +451,132 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            self._atender_post()
-        except InvalidRequest as error:
-            self._error(error.codigo, error.mensaje)
-        except ChatError as error:
-            self._error(400, str(error))
+            self._handle_post()
+        except AppError as error:
+            self._app_error(error)
         except Exception:
-            self._error(400, "error interno")
+            self._error(400, ErrorCode.INTERNAL_ERROR, "internal error")
 
-    def _atender_post(self):
-        if not self._host_valido():
-            return self._error(403, "host no permitido")
-        ruta = urlparse(self.path).path
-        if not ruta.startswith("/api/"):
-            return self._error(404, "ruta no encontrada")
-        if not self._token_valido():
-            return self._error(403, "token invalido")
-        datos = self._cuerpo()
-        if ruta.startswith("/api/ajustes"):
-            return self._json(*ajustes_key.atender_post(self.app, ruta, datos))
-        if ruta == "/api/chats":
-            return self._crear_chat(datos)
-        borrador = BORRADOR_RE.match(ruta)
-        if borrador is not None:
-            return self._borrador(borrador.group(1), datos)
-        if ruta.startswith("/api/chats/"):
-            chat_id, accion = self._partes(ruta)
-            if accion is None:
-                return self._error(404, "ruta no encontrada")
-            return self._accion_chat(chat_id, accion, datos)
-        return self._error(404, "ruta no encontrada")
+    def _handle_post(self):
+        if not self._valid_host():
+            return self._error(403, ErrorCode.HOST_NOT_ALLOWED, "host not allowed")
+        path = urlparse(self.path).path
+        if not path.startswith("/api/"):
+            return self._not_found()
+        if not self._valid_token():
+            return self._error(403, ErrorCode.INVALID_TOKEN, "invalid token")
+        data = self._body()
+        if path.startswith("/api/settings"):
+            return self._json(*settings_key.handle_post(self.app, path, data))
+        if path == "/api/chats":
+            return self._create_chat(data)
+        draft = DRAFT_RE.match(path)
+        if draft is not None:
+            return self._draft(draft.group(1), data)
+        if path.startswith("/api/chats/"):
+            chat_id, action = self._parts(path)
+            if action is None:
+                return self._not_found()
+            return self._chat_action(chat_id, action, data)
+        return self._not_found()
 
-    def _nuevo_chat(self, datos: dict, mode: str):
-        """Chat nuevo en memoria (sin guardar). Un chat api sin titulo
-        queda con el provisional y `title_auto` (titulo automatico al
-        primer envio, titulo.py)."""
-        terms = datos.get("terms")
+    def _new_chat(self, data: dict, mode: str):
+        """New chat in memory (not saved). An api chat without a title
+        keeps the provisional one and `title_auto` (automatic title on
+        the first send, auto_title.py)."""
+        terms = data.get("terms")
         if terms is not None and not isinstance(terms, list):
-            raise InvalidRequest(400, "terminos invalidos")
-        # Perfil desconocido: ChatError de store.create (400).
-        perfil = datos.get("perfil")
-        titulo = str(datos.get("title") or "").strip()
-        auto = not titulo and mode == "api"
+            raise InvalidRequest(400, ErrorCode.INVALID_TERMS, "invalid terms")
+        # Unknown profile: ChatError from store.create (400).
+        profile = data.get("profile")
+        title = str(data.get("title") or "").strip()
+        auto = not title and mode == "api"
         chat = self.app.store.create(
-            TITULO_NUEVO if auto else titulo,
-            str(datos.get("goal") or ""),
+            NEW_CHAT_TITLE if auto else title,
+            str(data.get("goal") or ""),
             mode,
             [str(t) for t in (terms or [])],
-            None if perfil is None else str(perfil),
+            None if profile is None else str(profile),
         )
         chat.title_auto = auto
         return chat
 
-    def _crear_chat(self, datos: dict) -> None:
-        mode = str(datos.get("mode") or "api")
-        if mode not in ("carpeta", "api"):
-            raise InvalidRequest(400, "modo de chat invalido")
-        chat = self._nuevo_chat(datos, mode)
+    def _create_chat(self, data: dict) -> None:
+        mode = str(data.get("mode") or "api")
+        if mode not in ("folder", "api"):
+            raise InvalidRequest(400, ErrorCode.INVALID_CHAT_MODE, "invalid chat mode")
+        chat = self._new_chat(data, mode)
         self.app.store.save(chat)
         self._json(200, chat_view(chat, self.app.config))
 
-    def _borrador(self, accion: str, datos: dict) -> None:
-        """Revisar o enviar sobre el chat en borrador de la pagina. El
-        chat se arma en memoria con el perfil y los terminos del cuerpo
-        (titulo provisional y automatico); Revisar nunca lo guarda y
-        Enviar lo guarda solo si el envio sale bien (send_turn_api guarda
-        al final). Si falla, no queda nada en disco."""
-        datos = dict(datos)
-        datos.pop("title", None)
-        datos.pop("goal", None)
-        chat = self._nuevo_chat(datos, "api")
-        if accion == "previsualizar":
-            return self._previsualizar(chat, datos)
-        with self.app.candado(chat.id):
-            return self._enviar(chat, datos, "enviar")
+    def _draft(self, action: str, data: dict) -> None:
+        """Preview or send on the page draft chat. The chat is built in
+        memory with the profile and the terms of the body (provisional
+        and automatic title); Preview never saves it and Send saves it
+        only if the send goes well (send_turn_api saves at the end). If it
+        fails, nothing is left on disk."""
+        data = dict(data)
+        data.pop("title", None)
+        data.pop("goal", None)
+        chat = self._new_chat(data, "api")
+        if action == "preview":
+            return self._preview(chat, data)
+        with self.app.lock(chat.id):
+            return self._send(chat, data, "send")
 
-    def _titulo(self, chat_id: str) -> dict:
-        """Vista minima para el sondeo del titulo automatico."""
+    def _title(self, chat_id: str) -> dict:
+        """Minimal view for the automatic title polling."""
         chat = self.app.store.load(chat_id)
         return {"id": chat.id, "title": chat.title, "title_auto": bool(chat.title_auto)}
 
-    def _accion_chat(self, chat_id: str, accion: str, datos: dict) -> None:
-        accion = ALIAS_ACCIONES.get(accion, accion)
-        if accion == "editar":
-            # Bajo el lock: no lo pisa un envio en curso ni el titulo
-            # automatico (titulo.py), que solo escribe si title_auto sigue.
-            with self.app.candado(chat_id):
-                return self._editar(self.app.store.load(chat_id), datos)
-        if accion in ("enviar", "reconstruir", "nuevo-resuelto"):
-            # Un envio api tarda: se serializa por chat y se relee dentro.
-            # Bautizar un NEW_ cambia el mapa: tambien espera al envio en
-            # curso para que su guardado no lo pise.
-            with self.app.candado(chat_id):
+    def _chat_action(self, chat_id: str, action: str, data: dict) -> None:
+        if action == "edit":
+            # Under the lock: it does not overwrite a send in progress or
+            # the automatic title (auto_title.py), which only writes if
+            # title_auto is still set.
+            with self.app.lock(chat_id):
+                return self._edit(self.app.store.load(chat_id), data)
+        if action in ("send", "rebuild", "resolve-new"):
+            # An api send takes a while: it is serialized per chat and
+            # reloaded inside. Naming a NEW_ changes the map: it also waits
+            # for the send in progress so that its save does not overwrite it.
+            with self.app.lock(chat_id):
                 chat = self.app.store.load(chat_id)
-                self._exigir_activo(chat, accion)
-                if accion == "nuevo-resuelto":
-                    return self._nuevo_resuelto(chat, datos)
-                return self._enviar(chat, datos, accion)
+                self._require_active(chat, action)
+                if action == "resolve-new":
+                    return self._resolve_new(chat, data)
+                return self._send(chat, data, action)
         chat = self.app.store.load(chat_id)
-        self._exigir_activo(chat, accion)
-        if accion == "previsualizar":
-            return self._previsualizar(chat, datos)
-        if accion == "recoger":
-            return self._recoger(chat)
-        if accion in ("archivar", "desarchivar"):
-            return self._archivar(chat, accion == "archivar")
-        return self._error(404, "ruta no encontrada")
+        self._require_active(chat, action)
+        if action == "preview":
+            return self._preview(chat, data)
+        if action == "collect":
+            return self._collect(chat)
+        if action in ("archive", "unarchive"):
+            return self._archive(chat, action == "archive")
+        return self._not_found()
 
-    def _editar(self, chat, datos: dict) -> None:
-        """Nombre y objetivo. Cambiar el nombre a mano cancela el titulo
-        automatico pendiente."""
-        titulo = str(datos.get("title") or "")
-        if titulo != chat.title:
+    def _edit(self, chat, data: dict) -> None:
+        """Name and goal. Changing the name by hand cancels the pending
+        automatic title."""
+        title = str(data.get("title") or "")
+        if title != chat.title:
             chat.title_auto = False
-        chat.title = titulo
-        chat.goal = str(datos.get("goal") or "")
+        chat.title = title
+        chat.goal = str(data.get("goal") or "")
         self.app.store.save(chat)
         return self._json(200, chat_view(chat, self.app.config))
 
     @staticmethod
-    def _exigir_activo(chat, accion: str) -> None:
-        """Un chat archivado es solo lectura: 400 al escribir en el."""
-        if accion in ACCIONES_ESCRITURA and chat.archived:
-            raise InvalidRequest(400, ARCHIVED_MESSAGE)
+    def _require_active(chat, action: str) -> None:
+        """An archived chat is read-only: 400 when writing to it."""
+        if action in WRITE_ACTIONS and chat.archived:
+            raise archived_error()
 
-    def _archivar(self, chat, archivar: bool) -> None:
-        """Archivar no cuenta como actividad; desarchivar si (asi el
-        mantenimiento no lo vuelve a archivar al instante)."""
-        if archivar:
+    def _archive(self, chat, archive: bool) -> None:
+        """Archiving does not count as activity; unarchiving does (so
+        maintenance does not archive it again right away)."""
+        if archive:
             if not chat.archived:
                 chat.archive()
                 self.app.store.save(chat, touch=False)
@@ -582,133 +587,139 @@ class RequestHandler(BaseHTTPRequestHandler):
             200, {"ok": True, "status": chat.status, "archived_at": chat.archived_at}
         )
 
-    def _previsualizar(self, chat, datos: dict) -> None:
+    def _preview(self, chat, data: dict) -> None:
         if chat.mode == "api":
-            resultado = preview_turn_api(
+            result = preview_turn_api(
                 chat,
-                str(datos.get("message") or ""),
-                self._fragmentos(datos),
+                str(data.get("message") or ""),
+                self._fragments(data),
                 Options(),
-                rebuild=bool(datos.get("rebuild")),
+                rebuild=bool(data.get("rebuild")),
             )
-            return self._json(200, api_preview_view(resultado))
-        resultado = preview_turn(
+            return self._json(200, api_preview_view(result))
+        result = preview_turn(
             chat,
-            str(datos.get("message") or ""),
-            self._fragmentos(datos),
+            str(data.get("message") or ""),
+            self._fragments(data),
             Options(),
             self.app.workspace_root,
             config=self.app.config,
         )
-        self._json(200, preview_view(resultado))
+        self._json(200, preview_view(result))
 
-    def _enviar_api(self, chat, datos: dict, accion: str, al_avanzar=None):
-        """Envio api; en el primer envio de un chat con titulo automatico
-        pendiente, pide tambien el titulo en paralelo (titulo.py)."""
-        titulo = None
-        if accion == "enviar" and chat.title_auto and not chat.turns:
-            titulo = AutoTitle(self.app.store, self.app.candado(chat.id), chat.id)
+    def _send_api(self, chat, data: dict, action: str, on_progress=None):
+        """Api send; on the first send of a chat with a pending automatic
+        title, it also requests the title in parallel (auto_title.py)."""
+        title = None
+        if action == "send" and chat.title_auto and not chat.turns:
+            title = AutoTitle(self.app.store, self.app.lock(chat.id), chat.id)
         ok = False
         try:
-            resultado = self._send_turn(chat, datos, accion, al_avanzar, titulo)
-            ok = resultado.ok
+            result = self._send_turn(chat, data, action, on_progress, title)
+            ok = result.ok
         finally:
-            if titulo is not None:
-                titulo.terminar(ok)
-        return resultado
+            if title is not None:
+                title.finish(ok)
+        return result
 
-    def _send_turn(self, chat, datos, accion, al_avanzar, titulo):
+    def _send_turn(self, chat, data, action, on_progress, title):
         return send_turn_api(
             chat,
-            str(datos.get("message") or ""),
-            self._fragmentos(datos),
+            str(data.get("message") or ""),
+            self._fragments(data),
             Options(),
             self.app.config,
             self.app.home,
-            proveedor=str(datos.get("proveedor") or "") or None,
-            modelo=str(datos.get("modelo") or "") or None,
-            force=bool(datos.get("force")),
-            rebuild=accion == "reconstruir",
+            provider=str(data.get("provider") or "") or None,
+            model=str(data.get("model") or "") or None,
+            force=bool(data.get("force")),
+            rebuild=action == "rebuild",
             store=self.app.store,
-            resumen=accion == "reconstruir" and datos.get("resumen") is True,
-            al_avanzar=al_avanzar,
-            titulo=titulo,
+            summary=action == "rebuild" and data.get("summary") is True,
+            on_progress=on_progress,
+            title=title,
         )
 
-    def _pide_en_vivo(self) -> bool:
-        """?stream=1 en /enviar o /reconstruir: respuesta NDJSON en vivo."""
+    def _wants_live(self) -> bool:
+        """?stream=1 on /send or /rebuild: live NDJSON response."""
         return "stream=1" in (urlparse(self.path).query or "").split("&")
 
-    def _enviar_en_vivo(self, chat, datos: dict, accion: str) -> None:
-        """Envio api en vivo (application/x-ndjson, un JSON por linea):
-        eventos razonamiento y texto ({"mas"} o {"todo"}, ya restaurados)
-        mientras el modelo responde, y al final fin con el mismo JSON que
-        devuelve /enviar (resultado) o error. Un error antes del primer
-        evento sale como siempre (JSON con su codigo HTTP). Si la pagina
-        se desconecta, el envio sigue y se guarda igual que sin streaming.
+    def _send_live(self, chat, data: dict, action: str) -> None:
+        """Live api send (application/x-ndjson, one JSON per line):
+        reasoning and text events ({"append"} or {"full"}, already
+        restored) while the model answers, and at the end done with the
+        same JSON that /send returns (result) or error. An error before
+        the first event comes out as usual (JSON with its HTTP status). If
+        the page disconnects, the send continues and is saved just like
+        without streaming.
         """
-        flujo = LiveStreamWriter(self)
+        stream = LiveStreamWriter(self)
         try:
-            resultado = self._enviar_api(chat, datos, accion, al_avanzar=flujo.evento)
-        except ChatError as error:
-            if not flujo.iniciado:
+            result = self._send_api(chat, data, action, on_progress=stream.event)
+        except AppError as error:
+            if not stream.started:
                 raise
-            return flujo.escribir({"evento": "error", "error": str(error)})
+            return stream.write({"event": "error", "error": error.payload()})
         except Exception:
-            if not flujo.iniciado:
+            if not stream.started:
                 raise
-            return flujo.escribir({"evento": "error", "error": "error interno"})
-        flujo.escribir({"evento": "fin", "resultado": _vista_envio(chat, resultado)})
+            return stream.write({
+                "event": "error",
+                "error": error_payload(ErrorCode.INTERNAL_ERROR, "internal error"),
+            })
+        stream.write({"event": "done", "result": _send_view(chat, result)})
 
-    def _enviar(self, chat, datos: dict, accion: str = "enviar") -> None:
+    def _send(self, chat, data: dict, action: str = "send") -> None:
         if chat.mode == "api":
-            if self._pide_en_vivo():
-                return self._enviar_en_vivo(chat, datos, accion)
-            return self._json(200, _vista_envio(chat, self._enviar_api(chat, datos, accion)))
-        if accion == "reconstruir":
-            return self._error(400, "recrear contexto solo funciona en chats api")
-        resultado = send_turn(
+            if self._wants_live():
+                return self._send_live(chat, data, action)
+            return self._json(200, _send_view(chat, self._send_api(chat, data, action)))
+        if action == "rebuild":
+            return self._error(
+                400, ErrorCode.REBUILD_API_ONLY, "rebuild context only works in api chats")
+        result = send_turn(
             chat,
-            str(datos.get("message") or ""),
-            self._fragmentos(datos),
+            str(data.get("message") or ""),
+            self._fragments(data),
             Options(),
             self.app.workspace_root,
-            force=bool(datos.get("force")),
-            resolutions=datos.get("resolutions") or None,
+            force=bool(data.get("force")),
+            resolutions=data.get("resolutions") or None,
             config=self.app.config,
             store=self.app.store,
         )
-        self._json(200, send_result_view(resultado))
+        self._json(200, send_result_view(result))
 
-    def _recoger(self, chat) -> None:
-        if chat.mode != "carpeta":
-            return self._error(400, "recoger solo funciona en modo carpeta")
-        resultado = collect_changes(chat, self.app.config, self.app.store)
-        self._json(200, collect_view(resultado))
+    def _collect(self, chat) -> None:
+        if chat.mode != "folder":
+            return self._error(
+                400, ErrorCode.COLLECT_FOLDER_ONLY, "collect only works in folder mode")
+        result = collect_changes(chat, self.app.config, self.app.store)
+        self._json(200, collect_view(result))
 
-    def _nuevo_resuelto(self, chat, datos: dict) -> None:
-        """Sin real_name: ignorar el NEW_ (resolved_new). Con real_name:
-        bautizarlo con su nombre real en el mapa del chat (bautizo.py)."""
-        nombre = str(datos.get("name") or "").strip()
-        if not nombre or "/" in nombre or "\\" in nombre or ".." in nombre:
-            raise InvalidRequest(400, "nombre invalido")
-        if "real_name" in datos:
-            real = bautizar(chat, nombre, str(datos.get("real_name") or ""))
+    def _resolve_new(self, chat, data: dict) -> None:
+        """Without real_name: ignore the NEW_ (resolved_new). With real_name:
+        name it with its real name in the chat map (naming.py)."""
+        name = str(data.get("name") or "").strip()
+        if not name or "/" in name or "\\" in name or ".." in name:
+            raise InvalidRequest(400, ErrorCode.INVALID_NAME, "invalid name")
+        if "real_name" in data:
+            real = name_new(chat, name, str(data.get("real_name") or ""))
             self.app.store.save(chat)
             return self._json(200, {"ok": True, "real_name": real})
-        if nombre not in chat.resolved_new:
-            chat.resolved_new.append(nombre)
+        if name not in chat.resolved_new:
+            chat.resolved_new.append(name)
         self.app.store.save(chat)
         self._json(200, {"ok": True})
 
     @staticmethod
-    def _fragmentos(datos: dict) -> list:
-        """Fragment desde el JSON de la pagina (10, seccion 4)."""
-        fragmentos = []
-        for item in datos.get("fragments") or []:
+    def _fragments(data: dict) -> list:
+        """Fragment list from the page JSON."""
+        fragments = []
+        for item in data.get("fragments") or []:
             if not isinstance(item, dict):
-                raise InvalidRequest(400, "fragmento invalido")
-            fragmentos.append(
+                raise InvalidRequest(400, ErrorCode.INVALID_FRAGMENT, "invalid fragment")
+            fragments.append(
                 Fragment(
                     filename=str(item.get("filename") or ""),
                     code=str(item.get("code") or ""),
@@ -716,7 +727,7 @@ class RequestHandler(BaseHTTPRequestHandler):
                     mode=str(item.get("mode") or "auto"),
                 )
             )
-        return fragmentos
+        return fragments
 
     # ------------------------------------------------------------------
     # DELETE
@@ -724,85 +735,82 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         try:
-            self._atender_delete()
-        except InvalidRequest as error:
-            self._error(error.codigo, error.mensaje)
-        except ChatError as error:
-            self._error(400, str(error))
+            self._handle_delete()
+        except AppError as error:
+            self._app_error(error)
         except Exception:
-            self._error(400, "error interno")
+            self._error(400, ErrorCode.INTERNAL_ERROR, "internal error")
 
-    def _atender_delete(self):
-        if not self._host_valido():
-            return self._error(403, "host no permitido")
-        ruta = urlparse(self.path).path
-        if not ruta.startswith(("/api/chats/", "/api/ajustes/")):
-            return self._error(404, "ruta no encontrada")
-        if not self._token_valido():
-            return self._error(403, "token invalido")
-        if ruta.startswith("/api/ajustes/"):
-            return self._json(*ajustes_key.atender_delete(self.app, ruta))
-        chat_id, accion = self._partes(ruta)
-        if accion is not None:
-            return self._error(404, "ruta no encontrada")
-        avisos = self.app.store.delete(chat_id)
-        self._json(200, {"ok": True, "avisos": avisos})
-
-
-def _vista_envio(chat, resultado) -> dict:
-    """Resultado de un envio api con el id del chat si salio bien (un
-    borrador recien creado lo necesita para abrirse)."""
-    vista = api_result_view(resultado)
-    vista["chat_id"] = chat.id if resultado.ok else None
-    return vista
+    def _handle_delete(self):
+        if not self._valid_host():
+            return self._error(403, ErrorCode.HOST_NOT_ALLOWED, "host not allowed")
+        path = urlparse(self.path).path
+        if not path.startswith(("/api/chats/", "/api/settings/")):
+            return self._not_found()
+        if not self._valid_token():
+            return self._error(403, ErrorCode.INVALID_TOKEN, "invalid token")
+        if path.startswith("/api/settings/"):
+            return self._json(*settings_key.handle_delete(self.app, path))
+        chat_id, action = self._parts(path)
+        if action is not None:
+            return self._not_found()
+        warnings = self.app.store.delete(chat_id)
+        self._json(200, {"ok": True, "warnings": warnings})
 
 
-def lanzar_servidor(puerto=None, abrir: bool = False) -> int:
-    """Arranca el servidor en 127.0.0.1 (06, seccion 2).
+def _send_view(chat, result) -> dict:
+    """Result of an api send with the chat id if it went well (a freshly
+    created draft needs it to open)."""
+    view = api_result_view(result)
+    view["chat_id"] = chat.id if result.ok else None
+    return view
 
-    Ejecuta check_paths y el mantenimiento de chats (archivar y borrar;
-    mientras corre, se repite al listar chats, como mucho una vez por
-    hora); imprime solo la URL y
-    la ruta de workspace_root. Devuelve 1 ante configuracion invalida o
-    puerto ocupado.
+
+def launch_server(port=None, open_browser: bool = False) -> int:
+    """Starts the server on 127.0.0.1.
+
+    Runs check_paths and the chat maintenance (archive and delete; while
+    it runs, it repeats when listing chats, at most once an hour); prints
+    only the URL and the workspace_root path. Returns 1 on invalid
+    configuration or busy port.
     """
     home = default_home()
     config = load_config(home)
-    if puerto is None:
+    if port is None:
         try:
-            puerto = int(config.get("port"))
+            port = int(config.get("port"))
         except (TypeError, ValueError):
-            puerto = DEFAULT_PORT
+            port = DEFAULT_PORT
     workspace_root = str(config.get("workspace_root") or default_workspace_root())
     try:
-        avisos = check_paths(home, workspace_root, config.get("ai_root"))
+        warnings = check_paths(home, workspace_root, config.get("ai_root"))
     except ChatError as error:
-        print("error de carpetas: %s" % error)
+        print("folder error: %s" % error)
         return 1
-    for aviso in avisos:
-        print(aviso)
+    for warning in warnings:
+        print(warning)
     store = ChatStore(home)
-    archivar, borrar = maintenance_days(config)
+    archive, delete = maintenance_days(config)
     try:
-        store.maintain(archivar, borrar)
+        store.maintain(archive, delete)
     except (ChatError, OSError):
         pass
     try:
-        servidor = crear_servidor(home, config, puerto)
+        server = create_server(home, config, port)
     except OSError:
-        print("puerto ocupado: %d" % puerto)
+        print("port in use: %d" % port)
         return 1
-    url = "http://127.0.0.1:%d/" % servidor.server_address[1]
+    url = "http://127.0.0.1:%d/" % server.server_address[1]
     print(url)
-    print("workspace_root: %s" % servidor.app.config.get("workspace_root"))
-    if abrir:
+    print("workspace_root: %s" % server.app.config.get("workspace_root"))
+    if open_browser:
         import webbrowser
 
         webbrowser.open(url)
     try:
-        servidor.serve_forever()
+        server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        servidor.server_close()
+        server.server_close()
     return 0

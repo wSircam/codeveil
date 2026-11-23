@@ -1,0 +1,269 @@
+"""Automatic title of a new chat (auto_title.py).
+
+Fake provider of test_api: the title request is recognized by its system
+message (templates/title_api.md) and answered with a title in aliases;
+the main call takes a little while to check that the title is requested
+in parallel.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import threading
+import time
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from test_api import (  # noqa: E402
+    AI_RESPONSE, CODE, MESSAGE, REAL_NAMES, BaseApi, FakeProvider, config_for,
+)
+from test_api_server import INPUT_DOC, BaseServerApi  # noqa: E402
+
+from codeveil import auto_title as title_module  # noqa: E402
+from codeveil.api import send_turn_api  # noqa: E402
+from codeveil.errors import ErrorCode  # noqa: E402
+from codeveil.folder_mode import Fragment  # noqa: E402
+from codeveil.auto_title import MAX_TITLE, AutoTitle, clean_title  # noqa: E402
+from codeveil.views import chat_view  # noqa: E402
+
+TITLE_START = "Write a short title"
+
+
+def is_title(body) -> bool:
+    if "system" in body:
+        return str(body["system"]).startswith(TITLE_START)
+    return str(body["messages"][0]["content"]).startswith(TITLE_START)
+
+
+class FakeTitleProvider(FakeProvider):
+    """Answers the title or the response depending on the request; the
+    main call takes `main_delay` seconds."""
+
+    def __init__(self, title='"Filter by age in `fn1`."', title_mode="ok",
+                 title_usage=None, main_delay=0.4, **kwargs):
+        super().__init__(**kwargs)
+        self.title, self.title_mode, self.title_usage = title, title_mode, title_usage
+        self.main_delay = main_delay
+        self.local = threading.local()
+        self.arrivals = []
+
+    def stream(self, body):
+        title = is_title(body)
+        self.local.title = title
+        self.arrivals.append(("title" if title else "main", time.monotonic()))
+        if not title and self.main_delay:
+            time.sleep(self.main_delay)
+        return None
+
+    def response(self):
+        if not getattr(self.local, "title", False):
+            return super().response()
+        if self.title_mode == "500":
+            return 500, {"error": "failure"}
+        if self.kind == "anthropic":
+            return 200, {"content": [{"type": "text", "text": self.title}]}
+        data = {"choices": [{"message": {"role": "assistant", "content": self.title}}]}
+        if self.title_usage:
+            data["usage"] = self.title_usage
+        return 200, data
+
+    def title_requests(self):
+        return [r for r in self.received if is_title(r["body"])]
+
+
+class BaseTitle(BaseApi):
+    def setUp(self):
+        super().setUp()
+        self.chat.title = "New chat"
+        self.chat.title_auto = True
+        self.store.save(self.chat)
+        self.lock = threading.Lock()
+
+    def fake(self, **kwargs):
+        fake = FakeTitleProvider(kind=kwargs.pop("kind", self.kind), **kwargs)
+        self.addCleanup(fake.close)
+        return fake
+
+    def send_with_title(self, fake, message=MESSAGE, force=False, finish=True):
+        title = AutoTitle(self.store, self.lock, self.chat.id)
+        result = send_turn_api(
+            self.chat, message, [Fragment("PetRepository.kt", CODE)], None,
+            config_for(fake), self.home, force=force, store=self.store, title=title,
+        )
+        if finish:
+            title.finish(result.ok)
+            title.wait(10)
+        return result, title
+
+
+class TestAutoTitle(BaseTitle):
+    def test_requested_in_parallel_and_restored(self):
+        fake = self.fake()
+        result, title = self.send_with_title(fake)
+        self.assertTrue(result.ok, result.error)
+        arrivals = dict(fake.arrivals)
+        # The title arrived while the main call was still waiting.
+        self.assertLess(arrivals["title"], arrivals["main"] + fake.main_delay)
+        chat = self.store.load(self.chat.id)
+        self.assertEqual(chat.title, "Filter by age in findPets")
+        self.assertFalse(chat.title_auto)
+
+    def test_only_obfuscated_message_and_alias_names(self):
+        fake = self.fake()
+        _, title = self.send_with_title(fake)
+        requests = fake.title_requests()
+        self.assertEqual(len(requests), 1)
+        raw = requests[0]["raw"]
+        self.assert_no_real(raw)
+        self.assertIn("`fn1`", raw)
+        self.assertIn("Files: Cls1.kt", raw)
+        # None of the code: neither the class body nor the literal text.
+        user = title.request[1][0]["content"]
+        for piece in ("class Cls1", "fun fn1", "STR_1", "```", "package"):
+            self.assertNotIn(piece, user)
+        self.assertNotIn("class Cls1", raw)
+        self.assertEqual(title.request[1][0]["role"], "user")
+        self.assertNotIn("max_tokens", requests[0]["body"])  # openai: not sent
+
+    def test_does_not_overwrite_a_manual_title(self):
+        fake = self.fake()
+        result, title = self.send_with_title(fake, finish=False)
+        self.assertTrue(result.ok)
+        chat = self.store.load(self.chat.id)
+        chat.title, chat.title_auto = "My title", False
+        self.store.save(chat)
+        title.finish(True)
+        title.wait(10)
+        self.assertEqual(self.store.load(self.chat.id).title, "My title")
+
+    def test_silent_failure(self):
+        for mode, text in (("500", "x"), ("ok", "   \n "), ("ok", '"**"')):
+            with self.subTest(mode=mode, text=text):
+                self.setUp()
+                fake = self.fake(title_mode=mode, title=text)
+                result, _ = self.send_with_title(fake)
+                self.assertTrue(result.ok, result.error)
+                chat = self.store.load(self.chat.id)
+                self.assertEqual(chat.title, "New chat")
+                self.assertFalse(chat.title_auto)
+                self.assertEqual(len(chat.turns), 2)
+
+    def test_failed_send_applies_nothing(self):
+        fake = self.fake(mode="500")
+        result, _ = self.send_with_title(fake)
+        self.assertFalse(result.ok)
+        chat = self.store.load(self.chat.id)
+        self.assertEqual((chat.title, chat.title_auto, chat.turns), ("New chat", True, []))
+
+    def test_forced_leaks_do_not_request_a_title(self):
+        fake = self.fake()
+        result, title = self.send_with_title(
+            fake, message=MESSAGE + " at 192.168.10.20", force=True)
+        self.assertTrue(result.ok, result.error)
+        self.assertTrue(result.report.errors)
+        self.assertIsNone(title.request)
+        self.assertEqual(fake.title_requests(), [])
+        chat = self.store.load(self.chat.id)
+        self.assertEqual(chat.title, "New chat")
+        self.assertFalse(chat.title_auto)
+
+    def test_request_scan_blocks_the_title(self):
+        def with_leak(text, work, message, report, prose):
+            report.errors.append("simulated leak")
+
+        fake = self.fake()
+        with mock.patch.object(title_module, "_scan_written_text", side_effect=with_leak) as scan:
+            result, title = self.send_with_title(fake)
+        self.assertTrue(result.ok)
+        self.assertTrue(scan.called)
+        self.assertIn(TITLE_START, scan.call_args[0][0])
+        self.assertIsNone(title.request)
+        self.assertEqual(fake.title_requests(), [])
+
+    def test_title_tokens_add_to_the_chat(self):
+        fake = self.fake(title_usage={"prompt_tokens": 30, "completion_tokens": 5})
+        self.send_with_title(fake)
+        chat = self.store.load(self.chat.id)
+        self.assertEqual(chat.turns[0].meta["tokens_title"], {"input": 30, "output": 5})
+        # The main response carries no usage: partial total with the title.
+        self.assertEqual(chat_view(chat)["tokens"], {"input": 30, "output": 5, "partial": True})
+
+
+class TestTitleAnthropic(BaseTitle):
+    kind = "anthropic"
+
+    def test_low_max_tokens(self):
+        fake = self.fake()
+        self.send_with_title(fake)
+        request = fake.title_requests()[0]["body"]
+        self.assertEqual(request["max_tokens"], title_module.MAX_TITLE_TOKENS)
+        self.assertNotIn("thinking", request)
+        self.assertEqual(self.store.load(self.chat.id).title, "Filter by age in findPets")
+
+
+class TestClean(unittest.TestCase):
+    def test_cleaning(self):
+        cases = {
+            '"Filter by age"': "Filter by age",
+            "Title: **Fix login**.": "Fix login",
+            "# Review `Cls1`\nsecond line": "Review Cls1",
+            "\n\n- Improve   the   list  \n": "Improve the list",
+            "\u201cFix failure\u201d": "Fix failure",
+            "": "",
+            "  ": "",
+        }
+        for text, expected in cases.items():
+            self.assertEqual(clean_title(text), expected, text)
+
+    def test_cap(self):
+        long_title = clean_title("word " * 30)
+        self.assertLessEqual(len(long_title), MAX_TITLE)
+        self.assertFalse(long_title.endswith(" "))
+        self.assertLessEqual(len(clean_title("x" * 200)), MAX_TITLE)
+
+
+class TestTitleServer(BaseServerApi):
+    """The draft sent by the page gets its title."""
+
+    def wait_for_title(self, chat_id):
+        for _ in range(100):
+            data = self.get("/api/chats/%s/title" % chat_id)
+            if not data["title_auto"]:
+                return data
+            time.sleep(0.05)
+        self.fail("the title did not arrive")
+
+    def test_draft_gets_a_title(self):
+        data = self.post("/api/chats/new/send", dict(INPUT_DOC))
+        self.assertTrue(data["ok"], data)
+        title = self.wait_for_title(data["chat_id"])
+        # The fake provider also answers AI_RESPONSE to the title request:
+        # it is cleaned to its first line, restored and capped.
+        expected = clean_title(AI_RESPONSE.split("\n")[0].replace("fn1", "findPets")
+                               .replace("Cls1", "PetRepository"))
+        self.assertEqual(title["title"], expected)
+        chat = self.get("/api/chats/" + data["chat_id"])
+        self.assertEqual(chat["title"], title["title"])
+        self.assertFalse(chat["title_auto"])
+        for name in REAL_NAMES:
+            self.assertNotIn(name, self.fake.received[0]["raw"] + self.fake.received[1]["raw"])
+
+    def test_edit_turns_off_the_automatic_title(self):
+        chat = self.post("/api/chats", {"mode": "api"})
+        self.assertEqual((chat["title"], chat["title_auto"]), ("New chat", True))
+        # Saving without changing the name (only the goal) does not turn it off.
+        chat = self.post("/api/chats/%s/edit" % chat["id"], {"title": "New chat", "goal": "g"})
+        self.assertTrue(chat["title_auto"])
+        chat = self.post("/api/chats/%s/edit" % chat["id"], {"title": "Mine", "goal": "g"})
+        self.assertFalse(chat["title_auto"])
+        # With a manual title, the first send does not request a title.
+        self.post("/api/chats/%s/send" % chat["id"], dict(INPUT_DOC))
+        self.assertEqual(len(self.fake.received), 1)
+        self.assertEqual(self.get("/api/chats/%s/title" % chat["id"])["title"], "Mine")
+
+
+if __name__ == "__main__":
+    unittest.main()

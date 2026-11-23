@@ -16,12 +16,12 @@ from unittest import mock
 
 from codeveil import languages
 from codeveil.api import preview_turn_api
-from codeveil.carpeta import Fragment
+from codeveil.folder_mode import Fragment
 from codeveil.chats import ChatStore, Turn
 from codeveil.mapping import Mapping
 from codeveil.obfuscate import Block, InputDoc, obfuscate
 from codeveil.report import check_roundtrip, network_findings
-from codeveil.respuesta import nuevos_en_respuestas, restaurar
+from codeveil.response import new_in_responses, restore_response
 from codeveil.restore import restore_code, restore_filename
 from codeveil.textproc import Options
 
@@ -102,7 +102,7 @@ class Layout(unittest.TestCase):
         self.assertRegex(self.xml, r'app:res_attr_\d+="@color/res_color_\d+"')
         self.assertRegex(self.xml, r'android:onClick="fn\d+"')
         self.assertNotIn("Cart screen", self.xml)
-        self.assertRegex(self.xml, r"<!--@ia the Cls\d+ shows")
+        self.assertRegex(self.xml, r"<!--@ai the Cls\d+ shows")
 
     def test_file_name_and_restoration(self):
         name = self.res.doc.blocks[0].filename
@@ -179,9 +179,9 @@ class Consistency(unittest.TestCase):
             fragments = [Fragment(n, _read(n)) for n in ("activity_cart.xml", "CartActivity.kt")]
             preview = preview_turn_api(chat, "make tv_stock_notice show up", fragments)
         self.assertTrue(preview.ok, preview.error)
-        self.assertIn("res_layout_1.xml", preview.texto)
-        self.assertNotIn("tv_stock_notice", preview.texto)
-        self.assertIn("http://schemas.android.com/apk/res/android", preview.texto)
+        self.assertIn("res_layout_1.xml", preview.text)
+        self.assertNotIn("tv_stock_notice", preview.text)
+        self.assertIn("http://schemas.android.com/apk/res/android", preview.text)
 
     def test_two_submissions_of_the_same_chat(self):
         first = _obfuscate(["activity_cart.xml"])
@@ -223,8 +223,8 @@ class Answer(unittest.TestCase):
             " app:layout_constraintTop_toBottomOf=\"@id/%s\" android:text=\"STR_1\"/>\n```\n"
             "```kotlin\nbinding.NEWTvNotice.visibility = View.GONE\nval x = R.id.NEW_tv_notice\n```"
         ) % name_id
-        restored = restaurar(text, res.mapping)
-        xml, kotlin = (s["code"] for s in restored["segmentos"] if s["tipo"] == "codigo")
+        restored = restore_response(text, res.mapping)
+        xml, kotlin = (s["code"] for s in restored["segments"] if s["type"] == "code")
         self.assertIn('@+id/NEW_tv_notice" app:layout_constraintTop_toBottomOf="@id/tv_pet_name"', xml)
         self.assertIn('android:text="Few units left"', xml)
         self.assertIn("binding.NEWTvNotice.visibility", kotlin)
@@ -234,8 +234,8 @@ class Answer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             chat = ChatStore(home).create("cart", "notices", "api", [])
             chat.mapping = res.mapping
-            chat.turns.append(Turn(n=1, role="respuesta", text=text, at="2026-11-20T12:00:00"))
-            self.assertIn("NEW_tv_notice", nuevos_en_respuestas(chat))
+            chat.turns.append(Turn(n=1, role="response", text=text, at="2026-11-20T12:00:00"))
+            self.assertIn("NEW_tv_notice", new_in_responses(chat))
 
     def test_unknown_aliases(self):
         res = _obfuscate(["activity_cart.xml"])
@@ -243,7 +243,7 @@ class Answer(unittest.TestCase):
         self.assertEqual(kotlin.unknown_aliases, ["res_id_99", "resId98"])
         xml = restore_code('<a b="@id/res_id_97"/>', res.mapping, XML)
         self.assertEqual(xml.unknown_aliases, ["res_id_97"])
-        incomplete = restore_code("<a>\n    <!-- resto igual -->\n</a>", res.mapping, XML)
+        incomplete = restore_code("<a>\n    <!-- rest unchanged -->\n</a>", res.mapping, XML)
         self.assertEqual(incomplete.warnings,
                          ["incomplete code (line 2): omitted code comment"])
 
@@ -259,7 +259,7 @@ class Leaks(unittest.TestCase):
 
     def test_own_url_in_xml(self):
         xml = ('<a xmlns:p="http://schemas.android.com/apk/res/com.petland">\n'
-               '<!--@ia see https://petland.example.com -->\n</a>')
+               '<!--@ai see https://petland.example.com -->\n</a>')
         res = obfuscate(InputDoc("", [Block("a.xml", xml)]), Options())
         self.assertNotIn("petland", res.doc.blocks[0].code.split("<!--")[0])
         self.assertIn("leak: URL in the output", res.report.errors)

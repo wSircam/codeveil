@@ -46,7 +46,7 @@ class Language:
     import_by_allowlist: bool
     # Keywords that may sit between import and the path (import struct X.Y).
     import_kinds: frozenset
-    # Line and block comment syntax (for the //@ia marker).
+    # Line and block comment syntax (for the //@ai marker).
     line_comment: str
     block_comment: tuple
     # Interpolation inside a string body (counted in the report).
@@ -172,7 +172,7 @@ def string_body(literal: str) -> str:
 def for_config() -> list:
     """List for /api/config: [{id, extensions}]."""
     return [
-        {"id": language.id, "extensiones": list(language.extensions)}
+        {"id": language.id, "extensions": list(language.extensions)}
         for language in _REGISTRY.values()
     ]
 

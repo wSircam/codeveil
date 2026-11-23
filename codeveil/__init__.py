@@ -1,3 +1,3 @@
-"""Paquete codeveil: ofusca codigo para compartirlo con IA."""
+"""codeveil package: obfuscates code so it can be shared with an AI."""
 
 VERSION = "0.1.0"

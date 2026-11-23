@@ -31,7 +31,7 @@ DUP_MARKER_RE = re.compile(r" #\d+$")
 DUP_SUFFIX_RE = re.compile(r"__\d+$")
 # Comments that reveal incomplete code. The Spanish phrases are what the
 # AI writes when answering in Spanish.
-INCOMPLETE_COMMENTS = frozenset(("...", "resto igual", "existing code", "sin cambios"))
+INCOMPLETE_COMMENTS = frozenset(("...", "rest unchanged", "existing code", "no changes"))
 
 _alias_shape = _alias_parse
 

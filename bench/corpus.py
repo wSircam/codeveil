@@ -1,8 +1,8 @@
-"""Corpus Kotlin ficticio y reproducible para medir rendimiento.
+"""Fictional and reproducible Kotlin corpus to measure performance.
 
-Genera N archivos con una semilla fija: dominio inventado (tienda de
-mascotas), pocos nombres unicos repetidos muchas veces, mas nombres de
-libreria que la allowlist deja sin ofuscar. No usa codigo real.
+Generates N files with a fixed seed: an invented domain (pet shop), few
+unique names repeated many times, plus library names that the allowlist
+leaves unobfuscated. It uses no real code.
 """
 
 from __future__ import annotations
@@ -10,82 +10,82 @@ from __future__ import annotations
 import random
 
 BASES = (
-    "Mascota", "Raza", "Dueno", "Cita", "Vacuna", "Tienda", "Pedido", "Factura",
-    "Cliente", "Alimento", "Juguete", "Jaula", "Collar", "Veterinario", "Turno",
-    "Receta", "Peso", "Edad", "Historial", "Reporte",
+    "Pet", "Breed", "Owner", "Appointment", "Vaccine", "Shop", "Order", "Invoice",
+    "Customer", "Food", "Toy", "Cage", "Collar", "Vet", "Shift",
+    "Prescription", "Weight", "Age", "History", "Report",
 )
-PARTES = (
-    "Lista", "Buscar", "Guardar", "Borrar", "Cargar", "Validar", "Calcular",
-    "Enviar", "Filtrar", "Ordenar", "Contar", "Mapear", "Abrir", "Cerrar",
-    "Medir", "Pesar", "Vender", "Reservar",
+PARTS = (
+    "List", "Search", "Save", "Delete", "Load", "Validate", "Calculate",
+    "Send", "Filter", "Sort", "Count", "Map", "Open", "Close",
+    "Measure", "Weigh", "Sell", "Reserve",
 )
-CAPAS = ("Servicio", "Repositorio", "Modelo", "Vista", "Gestor", "Adaptador")
-LIBRERIA = (
+LAYERS = ("Service", "Repository", "Model", "View", "Manager", "Adapter")
+LIBRARY = (
     "println", "listOf", "mapOf", "String", "Int", "Long", "Boolean", "List",
     "Map", "filter", "map", "forEach", "size", "isEmpty", "toString", "let",
     "also", "apply", "first", "sum",
 )
 
 
-def _nombres(rng, cantidad_cls, cantidad_fn, cantidad_prop):
-    """Tres pools de nombres unicos (clases, funciones, propiedades)."""
-    clases = [base + capa for base in BASES for capa in CAPAS]
-    funs = [parte.lower() + base for parte in PARTES for base in BASES]
-    props = [base[:1].lower() + base[1:] + parte for base in BASES for parte in PARTES]
-    rng.shuffle(clases)
+def _names(rng, class_count, fn_count, prop_count):
+    """Three pools of unique names (classes, functions, properties)."""
+    classes = [base + layer for base in BASES for layer in LAYERS]
+    funs = [part.lower() + base for part in PARTS for base in BASES]
+    props = [base[:1].lower() + base[1:] + part for base in BASES for part in PARTS]
+    rng.shuffle(classes)
     rng.shuffle(funs)
     rng.shuffle(props)
-    return clases[:cantidad_cls], funs[:cantidad_fn], props[:cantidad_prop]
+    return classes[:class_count], funs[:fn_count], props[:prop_count]
 
 
-def _linea_cuerpo(rng, funs, props, clases) -> str:
-    """Una linea de cuerpo de funcion con nombres del pool y de libreria."""
+def _body_line(rng, funs, props, classes) -> str:
+    """A function body line with names from the pool and from the library."""
     prop = rng.choice(props)
     fun = rng.choice(funs)
-    cls = rng.choice(clases)
-    lib = rng.choice(LIBRERIA)
-    numero = rng.randint(1, 99)
-    plantillas = (
-        "val %s = %s(%s.%s(), %d)" % (prop, fun, prop, lib, numero),
-        'println(%s.%s() + "%s listo")' % (prop, fun, prop),
+    cls = rng.choice(classes)
+    lib = rng.choice(LIBRARY)
+    number = rng.randint(1, 99)
+    templates = (
+        "val %s = %s(%s.%s(), %d)" % (prop, fun, prop, lib, number),
+        'println(%s.%s() + "%s ready")' % (prop, fun, prop),
         "return %s(%s).%s { it -> %s }" % (cls, prop, lib, fun),
         "if (%s.%s()) %s(%s) else %s()" % (prop, lib, fun, prop, fun),
-        "// nota sobre %s y %s" % (prop, fun),
-        'val %s: %s = %s.%s("clave%d")' % (prop, cls, cls, fun, numero),
+        "// note about %s and %s" % (prop, fun),
+        'val %s: %s = %s.%s("key%d")' % (prop, cls, cls, fun, number),
     )
-    return "        " + rng.choice(plantillas)
+    return "        " + rng.choice(templates)
 
 
-def _clase(rng, nombre, funs, props, clases) -> str:
-    """Una clase con propiedades y funciones."""
-    lineas = ["class %s(private val %s: %s) {" % (
-        nombre, rng.choice(props), rng.choice(clases))]
+def _class(rng, name, funs, props, classes) -> str:
+    """A class with properties and functions."""
+    lines = ["class %s(private val %s: %s) {" % (
+        name, rng.choice(props), rng.choice(classes))]
     for _ in range(4):
-        lineas.append('    val %s: String = "valor%d"' % (
+        lines.append('    val %s: String = "value%d"' % (
             rng.choice(props), rng.randint(1, 50)))
     for _ in range(6):
-        lineas.append("    fun %s(%s: Int): Int {" % (
+        lines.append("    fun %s(%s: Int): Int {" % (
             rng.choice(funs), rng.choice(props)))
         for _ in range(6):
-            lineas.append(_linea_cuerpo(rng, funs, props, clases))
-        lineas.append("        return %d" % rng.randint(0, 9))
-        lineas.append("    }")
-    lineas.append("}")
-    return "\n".join(lineas)
+            lines.append(_body_line(rng, funs, props, classes))
+        lines.append("        return %d" % rng.randint(0, 9))
+        lines.append("    }")
+    lines.append("}")
+    return "\n".join(lines)
 
 
-def generar(archivos=30, bytes_objetivo=350000, simbolos=300, semilla=12345):
-    """Devuelve [(nombre_archivo, codigo)] con tamano total cercano al objetivo."""
-    rng = random.Random(semilla)
-    clases, funs, props = _nombres(rng, simbolos // 6, simbolos // 3, simbolos // 2)
-    por_archivo = bytes_objetivo // archivos
-    resultado = []
-    for numero in range(archivos):
-        nombre = clases[numero % len(clases)]
-        partes = ["package com.tienda.mascotas.modulo%d\n" % (numero % 5)]
-        partes.append("import java.util.Date\n")
-        while sum(len(p) + 1 for p in partes) < por_archivo:
-            clase = clases[rng.randrange(len(clases))]
-            partes.append(_clase(rng, clase, funs, props, clases))
-        resultado.append(("%s%d.kt" % (nombre, numero), "\n".join(partes) + "\n"))
-    return resultado
+def generate(files=30, target_bytes=350000, symbols=300, seed=12345):
+    """Returns [(file_name, code)] with a total size close to the target."""
+    rng = random.Random(seed)
+    classes, funs, props = _names(rng, symbols // 6, symbols // 3, symbols // 2)
+    per_file = target_bytes // files
+    result = []
+    for number in range(files):
+        name = classes[number % len(classes)]
+        parts = ["package com.shop.pets.module%d\n" % (number % 5)]
+        parts.append("import java.util.Date\n")
+        while sum(len(p) + 1 for p in parts) < per_file:
+            cls = classes[rng.randrange(len(classes))]
+            parts.append(_class(rng, cls, funs, props, classes))
+        result.append(("%s%d.kt" % (name, number), "\n".join(parts) + "\n"))
+    return result
