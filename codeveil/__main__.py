@@ -17,13 +17,13 @@ from .checks import check_allowlist
 def build_parser() -> "argparse.ArgumentParser":
     """Construye el parser de argumentos de la CLI con subcomandos."""
     parser = argparse.ArgumentParser(
-        prog="ofuscador",
-        description="Ofusca fragmentos Kotlin para compartirlos con IA.",
+        prog="codeveil",
+        description="Ofusca codigo para compartirlo con IA.",
     )
     parser.add_argument(
         "--version",
         action="version",
-        version="ofuscador " + VERSION,
+        version="codeveil " + VERSION,
     )
     parser.add_argument(
         "--puerto",

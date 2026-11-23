@@ -12,14 +12,14 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from ofuscador.chats import (
+from codeveil.chats import (
     ARCHIVED_MESSAGE,
     MARKER_NAME,
     TIME_FORMAT,
     Chat,
     ChatStore,
 )
-from ofuscador.server import ESTATICOS, INTERVALO_MANTENIMIENTO, WEB_DIR
+from codeveil.server import ESTATICOS, INTERVALO_MANTENIMIENTO, WEB_DIR
 
 from test_chats import build_chat
 from test_server import ENTRADA, ServidorBase

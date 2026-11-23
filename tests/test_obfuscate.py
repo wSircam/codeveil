@@ -7,9 +7,9 @@ import os
 import re
 import unittest
 
-from ofuscador.obfuscate import Block, InputDoc, obfuscate
-from ofuscador.report import check_roundtrip
-from ofuscador.textproc import Options
+from codeveil.obfuscate import Block, InputDoc, obfuscate
+from codeveil.report import check_roundtrip
+from codeveil.textproc import Options
 
 
 def build_doc():

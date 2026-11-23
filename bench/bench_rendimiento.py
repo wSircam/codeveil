@@ -11,10 +11,10 @@ from __future__ import annotations
 import sys
 import time
 
-from ofuscador.obfuscate import Block, InputDoc, obfuscate
-from ofuscador.report import check_roundtrip
-from ofuscador.restore import restore_code
-from ofuscador.textproc import Options
+from codeveil.obfuscate import Block, InputDoc, obfuscate
+from codeveil.report import check_roundtrip
+from codeveil.restore import restore_code
+from codeveil.textproc import Options
 
 from .corpus import generar
 
@@ -59,9 +59,9 @@ def _medir_api(corpus) -> float:
     """Tiempo de preview_turn_api con todo el corpus (flujo de Revisar)."""
     import tempfile
 
-    from ofuscador.api import preview_turn_api
-    from ofuscador.carpeta import Fragment
-    from ofuscador.chats import ChatStore
+    from codeveil.api import preview_turn_api
+    from codeveil.carpeta import Fragment
+    from codeveil.chats import ChatStore
 
     with tempfile.TemporaryDirectory() as home:
         chat = ChatStore(home).create("bench", "revisar buscarMascota", "api", [])

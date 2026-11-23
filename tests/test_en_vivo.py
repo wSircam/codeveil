@@ -26,16 +26,16 @@ from test_api import (  # noqa: E402
 )
 from test_api_servidor import ENTRADA, BaseServidorApi  # noqa: E402
 
-from ofuscador import proveedor as prov  # noqa: E402
-from ofuscador.api import send_turn_api  # noqa: E402
-from ofuscador.carpeta import Fragment  # noqa: E402
-from ofuscador.envivo import EnVivo, prefijo_seguro  # noqa: E402
-from ofuscador.proveedor_stream import (  # noqa: E402
+from codeveil import proveedor as prov  # noqa: E402
+from codeveil.api import send_turn_api  # noqa: E402
+from codeveil.carpeta import Fragment  # noqa: E402
+from codeveil.envivo import EnVivo, prefijo_seguro  # noqa: E402
+from codeveil.proveedor_stream import (  # noqa: E402
     LectorSSE, cerrar_resultado, estado_para, llamar_en_vivo,
 )
-from ofuscador.respuesta import restaurar  # noqa: E402
-from ofuscador.restore import WORD_RE, _alias_tables, restore_prose  # noqa: E402
-from ofuscador.server import ESTATICOS, WEB_DIR  # noqa: E402
+from codeveil.respuesta import restaurar  # noqa: E402
+from codeveil.restore import WORD_RE, _alias_tables, restore_prose  # noqa: E402
+from codeveil.server import ESTATICOS, WEB_DIR  # noqa: E402
 
 
 def sse_openai(contenido, razon="", uso=True, fin=True, crlf=False):

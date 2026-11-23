@@ -9,14 +9,14 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from ofuscador import __main__ as cli
-from ofuscador.checks import check_allowlist
+from codeveil import __main__ as cli
+from codeveil.checks import check_allowlist
 
 
 def _repo_data_dir() -> str:
     return os.path.join(
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        "ofuscador",
+        "codeveil",
         "data",
     )
 
@@ -193,7 +193,7 @@ class TestCliCheckAllowlist(unittest.TestCase):
         # Desde la etapa 6, sin subcomando la CLI arranca el servidor
         # local (06, seccion 2). Se verifica la delegacion sin levantar
         # el servidor de verdad.
-        with mock.patch("ofuscador.server.lanzar_servidor", return_value=0) as parche:
+        with mock.patch("codeveil.server.lanzar_servidor", return_value=0) as parche:
             code, _ = _run_cli([])
         self.assertEqual(code, 0)
         parche.assert_called_once_with(puerto=None, abrir=False)
@@ -204,7 +204,7 @@ class TestCliCheckAllowlist(unittest.TestCase):
             with redirect_stdout(buffer):
                 cli.main(["--version"])
         self.assertEqual(context.exception.code, 0)
-        self.assertIn("ofuscador", buffer.getvalue())
+        self.assertIn("codeveil", buffer.getvalue())
 
     def test_cli_problemas_sale_1(self):
         temp = tempfile.TemporaryDirectory()

@@ -7,8 +7,8 @@
    abierta con cambios (ajustes_prov.js). */
 
 var SECCIONES_AJUSTES = ["proveedores", "red", "chats", "privacidad"];
-var CLAVE_SECCION_AJUSTES = "ofuscador.ajustes.seccion";
-var CLAVE_TAMANO_AJUSTES = "ofuscador.ajustes.tamano";
+var CLAVE_SECCION_AJUSTES = "codeveil.ajustes.seccion";
+var CLAVE_TAMANO_AJUSTES = "codeveil.ajustes.tamano";
 var TAMANO_MIN_AJUSTES = { ancho: 520, alto: 420 };
 
 /* Tamano guardado ajustado a la ventana actual, o null si no sirve

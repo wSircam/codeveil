@@ -19,16 +19,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_api import CODIGO, BaseApi  # noqa: E402
 from test_api_servidor import ENTRADA, BaseServidorApi  # noqa: E402
 
-from ofuscador.api import preview_turn_api  # noqa: E402
-from ofuscador.bautizo import bautizar, validar  # noqa: E402
-from ofuscador.carpeta import Fragment  # noqa: E402
-from ofuscador.chats import ChatError  # noqa: E402
-from ofuscador.mapping import Mapping  # noqa: E402
-from ofuscador.report import check_roundtrip  # noqa: E402
-from ofuscador.respuesta import es_pedido, pedidos  # noqa: E402
-from ofuscador.restore import restore_filename, restore_prose  # noqa: E402
-from ofuscador.server import WEB_DIR  # noqa: E402
-from ofuscador.views import _cambios, bloque_view, chat_view  # noqa: E402
+from codeveil.api import preview_turn_api  # noqa: E402
+from codeveil.bautizo import bautizar, validar  # noqa: E402
+from codeveil.carpeta import Fragment  # noqa: E402
+from codeveil.chats import ChatError  # noqa: E402
+from codeveil.mapping import Mapping  # noqa: E402
+from codeveil.report import check_roundtrip  # noqa: E402
+from codeveil.respuesta import es_pedido, pedidos  # noqa: E402
+from codeveil.restore import restore_filename, restore_prose  # noqa: E402
+from codeveil.server import WEB_DIR  # noqa: E402
+from codeveil.views import _cambios, bloque_view, chat_view  # noqa: E402
 
 NODE = shutil.which("node")
 

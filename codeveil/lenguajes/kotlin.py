@@ -1,6 +1,6 @@
 """Definicion de Kotlin: la primera instancia del formato por lenguaje.
 
-El lexer (ofuscador/lexer.py) y la clasificacion (ofuscador/symbols.py)
+El lexer (codeveil/lexer.py) y la clasificacion (codeveil/symbols.py)
 son los de siempre; aqui solo se declaran los datos que antes estaban
 fijos en el codigo y en data/base.
 """

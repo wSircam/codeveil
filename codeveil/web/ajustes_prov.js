@@ -14,7 +14,7 @@ var AYUDA_TIPO = {
   anthropic: "anthropic: la baseURL es solo el host, sin /v1 (ejemplo: api.anthropic.com con https)"
 };
 var TEXTO_ESTADO_KEY = {
-  archivo: "configurada (archivo en OFUSCADOR_HOME)",
+  archivo: "configurada (archivo en CODEVEIL_HOME)",
   entorno: "configurada (variable de entorno)",
   sin_configurar: "sin configurar"
 };
@@ -727,7 +727,7 @@ function tipoCampoKey() {
 
 function sinAutocompletarKey(campo) {
   campo.autocomplete = "off";
-  campo.name = "ofuscador-clave-proveedor";
+  campo.name = "codeveil-clave-proveedor";
   campo.spellcheck = false;
   campo.setAttribute("autocapitalize", "off");
   campo.setAttribute("autocorrect", "off");

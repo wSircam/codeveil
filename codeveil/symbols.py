@@ -8,7 +8,7 @@ nada, asi que las reglas son heuristicas y simples.
 
 from __future__ import annotations
 
-from ofuscador.lexer import TOKEN_IDENT, TOKEN_PUNCT
+from codeveil.lexer import TOKEN_IDENT, TOKEN_PUNCT
 
 # Prioridades de 04 C: mayor gana; empate queda el primero visto.
 PRIORITY_DECL = 4

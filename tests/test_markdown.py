@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import unittest
 
-from ofuscador.server import ESTATICOS, WEB_DIR
+from codeveil.server import ESTATICOS, WEB_DIR
 
 NODE = shutil.which("node")
 

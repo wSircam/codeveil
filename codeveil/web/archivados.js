@@ -6,7 +6,7 @@
    archivados. Un chat archivado no se puede enviar, revisar ni recrear
    hasta desarchivarlo; su linea de tiempo se ve normal. */
 
-var CLAVE_ARCHIVADOS = "ofuscador.archivados.abierto";
+var CLAVE_ARCHIVADOS = "codeveil.archivados.abierto";
 var DURACION_SALIDA = 160;
 
 function esArchivado(chat) {

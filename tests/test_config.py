@@ -12,10 +12,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from ofuscador import server
-from ofuscador.chats import ChatStore
-from ofuscador.config import LEGACY_KEYS, load_config, maintenance_days, normalize_config
-from ofuscador.proveedor import resolver
+from codeveil import server
+from codeveil.chats import ChatStore
+from codeveil.config import LEGACY_KEYS, load_config, maintenance_days, normalize_config
+from codeveil.proveedor import resolver
 
 NUEVO = {
     "providers": [{
@@ -174,10 +174,10 @@ class TestLoadConfig(_Home):
 
 class TestViewAccess(_Home):
     def nombres(self, datos):
-        from ofuscador.android import acceso_vistas
+        from codeveil.android import acceso_vistas
 
         self.escribir(datos)
-        with mock.patch.dict(os.environ, {"OFUSCADOR_HOME": self.home}):
+        with mock.patch.dict(os.environ, {"CODEVEIL_HOME": self.home}):
             acceso_vistas._CONFIG["clave"] = None
             return [p.nombre for p in acceso_vistas.activos()]
 
@@ -210,7 +210,7 @@ class TestArranque(_Home):
             casos["dias"] = (archivar, borrar)
             return {"archived": [], "deleted": []}
 
-        with mock.patch.dict(os.environ, {"OFUSCADOR_HOME": self.home}), \
+        with mock.patch.dict(os.environ, {"CODEVEIL_HOME": self.home}), \
                 mock.patch.object(server, "crear_servidor", crear), \
                 mock.patch.object(ChatStore, "maintain", mantener), \
                 contextlib.redirect_stdout(io.StringIO()) as salida:
@@ -235,7 +235,7 @@ class TestArranque(_Home):
 
 class TestRazonamientoConfig(unittest.TestCase):
     def test_migra_reasoning_y_valores_de_la_pagina(self):
-        from ofuscador.config import model_for_page, model_reasoning
+        from codeveil.config import model_for_page, model_reasoning
 
         viejo = normalize_config({"providers": [{"name": "p", "models": [
             {"id": "a", "reasoning": True}, {"id": "b", "reasoning": False},

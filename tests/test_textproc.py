@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import unittest
 
-from ofuscador.allowlist import Allowlist
-from ofuscador.mapping import Mapping
-from ofuscador.textproc import Options, Report, transform_prose
+from codeveil.allowlist import Allowlist
+from codeveil.mapping import Mapping
+from codeveil.textproc import Options, Report, transform_prose
 
 
 def build_allowlist(terms=()):

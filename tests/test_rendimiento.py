@@ -16,18 +16,18 @@ import types
 import time
 import unittest
 
-from ofuscador import report as report_mod
-from ofuscador.mapping import Mapping
-from ofuscador.obfuscate import Block, InputDoc, obfuscate
-from ofuscador.report import check_roundtrip, original_names, scan_leaks
-from ofuscador.restore import (
+from codeveil import report as report_mod
+from codeveil.mapping import Mapping
+from codeveil.obfuscate import Block, InputDoc, obfuscate
+from codeveil.report import check_roundtrip, original_names, scan_leaks
+from codeveil.restore import (
     _alias_tables,
     _by_lower,
     _embedded_alias,
     restore_code,
     restore_prose,
 )
-from ofuscador.textproc import Options, Report
+from codeveil.textproc import Options, Report
 
 
 def embedded_original(name: str, by_lower: dict):
@@ -341,8 +341,8 @@ class TestScanLeaksConTokens(unittest.TestCase):
     """Pasar los tokens ya calculados no cambia el resultado."""
 
     def test_con_y_sin_tokens(self):
-        from ofuscador import lenguajes
-        from ofuscador.allowlist import Allowlist
+        from codeveil import lenguajes
+        from codeveil.allowlist import Allowlist
 
         doc = InputDoc(
             prompt="revisa buscarMascota",
@@ -377,7 +377,7 @@ class TestEscaneoDeCarpeta(unittest.TestCase):
     """_scan_written_text: nombre original como palabra completa = fuga."""
 
     def escanear(self, texto, nombres=("buscarMascota", "Raza")):
-        from ofuscador.carpeta import _scan_written_text
+        from codeveil.carpeta import _scan_written_text
 
         mapping = mapa_alias()
         for nombre in nombres:
@@ -400,7 +400,7 @@ class TestEscaneoDeCarpeta(unittest.TestCase):
         self.assertEqual(self.escanear("fn1 y Cls2"), [])
 
 
-@unittest.skipUnless(os.environ.get("OFUSCADOR_BENCH"), "benchmark: OFUSCADOR_BENCH=1")
+@unittest.skipUnless(os.environ.get("CODEVEIL_BENCH"), "benchmark: CODEVEIL_BENCH=1")
 class TestBenchmark(unittest.TestCase):
     """Corpus de ~30 archivos / ~350 KB: debe tardar segundos, no minutos."""
 

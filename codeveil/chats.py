@@ -3,7 +3,7 @@
 
 Un Chat guarda su mapa de alias, su historial de turnos y su libro de
 bloques. Los textos reales del humano (objetivo y mensajes) se guardan
-reales en el JSON del chat, que vive solo en OFUSCADOR_HOME; el codigo
+reales en el JSON del chat, que vive solo en CODEVEIL_HOME; el codigo
 se guarda solo ofuscado en las versiones de bloque. ChatStore guarda un
 JSON por chat en home/chats con escritura atomica y permisos 0o600
 cuando el sistema lo permite.
@@ -28,7 +28,9 @@ from .mapping import Mapping
 
 CHAT_ID_RE = r"^\d{8}-\d{6}-[0-9a-f]{4}$"
 CHAT_VERSION = 1
-MARKER_NAME = ".ofuscador-chat"
+MARKER_NAME = ".codeveil-chat"
+# Marcador antiguo (legado): carpetas de trabajo creadas antes del cambio.
+LEGACY_MARKER_NAME = ".ofuscador-chat"
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
 MAX_VERSIONS = 5
 
@@ -346,7 +348,7 @@ class ChatStore:
     """Guarda un JSON por chat en home/chats (10, seccion 3)."""
 
     def __init__(self, home):
-        """home es OFUSCADOR_HOME (ruta o Path)."""
+        """home es CODEVEIL_HOME (ruta o Path)."""
         self.home = str(home)
         self.chats_dir = os.path.join(self.home, "chats")
 
@@ -446,13 +448,15 @@ class ChatStore:
 
     def _delete_workspace(self, chat_id: str, workspace_path: str) -> list:
         """Borra la carpeta solo si el marcador lleva el mismo id."""
-        marker_path = os.path.join(workspace_path, MARKER_NAME)
         marker_id = None
-        try:
-            with open(marker_path, "r", encoding="utf-8") as handle:
-                marker_id = handle.read().strip()
-        except OSError:
-            marker_id = None
+        for nombre in (MARKER_NAME, LEGACY_MARKER_NAME):
+            try:
+                with open(os.path.join(workspace_path, nombre), "r",
+                          encoding="utf-8") as handle:
+                    marker_id = handle.read().strip()
+                break
+            except OSError:
+                continue
         if marker_id == chat_id:
             shutil.rmtree(workspace_path, ignore_errors=True)
             return []
@@ -522,9 +526,9 @@ def _inside_repo(path: str) -> bool:
 def check_paths(home, workspace_root, ai_root=None) -> list:
     """Valida la disposicion de carpetas (10, seccion 3).
 
-    Rechaza con ChatError: workspace_root dentro de OFUSCADOR_HOME o al
+    Rechaza con ChatError: workspace_root dentro de CODEVEIL_HOME o al
     reves, workspace_root igual al directorio personal o a la raiz del
-    sistema, OFUSCADOR_HOME dentro de ai_root (si esta definido) y
+    sistema, CODEVEIL_HOME dentro de ai_root (si esta definido) y
     cualquiera de los dos dentro de una carpeta con .git. Los casos de
     solo aviso (workspace_root fuera de ai_root) se devuelven.
     """
@@ -533,7 +537,7 @@ def check_paths(home, workspace_root, ai_root=None) -> list:
     workspace = os.path.abspath(os.path.expanduser(str(workspace_root)))
     if _is_inside(workspace, home_path) or _is_inside(home_path, workspace):
         raise ChatError(
-            "la carpeta de trabajo y OFUSCADOR_HOME no pueden anidarse"
+            "la carpeta de trabajo y CODEVEIL_HOME no pueden anidarse"
         )
     personal = os.path.abspath(os.path.expanduser("~"))
     if workspace == personal or workspace == os.path.abspath(os.sep):
@@ -542,11 +546,11 @@ def check_paths(home, workspace_root, ai_root=None) -> list:
             " ni la raiz del sistema"
         )
     if home_path == os.path.abspath(os.sep):
-        raise ChatError("OFUSCADOR_HOME no puede ser la raiz del sistema")
+        raise ChatError("CODEVEIL_HOME no puede ser la raiz del sistema")
     if ai_root:
         ia_path = os.path.abspath(os.path.expanduser(str(ai_root)))
         if _is_inside(home_path, ia_path):
-            raise ChatError("OFUSCADOR_HOME no puede quedar dentro de ai_root")
+            raise ChatError("CODEVEIL_HOME no puede quedar dentro de ai_root")
         if not _is_inside(workspace, ia_path):
             warnings.append("aviso: la carpeta de trabajo queda fuera de ai_root")
     for path in (workspace, home_path):

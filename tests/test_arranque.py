@@ -9,7 +9,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from ofuscador.server import ESTATICOS, WEB_DIR
+from codeveil.server import ESTATICOS, WEB_DIR
 
 from test_ajustes import BaseAjustes, ajustes, proveedor
 from test_api import KEY
@@ -185,7 +185,7 @@ class TestServidor(BaseAjustes):
         self.guardar(ajustes(proveedor("falso"), proveedor("otro")))
         with mock.patch.dict(os.environ, {}, clear=False):
             for nombre in ("FALSO", "OTRO"):
-                os.environ.pop("OFUSCADOR_API_KEY_" + nombre, None)
+                os.environ.pop("CODEVEIL_API_KEY_" + nombre, None)
             datos = {p["nombre"]: p for p in self.config_pagina()["proveedores"]}
             self.assertIs(datos["falso"]["key_configurada"], False)
             self.assertIs(datos["otro"]["key_configurada"], False)
@@ -201,7 +201,7 @@ class TestServidor(BaseAjustes):
 
     def test_key_por_variable_de_entorno(self):
         self.guardar(ajustes(proveedor("falso")))
-        with mock.patch.dict(os.environ, {"OFUSCADOR_API_KEY_FALSO": KEY}):
+        with mock.patch.dict(os.environ, {"CODEVEIL_API_KEY_FALSO": KEY}):
             self.assertIs(self.config_pagina()["proveedores"][0]["key_configurada"], True)
             self.assertNotIn(KEY, self.texto_respuestas)
 

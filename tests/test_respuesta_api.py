@@ -9,9 +9,9 @@ from __future__ import annotations
 import json
 import unittest
 
-from ofuscador.carpeta import Fragment
-from ofuscador.respuesta import restaurar
-from ofuscador.views import chat_view
+from codeveil.carpeta import Fragment
+from codeveil.respuesta import restaurar
+from codeveil.views import chat_view
 
 from test_api import KEY, BaseApi
 
@@ -71,7 +71,7 @@ class TestAvisosRestauracion(BaseApi):
         self.assertEqual(chat_view(self.chat)["turns"][1]["avisos"], [])
 
     def test_restaurar_sin_mapa_no_falla(self):
-        from ofuscador.mapping import Mapping
+        from codeveil.mapping import Mapping
 
         restaurada = restaurar("usa Cls3 y STR_9\n```\nval y = \"STR_9\"\n```", Mapping())
         self.assertIn("alias desconocido: Cls3", restaurada["avisos"])
@@ -122,7 +122,7 @@ class TestNewPendientes(BaseApi):
                          {"NEW_validar": ["MascotaRepositorio.kt"]})
 
     def test_mencion(self):
-        from ofuscador.respuesta import mencion
+        from codeveil.respuesta import mencion
 
         self.assertEqual(mencion([3]), "mencionado en la respuesta 3")
         self.assertEqual(mencion([1, 2, 4]), "mencionado en las respuestas 1, 2 y 4")
@@ -132,7 +132,7 @@ class TestPedidos(unittest.TestCase):
     """Item 4: extractor de preguntas de la ultima respuesta."""
 
     def test_extractor(self):
-        from ofuscador.respuesta import pedidos
+        from codeveil.respuesta import pedidos
 
         texto = (
             "## Dudas?\n\n"

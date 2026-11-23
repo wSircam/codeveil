@@ -1,10 +1,10 @@
-# Local data folder (OFUSCADOR_HOME) and personal config: never in the repo
-.ofuscador/
-.ofuscador-test/
+# Local data folder (CODEVEIL_HOME) and personal config: never in the repo
+.codeveil/
+.codeveil-test/
 config.json
 
 # Chat work folder: only obfuscated text lives there, never version it
-OfuscadorTrabajo/
+CodeveilTrabajo/
 workspace_root/
 
 # Python

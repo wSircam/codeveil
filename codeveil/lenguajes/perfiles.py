@@ -11,7 +11,7 @@ crear el chat y no se cambia despues. Decide:
 
 Agregar un perfil: crear su Perfil aqui (o en otro modulo) y llamar a
 registrar() en _cargar(). Los lenguajes que nombra deben estar en el
-registro de lenguajes (ofuscador/lenguajes). No hay que tocar nada mas:
+registro de lenguajes (codeveil/lenguajes). No hay que tocar nada mas:
 el servidor, la pagina y la validacion leen el registro.
 """
 

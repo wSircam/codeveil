@@ -1,7 +1,7 @@
 """Tests de chats (08 H, items 1, 2, 14, 18 y 20): ida y vuelta por
 JSON, ChatStore, check_paths, borrado con marcador y escritura atomica.
 
-Se usan directorios temporales para OFUSCADOR_HOME y workspace_root.
+Se usan directorios temporales para CODEVEIL_HOME y workspace_root.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from ofuscador.chats import (
+from codeveil.chats import (
     MARKER_NAME,
     Chat,
     ChatError,
@@ -21,7 +21,7 @@ from ofuscador.chats import (
     atomic_write_text,
     check_paths,
 )
-from ofuscador.mapping import Mapping
+from codeveil.mapping import Mapping
 
 
 def build_chat() -> Chat:
@@ -41,7 +41,7 @@ def build_chat() -> Chat:
         terms=["Marca Registrada"],
         mapping=mapping,
     )
-    from ofuscador.chats import BlockRecord, Turn
+    from codeveil.chats import BlockRecord, Turn
 
     record = BlockRecord(
         block_id="b1",
@@ -259,7 +259,7 @@ class TestCheckPaths(unittest.TestCase):
 
     def test_configuracion_valida_pasa(self):
         ia = os.path.join(self.base, "ia")
-        ws = os.path.join(ia, "ofuscador")
+        ws = os.path.join(ia, "codeveil")
         home = os.path.join(self.base, "homecfg")
         os.makedirs(ws)
         os.makedirs(home)

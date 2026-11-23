@@ -2,9 +2,9 @@
 
 import unittest
 
-from ofuscador import api
-from ofuscador.proveedor import _razonamiento, _separar_think
-from ofuscador.views import chat_view
+from codeveil import api
+from codeveil.proveedor import _razonamiento, _separar_think
+from codeveil.views import chat_view
 
 from test_api import BaseApi
 

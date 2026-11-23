@@ -4,7 +4,7 @@ import io
 import json
 import unittest
 
-from ofuscador.proveedor import MAX_MOTIVO, _secretos, motivo_del_proveedor
+from codeveil.proveedor import MAX_MOTIVO, _secretos, motivo_del_proveedor
 
 KEY = "sk-prueba-1234567890abcdef"
 

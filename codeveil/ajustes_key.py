@@ -4,7 +4,7 @@ La pagina solo ESCRIBE la key: el servidor nunca la devuelve, ni
 entera ni en parte. El estado que informa es uno de "archivo",
 "entorno" o "sin_configurar" (y el nombre de la variable de entorno
 que se consultaria, que no es secreto). La key se guarda en
-OFUSCADOR_HOME/api_key_<nombre>.txt con escritura atomica y 0o600, y
+CODEVEIL_HOME/api_key_<nombre>.txt con escritura atomica y 0o600, y
 nunca en config.json. "Probar conexion" hace una llamada minima con la
 config guardada y devuelve ok o el error generico de proveedor.py.
 """
@@ -20,6 +20,7 @@ from .ajustes import AjustesError
 from .chats import atomic_write_text
 from .config import model_for_page
 from .proveedor import (
+    leer_entorno_key,
     NOMBRE_RE,
     ProveedorError,
     _post,
@@ -38,7 +39,7 @@ PROBAR_MAX_TOKENS = 16
 
 def variable_entorno(nombre: str) -> str:
     """Variable de entorno que proveedor.leer_api_key consulta."""
-    return "OFUSCADOR_API_KEY_" + re.sub(r"[^A-Z0-9]", "_", nombre.upper())
+    return "CODEVEIL_API_KEY_" + re.sub(r"[^A-Z0-9]", "_", nombre.upper())
 
 
 def _ruta_key(home, nombre: str) -> str:
@@ -61,7 +62,7 @@ def estado_key(home, nombre: str) -> dict:
     variable = variable_entorno(nombre)
     if _archivo_con_key(_ruta_key(home, nombre)):
         estado = "archivo"
-    elif (os.environ.get(variable) or "").strip():
+    elif leer_entorno_key(nombre):
         estado = "entorno"
     else:
         estado = "sin_configurar"
@@ -254,7 +255,7 @@ def atender_post(app, ruta: str, datos: dict):
     except AjustesError as error:
         return error.codigo, {"error": error.mensaje}
     except OSError:
-        return 500, {"error": "no se pudo escribir en OFUSCADOR_HOME"}
+        return 500, {"error": "no se pudo escribir en CODEVEIL_HOME"}
     return 404, {"error": "ruta no encontrada"}
 
 

@@ -21,15 +21,15 @@ import random
 import re
 import tempfile
 
-from ofuscador import lenguajes
-from ofuscador.api import preview_turn_api
-from ofuscador.carpeta import Fragment
-from ofuscador.chats import ChatStore
-from ofuscador.mapping import Mapping
-from ofuscador.obfuscate import Block, InputDoc, obfuscate
-from ofuscador.report import check_roundtrip
-from ofuscador.restore import restore_code, restore_filename, restore_prose
-from ofuscador.textproc import Options, Report, transform_prose
+from codeveil import lenguajes
+from codeveil.api import preview_turn_api
+from codeveil.carpeta import Fragment
+from codeveil.chats import ChatStore
+from codeveil.mapping import Mapping
+from codeveil.obfuscate import Block, InputDoc, obfuscate
+from codeveil.report import check_roundtrip
+from codeveil.restore import restore_code, restore_filename, restore_prose
+from codeveil.textproc import Options, Report, transform_prose
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(AQUI, "..", "tests", "fixtures")
@@ -232,7 +232,7 @@ def _procesar_doc(acum, etiqueta, doc, rng, mapping=None):
 
 def _prosa(rng, mapping, doc):
     """transform_prose directo con la allowlist por defecto."""
-    from ofuscador.allowlist import Allowlist
+    from codeveil.allowlist import Allowlist
 
     allowlist = Allowlist.load_default(terms=tuple(doc.terms))
     reporte = Report()

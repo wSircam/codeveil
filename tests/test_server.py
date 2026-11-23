@@ -1,7 +1,7 @@
 """Tests del servidor y la pagina (08 F, etapa 6).
 
 El servidor se levanta en un hilo con puerto 0 y directorios temporales
-como OFUSCADOR_HOME y workspace_root. El recorrido del modo api con un
+como CODEVEIL_HOME y workspace_root. El recorrido del modo api con un
 proveedor falso esta en test_api_servidor.py.
 """
 
@@ -16,8 +16,8 @@ import tempfile
 import threading
 import unittest
 
-from ofuscador.server import WEB_DIR, crear_servidor
-from ofuscador.template import STARTER_MESSAGE
+from codeveil.server import WEB_DIR, crear_servidor
+from codeveil.template import STARTER_MESSAGE
 
 GOLDEN_PROMPT = (
     "`buscarLibros` en LibroRepository llama a `LibroApi.buscar`. "
@@ -65,7 +65,7 @@ class ServidorBase(unittest.TestCase):
         self.base = self._tmp.name
         self.home = self.ruta("home")
         self.ia_root = self.ruta("ia")
-        self.workspace = self.ruta("ia", "ofuscador")
+        self.workspace = self.ruta("ia", "codeveil")
         os.makedirs(self.home)
         os.makedirs(self.ia_root)
         self.config = {
@@ -243,7 +243,7 @@ class TestRecorridoCarpeta(ServidorBase):
         self.assertTrue(resultado["ok"], resultado)
         self.assertEqual(
             sorted(os.listdir(carpeta)),
-            [".ofuscador-chat", "Cls1.kt", "Cls2.kt", "INSTRUCCIONES.md", "PROMPT.md"],
+            [".codeveil-chat", "Cls1.kt", "Cls2.kt", "INSTRUCCIONES.md", "PROMPT.md"],
         )
         prompt_real = ""
         with open(os.path.join(carpeta, "PROMPT.md"), "r", encoding="utf-8") as handle:
@@ -314,10 +314,10 @@ class TestRecorridoCarpeta(ServidorBase):
         carpeta = self.carpeta_de(chat_id)
         self.assertEqual(
             sorted(os.listdir(carpeta)),
-            [".ofuscador-chat", "Cls1.kt", "Cls2.kt", "INSTRUCCIONES.md", "PROMPT.md"],
+            [".codeveil-chat", "Cls1.kt", "Cls2.kt", "INSTRUCCIONES.md", "PROMPT.md"],
         )
         # Sin marcador: la carpeta se conserva (10, seccion 3).
-        os.remove(os.path.join(carpeta, ".ofuscador-chat"))
+        os.remove(os.path.join(carpeta, ".codeveil-chat"))
         codigo, _, cuerpo = self.peticion(
             "DELETE", "/api/chats/" + chat_id, token=self.token
         )

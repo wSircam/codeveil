@@ -8,7 +8,7 @@
 /* Vistas del menu lateral: lista de chats o contexto del chat         */
 /* ------------------------------------------------------------------ */
 
-var CLAVE_PLEGADAS = "ofuscador.contexto.plegadas";
+var CLAVE_PLEGADAS = "codeveil.contexto.plegadas";
 var SECCIONES_CONTEXTO = ["sec-preguntas", "sec-nuevos", "sec-fragmentos"];
 
 /* Vista que corresponde (pura): el contexto solo existe para un chat

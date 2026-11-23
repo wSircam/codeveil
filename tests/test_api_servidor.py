@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_api import CODIGO, KEY, MENSAJE, NOMBRES_REALES, ProveedorFalso, config_para  # noqa: E402
 
-from ofuscador.server import crear_servidor  # noqa: E402
+from codeveil.server import crear_servidor  # noqa: E402
 
 ENTRADA = {
     "message": MENSAJE,
@@ -40,7 +40,7 @@ class BaseServidorApi(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = os.path.join(tmp.name, "home")
-        self.workspace = os.path.join(tmp.name, "ia", "ofuscador")
+        self.workspace = os.path.join(tmp.name, "ia", "codeveil")
         os.makedirs(self.home)
         with open(os.path.join(self.home, "api_key_falso.txt"), "w", encoding="utf-8") as handle:
             handle.write(KEY)
@@ -157,7 +157,7 @@ class TestReconstruirForzado(BaseServidorApi):
 
     def test_ida_y_vuelta_no_se_fuerza(self):
         _, ruta = self.chat_con_un_turno()
-        with mock.patch("ofuscador.api.check_roundtrip", return_value="ida y vuelta fallida"):
+        with mock.patch("codeveil.api.check_roundtrip", return_value="ida y vuelta fallida"):
             error = self.post(ruta + "reconstruir", dict(ENTRADA, force=True), esperado=400)
         self.assertIn("error", error)
         self.assertEqual(len(self.falso.recibidas), 1)

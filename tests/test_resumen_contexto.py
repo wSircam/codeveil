@@ -19,11 +19,11 @@ from test_api import (  # noqa: E402
 )
 from test_api_servidor import BaseServidorApi, ENTRADA  # noqa: E402
 
-from ofuscador import api  # noqa: E402
-from ofuscador.api import TITULO_RESUMEN, preview_turn_api, send_turn_api  # noqa: E402
-from ofuscador.carpeta import Fragment  # noqa: E402
-from ofuscador.template import load_api_resumen  # noqa: E402
-from ofuscador.views import chat_view, tokens_chat  # noqa: E402
+from codeveil import api  # noqa: E402
+from codeveil.api import TITULO_RESUMEN, preview_turn_api, send_turn_api  # noqa: E402
+from codeveil.carpeta import Fragment  # noqa: E402
+from codeveil.template import load_api_resumen  # noqa: E402
+from codeveil.views import chat_view, tokens_chat  # noqa: E402
 
 RESUMEN_IA = (
     "## Objetivo\n"

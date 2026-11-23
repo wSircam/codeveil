@@ -13,7 +13,7 @@ import subprocess
 import unittest
 from html.parser import HTMLParser
 
-from ofuscador.server import ESTATICOS, WEB_DIR
+from codeveil.server import ESTATICOS, WEB_DIR
 
 SECCIONES = ("proveedores", "red", "chats", "privacidad")
 NODE = shutil.which("node")
