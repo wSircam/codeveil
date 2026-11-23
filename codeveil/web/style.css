@@ -121,7 +121,8 @@ h4 { font-size: 0.85rem; margin: 14px 0 6px; color: var(--suave); }
    (recortadas por overflow) en vez de aplastar su contenido. */
 .layout {
   --ancho-menu: 264px;
-  --ancho-panel: 360px;
+  --panel-width-chosen: 480px;
+  --ancho-panel: var(--panel-width-chosen);
   flex: 1;
   display: grid;
   grid-template-columns: var(--ancho-menu) minmax(0, 1fr) var(--ancho-panel);
@@ -171,7 +172,8 @@ body.panel-oculto .layout { --ancho-panel: 0px; }
   grid-column: 3;
   grid-row: 1;
   justify-self: start;
-  width: 360px;
+  width: var(--panel-width-chosen);
+  position: relative;
   background: var(--panel);
   border-left: 1px solid var(--borde);
   padding: 12px;
@@ -184,8 +186,7 @@ body.panel-oculto .zona-panel { visibility: hidden; }
 
 /* Pantallas medianas: el menu flota sobre la conversacion. */
 @media (max-width: 1100px) {
-  .layout { --ancho-menu: 0px; --ancho-panel: 320px; }
-  .zona-panel { width: 320px; }
+  .layout { --ancho-menu: 0px; }
   .zona-chats {
     position: absolute;
     top: 0;
@@ -211,7 +212,7 @@ body.panel-oculto .zona-panel { visibility: hidden; }
     bottom: 0;
     right: 0;
     z-index: 5;
-    width: min(360px, calc(100vw - 32px));
+    width: min(var(--panel-width-chosen), calc(100vw - 32px));
     box-shadow: 0 0 0 100vmax var(--velo), -4px 0 18px var(--sombra);
   }
   body.panel-oculto .zona-panel {
@@ -836,6 +837,34 @@ h5.md-titulo { font-size: 0.85rem; }
 /* ------------------------------------------------------------------ */
 /* Vista previa (panel derecho)                                        */
 /* ------------------------------------------------------------------ */
+
+/* Handle to drag the left edge of the panel. */
+.panel-handle {
+  position: sticky;
+  top: 0;
+  float: left;
+  width: 6px;
+  height: 100%;
+  margin: -12px 0 0 -12px;
+  cursor: col-resize;
+  z-index: 2;
+  touch-action: none;
+}
+.panel-handle:hover, .panel-handle:focus-visible, body.resizing .panel-handle { background: var(--acento); }
+body.resizing { cursor: col-resize; user-select: none; }
+body.resizing .layout { transition: none !important; }
+
+.preview-segment { margin-bottom: 8px; }
+.preview-summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 4px 0;
+}
+.preview-summary > .mono { flex: 1; text-align: left; }
+.preview-count { margin: 0; }
 
 .panel-previa { border: 1px solid var(--acento); margin-bottom: 12px; }
 

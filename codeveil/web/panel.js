@@ -342,3 +342,63 @@ function listaPlegable(panel, titulo, items) {
   detalles.appendChild(ul);
   panel.appendChild(detalles);
 }
+
+/* ------------------------------------------------------------------ */
+/* Right panel width: drag the edge, the width is remembered           */
+/* ------------------------------------------------------------------ */
+
+var PANEL_WIDTH_KEY = "codeveil.panel.width";
+var PANEL_WIDTH_MIN = 300;
+
+/* Valid width (pure): between the minimum and half the window. */
+function clampPanelWidth(width, windowWidth) {
+  var max = Math.max(PANEL_WIDTH_MIN, Math.floor(windowWidth / 2));
+  return Math.min(max, Math.max(PANEL_WIDTH_MIN, Math.round(width)));
+}
+
+function initPanelWidth() {
+  var handle = $("panel-handle");
+  var layout = document.querySelector(".layout");
+  var current = 0;
+  var saved = 0;
+  try { saved = Number(window.localStorage.getItem(PANEL_WIDTH_KEY)) || 0; } catch (error) { saved = 0; }
+  var setWidth = function (width, persist) {
+    current = clampPanelWidth(width, window.innerWidth);
+    layout.style.setProperty("--panel-width-chosen", current + "px");
+    if (persist) {
+      try { window.localStorage.setItem(PANEL_WIDTH_KEY, String(current)); } catch (error) { /* optional */ }
+    }
+  };
+  if (saved) { setWidth(saved, false); }
+  var currentWidth = function () { return current || $("panel-derecho").getBoundingClientRect().width; };
+  handle.addEventListener("pointerdown", function (event) {
+    event.preventDefault();
+    handle.setPointerCapture(event.pointerId);
+    document.body.classList.add("resizing");
+    var startX = event.clientX;
+    var startWidth = currentWidth();
+    var move = function (e) { setWidth(startWidth + (startX - e.clientX), false); };
+    var release = function () {
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", release);
+      handle.removeEventListener("pointercancel", release);
+      document.body.classList.remove("resizing");
+      setWidth(current, true);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", release);
+    handle.addEventListener("pointercancel", release);
+  });
+  handle.addEventListener("keydown", function (event) {
+    var step = event.key === "ArrowLeft" ? 20 : event.key === "ArrowRight" ? -20 : 0;
+    if (!step) { return; }
+    event.preventDefault();
+    setWidth(currentWidth() + step, true);
+  });
+  // Double click: back to the default width.
+  handle.addEventListener("dblclick", function () {
+    current = 0;
+    layout.style.removeProperty("--panel-width-chosen");
+    try { window.localStorage.removeItem(PANEL_WIDTH_KEY); } catch (error) { /* optional */ }
+  });
+}

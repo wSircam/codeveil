@@ -50,7 +50,8 @@ async function revisar() {
   $("panel-derecho").scrollTo({ top: 0 });
   $("previa-nota").textContent =
     "Texto final que se le mandara a la IA, ya ofuscado. Revisalo antes de enviar.";
-  $("previa-texto").textContent = datos.markdown || "";
+  estado.previewText = datos.markdown || "";
+  renderSegments(datos);
   renderRevision(datos.report, "previa-revision");
   precargarTerminos();
   buscarTerminos();
@@ -74,6 +75,41 @@ async function revisar() {
   }
 }
 
+/* Segments of the final text: header (system, always the same), previous
+   messages and new message (the last one). Without a message list (folder
+   mode) everything is the new message. Pure: [{key, title, text, open}]. */
+function previewSegments(data) {
+  var messages = data.mensajes || [];
+  if (!messages.length) {
+    return [{ key: "new", title: "mensaje nuevo", text: data.markdown || "", open: true }];
+  }
+  var previous = messages.slice(0, -1).map(function (m) {
+    return "=== " + m.role + " ===\n" + m.content;
+  }).join("\n\n");
+  var last = messages[messages.length - 1];
+  var segments = [{ key: "header", title: "header", text: data.sistema || "", open: false }];
+  if (previous) {
+    segments.push({ key: "previous", title: "mensajes previos", text: previous, open: false });
+  }
+  segments.push({ key: "new", title: "mensaje nuevo", text: last.content || "", open: true });
+  return segments;
+}
+
+function renderSegments(data) {
+  var container = $("preview-segments");
+  container.textContent = "";
+  previewSegments(data).forEach(function (seg) {
+    var details = crear("details", "", "preview-segment");
+    details.open = seg.open;
+    var summary = crear("summary", "", "preview-summary");
+    summary.appendChild(crear("span", "<" + seg.title + ">", "mono"));
+    summary.appendChild(crear("span", formatearMiles(seg.text.length) + " car.", "nota preview-count"));
+    details.appendChild(summary);
+    details.appendChild(crear("pre", seg.text, "mono bloque-texto"));
+    container.appendChild(details);
+  });
+}
+
 function precargarTerminos() {
   var chat = estado.chat;
   var terminos = [];
@@ -89,7 +125,7 @@ function precargarTerminos() {
 function buscarTerminos() {
   var lista = $("previa-coincidencias");
   lista.textContent = "";
-  var texto = $("previa-texto").textContent;
+  var texto = estado.previewText || "";
   if (!texto) { return; }
   var minusculas = texto.toLowerCase();
   var total = 0;
