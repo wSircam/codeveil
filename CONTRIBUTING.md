@@ -1,47 +1,46 @@
 # CONTRIBUTING
 
-## Proponer palabras para la allowlist (04, seccion B.2)
+## Proposing words for the allowlist (04, section B.2)
 
-Todo nombre que entra a la allowlist deja de ofuscarse para cualquiera
-que use la herramienta, asi que el proceso es estricto:
+Every name added to the allowlist stops being obfuscated for everyone who
+uses the tool, so the process is strict:
 
-1. Abre un issue describiendo la palabra propuesta y por que es generica
-   (no pertenece al dominio del cliente).
-2. Agrega la palabra al archivo correspondiente de
-   `codeveil/data/base/<lenguaje>/` (listas base por lenguaje: `kotlin/`,
-   `swift/`) o a `codeveil/data/equipos/<equipo>.txt` (lista de equipo,
-   comun a todos los lenguajes). Un archivo base nuevo solo se carga si se
-   registra en el campo `listas` de `codeveil/lenguajes/<lenguaje>.py`.
-3. Crea un PR usando la plantilla de abajo. Otra persona del equipo
-   revisa y aprueba.
-4. Corre `python -m codeveil check-allowlist` para validar el formato.
+1. Open an issue describing the proposed word and why it is generic
+   (it does not belong to the client's domain).
+2. Add the word to the matching file under
+   `codeveil/data/base/<language>/` (per-language base lists: `kotlin/`,
+   `swift/`) or to `codeveil/data/teams/<team>.txt` (team list, shared by
+   all languages). A new base file is only loaded if it is registered in the
+   `lists` field of `codeveil/languages/<language>.py`.
+3. Open a PR using the template below. Another team member reviews and
+   approves it.
+4. Run `python -m codeveil check-allowlist` to validate the format.
 
-### Plantilla de PR (datos por cada nombre o grupo)
+### PR template (data for each name or group)
 
 ```
-Palabra o palabras: <una o varias>
-Lista destino: base (<lenguaje>/<archivo>) | equipo (<equipo>.txt)
-Documentacion publica: <enlace a la doc del framework o libreria donde aparece>
-Por que no revela nada del cliente: <razon>
+Word or words: <one or several>
+Target list: base (<language>/<file>) | team (<team>.txt)
+Public documentation: <link to the docs of the framework or library where it appears>
+Why it reveals nothing about the client: <reason>
 ```
 
-### Criterio del revisor
+### Reviewer criteria
 
-Solo nombres de APIs publicas de frameworks y librerias, o de
-convenciones neutras del equipo. Nunca nombres de clases, funciones,
-servicios, productos o conceptos del cliente, aunque sean cortos o
-genericos. En duda, no se agrega (se queda ofuscado).
+Only names from the public APIs of frameworks and libraries, or neutral team
+conventions. Never names of the client's classes, functions, services,
+products or concepts, even if they are short or generic. When in doubt, do
+not add it (it stays obfuscated).
 
-## Formato de las listas (validado por check-allowlist)
+## List format (validated by check-allowlist)
 
-- Solo ASCII, un identificador valido por linea (`^[A-Za-z_][A-Za-z0-9_]*$`).
-- Sin duplicados dentro del mismo archivo (sin distinguir mayusculas: si
-  hacen falta `Data` y `data`, van en archivos distintos; por eso Swift
-  separa `apple_tipos.txt` de `apple_miembros.txt`).
-- Sin lineas con espacios.
-- Ordenado alfabeticamente sin distinguir mayusculas dentro de cada
-  bloque (se permiten comentarios `#` y lineas vacias para separar
-  secciones).
+- ASCII only, one valid identifier per line (`^[A-Za-z_][A-Za-z0-9_]*$`).
+- No duplicates within the same file (case-insensitive: if both `Data` and
+  `data` are needed, they go in separate files; this is why Swift keeps
+  `apple_types.txt` apart from `apple_members.txt`).
+- No lines containing spaces.
+- Sorted alphabetically, case-insensitive, within each block (`#` comments
+  and blank lines are allowed to separate sections).
 
-Las listas personales (`usuario.txt`, `terminos.txt`) viven fuera del
-repo, en `CODEVEIL_HOME`, y no se versionan.
+Personal lists (`user.txt`, `terms.txt`) live outside the repo, in
+`CODEVEIL_HOME`, and are not versioned.

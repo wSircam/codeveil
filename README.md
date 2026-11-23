@@ -2,7 +2,7 @@
 
 > **Status: early work in progress.** The tool works end to end for Kotlin,
 > Swift and Android XML, but the CLI, docs and packaging are still being
-> finished. Expect breaking changes. The code and UI are currently in Spanish.
+> finished. Expect breaking changes.
 
 **codeveil** lets you ask an AI model about your code without showing it your
 code.
@@ -49,7 +49,7 @@ model, and the alias map stays local.
 ## Quick start
 
 ```
-python -m codeveil              # local page on 127.0.0.1 (--puerto PORT, --abrir to open the browser)
+python -m codeveil              # local page on 127.0.0.1 (--port PORT, --open to open the browser)
 python -m codeveil check-allowlist
 python -m unittest discover -s tests -v
 ```
@@ -98,9 +98,8 @@ change the output.
 - Complete CLI (obfuscate / restore from the terminal) and a demo.
 - Hardening and self-audit of the leak report.
 - More languages: the architecture is language-pluggable (see
-  `codeveil/lenguajes/`), and contributions for other languages are the main
+  `codeveil/languages/`), and contributions for other languages are the main
   long-term goal.
-- English UI and docs.
 
 ## Contributing
 

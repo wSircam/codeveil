@@ -2,10 +2,10 @@
 
 ## Current state
 
-- `codeveil/lenguajes/__init__.py`: registry of **languages** (Kotlin `.kt/.kts`, Swift, XML). The language is
+- `codeveil/languages/__init__.py`: registry of **languages** (Kotlin `.kt/.kts`, Swift, XML). The language is
   chosen **per block** by file extension; an unknown extension is rejected (code is never obfuscated blindly).
-  Each language ships a lexer, a symbol classifier and base allowlist lists (`data/base/<datos>/`).
-- `codeveil/lenguajes/perfiles.py`: **profiles** (`android` = kotlin+xml, `ios` = swift). The profile is fixed when
+  Each language ships a lexer, a symbol classifier and base allowlist lists (`data/base/<language>/`).
+- `codeveil/languages/perfiles.py`: **profiles** (`android` = kotlin+xml, `ios` = swift). The profile is fixed when
   the chat is created (`Chat.perfil`) and decides (a) which extensions a send accepts
   (`carpeta._validate_envio`), (b) which base lists may be activated (`carpeta._build_allowlist`) and (c) the
   system message of API mode.
