@@ -1,8 +1,8 @@
 """Reglas de XML de Android (etapa 11, 04_I): que se deja y que se ofusca.
 
 Las reglas son funciones puras sobre un "sumidero" que hace el trabajo
-de mapa: el de ofuscar (xml_ofuscar.Ofuscador) devuelve alias y el de
-escanear (xml.Escaner) devuelve el mismo nombre y lo anota. Asi el
+de mapa: el de ofuscar (xml_ofuscar.Obfuscator) devuelve alias y el de
+escanear (xml.Scanner) devuelve el mismo nombre y lo anota. Asi el
 escaneo previo, las fugas y la ofuscacion deciden exactamente igual.
 
 Metodos del sumidero: recurso(tipo, nombre), ident(nombre, kind),

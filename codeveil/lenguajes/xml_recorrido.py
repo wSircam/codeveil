@@ -53,7 +53,7 @@ def raiz(tokens) -> str:
     return ""
 
 
-class Recorrido:
+class Traversal:
     """Estado del recorrido de un bloque XML."""
 
     def __init__(self, sink):
@@ -155,4 +155,4 @@ class Recorrido:
 
 def recorrer(tokens, sink) -> str:
     """Aplica las reglas de XML a los tokens con el sumidero dado."""
-    return Recorrido(sink).recorrer(tokens)
+    return Traversal(sink).recorrer(tokens)

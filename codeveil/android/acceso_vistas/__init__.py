@@ -2,12 +2,12 @@
 
 Cada forma de llegar a una vista desde el codigo (View Binding,
 findViewById, ...) vive en su propio modulo de esta carpeta. El nucleo
-no conoce ninguna: solo llama a los metodos de AccesoVistas de los
+no conoce ninguna: solo llama a los metodos de ViewAccess de los
 plugins activos. Lo comun a Android (R.<tipo>.<nombre> y los recursos
 del XML) NO es un plugin: vive en android/codigo.py y lenguajes/xml*.
 
 Registro: se descubren solos todos los modulos de esta carpeta que
-exponen `PLUGIN` (una instancia de AccesoVistas), en orden alfabetico
+exponen `PLUGIN` (una instancia de ViewAccess), en orden alfabetico
 del nombre del modulo. Por defecto todos estan activos; la clave
 opcional `view_access` (antes `acceso_vistas`) de config.json (lista de
 nombres) limita los activos. Un nombre desconocido se ignora.
@@ -16,7 +16,7 @@ Como agregar un plugin (ejemplo HIPOTETICO, no implementado:
 data_binding.py):
 
     1. Crear acceso_vistas/data_binding.py con
-           class DataBinding(AccesoVistas):
+           class DataBinding(ViewAccess):
                nombre = "data_binding"
        y redefinir solo lo que haga falta, por ejemplo
        ofuscar_valor_xml para las expresiones "@{vm.nombre}" de los
@@ -35,7 +35,7 @@ import os
 import pkgutil
 
 
-class AccesoVistas:
+class ViewAccess:
     """Interfaz de un plugin. Cada metodo tiene un valor neutro."""
 
     # Nombre del plugin (el de config.json "view_access").
@@ -84,7 +84,7 @@ def registrados() -> list:
         for info in sorted(pkgutil.iter_modules([carpeta]), key=lambda m: m.name):
             modulo = importlib.import_module("%s.%s" % (__name__, info.name))
             plugin = getattr(modulo, "PLUGIN", None)
-            if isinstance(plugin, AccesoVistas):
+            if isinstance(plugin, ViewAccess):
                 _REGISTRO.append(plugin)
     return list(_REGISTRO)
 

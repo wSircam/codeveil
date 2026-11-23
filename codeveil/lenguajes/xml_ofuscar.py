@@ -1,6 +1,6 @@
 """Ofuscacion de un bloque XML de Android (etapa 11, 04_I).
 
-El sumidero Ofuscador hace el trabajo de mapa para las reglas de
+El sumidero Obfuscator hace el trabajo de mapa para las reglas de
 xml_reglas: recursos -> res_<tipo>_<n>, clases y metodos -> el mismo
 Cls/fn que en Kotlin, segmentos de paquete -> pkgN, texto -> STR_n
 (con el mismo literal entre comillas dobles que un string de Kotlin,
@@ -35,7 +35,7 @@ RAIZ_TIPO = {
 MANIFEST = "androidmanifest.xml"
 
 
-class Ofuscador:
+class Obfuscator:
     """Sumidero que ofusca con el mapa del chat."""
 
     def __init__(self, ctx, lenguaje):
@@ -84,7 +84,7 @@ class Ofuscador:
 
 def ofuscar(tokens, ctx, lenguaje) -> str:
     """Texto ofuscado de un bloque XML."""
-    texto = xml_recorrido.recorrer(tokens, Ofuscador(ctx, lenguaje))
+    texto = xml_recorrido.recorrer(tokens, Obfuscator(ctx, lenguaje))
     return _clean_sentinels(texto)
 
 

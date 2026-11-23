@@ -33,7 +33,7 @@ from .config import (
     REASONING_EFFORT,
     normalize_config,
 )
-from .proveedor import NOMBRE_RE, TIPOS, ProveedorError, _base_url
+from .proveedor import NOMBRE_RE, TIPOS, ProviderError, _base_url
 
 EDITABLES = (
     "providers",
@@ -55,7 +55,7 @@ MAX_URL = 500
 CANDADO = threading.Lock()
 
 
-class AjustesError(Exception):
+class SettingsError(Exception):
     """Ajuste invalido o imposible de guardar; codigo HTTP y mensaje."""
 
     def __init__(self, mensaje: str, codigo: int = 400):
@@ -69,12 +69,12 @@ def _texto(valor, campo: str, obligatorio: bool = True, largo: int = MAX_TEXTO) 
     if valor is None:
         valor = ""
     if not isinstance(valor, str):
-        raise AjustesError("%s: debe ser texto" % campo)
+        raise SettingsError("%s: debe ser texto" % campo)
     valor = valor.strip()
     if obligatorio and not valor:
-        raise AjustesError("%s: no puede quedar vacio" % campo)
+        raise SettingsError("%s: no puede quedar vacio" % campo)
     if len(valor) > largo or any(ord(ch) < 32 or ord(ch) == 127 for ch in valor):
-        raise AjustesError("%s: texto invalido o demasiado largo" % campo)
+        raise SettingsError("%s: texto invalido o demasiado largo" % campo)
     return valor
 
 
@@ -83,15 +83,15 @@ def _numero(valor, campo: str, minimo: float, maximo: float, entero: bool):
     if valor is None or valor == "":
         return None
     if isinstance(valor, bool):
-        raise AjustesError("%s: debe ser un numero" % campo)
+        raise SettingsError("%s: debe ser un numero" % campo)
     try:
         numero = int(valor) if entero else float(valor)
     except (TypeError, ValueError):
-        raise AjustesError("%s: debe ser un numero" % campo) from None
+        raise SettingsError("%s: debe ser un numero" % campo) from None
     if entero and isinstance(valor, float) and valor != int(valor):
-        raise AjustesError("%s: debe ser un numero entero" % campo)
+        raise SettingsError("%s: debe ser un numero entero" % campo)
     if not minimo <= numero <= maximo:
-        raise AjustesError("%s: fuera de rango (%g a %g)" % (campo, minimo, maximo))
+        raise SettingsError("%s: fuera de rango (%g a %g)" % (campo, minimo, maximo))
     if not entero and numero == int(numero):
         numero = int(numero)
     return numero
@@ -99,25 +99,25 @@ def _numero(valor, campo: str, minimo: float, maximo: float, entero: bool):
 
 def _modelos(valor, etiqueta: str) -> list:
     if not isinstance(valor, list) or not valor:
-        raise AjustesError("%s: agrega al menos un modelo" % etiqueta)
+        raise SettingsError("%s: agrega al menos un modelo" % etiqueta)
     if len(valor) > MAX_MODELOS:
-        raise AjustesError("%s: demasiados modelos" % etiqueta)
+        raise SettingsError("%s: demasiados modelos" % etiqueta)
     modelos, vistos = [], set()
     for item in valor:
         if not isinstance(item, dict):
-            raise AjustesError("%s: modelo invalido" % etiqueta)
+            raise SettingsError("%s: modelo invalido" % etiqueta)
         ident = _texto(item.get("id"), etiqueta + ", id del modelo")
         if ident in vistos:
-            raise AjustesError("%s: id de modelo repetido" % etiqueta)
+            raise SettingsError("%s: id de modelo repetido" % etiqueta)
         vistos.add(ident)
         nombre = _texto(item.get("name"), etiqueta + ", nombre visible", False)
         mostrar = item.get("reasoning_display", DEFAULT_REASONING_DISPLAY)
         if mostrar not in REASONING_DISPLAY:
-            raise AjustesError(
+            raise SettingsError(
                 "%s: razonamiento (mostrar) invalido (no, final o vivo)" % etiqueta)
         pedir = item.get("reasoning_effort", DEFAULT_REASONING_EFFORT)
         if pedir not in REASONING_EFFORT:
-            raise AjustesError(
+            raise SettingsError(
                 "%s: razonamiento (pedir) invalido (defecto, bajo, medio o alto)"
                 % etiqueta)
         modelos.append({
@@ -132,22 +132,22 @@ def _modelos(valor, etiqueta: str) -> list:
 def _proveedor(item, indice: int) -> dict:
     etiqueta = "proveedor %d" % (indice + 1)
     if not isinstance(item, dict):
-        raise AjustesError("%s: formato invalido" % etiqueta)
+        raise SettingsError("%s: formato invalido" % etiqueta)
     nombre = item.get("name")
     if not isinstance(nombre, str) or not NOMBRE_RE.match(nombre.strip()):
-        raise AjustesError("%s: nombre invalido (letras, digitos, - o _)" % etiqueta)
+        raise SettingsError("%s: nombre invalido (letras, digitos, - o _)" % etiqueta)
     nombre = nombre.strip()
     etiqueta = "proveedor " + nombre
     tipo = str(item.get("type") or "").strip().lower()
     if tipo not in TIPOS:
-        raise AjustesError("%s: tipo invalido (openai o anthropic)" % etiqueta)
+        raise SettingsError("%s: tipo invalido (openai o anthropic)" % etiqueta)
     url = _texto(item.get("baseURL"), etiqueta + ", baseURL", True, MAX_URL)
     try:
         url = _base_url(url)
-    except ProveedorError as error:
-        raise AjustesError("%s: %s" % (etiqueta, error)) from None
+    except ProviderError as error:
+        raise SettingsError("%s: %s" % (etiqueta, error)) from None
     if tipo == "anthropic" and url.lower().endswith("/v1"):
-        raise AjustesError(
+        raise SettingsError(
             "%s: en anthropic la baseURL es solo el host (sin /v1)" % etiqueta
         )
     limpio = {"name": nombre, "type": tipo, "baseURL": url}
@@ -165,7 +165,7 @@ def _proveedores(valor) -> list:
     if valor is None:
         return []
     if not isinstance(valor, list) or len(valor) > MAX_PROVEEDORES:
-        raise AjustesError("proveedores: lista invalida")
+        raise SettingsError("proveedores: lista invalida")
     lista, vistos = [], set()
     for indice, item in enumerate(valor):
         limpio = _proveedor(item, indice)
@@ -173,7 +173,7 @@ def _proveedores(valor) -> list:
         # entorno chocarian (Windows no distingue en nombres de archivo).
         clave = limpio["name"].lower()
         if clave in vistos:
-            raise AjustesError("proveedores: nombre repetido")
+            raise SettingsError("proveedores: nombre repetido")
         vistos.add(clave)
         lista.append(limpio)
     return lista
@@ -183,14 +183,14 @@ def _defecto(valor, proveedores: list):
     if not valor or not proveedores:
         return None
     if not isinstance(valor, dict):
-        raise AjustesError("modelo por defecto invalido")
+        raise SettingsError("modelo por defecto invalido")
     nombre = str(valor.get("provider") or "")
     modelo = str(valor.get("model") or "")
     for item in proveedores:
         if item["name"] == nombre:
             if any(m["id"] == modelo for m in item["models"]):
                 return {"provider": nombre, "model": modelo}
-    raise AjustesError("el modelo por defecto no esta entre los configurados")
+    raise SettingsError("el modelo por defecto no esta entre los configurados")
 
 
 def _lineas(valor, campo: str) -> list:
@@ -200,7 +200,7 @@ def _lineas(valor, campo: str) -> list:
     if isinstance(valor, str):
         valor = valor.split("\n")
     if not isinstance(valor, list) or len(valor) > MAX_LINEAS:
-        raise AjustesError("%s: lista invalida" % campo)
+        raise SettingsError("%s: lista invalida" % campo)
     lineas = []
     for item in valor:
         texto = _texto(item, campo, False)
@@ -221,9 +221,9 @@ def _renombrar(datos: dict, tabla: dict) -> dict:
 
 def validar(datos: dict) -> dict:
     """Ajustes limpios (claves en ingles) a partir del JSON de la pagina,
-    que usa los nombres en espanol; AjustesError si no es valido."""
+    que usa los nombres en espanol; SettingsError si no es valido."""
     if not isinstance(datos, dict):
-        raise AjustesError("ajustes invalidos")
+        raise SettingsError("ajustes invalidos")
     terminos, usuario = datos.get("terminos"), datos.get("usuario")
     datos = normalize_config(_renombrar(datos, CAMPOS_PAGINA))
     proveedores = _proveedores(datos.get("providers"))
@@ -261,7 +261,7 @@ def leer_config_crudo(home) -> dict:
     except (OSError, ValueError):
         datos = None
     if not isinstance(datos, dict):
-        raise AjustesError(
+        raise SettingsError(
             "config.json esta mal formado: corrigelo a mano antes de guardar", 409
         )
     return datos

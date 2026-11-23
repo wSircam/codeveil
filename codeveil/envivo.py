@@ -46,7 +46,7 @@ def restaurar_parcial(tipo: str, ofuscado: str, mapping) -> str:
     return restore_prose(ofuscado, mapping).text
 
 
-class EnVivo:
+class LiveStream:
     """Recibe pedazos ofuscados (delta) y emite texto ya restaurado.
 
     emitir(tipo, datos): tipo "razonamiento" o "texto"; datos es

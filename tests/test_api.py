@@ -65,7 +65,7 @@ class ProveedorFalso:
         self.recibidas = []
         falso = self
 
-        class Manejador(BaseHTTPRequestHandler):
+        class RequestHandler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 return
 
@@ -105,7 +105,7 @@ class ProveedorFalso:
             def handle_error(self, request, client_address):
                 return
 
-        self.servidor = Servidor(("127.0.0.1", 0), Manejador)
+        self.servidor = Servidor(("127.0.0.1", 0), RequestHandler)
         # poll_interval corto: shutdown() espera un ciclo de sondeo (0.5 s por defecto).
         threading.Thread(
             target=self.servidor.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
@@ -314,7 +314,7 @@ class TestErrores(BaseApi):
     def test_excepcion_sin_cadena(self):
         falso = self.proveedor(modo="500")
         destino = prov.resolver(config_para(falso))
-        with self.assertRaises(prov.ProveedorError) as capturado:
+        with self.assertRaises(prov.ProviderError) as capturado:
             prov.llamar(destino, KEY, "sistema", [{"role": "user", "content": "hola"}])
         self.assertIsNone(capturado.exception.__context__)
         self.assertIsNone(capturado.exception.__cause__)
@@ -345,7 +345,7 @@ class TestConfiguracion(unittest.TestCase):
     """Resolucion de proveedor y lectura de la API key."""
 
     def test_sin_proveedores(self):
-        with self.assertRaises(prov.ProveedorError) as capturado:
+        with self.assertRaises(prov.ProviderError) as capturado:
             prov.resolver({"providers": []})
         self.assertIn("no hay proveedores", str(capturado.exception))
 
@@ -353,11 +353,11 @@ class TestConfiguracion(unittest.TestCase):
         base = {"name": "p", "baseURL": "https://modelos.ejemplo.test/v1", "models": ["m1", "m2"]}
         destino = prov.resolver({"providers": [base]})
         self.assertEqual((destino.tipo, destino.modelo, destino.timeout), ("openai", "m1", 120.0))
-        with self.assertRaises(prov.ProveedorError):
+        with self.assertRaises(prov.ProviderError):
             prov.resolver({"providers": [dict(base, baseURL="http://modelos.ejemplo.test")]})
-        with self.assertRaises(prov.ProveedorError):
+        with self.assertRaises(prov.ProviderError):
             prov.resolver({"providers": [dict(base, type="otro")]})
-        with self.assertRaises(prov.ProveedorError):
+        with self.assertRaises(prov.ProviderError):
             prov.resolver({"providers": [base]}, "p", "m9")
 
     def test_api_key_archivo_y_entorno(self):
@@ -369,10 +369,10 @@ class TestConfiguracion(unittest.TestCase):
             self.assertEqual(prov.leer_api_key(home, "mi-prov"), "otra-clave")
             with mock.patch.dict(os.environ, {}, clear=False):
                 os.environ.pop("CODEVEIL_API_KEY_NADIE", None)
-                with self.assertRaises(prov.ProveedorError) as capturado:
+                with self.assertRaises(prov.ProviderError) as capturado:
                     prov.leer_api_key(home, "nadie")
             self.assertIn("falta la API key", str(capturado.exception))
-            with self.assertRaises(prov.ProveedorError):
+            with self.assertRaises(prov.ProviderError):
                 prov.leer_api_key(home, "../fuera")
 
 

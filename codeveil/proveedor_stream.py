@@ -27,7 +27,7 @@ import socket
 
 from .proveedor import (
     MAX_RESPONSE_BYTES,
-    ProveedorError,
+    ProviderError,
     _separar_think,
     abrir,
     armar_peticion,
@@ -41,7 +41,7 @@ MSG_INVALIDA = "respuesta del proveedor no valida"
 MSG_CORTADA = "la respuesta del proveedor se corto antes de terminar"
 
 
-class LectorSSE:
+class SSEReader:
     """Parser SSE incremental: se le dan bytes partidos en cualquier
     punto y devuelve los eventos completos como (evento, datos)."""
 
@@ -61,7 +61,7 @@ class LectorSSE:
             self._resto = self._resto[corte + 1:]
             self._linea(linea, eventos)
         if len(self._resto) > MAX_LINEA:
-            raise ProveedorError(MSG_INVALIDA)
+            raise ProviderError(MSG_INVALIDA)
         return eventos
 
     def terminar(self) -> list:
@@ -97,7 +97,7 @@ class LectorSSE:
         self._datos = []
 
 
-class _Contenido:
+class _Content:
     """Texto que llega en pedazos, con un posible <think> al inicio que
     se manda como razonamiento. `crudo` guarda todo tal cual llego."""
 
@@ -153,16 +153,16 @@ def _json(datos: str):
     try:
         valor = json.loads(datos)
     except ValueError:
-        raise ProveedorError(MSG_INVALIDA) from None
+        raise ProviderError(MSG_INVALIDA) from None
     if not isinstance(valor, dict):
-        raise ProveedorError(MSG_INVALIDA)
+        raise ProviderError(MSG_INVALIDA)
     return valor
 
 
-class _EstadoOpenAI:
+class _OpenAIState:
     def __init__(self, al_delta):
         self.al_delta = al_delta
-        self.contenido = _Contenido(al_delta)
+        self.contenido = _Content(al_delta)
         self.razon = []
         self.uso = None
         self.terminado = False
@@ -173,7 +173,7 @@ class _EstadoOpenAI:
             return
         obj = _json(datos)
         if obj.get("error"):
-            raise ProveedorError(MSG_ERROR_MITAD)
+            raise ProviderError(MSG_ERROR_MITAD)
         if isinstance(obj.get("usage"), dict):
             self.uso = extraer_uso("openai", obj) or self.uso
         opciones = obj.get("choices") or []
@@ -197,10 +197,10 @@ class _EstadoOpenAI:
         return "".join(self.contenido.crudo), self.uso, razon if razon.strip() else None
 
 
-class _EstadoAnthropic:
+class _AnthropicState:
     def __init__(self, al_delta):
         self.al_delta = al_delta
-        self.contenido = _Contenido(al_delta)
+        self.contenido = _Content(al_delta)
         self.bloques = {}
         self.uso = {}
         self.terminado = False
@@ -209,7 +209,7 @@ class _EstadoAnthropic:
         obj = _json(datos)
         tipo = obj.get("type")
         if tipo == "error":
-            raise ProveedorError(MSG_ERROR_MITAD)
+            raise ProviderError(MSG_ERROR_MITAD)
         if tipo == "message_start":
             mensaje = obj.get("message") or {}
             if isinstance(mensaje, dict) and isinstance(mensaje.get("usage"), dict):
@@ -248,8 +248,8 @@ class _EstadoAnthropic:
 def estado_para(tipo: str, al_delta):
     """Acumulador de eventos SSE del proveedor `tipo`."""
     if tipo == "anthropic":
-        return _EstadoAnthropic(al_delta)
-    return _EstadoOpenAI(al_delta)
+        return _AnthropicState(al_delta)
+    return _OpenAIState(al_delta)
 
 
 def cerrar_resultado(estado):
@@ -259,13 +259,13 @@ def cerrar_resultado(estado):
     if think:
         razon = think if not razon else razon + "\n\n" + think
     if not texto.strip():
-        raise ProveedorError("respuesta vacia del proveedor")
+        raise ProviderError("respuesta vacia del proveedor")
     return texto, uso, razon
 
 
 def _leer(destino, respuesta, estado) -> None:
     """Lee el flujo linea a linea hasta [DONE] / message_stop o el fin."""
-    lector = LectorSSE()
+    lector = SSEReader()
     total = 0
     while not estado.terminado:
         linea = respuesta.readline(MAX_LINEA + 1)
@@ -273,7 +273,7 @@ def _leer(destino, respuesta, estado) -> None:
             break
         total += len(linea)
         if total > MAX_RESPONSE_BYTES:
-            raise ProveedorError("respuesta del proveedor demasiado grande")
+            raise ProviderError("respuesta del proveedor demasiado grande")
         for nombre, datos in lector.alimentar(linea):
             estado.evento(nombre, datos)
             if estado.terminado:
@@ -284,7 +284,7 @@ def _leer(destino, respuesta, estado) -> None:
     if not estado.terminado:
         # Sin [DONE] / message_stop la respuesta pudo quedar a medias: no
         # se guarda un turno incompleto.
-        raise ProveedorError(MSG_CORTADA)
+        raise ProviderError(MSG_CORTADA)
 
 
 def llamar_en_vivo(destino, key: str, sistema: str, mensajes: list, al_delta):
@@ -292,7 +292,7 @@ def llamar_en_vivo(destino, key: str, sistema: str, mensajes: list, al_delta):
 
     Si el proveedor ignora stream y contesta un JSON comun, se procesa
     igual (y al_delta recibe el texto y el razonamiento completos).
-    ProveedorError ante cualquier falla, tambien a mitad del flujo.
+    ProviderError ante cualquier falla, tambien a mitad del flujo.
     """
     url, headers, cuerpo = armar_peticion(destino, key, sistema, mensajes, stream=True)
     respuesta = abrir(destino, url, headers, cuerpo)
@@ -310,10 +310,10 @@ def llamar_en_vivo(destino, key: str, sistema: str, mensajes: list, al_delta):
             estado = estado_para(destino.tipo, al_delta)
             _leer(destino, respuesta, estado)
             return cerrar_resultado(estado)
-    except ProveedorError:
+    except ProviderError:
         raise
     except (socket.timeout, TimeoutError):
         error = "tiempo de espera agotado (%g s)" % destino.timeout
     except Exception:
         error = "error de red al llamar al proveedor"
-    raise ProveedorError(error)
+    raise ProviderError(error)

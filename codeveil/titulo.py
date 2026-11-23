@@ -1,7 +1,7 @@
 """Titulo automatico de un chat nuevo (10, seccion 2).
 
 Al primer envio de un chat con `title_auto` (el borrador de la pagina),
-el envio llama a TituloAuto.iniciar justo antes de la llamada principal.
+el envio llama a AutoTitle.iniciar justo antes de la llamada principal.
 Eso lanza en un hilo aparte otra llamada al mismo modelo, con la
 instruccion de templates/titulo_api.md y SOLO el mensaje del humano ya
 ofuscado y los nombres de archivo alias (nunca el codigo). La respuesta
@@ -12,7 +12,7 @@ el envio (si da errores, o el envio se forzo con fugas, no se pide
 titulo). El titulo recibido se restaura con restore_prose y se limpia
 (una linea, sin comillas ni markdown, tope MAX_TITULO caracteres).
 
-Aplicacion: el hilo espera a que el envio termine (terminar(ok)); si el
+Application: el hilo espera a que el envio termine (terminar(ok)); si el
 envio no se guardo, descarta el titulo. Si se guardo, bajo el lock del
 chat relee el chat y solo pone el titulo si `title_auto` sigue en True
 (renombrar a mano lo pone en False). Falla, timeout o titulo vacio: el
@@ -30,7 +30,7 @@ import threading
 
 from .carpeta import _scan_written_text
 from .chats import ChatError
-from .proveedor import ProveedorError, llamar_completo
+from .proveedor import ProviderError, llamar_completo
 from .restore import restore_prose
 from .template import load_api_titulo
 from .textproc import Report
@@ -82,7 +82,7 @@ def armar_pedido(prompt_obf: str, archivos) -> tuple:
     return load_api_titulo(), [{"role": "user", "content": contenido}]
 
 
-class TituloAuto:
+class AutoTitle:
     """Pedido del titulo automatico de un chat (ver el docstring del modulo)."""
 
     def __init__(self, store, candado, chat_id: str):
@@ -134,7 +134,7 @@ class TituloAuto:
         if destino is not None:
             try:
                 titulo_obf, uso, _ = llamar_completo(destino, key, sistema, mensajes)
-            except ProveedorError:
+            except ProviderError:
                 _log.info("titulo automatico: la llamada fallo")
             except Exception:  # nunca rompe el envio ni el servidor
                 _log.info("titulo automatico: error inesperado")

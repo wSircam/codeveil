@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import re
 
-from . import Lenguaje
+from . import Language
 from .swift_lexer import tokenize
 from .swift_symbols import IMPORT_KINDS, scan_symbols
 
-SWIFT = Lenguaje(
+SWIFT = Language(
     id="swift",
     extensiones=(".swift",),
     etiquetas=("swift",),

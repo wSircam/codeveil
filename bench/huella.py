@@ -51,7 +51,7 @@ def _plano(valor):
     return valor
 
 
-class Acumulador:
+class Accumulator:
     """Hash incremental de una seccion."""
 
     def __init__(self):
@@ -242,7 +242,7 @@ def _prosa(rng, mapping, doc):
 
 
 def seccion_fixtures():
-    acum = Acumulador()
+    acum = Accumulator()
     for ruta in sorted(glob.glob(os.path.join(FIXTURES, "*"))):
         # Solo archivos sueltos: las subcarpetas (fixtures/android, etapa
         # 11) no entran, asi la huella de Kotlin y Swift no cambia.
@@ -258,7 +258,7 @@ def seccion_fixtures():
 
 
 def seccion_aleatoria(cantidad=300, semilla=20240601):
-    acum = Acumulador()
+    acum = Accumulator()
     for numero in range(cantidad):
         rng = random.Random(semilla + numero)
         doc, _ = _entrada(rng)
@@ -271,7 +271,7 @@ def seccion_aleatoria(cantidad=300, semilla=20240601):
 
 def seccion_api():
     """Vista previa en modo API con varios archivos."""
-    acum = Acumulador()
+    acum = Accumulator()
     for numero in range(12):
         rng = random.Random(777 + numero)
         doc, swift = _entrada(rng)

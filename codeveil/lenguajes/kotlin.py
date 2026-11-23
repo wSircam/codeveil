@@ -11,9 +11,9 @@ import re
 
 from ..lexer import tokenize
 from ..symbols import scan_symbols
-from . import Lenguaje
+from . import Language
 
-KOTLIN = Lenguaje(
+KOTLIN = Language(
     id="kotlin",
     extensiones=(".kt", ".kts"),
     etiquetas=("kotlin", "kt", "kts"),

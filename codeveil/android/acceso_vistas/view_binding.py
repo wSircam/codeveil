@@ -27,7 +27,7 @@ from __future__ import annotations
 import re
 
 from ...lexer import TOKEN_IDENT
-from . import AccesoVistas
+from . import ViewAccess
 
 SUFIJO = "Binding"
 # Miembros de las clases Binding que no son vistas.
@@ -107,7 +107,7 @@ def _declarado(symbols: dict, nombre: str) -> bool:
     return entrada is not None and entrada[0] >= 3
 
 
-class ViewBinding(AccesoVistas):
+class ViewBinding(ViewAccess):
     nombre = "view_binding"
     # Incluye el nombre convencional de la variable (binding): no es
     # sensible y le dice a la IA que es el objeto de View Binding.

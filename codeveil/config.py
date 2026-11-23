@@ -15,42 +15,20 @@ DEFAULT_ARCHIVE_DAYS = 7
 DEFAULT_DELETE_DAYS = 30
 MAX_DAYS = 3650
 DEFAULT_WORKSPACE_NAME = "CodeveilTrabajo"
-# Nombres antiguos (el proyecto se llamaba "ofuscador"): se siguen
-# aceptando para no perder datos existentes. No renombrar ni borrar.
-LEGACY_HOME_ENV = "OFUSCADOR_HOME"
-LEGACY_HOME_NAME = ".ofuscador"
-LEGACY_WORKSPACE_NAME = "OfuscadorTrabajo"
 DEFAULT_API_TIMEOUT = 120
 
 
 def default_home() -> Path:
-    """Devuelve la carpeta de datos local (CODEVEIL_HOME).
-
-    Orden: CODEVEIL_HOME, OFUSCADOR_HOME (legado), ~/.codeveil si existe,
-    ~/.ofuscador (legado) si existe y se usa en su sitio, ~/.codeveil.
-    """
+    """Devuelve la carpeta de datos local: CODEVEIL_HOME o ~/.codeveil."""
     env_home = os.environ.get("CODEVEIL_HOME")
     if env_home:
         return Path(env_home).expanduser()
-    legacy_env = os.environ.get(LEGACY_HOME_ENV)
-    if legacy_env:
-        return Path(legacy_env).expanduser()
-    nuevo = Path.home() / ".codeveil"
-    if not nuevo.exists():
-        legado = Path.home() / LEGACY_HOME_NAME
-        if legado.exists():
-            return legado
-    return nuevo
+    return Path.home() / ".codeveil"
 
 
 def default_workspace_root() -> Path:
     """Devuelve la carpeta de trabajo por defecto (fuera de CODEVEIL_HOME)."""
-    nuevo = Path.home() / DEFAULT_WORKSPACE_NAME
-    if not nuevo.exists():
-        legado = Path.home() / LEGACY_WORKSPACE_NAME
-        if legado.exists():
-            return legado
-    return nuevo
+    return Path.home() / DEFAULT_WORKSPACE_NAME
 
 
 # Claves antiguas -> claves actuales (ingles) de config.json. Se aceptan

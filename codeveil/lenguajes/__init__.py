@@ -22,7 +22,7 @@ DEFECTO = "kotlin"
 
 
 @dataclass(frozen=True)
-class Lenguaje:
+class Language:
     """Todo lo especifico de un lenguaje de programacion."""
 
     id: str
@@ -70,7 +70,7 @@ class Lenguaje:
 _REGISTRO = {}
 
 
-def registrar(lenguaje: Lenguaje) -> None:
+def registrar(lenguaje: Language) -> None:
     """Agrega un lenguaje al registro (orden de registro estable)."""
     _REGISTRO[lenguaje.id] = lenguaje
 
@@ -85,7 +85,7 @@ def por_id(identificador: str):
     return _REGISTRO.get((identificador or "").strip().lower())
 
 
-def defecto() -> Lenguaje:
+def defecto() -> Language:
     """Lenguaje por defecto (Kotlin)."""
     return _REGISTRO[DEFECTO]
 
@@ -113,7 +113,7 @@ def por_nombre_archivo(nombre: str):
     return None
 
 
-def para_archivo(nombre: str) -> Lenguaje:
+def para_archivo(nombre: str) -> Language:
     """Lenguaje de un nombre de archivo; Kotlin si no se reconoce.
 
     Solo para leer codigo ya aceptado (restaurar); para aceptar un

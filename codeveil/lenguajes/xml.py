@@ -2,8 +2,8 @@
 
 Lexer propio en xml_lexer.py; las reglas (que se deja y que se ofusca)
 en xml_reglas.py, aplicadas por xml_recorrido.py sobre un sumidero:
-Escaner (aqui) para el escaneo previo, los recursos del envio y las
-fugas, y Ofuscador (xml_ofuscar.py) para ofuscar. La restauracion esta
+Scanner (aqui) para el escaneo previo, los recursos del envio y las
+fugas, y Obfuscator (xml_ofuscar.py) para ofuscar. La restauracion esta
 en xml_restaurar.py.
 
 La allowlist de XML reutiliza las listas de Android de Kotlin
@@ -16,12 +16,12 @@ from __future__ import annotations
 
 import re
 
-from . import Lenguaje
+from . import Language
 from .kotlin import KOTLIN
 from .xml_lexer import tokenize
 
 
-class Escaner:
+class Scanner:
     """Sumidero que no cambia nada y anota lo que se ofuscaria."""
 
     def __init__(self, allowlist=None):
@@ -64,10 +64,10 @@ class Escaner:
         return None
 
 
-def _escanear(tokens, allowlist=None) -> Escaner:
+def _escanear(tokens, allowlist=None) -> Scanner:
     from . import xml_recorrido
 
-    escaner = Escaner(allowlist)
+    escaner = Scanner(allowlist)
     xml_recorrido.recorrer(tokens, escaner)
     return escaner
 
@@ -112,7 +112,7 @@ def _restaurar_bloque(text, mapping):
     return restaurar(text, mapping)
 
 
-XML = Lenguaje(
+XML = Language(
     id="xml",
     extensiones=(".xml",),
     etiquetas=("xml",),

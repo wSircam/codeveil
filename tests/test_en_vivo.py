@@ -1,8 +1,8 @@
 """Razonamiento y respuesta en vivo (streaming SSE).
 
-- Parser SSE (proveedor_stream.LectorSSE) y acumuladores de openai y
+- Parser SSE (proveedor_stream.SSEReader) y acumuladores de openai y
   anthropic, con los bytes partidos en cualquier punto.
-- Restauracion incremental (envivo.EnVivo): ningun alias llega a la
+- Restauracion incremental (envivo.LiveStream): ningun alias llega a la
   pagina aunque el flujo se parta en cualquier caracter.
 - Pedido de razonamiento en el cuerpo (reasoning_effort / thinking) y
   el error 400 que sugiere ponerlo en defecto.
@@ -29,9 +29,9 @@ from test_api_servidor import ENTRADA, BaseServidorApi  # noqa: E402
 from codeveil import proveedor as prov  # noqa: E402
 from codeveil.api import send_turn_api  # noqa: E402
 from codeveil.carpeta import Fragment  # noqa: E402
-from codeveil.envivo import EnVivo, prefijo_seguro  # noqa: E402
+from codeveil.envivo import LiveStream, prefijo_seguro  # noqa: E402
 from codeveil.proveedor_stream import (  # noqa: E402
-    LectorSSE, cerrar_resultado, estado_para, llamar_en_vivo,
+    SSEReader, cerrar_resultado, estado_para, llamar_en_vivo,
 )
 from codeveil.respuesta import restaurar  # noqa: E402
 from codeveil.restore import WORD_RE, _alias_tables, restore_prose  # noqa: E402
@@ -88,7 +88,7 @@ def procesar(tipo, bruto, cortes):
         deltas[clase] += pedazo
 
     estado = estado_para(tipo, al_delta)
-    lector = LectorSSE()
+    lector = SSEReader()
     previo = 0
     for corte in list(cortes) + [len(bruto)]:
         for nombre, datos in lector.alimentar(bruto[previo:corte]):
@@ -140,17 +140,17 @@ class TestParserSSE(unittest.TestCase):
 
     def test_error_a_mitad(self):
         bruto = sse_openai("abc", fin=False, uso=False) + b'data: {"error": {"message": "x"}}\n\n'
-        with self.assertRaises(prov.ProveedorError) as ctx:
+        with self.assertRaises(prov.ProviderError) as ctx:
             procesar("openai", bruto, [3])
         self.assertIn("corto la respuesta con un error", str(ctx.exception))
         bruto = sse_anthropic("abc", fin=False) + b'event: error\ndata: {"type": "error"}\n\n'
-        with self.assertRaises(prov.ProveedorError):
+        with self.assertRaises(prov.ProviderError):
             procesar("anthropic", bruto, [])
 
     def test_json_roto_y_respuesta_vacia(self):
-        with self.assertRaises(prov.ProveedorError):
+        with self.assertRaises(prov.ProviderError):
             procesar("openai", b"data: {no json\n\n", [])
-        with self.assertRaises(prov.ProveedorError):
+        with self.assertRaises(prov.ProviderError):
             procesar("openai", sse_openai(""), [])
 
 
@@ -174,7 +174,7 @@ class TestRestauracionIncremental(BaseApi):
             filtrados = set(WORD_RE.findall(vista[clase])) & alias
             self.assertFalse(filtrados, (cortes, vista[clase]))
 
-        vivo = EnVivo(mapping, emitir, intervalo=0)
+        vivo = LiveStream(mapping, emitir, intervalo=0)
         previo = 0
         for corte in list(cortes) + [len(texto)]:
             vivo.delta(tipo, texto[previo:corte])
@@ -206,7 +206,7 @@ class TestRestauracionIncremental(BaseApi):
 
 class TestPedidoDeRazonamiento(unittest.TestCase):
     def destino(self, tipo, pedir, max_tokens=4096):
-        return prov.Destino(nombre="p", tipo=tipo, base_url="https://x.test", modelo="m",
+        return prov.Destination(nombre="p", tipo=tipo, base_url="https://x.test", modelo="m",
                             timeout=5, max_tokens=max_tokens, razonamiento_pedir=pedir)
 
     def cuerpo(self, destino, stream=False):

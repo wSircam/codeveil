@@ -40,7 +40,7 @@ from .config import (
     maintenance_days,
 )
 from .textproc import Options
-from .titulo import TituloAuto
+from .titulo import AutoTitle
 from .views import (
     api_preview_view,
     api_result_view,
@@ -108,7 +108,7 @@ ACCIONES_ESCRITURA = ("previsualizar", "enviar", "reconstruir")
 INTERVALO_MANTENIMIENTO = 3600
 
 
-class PeticionInvalida(Exception):
+class InvalidRequest(Exception):
     """Peticion malformada; el codigo indica el estado HTTP."""
 
     def __init__(self, codigo: int, mensaje: str):
@@ -117,7 +117,7 @@ class PeticionInvalida(Exception):
         self.mensaje = mensaje
 
 
-class Aplicacion:
+class Application:
     """Estado del servidor: configuracion, chats y token por arranque."""
 
     def __init__(self, home, config: dict, store: ChatStore):
@@ -199,26 +199,26 @@ def _leer_lista(path: Path) -> list:
     return lineas
 
 
-class ServidorHTTP(ThreadingHTTPServer):
+class CodeveilServer(ThreadingHTTPServer):
     """Servidor enlazado a 127.0.0.1 (06, seccion 1)."""
 
     daemon_threads = True
     allow_reuse_address = True
 
 
-def crear_servidor(home, config: dict = None, puerto=None) -> ServidorHTTP:
+def crear_servidor(home, config: dict = None, puerto=None) -> CodeveilServer:
     """Crea el servidor en 127.0.0.1; puerto 0 para pruebas."""
     config = dict(config or {})
     if not config.get("workspace_root"):
         config["workspace_root"] = str(default_workspace_root())
-    server = ServidorHTTP(
-        ("127.0.0.1", int(puerto if puerto is not None else 8765)), Manejador
+    server = CodeveilServer(
+        ("127.0.0.1", int(puerto if puerto is not None else 8765)), RequestHandler
     )
-    server.app = Aplicacion(home, config, ChatStore(home))
+    server.app = Application(home, config, ChatStore(home))
     return server
 
 
-class FlujoEnVivo:
+class LiveStreamWriter:
     """Escritor NDJSON de un envio en vivo: cabeceras al primer evento,
     una linea JSON por evento, conexion cerrada al final (HTTP/1.0, sin
     Content-Length). Un fallo de escritura (pagina cerrada) no corta el
@@ -262,7 +262,7 @@ class FlujoEnVivo:
             self.roto = True
 
 
-class Manejador(BaseHTTPRequestHandler):
+class RequestHandler(BaseHTTPRequestHandler):
     """Atiende GET, POST y DELETE con la seguridad de 06, seccion 2."""
 
     server_version = "codeveil"
@@ -272,7 +272,7 @@ class Manejador(BaseHTTPRequestHandler):
         return
 
     @property
-    def app(self) -> Aplicacion:
+    def app(self) -> Application:
         return self.server.app
 
     # ------------------------------------------------------------------
@@ -332,18 +332,18 @@ class Manejador(BaseHTTPRequestHandler):
         try:
             largo = int(self.headers.get("Content-Length") or 0)
         except ValueError:
-            raise PeticionInvalida(400, "longitud de cuerpo invalida")
+            raise InvalidRequest(400, "longitud de cuerpo invalida")
         if largo > MAX_BODY:
             self._descartar(largo)
-            raise PeticionInvalida(413, "cuerpo demasiado grande (maximo 5 MB)")
+            raise InvalidRequest(413, "cuerpo demasiado grande (maximo 5 MB)")
         bruto = self.rfile.read(largo) if largo > 0 else b""
         self._cuerpo_leido = True
         try:
             datos = json.loads(bruto.decode("utf-8") if bruto else "{}")
         except (ValueError, UnicodeDecodeError):
-            raise PeticionInvalida(400, "JSON invalido")
+            raise InvalidRequest(400, "JSON invalido")
         if not isinstance(datos, dict):
-            raise PeticionInvalida(400, "JSON invalido")
+            raise InvalidRequest(400, "JSON invalido")
         return datos
 
     def _descartar(self, largo: int) -> None:
@@ -372,13 +372,13 @@ class Manejador(BaseHTTPRequestHandler):
         """Id y accion de /api/chats/<id>(/<accion>)?; 400 si el id no es valido."""
         partes = [part for part in ruta.split("/") if part]
         if len(partes) < 3 or partes[0] != "api" or partes[1] != "chats":
-            raise PeticionInvalida(404, "ruta no encontrada")
+            raise InvalidRequest(404, "ruta no encontrada")
         chat_id = partes[2]
         if len(partes) > 4 or not isinstance(chat_id, str) or not re.match(CHAT_ID_RE, chat_id):
-            raise PeticionInvalida(400, "id de chat invalido")
+            raise InvalidRequest(400, "id de chat invalido")
         accion = partes[3] if len(partes) > 3 else None
         if accion is not None and accion not in ACCIONES:
-            raise PeticionInvalida(404, "ruta no encontrada")
+            raise InvalidRequest(404, "ruta no encontrada")
         return chat_id, accion
 
     # ------------------------------------------------------------------
@@ -388,7 +388,7 @@ class Manejador(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             self._atender_get()
-        except PeticionInvalida as error:
+        except InvalidRequest as error:
             self._error(error.codigo, error.mensaje)
         except ChatError as error:
             self._error(400, str(error))
@@ -444,7 +444,7 @@ class Manejador(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             self._atender_post()
-        except PeticionInvalida as error:
+        except InvalidRequest as error:
             self._error(error.codigo, error.mensaje)
         except ChatError as error:
             self._error(400, str(error))
@@ -480,7 +480,7 @@ class Manejador(BaseHTTPRequestHandler):
         primer envio, titulo.py)."""
         terms = datos.get("terms")
         if terms is not None and not isinstance(terms, list):
-            raise PeticionInvalida(400, "terminos invalidos")
+            raise InvalidRequest(400, "terminos invalidos")
         # Perfil desconocido: ChatError de store.create (400).
         perfil = datos.get("perfil")
         titulo = str(datos.get("title") or "").strip()
@@ -498,7 +498,7 @@ class Manejador(BaseHTTPRequestHandler):
     def _crear_chat(self, datos: dict) -> None:
         mode = str(datos.get("mode") or "api")
         if mode not in ("carpeta", "api"):
-            raise PeticionInvalida(400, "modo de chat invalido")
+            raise InvalidRequest(400, "modo de chat invalido")
         chat = self._nuevo_chat(datos, mode)
         self.app.store.save(chat)
         self._json(200, chat_view(chat, self.app.config))
@@ -565,7 +565,7 @@ class Manejador(BaseHTTPRequestHandler):
     def _exigir_activo(chat, accion: str) -> None:
         """Un chat archivado es solo lectura: 400 al escribir en el."""
         if accion in ACCIONES_ESCRITURA and chat.archived:
-            raise PeticionInvalida(400, ARCHIVED_MESSAGE)
+            raise InvalidRequest(400, ARCHIVED_MESSAGE)
 
     def _archivar(self, chat, archivar: bool) -> None:
         """Archivar no cuenta como actividad; desarchivar si (asi el
@@ -606,7 +606,7 @@ class Manejador(BaseHTTPRequestHandler):
         pendiente, pide tambien el titulo en paralelo (titulo.py)."""
         titulo = None
         if accion == "enviar" and chat.title_auto and not chat.turns:
-            titulo = TituloAuto(self.app.store, self.app.candado(chat.id), chat.id)
+            titulo = AutoTitle(self.app.store, self.app.candado(chat.id), chat.id)
         ok = False
         try:
             resultado = self._send_turn(chat, datos, accion, al_avanzar, titulo)
@@ -646,7 +646,7 @@ class Manejador(BaseHTTPRequestHandler):
         evento sale como siempre (JSON con su codigo HTTP). Si la pagina
         se desconecta, el envio sigue y se guarda igual que sin streaming.
         """
-        flujo = FlujoEnVivo(self)
+        flujo = LiveStreamWriter(self)
         try:
             resultado = self._enviar_api(chat, datos, accion, al_avanzar=flujo.evento)
         except ChatError as error:
@@ -690,7 +690,7 @@ class Manejador(BaseHTTPRequestHandler):
         bautizarlo con su nombre real en el mapa del chat (bautizo.py)."""
         nombre = str(datos.get("name") or "").strip()
         if not nombre or "/" in nombre or "\\" in nombre or ".." in nombre:
-            raise PeticionInvalida(400, "nombre invalido")
+            raise InvalidRequest(400, "nombre invalido")
         if "real_name" in datos:
             real = bautizar(chat, nombre, str(datos.get("real_name") or ""))
             self.app.store.save(chat)
@@ -706,7 +706,7 @@ class Manejador(BaseHTTPRequestHandler):
         fragmentos = []
         for item in datos.get("fragments") or []:
             if not isinstance(item, dict):
-                raise PeticionInvalida(400, "fragmento invalido")
+                raise InvalidRequest(400, "fragmento invalido")
             fragmentos.append(
                 Fragment(
                     filename=str(item.get("filename") or ""),
@@ -724,7 +724,7 @@ class Manejador(BaseHTTPRequestHandler):
     def do_DELETE(self):
         try:
             self._atender_delete()
-        except PeticionInvalida as error:
+        except InvalidRequest as error:
             self._error(error.codigo, error.mensaje)
         except ChatError as error:
             self._error(400, str(error))

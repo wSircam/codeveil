@@ -25,7 +25,7 @@ from test_api_servidor import ENTRADA, BaseServidorApi  # noqa: E402
 from codeveil import titulo as modulo_titulo  # noqa: E402
 from codeveil.api import send_turn_api  # noqa: E402
 from codeveil.carpeta import Fragment  # noqa: E402
-from codeveil.titulo import MAX_TITULO, TituloAuto, limpiar_titulo  # noqa: E402
+from codeveil.titulo import MAX_TITULO, AutoTitle, limpiar_titulo  # noqa: E402
 from codeveil.views import chat_view  # noqa: E402
 
 INICIO_TITULO = "Escribe un titulo corto"
@@ -87,7 +87,7 @@ class BaseTitulo(BaseApi):
         return falso
 
     def enviar_con_titulo(self, falso, message=MENSAJE, force=False, terminar=True):
-        titulo = TituloAuto(self.store, self.candado, self.chat.id)
+        titulo = AutoTitle(self.store, self.candado, self.chat.id)
         resultado = send_turn_api(
             self.chat, message, [Fragment("MascotaRepositorio.kt", CODIGO)], None,
             config_para(falso), self.home, force=force, store=self.store, titulo=titulo,

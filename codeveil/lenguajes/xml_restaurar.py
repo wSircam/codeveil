@@ -37,7 +37,7 @@ CDATA_CIERRA = "]]>"
 INCOMPLETOS = frozenset(("...", "resto igual", "existing code", "sin cambios"))
 
 
-class _Tablas:
+class _Tables:
     def __init__(self, mapping):
         self.by_word = {}
         for name in sorted(mapping.symbols):
@@ -125,7 +125,7 @@ def restaurar(text: str, mapping) -> RestoreResult:
     result = RestoreResult()
     if not text:
         return result
-    tablas = _Tablas(mapping)
+    tablas = _Tables(mapping)
     out = []
     linea = 1
     for token in tokenize(_normalize(text)):

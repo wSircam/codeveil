@@ -11,7 +11,7 @@ estandar:
 La API key se lee de CODEVEIL_HOME/api_key_<proveedor>.txt o de la
 variable de entorno CODEVEIL_API_KEY_<PROVEEDOR>. Nunca se guarda en
 config.json, nunca se registra y nunca aparece en un mensaje de error:
-toda excepcion de urllib se traduce a ProveedorError con un texto
+toda excepcion de urllib se traduce a ProviderError con un texto
 generico (codigo HTTP como mucho), sin URL, headers ni cuerpo, y sin
 encadenar la excepcion original.
 """
@@ -43,7 +43,7 @@ SIN_PROVEEDORES = (
 )
 
 
-class ProveedorError(Exception):
+class ProviderError(Exception):
     """Error al resolver o llamar a un proveedor.
 
     El mensaje nunca incluye la API key, la URL completa, headers, el
@@ -52,7 +52,7 @@ class ProveedorError(Exception):
 
 
 @dataclass
-class Destino:
+class Destination:
     """Proveedor y modelo resueltos, listos para llamar."""
 
     nombre: str
@@ -100,27 +100,27 @@ def _base_url(valor) -> str:
     texto = str(valor or "").strip().rstrip("/")
     partes = urlparse(texto)
     if partes.scheme not in ("http", "https") or not partes.hostname:
-        raise ProveedorError("baseURL del proveedor invalida")
+        raise ProviderError("baseURL del proveedor invalida")
     if partes.query or partes.fragment or partes.username or partes.password:
-        raise ProveedorError("baseURL del proveedor invalida")
+        raise ProviderError("baseURL del proveedor invalida")
     if partes.scheme == "http" and partes.hostname not in LOOPBACK:
-        raise ProveedorError(
+        raise ProviderError(
             "baseURL del proveedor debe usar https (http solo para 127.0.0.1)"
         )
     return texto
 
 
-def resolver(config: dict, proveedor: str = None, modelo: str = None) -> Destino:
+def resolver(config: dict, proveedor: str = None, modelo: str = None) -> Destination:
     """Busca proveedor y modelo en la configuracion.
 
     Sin proveedor elegido usa default_model, y si no hay, el
-    primer modelo del primer proveedor. ProveedorError si no hay
+    primer modelo del primer proveedor. ProviderError si no hay
     proveedores o el elegido no existe.
     """
     config = config or {}
     lista = [p for p in (config.get("providers") or []) if isinstance(p, dict)]
     if not lista:
-        raise ProveedorError(SIN_PROVEEDORES)
+        raise ProviderError(SIN_PROVEEDORES)
     if not proveedor:
         defecto = config.get("default_model") or {}
         if isinstance(defecto, dict) and defecto.get("provider"):
@@ -134,19 +134,19 @@ def resolver(config: dict, proveedor: str = None, modelo: str = None) -> Destino
             elegido = item
             break
     if elegido is None:
-        raise ProveedorError("el proveedor elegido no esta configurado")
+        raise ProviderError("el proveedor elegido no esta configurado")
     modelos = elegido.get("models") or []
     ids = [_modelo_id(m) for m in modelos]
     ids = [i for i in ids if i]
     if not modelo:
         if not ids:
-            raise ProveedorError("el proveedor no tiene modelos configurados")
+            raise ProviderError("el proveedor no tiene modelos configurados")
         modelo = ids[0]
     elif ids and modelo not in ids:
-        raise ProveedorError("el modelo elegido no esta configurado")
+        raise ProviderError("el modelo elegido no esta configurado")
     tipo = str(elegido.get("type") or "openai").lower()
     if tipo not in TIPOS:
-        raise ProveedorError("tipo de proveedor invalido (openai o anthropic)")
+        raise ProviderError("tipo de proveedor invalido (openai o anthropic)")
     try:
         max_tokens = int(elegido.get("max_tokens") or DEFAULT_MAX_TOKENS)
     except (TypeError, ValueError):
@@ -154,7 +154,7 @@ def resolver(config: dict, proveedor: str = None, modelo: str = None) -> Destino
     entrada = next((m for m in modelos if isinstance(m, dict)
                     and _modelo_id(m) == str(modelo)), None)
     mostrar, pedir = model_reasoning(entrada)
-    return Destino(
+    return Destination(
         nombre=proveedor,
         tipo=tipo,
         base_url=_base_url(elegido.get("baseURL")),
@@ -166,22 +166,13 @@ def resolver(config: dict, proveedor: str = None, modelo: str = None) -> Destino
     )
 
 
-# Prefijo antiguo de la variable de la API key (legado, aun se acepta).
-LEGACY_API_KEY_PREFIX = "OFUSCADOR_API_KEY_"
-
-
 def _sufijo_variable(nombre: str) -> str:
     return re.sub(r"[^A-Z0-9]", "_", nombre.upper())
 
 
 def leer_entorno_key(nombre: str) -> str:
-    """Valor de CODEVEIL_API_KEY_<NOMBRE>, o del legado OFUSCADOR_API_KEY_."""
-    sufijo = _sufijo_variable(nombre)
-    for prefijo in ("CODEVEIL_API_KEY_", LEGACY_API_KEY_PREFIX):
-        valor = (os.environ.get(prefijo + sufijo) or "").strip()
-        if valor:
-            return valor
-    return ""
+    """Valor de CODEVEIL_API_KEY_<NOMBRE>."""
+    return (os.environ.get("CODEVEIL_API_KEY_" + _sufijo_variable(nombre)) or "").strip()
 
 
 def leer_api_key(home, nombre: str) -> str:
@@ -191,7 +182,7 @@ def leer_api_key(home, nombre: str) -> str:
     con todo lo que no sea letra o digito cambiado por _).
     """
     if not NOMBRE_RE.match(nombre or ""):
-        raise ProveedorError(
+        raise ProviderError(
             "nombre de proveedor invalido para la API key (usa letras,"
             " digitos, - o _)"
         )
@@ -204,16 +195,16 @@ def leer_api_key(home, nombre: str) -> str:
     if not key:
         key = leer_entorno_key(nombre)
     if not key:
-        raise ProveedorError(
+        raise ProviderError(
             "falta la API key del proveedor: crea CODEVEIL_HOME/api_key_"
             "<proveedor>.txt o la variable CODEVEIL_API_KEY_<PROVEEDOR>"
         )
     if any(ord(ch) < 33 or ord(ch) > 126 for ch in key):
-        raise ProveedorError("la API key tiene caracteres invalidos")
+        raise ProviderError("la API key tiene caracteres invalidos")
     return key
 
 
-def armar_peticion(destino: Destino, key: str, sistema: str, mensajes: list,
+def armar_peticion(destino: Destination, key: str, sistema: str, mensajes: list,
                    stream: bool = False):
     """(url, headers, cuerpo JSON) segun el tipo de proveedor.
 
@@ -258,7 +249,7 @@ def armar_peticion(destino: Destino, key: str, sistema: str, mensajes: list,
     return url, headers, json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
 
 
-class _SinRedireccion(urllib.request.HTTPRedirectHandler):
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """No sigue redirecciones: la API key no viaja a otro destino."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -267,7 +258,7 @@ class _SinRedireccion(urllib.request.HTTPRedirectHandler):
 
 def _abridor(url: str):
     """Opener sin redirecciones; sin proxy hacia la propia maquina."""
-    handlers = [_SinRedireccion()]
+    handlers = [_NoRedirect()]
     if urlparse(url).hostname in LOOPBACK:
         handlers.append(urllib.request.ProxyHandler({}))
     return urllib.request.build_opener(*handlers)
@@ -333,9 +324,9 @@ def motivo_del_proveedor(fallo, secretos: list) -> str:
     return texto
 
 
-def _post(destino: Destino, url: str, headers: dict, cuerpo: bytes,
+def _post(destino: Destination, url: str, headers: dict, cuerpo: bytes,
           con_motivo: bool = False) -> bytes:
-    """POST sanitizado: toda falla sale como ProveedorError generico.
+    """POST sanitizado: toda falla sale como ProviderError generico.
 
     con_motivo=True agrega el motivo corto del proveedor (motivo_del_proveedor).
     Solo lo usa "Probar conexion", que manda un "ping" fijo: en un envio
@@ -350,14 +341,14 @@ def _post(destino: Destino, url: str, headers: dict, cuerpo: bytes,
         error = "tiempo de espera agotado (%g s)" % destino.timeout
     except Exception:
         error = "error de red al llamar al proveedor"
-    raise ProveedorError(error)
+    raise ProviderError(error)
 
 
-def abrir(destino: Destino, url: str, headers: dict, cuerpo: bytes,
+def abrir(destino: Destination, url: str, headers: dict, cuerpo: bytes,
           con_motivo: bool = False):
     """Abre el POST y devuelve la respuesta HTTP sin leer el cuerpo.
 
-    Toda falla sale como ProveedorError generico (ver _post). Un 400 con
+    Toda falla sale como ProviderError generico (ver _post). Un 400 con
     un pedido de razonamiento sugiere ponerlo en defecto.
     """
     peticion = urllib.request.Request(url, data=cuerpo, headers=headers, method="POST")
@@ -385,7 +376,7 @@ def abrir(destino: Destino, url: str, headers: dict, cuerpo: bytes,
         error = "tiempo de espera agotado (%g s)" % destino.timeout
     except Exception:
         error = "error de red al llamar al proveedor"
-    raise ProveedorError(error)
+    raise ProviderError(error)
 
 
 def _texto_respuesta(tipo: str, datos) -> str:
@@ -476,7 +467,7 @@ def extraer_uso(tipo: str, datos):
     return {"entrada": entrada, "salida": salida}
 
 
-def llamar_completo(destino: Destino, key: str, sistema: str, mensajes: list):
+def llamar_completo(destino: Destination, key: str, sistema: str, mensajes: list):
     """Envia la conversacion y devuelve (texto, uso, razonamiento).
 
     uso es {"entrada": int, "salida": int} o None si el proveedor no lo dio.
@@ -486,38 +477,38 @@ def llamar_completo(destino: Destino, key: str, sistema: str, mensajes: list):
     default. mensajes es la lista de turnos {role: user|assistant,
     content}. Sin reintentos ni streaming (el streaming esta en
     proveedor_stream.llamar_en_vivo).
-    ProveedorError ante cualquier falla.
+    ProviderError ante cualquier falla.
     """
     url, headers, cuerpo = armar_peticion(destino, key, sistema, mensajes)
     return procesar_json(destino, _post(destino, url, headers, cuerpo))
 
 
-def procesar_json(destino: Destino, bruto: bytes):
+def procesar_json(destino: Destination, bruto: bytes):
     """(texto, uso, razonamiento) de una respuesta JSON completa."""
     if len(bruto) > MAX_RESPONSE_BYTES:
-        raise ProveedorError("respuesta del proveedor demasiado grande")
+        raise ProviderError("respuesta del proveedor demasiado grande")
     try:
         datos = json.loads(bruto.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
-        raise ProveedorError("respuesta del proveedor no valida") from None
+        raise ProviderError("respuesta del proveedor no valida") from None
     if not isinstance(datos, dict):
-        raise ProveedorError("respuesta del proveedor no valida")
+        raise ProviderError("respuesta del proveedor no valida")
     texto = _texto_respuesta(destino.tipo, datos)
     razon = _razonamiento(destino.tipo, datos)
     texto, think = _separar_think(texto)
     if think:
         razon = think if not razon else razon + "\n\n" + think
     if not texto.strip():
-        raise ProveedorError("respuesta vacia del proveedor")
+        raise ProviderError("respuesta vacia del proveedor")
     return texto, extraer_uso(destino.tipo, datos), razon
 
 
-def llamar_con_uso(destino: Destino, key: str, sistema: str, mensajes: list):
+def llamar_con_uso(destino: Destination, key: str, sistema: str, mensajes: list):
     """Como llamar_completo, pero devuelve (texto, uso)."""
     texto, uso, _ = llamar_completo(destino, key, sistema, mensajes)
     return texto, uso
 
 
-def llamar(destino: Destino, key: str, sistema: str, mensajes: list) -> str:
+def llamar(destino: Destination, key: str, sistema: str, mensajes: list) -> str:
     """Como llamar_con_uso, pero devuelve solo el texto del modelo."""
     return llamar_con_uso(destino, key, sistema, mensajes)[0]

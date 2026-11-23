@@ -91,7 +91,7 @@ def _split_filename(filename: str):
 
 def _lenguaje(lenguaje):
     """Lenguaje dado como objeto o id; Kotlin si no hay o no se conoce."""
-    if isinstance(lenguaje, lenguajes.Lenguaje):
+    if isinstance(lenguaje, lenguajes.Language):
         return lenguaje
     return lenguajes.por_id(lenguaje) or lenguajes.defecto()
 

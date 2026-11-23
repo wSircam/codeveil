@@ -48,8 +48,8 @@ from .chats import (
     now_iso,
 )
 from .obfuscate import Block, InputDoc, obfuscate
-from .envivo import EnVivo
-from .proveedor import ProveedorError, leer_api_key, llamar_completo, resolver
+from .envivo import LiveStream
+from .proveedor import ProviderError, leer_api_key, llamar_completo, resolver
 from .proveedor_stream import llamar_en_vivo
 from .report import check_roundtrip
 from .respuesta import restaurar
@@ -333,7 +333,7 @@ def _acotar_resumen(resumen: str) -> str:
 def _obtener_resumen(chat, destino, key, sistema, pedido):
     """(resumen ofuscado, uso, clave): del cache o de una llamada nueva.
 
-    ProveedorError si la llamada falla (nada cambia).
+    ProviderError si la llamada falla (nada cambia).
     """
     clave = _clave_resumen(chat.id, destino, sistema, pedido)
     guardado = _RESUMENES_PENDIENTES.get(clave)
@@ -388,7 +388,7 @@ def _llamar(destino, key, compuesto, mapping, al_avanzar):
     avisar; si no, la llamada completa de siempre."""
     if al_avanzar is None or destino.razonamiento_mostrar != "live":
         return llamar_completo(destino, key, compuesto["sistema"], compuesto["mensajes"])
-    vivo = EnVivo(mapping, al_avanzar)
+    vivo = LiveStream(mapping, al_avanzar)
     resultado = llamar_en_vivo(destino, key, compuesto["sistema"], compuesto["mensajes"],
                                vivo.delta)
     vivo.terminar()
@@ -412,10 +412,10 @@ def send_turn_api(chat, message, fragments, options, config, home,
     al_avanzar(tipo, datos): si se da y el modelo tiene "Razonamiento:
     mostrar" en vivo, la llamada final (no la del resumen) va en streaming
     y recibe el razonamiento y el texto ya RESTAURADOS mientras llegan
-    (envivo.EnVivo). Todo lo demas (chequeos antes de llamar, guardado al
+    (envivo.LiveStream). Todo lo demas (chequeos antes de llamar, guardado al
     final, nada cambia si falla a mitad) es igual.
 
-    titulo: un titulo.TituloAuto (primer envio de un chat nuevo); justo
+    titulo: un titulo.AutoTitle (primer envio de un chat nuevo); justo
     antes de la llamada principal lanza en paralelo el pedido del titulo
     (solo el mensaje ofuscado y los nombres alias). Quien llama avisa con
     titulo.terminar(ok) cuando el envio termino.
@@ -425,7 +425,7 @@ def send_turn_api(chat, message, fragments, options, config, home,
     try:
         destino = resolver(config, proveedor, modelo)
         key = leer_api_key(home, destino.nombre)
-    except ProveedorError as error:
+    except ProviderError as error:
         return ApiResult(ok=False, report=Report(), error=str(error))
     con_resumen = bool(rebuild and resumen)
     work = copy.deepcopy(chat)
@@ -442,7 +442,7 @@ def send_turn_api(chat, message, fragments, options, config, home,
         try:
             texto_resumen, uso_resumen, clave_resumen = _obtener_resumen(
                 chat, destino, key, compuesto["sistema"], compuesto["pedido_resumen"])
-        except ProveedorError as error:
+        except ProviderError as error:
             return ApiResult(ok=False, error=MSG_RESUMEN + str(error), **base)
         # Se vuelve a componer sobre una copia limpia, ahora con el resumen
         # dentro del mensaje reconstruido (y en el escaneo de fugas).
@@ -461,7 +461,7 @@ def send_turn_api(chat, message, fragments, options, config, home,
         titulo.iniciar(destino, key, compuesto["prompt_obf"], archivos, work, message, report)
     try:
         texto, uso, razon = _llamar(destino, key, compuesto, work.mapping, al_avanzar)
-    except ProveedorError as error:
+    except ProviderError as error:
         return ApiResult(ok=False, error=str(error), **base)
     plan = compuesto["plan"]
     meta = {

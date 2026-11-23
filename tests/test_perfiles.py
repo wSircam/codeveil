@@ -51,7 +51,7 @@ class Registro(unittest.TestCase):
         ])
 
     def test_lenguaje_desconocido_no_se_registra(self):
-        malo = perfiles.Perfil("x", "X", ("cobol",), "COBOL", "cobol", "NEW_x")
+        malo = perfiles.Profile("x", "X", ("cobol",), "COBOL", "cobol", "NEW_x")
         with self.assertRaises(ValueError):
             perfiles.registrar(malo)
         self.assertIsNone(perfiles.por_id_perfil("x"))

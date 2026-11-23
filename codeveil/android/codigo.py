@@ -15,7 +15,7 @@ from ..lexer import TOKEN_IDENT, TOKEN_PUNCT
 from . import acceso_vistas, datos, recursos
 
 
-class Contexto:
+class Context:
     """Lo que necesitan las reglas de Android durante un envio."""
 
     def __init__(self, mapping, allowlist, symbols, options, report, plugins, conocidos):
@@ -115,7 +115,7 @@ def crear_contexto(mapping, allowlist, symbols, options, report, bloques, langs,
             if nombre not in nombres:
                 nombres.append(nombre)
     plugins = acceso_vistas.activos()
-    return Contexto(mapping, allowlist, symbols, options, report, plugins, conocidos)
+    return Context(mapping, allowlist, symbols, options, report, plugins, conocidos)
 
 
 def _es(token, tipo: str, texto: str = None) -> bool:

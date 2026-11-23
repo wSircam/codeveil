@@ -25,7 +25,7 @@ DEFECTO = "android"
 
 
 @dataclass(frozen=True)
-class Perfil:
+class Profile:
     """Un perfil de chat: id estable, nombre visible y lenguajes."""
 
     id: str
@@ -58,7 +58,7 @@ class Perfil:
         )
 
 
-ANDROID = Perfil(
+ANDROID = Profile(
     id="android",
     nombre="Android (Kotlin + XML)",
     lenguajes=("kotlin", "xml"),
@@ -72,7 +72,7 @@ ANDROID = Perfil(
     ),
 )
 
-IOS = Perfil(
+IOS = Profile(
     id="ios",
     nombre="iOS (Swift)",
     lenguajes=("swift",),
@@ -84,7 +84,7 @@ IOS = Perfil(
 _REGISTRO = {}
 
 
-def registrar(perfil: Perfil) -> None:
+def registrar(perfil: Profile) -> None:
     """Agrega un perfil (orden de registro estable)."""
     for ident in perfil.lenguajes:
         if por_id(ident) is None:
@@ -102,12 +102,12 @@ def por_id_perfil(identificador: str):
     return _REGISTRO.get((identificador or "").strip().lower())
 
 
-def defecto() -> Perfil:
+def defecto() -> Profile:
     """Perfil por defecto (Android)."""
     return _REGISTRO[DEFECTO]
 
 
-def de_chat(chat) -> Perfil:
+def de_chat(chat) -> Profile:
     """Perfil de un chat; el por defecto si el campo falta o no existe."""
     return por_id_perfil(getattr(chat, "perfil", "")) or defecto()
 

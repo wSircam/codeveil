@@ -313,7 +313,7 @@ def _scan_incomplete(text: str, warnings: list, line_comment: str = "//") -> Non
 def restore_code(text: str, mapping: Mapping, lenguaje=None) -> RestoreResult:
     """Restaura el codigo de la IA token por token (04 G).
 
-    lenguaje (objeto Lenguaje; Kotlin por defecto) elige el lexer.
+    lenguaje (objeto Language; Kotlin por defecto) elige el lexer.
     """
     result = RestoreResult()
     if not text:

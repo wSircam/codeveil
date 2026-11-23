@@ -29,8 +29,6 @@ from .mapping import Mapping
 CHAT_ID_RE = r"^\d{8}-\d{6}-[0-9a-f]{4}$"
 CHAT_VERSION = 1
 MARKER_NAME = ".codeveil-chat"
-# Marcador antiguo (legado): carpetas de trabajo creadas antes del cambio.
-LEGACY_MARKER_NAME = ".ofuscador-chat"
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
 MAX_VERSIONS = 5
 
@@ -449,14 +447,12 @@ class ChatStore:
     def _delete_workspace(self, chat_id: str, workspace_path: str) -> list:
         """Borra la carpeta solo si el marcador lleva el mismo id."""
         marker_id = None
-        for nombre in (MARKER_NAME, LEGACY_MARKER_NAME):
-            try:
-                with open(os.path.join(workspace_path, nombre), "r",
-                          encoding="utf-8") as handle:
-                    marker_id = handle.read().strip()
-                break
-            except OSError:
-                continue
+        try:
+            with open(os.path.join(workspace_path, MARKER_NAME), "r",
+                      encoding="utf-8") as handle:
+                marker_id = handle.read().strip()
+        except OSError:
+            pass
         if marker_id == chat_id:
             shutil.rmtree(workspace_path, ignore_errors=True)
             return []

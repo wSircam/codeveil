@@ -14,7 +14,7 @@ from __future__ import annotations
 from . import recursos
 
 
-class RecursosMapa:
+class ResourceMap:
     """Alias de recursos por tipo, deterministas y serializables."""
 
     def __init__(self):
@@ -89,7 +89,7 @@ class RecursosMapa:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "RecursosMapa":
+    def from_dict(cls, data: dict) -> "ResourceMap":
         mapa = cls()
         for tipo, tabla in (data.get("resources") or {}).items():
             if tipo not in recursos.TIPOS or not isinstance(tabla, dict):

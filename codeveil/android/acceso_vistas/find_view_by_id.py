@@ -12,10 +12,10 @@ framework de esta forma de acceso, que no estan en la allowlist base.
 
 from __future__ import annotations
 
-from . import AccesoVistas
+from . import ViewAccess
 
 
-class FindViewById(AccesoVistas):
+class FindViewById(ViewAccess):
     nombre = "find_view_by_id"
     nombres_framework = frozenset((
         "findViewById", "itemView", "requireViewById",

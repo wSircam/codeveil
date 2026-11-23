@@ -13,7 +13,7 @@ import json
 from datetime import datetime, timezone
 
 from .android import recursos as _recursos
-from .android.mapa_recursos import RecursosMapa
+from .android.mapa_recursos import ResourceMap
 
 MAP_VERSION = 1
 
@@ -86,7 +86,7 @@ class Mapping:
         self.reserved = set()
         self.created = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
         self._strings_by_literal = {}  # literal -> alias (indice interno)
-        self.recursos = RecursosMapa()  # recursos de Android (etapa 11)
+        self.recursos = ResourceMap()  # recursos de Android (etapa 11)
 
     # ------------------------------------------------------------------
     # Reserva
@@ -256,5 +256,5 @@ class Mapping:
             mapping._strings_by_literal[literal] = alias
         mapping.terms = dict(data.get("terms", {}))
         mapping.files = dict(data.get("files", {}))
-        mapping.recursos = RecursosMapa.from_dict(data)
+        mapping.recursos = ResourceMap.from_dict(data)
         return mapping

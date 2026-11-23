@@ -16,13 +16,13 @@ import os
 import re
 
 from . import ajustes
-from .ajustes import AjustesError
+from .ajustes import SettingsError
 from .chats import atomic_write_text
 from .config import model_for_page
 from .proveedor import (
     leer_entorno_key,
     NOMBRE_RE,
-    ProveedorError,
+    ProviderError,
     _post,
     armar_peticion,
     leer_api_key,
@@ -44,7 +44,7 @@ def variable_entorno(nombre: str) -> str:
 
 def _ruta_key(home, nombre: str) -> str:
     if not NOMBRE_RE.match(nombre or ""):
-        raise AjustesError("nombre de proveedor invalido")
+        raise SettingsError("nombre de proveedor invalido")
     return os.path.join(str(home), "api_key_%s.txt" % nombre)
 
 
@@ -163,24 +163,24 @@ def guardar_key(app, datos: dict) -> dict:
     nombre = str(datos.get("proveedor") or "")
     ruta = _ruta_key(app.home, nombre)
     if not _configurado(app, nombre):
-        raise AjustesError("guarda el proveedor antes de configurar su key")
+        raise SettingsError("guarda el proveedor antes de configurar su key")
     key = datos.get("key")
     if not isinstance(key, str):
-        raise AjustesError("API key invalida")
+        raise SettingsError("API key invalida")
     key = limpiar_key(key)
     # Los mensajes nunca citan la key recibida ni partes de ella.
     if not key:
-        raise AjustesError("API key vacia")
+        raise SettingsError("API key vacia")
     if len(key) > MAX_KEY:
-        raise AjustesError("API key demasiado larga (maximo %d caracteres)" % MAX_KEY)
+        raise SettingsError("API key demasiado larga (maximo %d caracteres)" % MAX_KEY)
     for posicion, ch in enumerate(key, start=1):
         if ch == " ":
-            raise AjustesError(
+            raise SettingsError(
                 "API key con un espacio en la posicion %d de %d: parece que se "
                 "pego algo de mas" % (posicion, len(key))
             )
         if ord(ch) < 33 or ord(ch) > 126:
-            raise AjustesError(
+            raise SettingsError(
                 "API key con un caracter no valido en la posicion %d de %d "
                 "(solo se admiten caracteres ASCII visibles; revisa que no se "
                 "haya copiado un caracter especial)" % (posicion, len(key))
@@ -196,11 +196,11 @@ def borrar_key(app, nombre: str) -> dict:
     with ajustes.CANDADO:
         if not os.path.isfile(ruta):
             if estado_key(app.home, nombre)["estado"] == "entorno":
-                raise AjustesError(
+                raise SettingsError(
                     "la key viene de la variable de entorno %s: quitala del"
                     " sistema" % variable_entorno(nombre), 409
                 )
-            raise AjustesError("no hay key guardada para ese proveedor", 404)
+            raise SettingsError("no hay key guardada para ese proveedor", 404)
         os.remove(ruta)
     return {"ok": True, "key": estado_key(app.home, nombre)}
 
@@ -232,7 +232,7 @@ def probar(app, datos: dict) -> dict:
             datos_cuerpo["max_tokens"] = PROBAR_MAX_TOKENS
             cuerpo = json.dumps(datos_cuerpo).encode("utf-8")
         _post(destino, url, headers, cuerpo, con_motivo=True)
-    except ProveedorError as error:
+    except ProviderError as error:
         return {"ok": False, "error": str(error)}
     return {"ok": True, "mensaje": "conexion correcta con %s / %s" % (nombre, destino.modelo)}
 
@@ -252,7 +252,7 @@ def atender_post(app, ruta: str, datos: dict):
             return 200, guardar_key(app, datos)
         if ruta == "/api/ajustes/probar":
             return 200, probar(app, datos)
-    except AjustesError as error:
+    except SettingsError as error:
         return error.codigo, {"error": error.mensaje}
     except OSError:
         return 500, {"error": "no se pudo escribir en CODEVEIL_HOME"}
@@ -266,7 +266,7 @@ def atender_delete(app, ruta: str):
         return 404, {"error": "ruta no encontrada"}
     try:
         return 200, borrar_key(app, ruta[len(prefijo):])
-    except AjustesError as error:
+    except SettingsError as error:
         return error.codigo, {"error": error.mensaje}
     except OSError:
         return 500, {"error": "no se pudo borrar el archivo de la key"}

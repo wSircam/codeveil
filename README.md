@@ -61,9 +61,6 @@ It needs at least one provider, and the provider's API key in
 `CODEVEIL_HOME/api_key_<name>.txt` or in the `CODEVEIL_API_KEY_<NAME>`
 environment variable.
 
-Legacy names from before the rename (`OFUSCADOR_HOME`, `OFUSCADOR_API_KEY_<NAME>`,
-`~/.ofuscador`, `~/OfuscadorTrabajo`) are still honored when the new ones are absent.
-
 Example `config.json` (every key is optional):
 
 ```json
