@@ -4,7 +4,7 @@
 config.json
 
 # Chat work folder: only obfuscated text lives there, never version it
-CodeveilTrabajo/
+CodeveilWorkspace/
 workspace_root/
 
 # Python

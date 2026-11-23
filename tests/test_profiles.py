@@ -17,12 +17,13 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from codeveil.api import preview_turn_api
-from codeveil.carpeta import Fragment, _build_allowlist, preview_turn
+from codeveil.errors import ErrorCode
+from codeveil.folder_mode import Fragment, _build_allowlist, preview_turn
 from codeveil.chats import BlockRecord, Chat, ChatError, ChatStore
 from codeveil.languages import profiles
 from codeveil.textproc import Options
 from codeveil.views import chat_view
-from test_server import ServidorBase  # noqa: E402
+from test_server import ServerBase  # noqa: E402
 
 KOTLIN = Fragment("Payment.kt", "class Payment(val destination: String)")
 SWIFT = Fragment("Payment.swift", "struct Payment { let payee: String }")
@@ -46,9 +47,9 @@ class Registry(unittest.TestCase):
 
     def test_for_config(self):
         self.assertEqual(profiles.for_config(), [
-            {"id": "android", "nombre": "Android (Kotlin, Java, Gradle + XML)",
-             "extensiones": [".kt", ".kts", ".java", ".gradle", ".groovy", ".xml"]},
-            {"id": "ios", "nombre": "iOS (Swift)", "extensiones": [".swift"]},
+            {"id": "android", "name": "Android (Kotlin, Java, Gradle + XML)",
+             "extensions": [".kt", ".kts", ".java", ".gradle", ".groovy", ".xml"]},
+            {"id": "ios", "name": "iOS (Swift)", "extensions": [".swift"]},
         ])
 
     def test_unknown_language_is_not_registered(self):
@@ -70,19 +71,20 @@ class Registry(unittest.TestCase):
 class Model(unittest.TestCase):
     def test_android_by_default(self):
         with tempfile.TemporaryDirectory() as home:
-            self.assertEqual(_chat(home).perfil, "android")
+            self.assertEqual(_chat(home).profile, "android")
 
     def test_create_with_profile(self):
         with tempfile.TemporaryDirectory() as home:
-            self.assertEqual(_chat(home, "ios").perfil, "ios")
-            self.assertEqual(_chat(home, " IOS ").perfil, "ios")
+            self.assertEqual(_chat(home, "ios").profile, "ios")
+            self.assertEqual(_chat(home, " IOS ").profile, "ios")
 
     def test_invalid_profile(self):
         with tempfile.TemporaryDirectory() as home:
             for bad in ("windows", "", "kotlin"):
                 with self.assertRaises(ChatError) as error:
                     _chat(home, bad)
-                self.assertEqual(str(error.exception), "perfil de chat invalido")
+                self.assertEqual(error.exception.code, ErrorCode.INVALID_CHAT_PROFILE)
+                self.assertEqual(str(error.exception), "invalid chat profile")
 
     def test_json_round_trip(self):
         with tempfile.TemporaryDirectory() as home:
@@ -90,19 +92,19 @@ class Model(unittest.TestCase):
             chat = _chat(home, "ios")
             store.save(chat)
             loaded = store.load(chat.id)
-            self.assertEqual(loaded.perfil, "ios")
+            self.assertEqual(loaded.profile, "ios")
             self.assertEqual(loaded.to_json(), chat.to_json())
-            self.assertEqual(store.list()[0]["perfil"], "ios")
+            self.assertEqual(store.list()[0]["profile"], "ios")
 
     def test_old_chat_without_field_is_android(self):
         with tempfile.TemporaryDirectory() as home:
             data = json.loads(_chat(home, "ios").to_json())
-            del data["perfil"]
-            self.assertEqual(Chat.from_json(json.dumps(data)).perfil, "android")
+            del data["profile"]
+            self.assertEqual(Chat.from_json(json.dumps(data)).profile, "android")
 
     def test_view_includes_profile(self):
         with tempfile.TemporaryDirectory() as home:
-            self.assertEqual(chat_view(_chat(home, "ios"))["perfil"], "ios")
+            self.assertEqual(chat_view(_chat(home, "ios"))["profile"], "ios")
 
 
 class Submission(unittest.TestCase):
@@ -119,7 +121,7 @@ class Submission(unittest.TestCase):
 
     def test_folder_rejects_extension_outside_the_profile(self):
         with tempfile.TemporaryDirectory() as home:
-            chat = ChatStore(home).create("t", "goal", "carpeta", [], "ios")
+            chat = ChatStore(home).create("t", "goal", "folder", [], "ios")
             with self.assertRaises(ChatError) as error:
                 preview_turn(chat, "review", [XML], Options(), home)
             self.assertIn("this chat is iOS (Swift): .xml is not allowed",
@@ -133,7 +135,7 @@ class Submission(unittest.TestCase):
 
 class AllowlistPerProfile(unittest.TestCase):
     """Only the lists of the profile languages present in the chat or in the
-    submission count (see carpeta._build_allowlist)."""
+    submission count (see folder_mode._build_allowlist)."""
 
     def _with_old_block(self, home, profile, name):
         chat = _chat(home, profile)
@@ -166,7 +168,7 @@ class AllowlistPerProfile(unittest.TestCase):
             self.assertEqual(allowlist.languages, ("kotlin",))
             self.assertFalse(allowlist.keeps("destination"))
             preview = preview_turn_api(_chat(home), "review", [KOTLIN])
-            self.assertNotIn("destination", preview.texto)
+            self.assertNotIn("destination", preview.text)
 
     def test_with_xml_activates_xml(self):
         with tempfile.TemporaryDirectory() as home:
@@ -175,7 +177,10 @@ class AllowlistPerProfile(unittest.TestCase):
 
 
 class Page(unittest.TestCase):
-    """The page takes the extensions from the chat profile (perfiles.js)."""
+    """The page takes the extensions from the chat profile (perfiles.js).
+
+    These tests read the web files, which keep their old wire names until
+    the frontend migration."""
 
     def _read(self, name):
         from codeveil.server import WEB_DIR
@@ -183,9 +188,9 @@ class Page(unittest.TestCase):
         return (WEB_DIR / name).read_text(encoding="utf-8")
 
     def test_profiles_js_served_and_loaded(self):
-        from codeveil.server import ESTATICOS
+        from codeveil.server import STATIC_FILES
 
-        self.assertIn("perfiles.js", ESTATICOS)
+        self.assertIn("perfiles.js", STATIC_FILES)
         self.assertIn('<script src="/static/perfiles.js"></script>', self._read("index.html"))
 
     def test_extensions_of_the_profile_not_of_all_languages(self):
@@ -206,37 +211,37 @@ class Page(unittest.TestCase):
         self.assertIn("perfil: chat.perfil", self._read("chats.js"))
 
 
-class Server(ServidorBase):
+class Server(ServerBase):
     def test_config_exposes_profiles(self):
         status, _, body = self.get("/api/config")
         self.assertEqual(status, 200)
         data = json.loads(body)
-        self.assertEqual(data["perfil_por_defecto"], "android")
-        self.assertEqual([p["id"] for p in data["perfiles"]], ["android", "ios"])
-        self.assertEqual(data["perfiles"][1]["extensiones"], [".swift"])
+        self.assertEqual(data["default_profile"], "android")
+        self.assertEqual([p["id"] for p in data["profiles"]], ["android", "ios"])
+        self.assertEqual(data["profiles"][1]["extensions"], [".swift"])
 
     def test_create_with_profile_and_edit_does_not_change_it(self):
         status, _, body = self.post("/api/chats", {"title": "t", "goal": "g",
-                                                     "mode": "api", "perfil": "ios"})
+                                                     "mode": "api", "profile": "ios"})
         self.assertEqual(status, 200)
         chat = json.loads(body)
-        self.assertEqual(chat["perfil"], "ios")
-        status, _, body = self.post("/api/chats/%s/editar" % chat["id"],
-                                      {"title": "x", "goal": "y", "perfil": "android"})
+        self.assertEqual(chat["profile"], "ios")
+        status, _, body = self.post("/api/chats/%s/edit" % chat["id"],
+                                      {"title": "x", "goal": "y", "profile": "android"})
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body)["perfil"], "ios")
-        self.assertEqual(self.leer_chat(chat["id"])["perfil"], "ios")
+        self.assertEqual(json.loads(body)["profile"], "ios")
+        self.assertEqual(self.read_chat(chat["id"])["profile"], "ios")
         _, _, listing = self.get("/api/chats")
-        self.assertEqual(json.loads(listing)[0]["perfil"], "ios")
+        self.assertEqual(json.loads(listing)[0]["profile"], "ios")
 
     def test_create_without_profile_is_android(self):
-        self.assertEqual(self.crear_chat(mode="api")["perfil"], "android")
+        self.assertEqual(self.create_chat(mode="api")["profile"], "android")
 
     def test_create_with_invalid_profile(self):
         status, _, body = self.post("/api/chats", {"title": "t", "mode": "api",
-                                                     "perfil": "windows"})
+                                                     "profile": "windows"})
         self.assertEqual(status, 400)
-        self.assertIn("perfil de chat invalido", body.decode("utf-8"))
+        self.assertEqual(json.loads(body)["error"]["code"], ErrorCode.INVALID_CHAT_PROFILE)
 
 
 if __name__ == "__main__":

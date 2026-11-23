@@ -90,8 +90,8 @@ def registered() -> list:
 
 
 def _configured_names():
-    """`view_access` list from config.json (None: all; the old key
-    `acceso_vistas` is also accepted, via config.load_config). Re-read
+    """`view_access` list from config.json (None: all).
+    Re-read
     only if the file changes."""
     from ...config import default_home, load_config
 

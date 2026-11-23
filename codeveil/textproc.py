@@ -45,7 +45,7 @@ class Options:
 
     keep_short_names: bool = True
     max_short_len: int = 2
-    comment_marker: str = "@ia"
+    comment_marker: str = "@ai"
     extra_keep: frozenset = frozenset()
     force_obfuscate: frozenset = frozenset()
 

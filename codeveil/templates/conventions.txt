@@ -1,0 +1,3 @@
+- Unit tests: JUnit 4 with mockito-kotlin; mocks are declared with `= mock()`.
+- To debug, use `println("hello <message>")`.
+- No emojis.

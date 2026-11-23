@@ -1,8 +1,8 @@
-"""Tests del servidor y la pagina (08 F, etapa 6).
+"""Tests of the server and the page.
 
-El servidor se levanta en un hilo con puerto 0 y directorios temporales
-como CODEVEIL_HOME y workspace_root. El recorrido del modo api con un
-proveedor falso esta en test_api_servidor.py.
+The server is started in a thread with port 0 and temporary directories
+as CODEVEIL_HOME and workspace_root. The api mode walk-through with a
+fake provider is in test_api_server.py.
 """
 
 from __future__ import annotations
@@ -16,170 +16,176 @@ import tempfile
 import threading
 import unittest
 
-from codeveil.server import WEB_DIR, crear_servidor
+from codeveil.errors import ErrorCode
+from codeveil.server import WEB_DIR, create_server
 from codeveil.template import STARTER_MESSAGE
 
 GOLDEN_PROMPT = (
-    "`buscarLibros` en LibroRepository llama a `LibroApi.buscar`. "
-    "Quiero agregar un parametro idioma que viaje hasta la API."
+    "`searchBooks` in BookRepository calls `BookApi.search`. "
+    "I want to add a language parameter that travels to the API."
 )
 GOLDEN_REPO = (
-    "package com.tienda.libros\n\n"
+    "package com.shop.books\n\n"
     "import javax.inject.Inject\n\n"
-    "class LibroRepository @Inject constructor(private val api: LibroApi) {\n"
-    "    // obtiene libros del servidor\n"
-    "    fun buscarLibros(titulo: String): List<Libro> {\n"
-    '        println("hola buscando $titulo")\n'
-    "    return api.buscar(titulo)\n"
+    "class BookRepository @Inject constructor(private val api: BookApi) {\n"
+    "    // gets books from the server\n"
+    "    fun searchBooks(title: String): List<Book> {\n"
+    '        println("hello searching $title")\n'
+    "        return api.search(title)\n"
     "    }\n"
     "}"
 )
 GOLDEN_API = (
-    "package com.tienda.libros\n\n"
+    "package com.shop.books\n\n"
     "import retrofit2.http.GET\n"
     "import retrofit2.http.Query\n\n"
-    "interface LibroApi {\n"
-    '    @GET("libros/buscar")\n'
-    '    fun buscar(@Query("titulo") titulo: String): List<Libro>\n'
+    "interface BookApi {\n"
+    '    @GET("books/search")\n'
+    '    fun search(@Query("title") title: String): List<Book>\n'
     "}"
 )
 GOLDEN_FRAGMENTS = [
-    {"filename": "LibroRepository.kt", "label": "", "code": GOLDEN_REPO, "mode": "auto"},
-    {"filename": "LibroApi.kt", "label": "", "code": GOLDEN_API, "mode": "auto"},
+    {"filename": "BookRepository.kt", "label": "", "code": GOLDEN_REPO, "mode": "auto"},
+    {"filename": "BookApi.kt", "label": "", "code": GOLDEN_API, "mode": "auto"},
 ]
-NOMBRES_REALES = ("LibroRepository", "LibroApi", "buscarLibros", "com.tienda.libros")
-ENTRADA = {
+REAL_NAMES = ("BookRepository", "BookApi", "searchBooks", "com.shop.books")
+INPUT_DOC = {
     "message": GOLDEN_PROMPT,
     "fragments": GOLDEN_FRAGMENTS,
-    "proveedor": None,
-    "modelo": None,
+    "provider": None,
+    "model": None,
 }
 
 
-class ServidorBase(unittest.TestCase):
-    """Servidor en un hilo con directorios temporales (08 F)."""
+class ServerBase(unittest.TestCase):
+    """Server in a thread with temporary directories."""
 
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = self._tmp.name
-        self.home = self.ruta("home")
-        self.ia_root = self.ruta("ia")
-        self.workspace = self.ruta("ia", "codeveil")
+        self.home = self.path("home")
+        self.ai_root = self.path("ai")
+        self.workspace = self.path("ai", "codeveil")
         os.makedirs(self.home)
-        os.makedirs(self.ia_root)
+        os.makedirs(self.ai_root)
         self.config = {
             "teams": [],
             "workspace_root": self.workspace,
-            "ai_root": self.ia_root,
+            "ai_root": self.ai_root,
             "cli_instructions_filename": None,
             "ignore_files": [],
             "chat_archive_after_days": 7,
             "chat_delete_after_archived_days": 30,
-            "default_mode": "carpeta",
+            "default_mode": "folder",
             "port": 8765,
             "providers": [],
             "default_model": None,
         }
-        salida, errores = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(salida), contextlib.redirect_stderr(errores):
-            self.servidor = crear_servidor(self.home, self.config, puerto=0)
-        self.salida = salida.getvalue() + errores.getvalue()
-        # poll_interval corto: shutdown() espera un ciclo de sondeo (0.5 s por defecto).
-        self.hilo = threading.Thread(
-            target=self.servidor.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.server = create_server(self.home, self.config, port=0)
+        self.output = out.getvalue() + err.getvalue()
+        # Short poll_interval: shutdown() waits one polling cycle (0.5 s by default).
+        self.thread = threading.Thread(
+            target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True
         )
-        self.hilo.start()
-        # Las limpiezas corren en orden inverso: primero shutdown, luego close.
-        self.addCleanup(self.servidor.server_close)
-        self.addCleanup(self.servidor.shutdown)
-        self.token = self.servidor.app.token
-        self.puerto = self.servidor.server_address[1]
+        self.thread.start()
+        # Cleanups run in reverse order: shutdown first, then close.
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.token = self.server.app.token
+        self.port = self.server.server_address[1]
 
-    def ruta(self, *partes) -> str:
-        return os.path.join(self.base, *partes)
+    def path(self, *parts) -> str:
+        return os.path.join(self.base, *parts)
 
-    def peticion(self, metodo, ruta, cuerpo=None, token=None, host=None, bruto=None):
-        """Peticion HTTP con captura de stdout y stderr (08 F, item 10)."""
-        cabeceras = {}
-        datos = bruto
-        if cuerpo is not None:
-            datos = json.dumps(cuerpo).encode("utf-8")
-            cabeceras["Content-Type"] = "application/json"
-        elif datos is None and metodo in ("POST", "DELETE"):
-            datos = b""
-        if datos is not None:
-            cabeceras["Content-Length"] = str(len(datos))
+    def request(self, method, path, body=None, token=None, host=None, raw=None):
+        """HTTP request capturing stdout and stderr."""
+        headers = {}
+        data = raw
+        if body is not None:
+            data = json.dumps(body).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        elif data is None and method in ("POST", "DELETE"):
+            data = b""
+        if data is not None:
+            headers["Content-Length"] = str(len(data))
         if token is not None:
-            cabeceras["X-Token"] = token
+            headers["X-Token"] = token
         if host:
-            cabeceras["Host"] = host
-        salida, errores = io.StringIO(), io.StringIO()
-        conexion = http.client.HTTPConnection("127.0.0.1", self.puerto, timeout=10)
+            headers["Host"] = host
+        out, err = io.StringIO(), io.StringIO()
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         try:
-            with contextlib.redirect_stdout(salida), contextlib.redirect_stderr(errores):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 try:
-                    conexion.request(metodo, ruta, body=datos, headers=cabeceras)
+                    connection.request(method, path, body=data, headers=headers)
                 except (ConnectionResetError, BrokenPipeError):
-                    # El servidor corto al validar (por ejemplo 413) sin
-                    # leer el cuerpo; la respuesta ya esta en camino.
+                    # The server cut while validating (for example 413) without
+                    # reading the body; the response is already on its way.
                     pass
-                respuesta = conexion.getresponse()
-                contenido = respuesta.read()
+                response = connection.getresponse()
+                content = response.read()
         finally:
-            conexion.close()
-        self.salida += salida.getvalue() + errores.getvalue()
-        return respuesta.status, respuesta.getheaders(), contenido
+            connection.close()
+        self.output += out.getvalue() + err.getvalue()
+        return response.status, response.getheaders(), content
 
-    def post(self, ruta, cuerpo=None, token="auto", host=None, bruto=None):
-        """POST con el token del servidor salvo que se indique otro."""
-        usado = self.token if token == "auto" else token
-        return self.peticion(
-            "POST", ruta, cuerpo=cuerpo, token=usado, host=host, bruto=bruto
-        )
+    def post(self, path, body=None, token="auto", host=None, raw=None):
+        """POST with the server token unless another one is given."""
+        used = self.token if token == "auto" else token
+        return self.request("POST", path, body=body, token=used, host=host, raw=raw)
 
-    def get(self, ruta, host=None, token="auto"):
-        """GET con el token del servidor salvo que se indique otro."""
-        usado = self.token if token == "auto" else token
-        return self.peticion("GET", ruta, token=usado, host=host)
+    def get(self, path, host=None, token="auto"):
+        """GET with the server token unless another one is given."""
+        used = self.token if token == "auto" else token
+        return self.request("GET", path, token=used, host=host)
 
-    def enviar_dorado(self, chat_id):
-        """POST /enviar con el ejemplo dorado de 03 (seccion 4.1)."""
-        return self.post("/api/chats/%s/enviar" % chat_id, ENTRADA)
+    def send_golden(self, chat_id):
+        """POST /send with the golden example."""
+        return self.post("/api/chats/%s/send" % chat_id, INPUT_DOC)
 
-    def crear_chat(self, mode="carpeta", terms=None):
-        codigo, _, datos = self.post(
+    def create_chat(self, mode="folder", terms=None):
+        status, _, data = self.post(
             "/api/chats",
-            cuerpo={"title": "prueba", "goal": "mejorar el catalogo", "mode": mode, "terms": terms or []},
+            body={"title": "test", "goal": "improve the catalog", "mode": mode, "terms": terms or []},
         )
-        self.assertEqual(codigo, 200)
-        return json.loads(datos)
+        self.assertEqual(status, 200)
+        return json.loads(data)
 
-    def leer_chat(self, chat_id):
-        ruta = os.path.join(self.home, "chats", chat_id + ".json")
-        with open(ruta, "r", encoding="utf-8") as handle:
+    def read_chat(self, chat_id):
+        path = os.path.join(self.home, "chats", chat_id + ".json")
+        with open(path, "r", encoding="utf-8") as handle:
             return json.load(handle)
 
-    def carpeta_de(self, chat_id) -> str:
+    def folder_of(self, chat_id) -> str:
         return os.path.join(self.workspace, chat_id)
 
+    def assert_error(self, content, code):
+        """The body is {"error": {"code", "message"}} with the given code."""
+        error = json.loads(content)["error"]
+        self.assertEqual(error["code"], code)
+        self.assertTrue(error["message"])
+        return error
 
-class TestSeguridad(ServidorBase):
-    """Items 1 a 3 de 08 F."""
 
-    def test_1_enlace_127(self):
-        self.assertEqual(self.servidor.server_address[0], "127.0.0.1")
+class TestSecurity(ServerBase):
+    """Local binding, static files, host and token."""
 
-    def test_2_estaticos_y_404(self):
-        codigo, cabeceras, cuerpo = self.get("/")
-        self.assertEqual(codigo, 200)
-        self.assertIn(self.token, cuerpo.decode("utf-8"))
-        valores = {nombre.lower(): valor for nombre, valor in cabeceras}
-        self.assertEqual(valores["cache-control"], "no-store")
-        self.assertEqual(valores["x-content-type-options"], "nosniff")
-        self.assertEqual(valores["referrer-policy"], "no-referrer")
-        self.assertEqual(valores["content-security-policy"], "default-src 'self'")
-        for ruta in (
+    def test_binds_to_127(self):
+        self.assertEqual(self.server.server_address[0], "127.0.0.1")
+
+    def test_static_files_and_404(self):
+        status, headers, body = self.get("/")
+        self.assertEqual(status, 200)
+        self.assertIn(self.token, body.decode("utf-8"))
+        values = {name.lower(): value for name, value in headers}
+        self.assertEqual(values["cache-control"], "no-store")
+        self.assertEqual(values["x-content-type-options"], "nosniff")
+        self.assertEqual(values["referrer-policy"], "no-referrer")
+        self.assertEqual(values["content-security-policy"], "default-src 'self'")
+        for path in (
             "/static/app.js",
             "/static/core.js",
             "/static/chats.js",
@@ -187,171 +193,173 @@ class TestSeguridad(ServidorBase):
             "/static/preview.js",
             "/static/style.css",
         ):
-            codigo, _, _ = self.get(ruta)
-            self.assertEqual(codigo, 200)
-        codigo, _, _ = self.get("/otra")
-        self.assertEqual(codigo, 404)
+            status, _, _ = self.get(path)
+            self.assertEqual(status, 200)
+        status, _, body = self.get("/other")
+        self.assertEqual(status, 404)
+        self.assert_error(body, ErrorCode.ROUTE_NOT_FOUND)
 
-    def test_3_host_y_token(self):
-        codigo, _, _ = self.get("/", host="evil.com")
-        self.assertEqual(codigo, 403)
-        codigo, _, _ = self.peticion("POST", "/api/chats", token=None)
-        self.assertEqual(codigo, 403)
-        codigo, _, _ = self.post("/api/chats", {"title": "x"}, token="incorrecto")
-        self.assertEqual(codigo, 403)
+    def test_host_and_token(self):
+        status, _, body = self.get("/", host="evil.com")
+        self.assertEqual(status, 403)
+        self.assert_error(body, ErrorCode.HOST_NOT_ALLOWED)
+        status, _, body = self.request("POST", "/api/chats", token=None)
+        self.assertEqual(status, 403)
+        self.assert_error(body, ErrorCode.INVALID_TOKEN)
+        status, _, _ = self.post("/api/chats", {"title": "x"}, token="wrong")
+        self.assertEqual(status, 403)
 
 
-class TestRecorridoCarpeta(ServidorBase):
-    """Items 4, 8 y 10 de 08 F, mas la vista previa de la etapa 6."""
+class TestFolderWalkthrough(ServerBase):
+    """Folder mode walk-through, plus the preview."""
 
-    def test_editar_chat(self):
-        chat = self.crear_chat()
+    def test_edit_chat(self):
+        chat = self.create_chat()
         chat_id = chat["id"]
-        codigo, _, cuerpo = self.post(
-            "/api/chats/%s/editar" % chat_id,
-            {"title": "nuevo titulo", "goal": "nuevo objetivo"},
+        status, _, body = self.post(
+            "/api/chats/%s/edit" % chat_id,
+            {"title": "new title", "goal": "new goal"},
         )
-        self.assertEqual(codigo, 200)
-        self.assertEqual(json.loads(cuerpo)["title"], "nuevo titulo")
-        leido = self.leer_chat(chat_id)
-        self.assertEqual(leido["title"], "nuevo titulo")
-        self.assertEqual(leido["goal"], "nuevo objetivo")
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["title"], "new title")
+        stored = self.read_chat(chat_id)
+        self.assertEqual(stored["title"], "new title")
+        self.assertEqual(stored["goal"], "new goal")
 
-    def test_4_recorrido_carpeta_con_previsualizar(self):
-        chat = self.crear_chat()
+    def test_folder_walkthrough_with_preview(self):
+        chat = self.create_chat()
         chat_id = chat["id"]
-        carpeta = self.carpeta_de(chat_id)
+        folder = self.folder_of(chat_id)
 
-        # Vista previa dos veces: mismo texto y sin efectos (06, seccion 4).
-        codigo, _, cuerpo = self.post(
-            "/api/chats/%s/previsualizar" % chat_id, ENTRADA
-        )
-        self.assertEqual(codigo, 200)
-        previa = json.loads(cuerpo)
-        self.assertTrue(previa["ok"])
-        self.assertFalse(os.path.isdir(carpeta))
-        snapshot = self.leer_chat(chat_id)
-        codigo, _, cuerpo = self.post("/api/chats/%s/previsualizar" % chat_id, ENTRADA)
-        self.assertEqual(codigo, 200)
-        self.assertEqual(previa["markdown"], json.loads(cuerpo)["markdown"])
-        self.assertEqual(self.leer_chat(chat_id), snapshot)
+        # Preview twice: same text and no effects.
+        status, _, body = self.post("/api/chats/%s/preview" % chat_id, INPUT_DOC)
+        self.assertEqual(status, 200)
+        preview = json.loads(body)
+        self.assertTrue(preview["ok"])
+        self.assertFalse(os.path.isdir(folder))
+        snapshot = self.read_chat(chat_id)
+        status, _, body = self.post("/api/chats/%s/preview" % chat_id, INPUT_DOC)
+        self.assertEqual(status, 200)
+        self.assertEqual(preview["markdown"], json.loads(body)["markdown"])
+        self.assertEqual(self.read_chat(chat_id), snapshot)
 
-        # Enviar: los archivos aparecen y PROMPT.md coincide con la previa.
-        codigo, _, datos = self.post("/api/chats/%s/enviar" % chat_id, ENTRADA)
-        self.assertEqual(codigo, 200)
-        resultado = json.loads(datos)
-        self.assertTrue(resultado["ok"], resultado)
+        # Send: the files appear and PROMPT.md matches the preview.
+        status, _, data = self.post("/api/chats/%s/send" % chat_id, INPUT_DOC)
+        self.assertEqual(status, 200)
+        result = json.loads(data)
+        self.assertTrue(result["ok"], result)
         self.assertEqual(
-            sorted(os.listdir(carpeta)),
-            [".codeveil-chat", "Cls1.kt", "Cls2.kt", "INSTRUCCIONES.md", "PROMPT.md"],
+            sorted(os.listdir(folder)),
+            [".codeveil-chat", "Cls1.kt", "Cls2.kt", "INSTRUCTIONS.md", "PROMPT.md"],
         )
-        prompt_real = ""
-        with open(os.path.join(carpeta, "PROMPT.md"), "r", encoding="utf-8") as handle:
-            prompt_real = handle.read()
-        self.assertEqual(prompt_real, previa["markdown"])
-        todo = ""
-        for nombre in sorted(os.listdir(carpeta)):
-            with open(os.path.join(carpeta, nombre), "r", encoding="utf-8") as handle:
-                todo += handle.read()
-        for nombre in NOMBRES_REALES:
-            self.assertNotIn(nombre, todo)
-            self.assertNotIn(nombre, previa["markdown"])
+        real_prompt = ""
+        with open(os.path.join(folder, "PROMPT.md"), "r", encoding="utf-8") as handle:
+            real_prompt = handle.read()
+        self.assertEqual(real_prompt, preview["markdown"])
+        everything = ""
+        for name in sorted(os.listdir(folder)):
+            with open(os.path.join(folder, name), "r", encoding="utf-8") as handle:
+                everything += handle.read()
+        for name in REAL_NAMES:
+            self.assertNotIn(name, everything)
+            self.assertNotIn(name, preview["markdown"])
 
-        # Vista del chat: mensaje real y mensaje inicial de modo carpeta.
-        codigo, _, cuerpo = self.get("/api/chats/" + chat_id)
-        vista = json.loads(cuerpo)
-        self.assertEqual(vista["starter_message"], STARTER_MESSAGE)
-        self.assertEqual(len(vista["turns"]), 1)
-        self.assertEqual(vista["turns"][0]["role"], "mensaje")
-        self.assertEqual(vista["blocks"][0]["filename_real"], "LibroRepository.kt")
+        # Chat view: real message and folder mode starter message.
+        status, _, body = self.get("/api/chats/" + chat_id)
+        view = json.loads(body)
+        self.assertEqual(view["starter_message"], STARTER_MESSAGE)
+        self.assertEqual(len(view["turns"]), 1)
+        self.assertEqual(view["turns"][0]["role"], "message")
+        self.assertEqual(view["blocks"][0]["filename_real"], "BookRepository.kt")
 
-        # La IA edita un archivo y escribe RESPUESTA.md; recoger.
-        ruta_cls1 = os.path.join(carpeta, "Cls1.kt")
-        with open(ruta_cls1, "r", encoding="utf-8") as handle:
+        # The AI edits a file and writes RESPONSE.md; collect.
+        cls1_path = os.path.join(folder, "Cls1.kt")
+        with open(cls1_path, "r", encoding="utf-8") as handle:
             text = handle.read()
         text = text.replace(
-            "return prop1.fn2(prop2)", "return prop1.fn2(prop2, NEW_idioma)"
+            "return prop1.fn2(prop2)", "return prop1.fn2(prop2, NEW_language)"
         )
-        with open(ruta_cls1, "w", encoding="utf-8") as handle:
+        with open(cls1_path, "w", encoding="utf-8") as handle:
             handle.write(text)
-        with open(os.path.join(carpeta, "RESPUESTA.md"), "w", encoding="utf-8") as handle:
-            handle.write("## Notas\n\nlisto\n\n## Pedidos\n\n- falta NEW_idioma\n")
+        with open(os.path.join(folder, "RESPONSE.md"), "w", encoding="utf-8") as handle:
+            handle.write("## Notes\n\ndone\n\n## Requests\n\n- missing NEW_language\n")
 
-        codigo, _, cuerpo = self.post("/api/chats/%s/recoger" % chat_id, {})
-        self.assertEqual(codigo, 200)
-        recogido = json.loads(cuerpo)
-        cambios = {c["name_real"]: c for c in recogido["files"]}
-        self.assertEqual(cambios["LibroRepository.kt"]["status"], "modificado")
-        self.assertIn("LibroRepository.kt (antes)", cambios["LibroRepository.kt"]["diff"])
-        self.assertIn("NEW_idioma", cambios["LibroRepository.kt"]["after_real"])
-        self.assertIn("NEW_idioma", recogido["new_names"])
-        self.assertTrue(any("falta" in p for p in recogido["requests"]))
+        status, _, body = self.post("/api/chats/%s/collect" % chat_id, {})
+        self.assertEqual(status, 200)
+        collected = json.loads(body)
+        changes = {c["name_real"]: c for c in collected["files"]}
+        self.assertEqual(changes["BookRepository.kt"]["status"], "modified")
+        self.assertIn("BookRepository.kt (before)", changes["BookRepository.kt"]["diff"])
+        self.assertIn("NEW_language", changes["BookRepository.kt"]["after_real"])
+        self.assertIn("NEW_language", collected["new_names"])
+        self.assertTrue(any("missing" in p for p in collected["requests"]))
 
-        # Segunda recoleccion: idempotente (08 H, item 19, a nivel servidor).
-        codigo, _, cuerpo = self.post("/api/chats/%s/recoger" % chat_id, {})
-        recogido2 = json.loads(cuerpo)
-        estados = [c["status"] for c in recogido2["files"]]
-        self.assertTrue(all(estado in ("sin_cambios", "inesperado") for estado in estados))
-        self.assertEqual(len(self.leer_chat(chat_id)["turns"]), 2)
+        # Second collection: idempotent.
+        status, _, body = self.post("/api/chats/%s/collect" % chat_id, {})
+        collected2 = json.loads(body)
+        statuses = [c["status"] for c in collected2["files"]]
+        self.assertTrue(all(s in ("unchanged", "unexpected") for s in statuses))
+        self.assertEqual(len(self.read_chat(chat_id)["turns"]), 2)
 
-        # El listado no contiene nombres de codigo (item 8).
-        codigo, _, cuerpo = self.get("/api/chats")
-        self.assertEqual(codigo, 200)
-        listado = json.loads(cuerpo)
-        self.assertTrue(any(item["id"] == chat_id for item in listado))
-        self.assertNotIn("LibroRepository", cuerpo.decode("utf-8"))
+        # The list does not contain code names.
+        status, _, body = self.get("/api/chats")
+        self.assertEqual(status, 200)
+        listing = json.loads(body)
+        self.assertTrue(any(item["id"] == chat_id for item in listing))
+        self.assertNotIn("BookRepository", body.decode("utf-8"))
 
-        # Sin nombres reales en la salida capturada (item 10).
-        for nombre in NOMBRES_REALES:
-            self.assertNotIn(nombre, self.salida)
+        # No real names in the captured output.
+        for name in REAL_NAMES:
+            self.assertNotIn(name, self.output)
 
-    def test_8_borrado_con_y_sin_marcador(self):
-        chat = self.crear_chat()
+    def test_delete_with_and_without_marker(self):
+        chat = self.create_chat()
         chat_id = chat["id"]
-        codigo, _, datos = self.enviar_dorado(chat_id)
-        self.assertEqual(codigo, 200)
-        self.assertTrue(json.loads(datos)["ok"])
-        carpeta = self.carpeta_de(chat_id)
+        status, _, data = self.send_golden(chat_id)
+        self.assertEqual(status, 200)
+        self.assertTrue(json.loads(data)["ok"])
+        folder = self.folder_of(chat_id)
         self.assertEqual(
-            sorted(os.listdir(carpeta)),
-            [".codeveil-chat", "Cls1.kt", "Cls2.kt", "INSTRUCCIONES.md", "PROMPT.md"],
+            sorted(os.listdir(folder)),
+            [".codeveil-chat", "Cls1.kt", "Cls2.kt", "INSTRUCTIONS.md", "PROMPT.md"],
         )
-        # Sin marcador: la carpeta se conserva (10, seccion 3).
-        os.remove(os.path.join(carpeta, ".codeveil-chat"))
-        codigo, _, cuerpo = self.peticion(
+        # Without a marker: the folder is kept.
+        os.remove(os.path.join(folder, ".codeveil-chat"))
+        status, _, body = self.request(
             "DELETE", "/api/chats/" + chat_id, token=self.token
         )
-        self.assertEqual(codigo, 200)
+        self.assertEqual(status, 200)
         self.assertFalse(os.path.exists(os.path.join(self.home, "chats", chat_id + ".json")))
-        self.assertTrue(os.path.isdir(carpeta))
+        self.assertTrue(os.path.isdir(folder))
 
-        # Con marcador: se borran el JSON y la carpeta.
-        chat2 = self.crear_chat()
-        codigo, _, datos = self.enviar_dorado(chat2["id"])
-        self.assertTrue(json.loads(datos)["ok"])
-        carpeta2 = self.carpeta_de(chat2["id"])
-        codigo, _, cuerpo = self.peticion(
+        # With a marker: the JSON and the folder are deleted.
+        chat2 = self.create_chat()
+        status, _, data = self.send_golden(chat2["id"])
+        self.assertTrue(json.loads(data)["ok"])
+        folder2 = self.folder_of(chat2["id"])
+        status, _, body = self.request(
             "DELETE", "/api/chats/" + chat2["id"], token=self.token
         )
-        self.assertEqual(codigo, 200)
+        self.assertEqual(status, 200)
         self.assertFalse(os.path.exists(os.path.join(self.home, "chats", chat2["id"] + ".json")))
-        self.assertFalse(os.path.isdir(carpeta2))
+        self.assertFalse(os.path.isdir(folder2))
 
 
-class TestLimites(ServidorBase):
-    """Items 6, 7 y 9 de 08 F."""
+class TestLimits(ServerBase):
+    """Body size, invalid JSON, external URLs and chat ids."""
 
-    def test_6_cuerpo_grande_y_json_invalido(self):
-        chat = self.crear_chat()
-        ruta = "/api/chats/%s/enviar" % chat["id"]
-        codigo, _, _ = self.post(ruta, bruto=b"x" * (5 * 1024 * 1024 + 1))
-        self.assertEqual(codigo, 413)
-        codigo, _, cuerpo = self.post(ruta, bruto=b"{no es json")
-        self.assertEqual(codigo, 400)
-        self.assertIn("error", json.loads(cuerpo))
+    def test_large_body_and_invalid_json(self):
+        chat = self.create_chat()
+        path = "/api/chats/%s/send" % chat["id"]
+        status, _, body = self.post(path, raw=b"x" * (5 * 1024 * 1024 + 1))
+        self.assertEqual(status, 413)
+        self.assert_error(body, ErrorCode.BODY_TOO_LARGE)
+        status, _, body = self.post(path, raw=b"{not json")
+        self.assertEqual(status, 400)
+        self.assert_error(body, ErrorCode.INVALID_JSON)
 
-    def test_7_web_sin_urls_externas(self):
-        nombres = (
+    def test_web_without_external_urls(self):
+        names = (
             "index.html",
             "app.js",
             "core.js",
@@ -360,95 +368,109 @@ class TestLimites(ServidorBase):
             "preview.js",
             "style.css",
         )
-        for nombre in nombres:
-            with open(os.path.join(str(WEB_DIR), nombre), "r", encoding="utf-8") as handle:
+        for name in names:
+            with open(os.path.join(str(WEB_DIR), name), "r", encoding="utf-8") as handle:
                 text = handle.read()
             self.assertNotIn("http://", text)
             self.assertNotIn("https://", text)
 
-    def test_9_id_invalido(self):
-        self.crear_chat()
-        codigo, _, cuerpo = self.post("/api/chats/novalido/enviar", {})
-        self.assertEqual(codigo, 400)
-        self.assertIn("error", json.loads(cuerpo))
-        codigo, _, _ = self.post("/api/chats/../x/enviar", {})
-        self.assertEqual(codigo, 400)
+    def test_invalid_id(self):
+        self.create_chat()
+        status, _, body = self.post("/api/chats/invalid/send", {})
+        self.assertEqual(status, 400)
+        self.assert_error(body, ErrorCode.INVALID_CHAT_ID)
+        status, _, _ = self.post("/api/chats/../x/send", {})
+        self.assertEqual(status, 400)
 
-    def test_config_y_vista(self):
-        chat = self.crear_chat()
-        codigo, _, cuerpo = self.get("/api/config")
-        self.assertEqual(codigo, 200)
-        datos = json.loads(cuerpo)
-        self.assertEqual(datos["workspace_root"], self.workspace)
-        self.assertEqual(datos["default_mode"], "carpeta")
-        codigo, _, cuerpo = self.get("/api/chats/" + chat["id"])
-        self.assertEqual(codigo, 200)
-        vista = json.loads(cuerpo)
-        self.assertEqual(vista["starter_message"], STARTER_MESSAGE)
-        self.assertEqual(vista["mode"], "carpeta")
+    def test_unknown_chat(self):
+        status, _, body = self.get("/api/chats/20200101-000000-abcd")
+        self.assertEqual(status, 400)
+        self.assert_error(body, ErrorCode.CHAT_NOT_FOUND)
+
+    def test_config_and_view(self):
+        chat = self.create_chat()
+        status, _, body = self.get("/api/config")
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertEqual(data["workspace_root"], self.workspace)
+        self.assertEqual(data["default_mode"], "folder")
+        for key in ("terms_txt", "user_txt", "languages", "profiles", "default_profile",
+                    "providers", "default_model", "teams"):
+            self.assertIn(key, data)
+        status, _, body = self.get("/api/chats/" + chat["id"])
+        self.assertEqual(status, 200)
+        view = json.loads(body)
+        self.assertEqual(view["starter_message"], STARTER_MESSAGE)
+        self.assertEqual(view["mode"], "folder")
 
 
-class TestVistaPrevia(ServidorBase):
-    """Vista previa: terminos detectados, id invalido y chat cerrado."""
+class TestPreview(ServerBase):
+    """Preview: detected terms, invalid id and archived chat."""
 
-    def test_termino_sensible_sobrevive(self):
-        chat = self.crear_chat(terms=["bancoxyz"])
-        entrada = {
-            "message": "revisa la pasarela y avisa en https://ejemplo.com/flujo",
+    def test_sensitive_term_survives(self):
+        chat = self.create_chat(terms=["bankxyz"])
+        input_doc = {
+            "message": "check the gateway and notify at https://example.com/flow",
             "fragments": GOLDEN_FRAGMENTS,
-            "proveedor": None,
-            "modelo": None,
+            "provider": None,
+            "model": None,
         }
-        codigo, _, cuerpo = self.post(
-            "/api/chats/%s/previsualizar" % chat["id"], entrada
-        )
-        self.assertEqual(codigo, 200)
-        previa = json.loads(cuerpo)
-        self.assertFalse(previa["ok"])
-        self.assertTrue(any("URL" in e for e in previa["report"]["errors"]))
+        status, _, body = self.post("/api/chats/%s/preview" % chat["id"], input_doc)
+        self.assertEqual(status, 200)
+        preview = json.loads(body)
+        self.assertFalse(preview["ok"])
+        self.assertTrue(any("URL" in e for e in preview["report"]["errors"]))
 
-    def test_modo_api_vista_previa_sin_efectos(self):
-        chat = self.crear_chat(mode="api")
-        ruta = "/api/chats/%s/previsualizar" % chat["id"]
-        snapshot = self.leer_chat(chat["id"])
-        codigo, _, cuerpo = self.post(ruta, ENTRADA)
-        self.assertEqual(codigo, 200)
-        previa = json.loads(cuerpo)
-        self.assertTrue(previa["ok"], previa)
-        self.assertEqual([m["role"] for m in previa["mensajes"]], ["user"])
-        self.assertIn("Archivo: Cls1.kt", previa["markdown"])
-        for nombre in NOMBRES_REALES:
-            self.assertNotIn(nombre, previa["markdown"])
-        self.assertEqual(self.leer_chat(chat["id"]), snapshot)
+    def test_api_mode_preview_without_effects(self):
+        chat = self.create_chat(mode="api")
+        path = "/api/chats/%s/preview" % chat["id"]
+        snapshot = self.read_chat(chat["id"])
+        status, _, body = self.post(path, INPUT_DOC)
+        self.assertEqual(status, 200)
+        preview = json.loads(body)
+        self.assertTrue(preview["ok"], preview)
+        self.assertEqual([m["role"] for m in preview["messages"]], ["user"])
+        self.assertIn("File: Cls1.kt", preview["markdown"])
+        for name in REAL_NAMES:
+            self.assertNotIn(name, preview["markdown"])
+        self.assertEqual(self.read_chat(chat["id"]), snapshot)
         self.assertFalse(os.path.exists(self.workspace))
 
-    def test_modo_api_sin_proveedores(self):
-        chat = self.crear_chat(mode="api")
-        codigo, _, cuerpo = self.enviar_dorado(chat["id"])
-        self.assertEqual(codigo, 200)
-        datos = json.loads(cuerpo)
-        self.assertFalse(datos["ok"])
-        self.assertIn("no hay proveedores configurados", datos["error"])
-        self.assertEqual(self.leer_chat(chat["id"])["turns"], [])
+    def test_api_mode_without_providers(self):
+        chat = self.create_chat(mode="api")
+        status, _, body = self.send_golden(chat["id"])
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertFalse(data["ok"])
+        self.assertEqual(data["error"]["code"], ErrorCode.NO_PROVIDERS)
+        self.assertIn("no providers configured", data["error"]["message"])
+        self.assertEqual(self.read_chat(chat["id"])["turns"], [])
 
-    def test_chat_nuevo_por_defecto_es_api(self):
-        codigo, _, cuerpo = self.post("/api/chats", {"title": "t", "goal": "g"})
-        self.assertEqual(codigo, 200)
-        vista = json.loads(cuerpo)
-        self.assertEqual(vista["mode"], "api")
-        self.assertEqual(vista["starter_message"], "")
-        codigo, _, _ = self.post("/api/chats/%s/recoger" % vista["id"], {})
-        self.assertEqual(codigo, 400)
+    def test_new_chat_defaults_to_api(self):
+        status, _, body = self.post("/api/chats", {"title": "t", "goal": "g"})
+        self.assertEqual(status, 200)
+        view = json.loads(body)
+        self.assertEqual(view["mode"], "api")
+        self.assertEqual(view["starter_message"], "")
+        status, _, body = self.post("/api/chats/%s/collect" % view["id"], {})
+        self.assertEqual(status, 400)
+        self.assert_error(body, ErrorCode.COLLECT_FOLDER_ONLY)
 
-    def test_chat_cerrado_rechaza_previsualizar(self):
-        chat = self.crear_chat()
-        self.post("/api/chats/%s/cerrar" % chat["id"], {})
-        codigo, _, cuerpo = self.post(
-            "/api/chats/%s/previsualizar" % chat["id"],
-            {"message": "hola", "fragments": []},
+    def test_invalid_mode(self):
+        status, _, body = self.post("/api/chats", {"title": "t", "mode": "carpeta"})
+        self.assertEqual(status, 400)
+        self.assert_error(body, ErrorCode.INVALID_CHAT_MODE)
+
+    def test_archived_chat_rejects_preview(self):
+        chat = self.create_chat()
+        status, _, body = self.post("/api/chats/%s/archive" % chat["id"], {})
+        self.assertEqual(json.loads(body)["status"], "archived")
+        status, _, body = self.post(
+            "/api/chats/%s/preview" % chat["id"],
+            {"message": "hello", "fragments": []},
         )
-        self.assertEqual(codigo, 400)
-        self.assertIn("error", json.loads(cuerpo))
+        self.assertEqual(status, 400)
+        self.assert_error(body, ErrorCode.CHAT_ARCHIVED)
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ The Obfuscator sink does the map work for the xml_rules rules: resources
 package segments -> pkgN, text -> STR_n (with the same double-quoted
 literal as a Kotlin string, so "Hello" has a single alias on both
 sides). Comments are removed except those starting with the marker
-(<!--@ia ... -->), which are processed as prose.
+(<!--@ai ... -->), which are processed as prose.
 
 The file name of a layout (activity_cart.xml) is obfuscated with the
 alias of the resource (res_layout_2.xml), the same one as R.layout.

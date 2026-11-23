@@ -192,10 +192,10 @@ class TestCliCheckAllowlist(unittest.TestCase):
     def test_cli_without_arguments_starts_server(self):
         # Without a subcommand the CLI starts the local server. The
         # delegation is verified without actually starting the server.
-        with mock.patch("codeveil.server.lanzar_servidor", return_value=0) as patched:
+        with mock.patch("codeveil.server.launch_server", return_value=0) as patched:
             code, _ = _run_cli([])
         self.assertEqual(code, 0)
-        patched.assert_called_once_with(puerto=None, abrir=False)
+        patched.assert_called_once_with(port=None, open_browser=False)
 
     def test_cli_version(self):
         buffer = io.StringIO()

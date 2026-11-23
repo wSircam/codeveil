@@ -27,7 +27,7 @@
         tools:text="Sample notice"
         app:layout_constraintTop_toBottomOf="@id/tv_pet_name" />
 
-    <!--@ia the PetCard shows the photo of the pet -->
+    <!--@ai the PetCard shows the photo of the pet -->
     <com.petland.ui.PetCard
         android:id="@+id/pet_card"
         android:layout_width="match_parent"

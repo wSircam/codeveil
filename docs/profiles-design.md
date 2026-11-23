@@ -5,11 +5,11 @@
 - `codeveil/languages/__init__.py`: registry of **languages** (Kotlin `.kt/.kts`, Swift, XML). The language is
   chosen **per block** by file extension; an unknown extension is rejected (code is never obfuscated blindly).
   Each language ships a lexer, a symbol classifier and base allowlist lists (`data/base/<language>/`).
-- `codeveil/languages/perfiles.py`: **profiles** (`android` = kotlin+xml, `ios` = swift). The profile is fixed when
-  the chat is created (`Chat.perfil`) and decides (a) which extensions a send accepts
+- `codeveil/languages/profiles.py`: **profiles** (`android` = kotlin+xml, `ios` = swift). The profile is fixed when
+  the chat is created (`Chat.profile`) and decides (a) which extensions a send accepts
   (`carpeta._validate_envio`), (b) which base lists may be activated (`carpeta._build_allowlist`) and (c) the
   system message of API mode.
-- `web/perfiles.js`: reads `/api/config` (`perfiles`, `perfil_por_defecto`); `extensionesSoportadas()` feeds the
+- `web/perfiles.js`: reads `/api/config` (`profiles`, `default_profile`); `extensionesSoportadas()` feeds the
   "Attach files" filter, the snippet dialog type selector and validation. The selector lists extensions in the
   profile's fixed order.
 - Limitations: Gradle Groovy (`.gradle`) and Java (`.java`) did not exist as languages, so such files were

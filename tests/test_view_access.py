@@ -164,7 +164,7 @@ class FindViewById(_WithHome):
 
 
 class DisabledPlugin(_WithHome):
-    config = {"acceso_vistas": ["find_view_by_id"]}  # legacy key
+    config = {"view_access": ["find_view_by_id"]}
 
     def test_view_binding_is_not_applied(self):
         original = _read("CartActivity.kt")

@@ -86,8 +86,8 @@ Other keys: `timeout` (seconds, default 120), `port` (default 8765),
 ## Benchmarks
 
 ```
-python -m bench.bench_rendimiento    # timings on a fictional corpus
-python -m bench.huella               # sha256 fingerprint of the behavior
+python -m bench.bench_performance    # timings on a fictional corpus
+python -m bench.fingerprint               # sha256 fingerprint of the behavior
 ```
 
 The fingerprint must not change when optimizing: performance work should never

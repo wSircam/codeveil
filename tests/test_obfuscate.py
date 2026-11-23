@@ -168,7 +168,7 @@ class TestComments(unittest.TestCase):
                         "    // just a comment\n"
                         "    val x = 1 // at the end of the line\n"
                         "    fun searchPets(petName: String) {}\n"
-                        "    //@ia review searchPets\n"
+                        "    //@ai review searchPets\n"
                         "}\n",
                     )
                 ],
@@ -188,7 +188,7 @@ class TestComments(unittest.TestCase):
         self.assertFalse(line.endswith(" "))
 
     def test_marked_comment_is_kept(self):
-        self.assertIn("//@ia review fn1", self.code)
+        self.assertIn("//@ai review fn1", self.code)
 
     def test_kdoc_is_removed(self):
         result = obfuscate(
@@ -496,11 +496,11 @@ class TestPromptLeaks(unittest.TestCase):
         result = obfuscate(
             InputDoc(
                 prompt="",
-                blocks=[Block("Foo.kt", "class Foo {\n    //@ia review Foo here\n}")],
+                blocks=[Block("Foo.kt", "class Foo {\n    //@ai review Foo here\n}")],
             ),
             Options(),
         )
-        self.assertIn("//@ia review Cls1 here", result.doc.blocks[0].code)
+        self.assertIn("//@ai review Cls1 here", result.doc.blocks[0].code)
 
 
 class TestTermsWithPriority(unittest.TestCase):

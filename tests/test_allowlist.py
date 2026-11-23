@@ -152,7 +152,7 @@ class TestTeamsAndUser(unittest.TestCase):
 
     def test_user_file_in_temporary_home(self) -> None:
         with tempfile.TemporaryDirectory() as home:
-            with open(os.path.join(home, "usuario.txt"), "w", encoding="utf-8") as handle:
+            with open(os.path.join(home, "user.txt"), "w", encoding="utf-8") as handle:
                 handle.write("# personal list\nMyHelper\n")
             allow = Allowlist.load_default(home=home)
             self.assertTrue(allow.keeps("MyHelper"))

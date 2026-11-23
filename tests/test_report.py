@@ -34,7 +34,7 @@ class TestNetworkLeaks(unittest.TestCase):
             InputDoc(
                 prompt="",
                 blocks=[
-                    Block("Example.kt", "class Example {\n    //@ia see https://x.com/a\n}")
+                    Block("Example.kt", "class Example {\n    //@ai see https://x.com/a\n}")
                 ],
             ),
             Options(),
@@ -47,7 +47,7 @@ class TestNetworkLeaks(unittest.TestCase):
         result = obfuscate(
             InputDoc(
                 prompt="",
-                blocks=[Block("Example.kt", "//@ia site example.net today\nclass Example {}")],
+                blocks=[Block("Example.kt", "//@ai site example.net today\nclass Example {}")],
             ),
             Options(),
         )
@@ -59,7 +59,7 @@ class TestNetworkLeaks(unittest.TestCase):
         result = obfuscate(
             InputDoc(
                 prompt="",
-                blocks=[Block("Example.kt", "//@ia contact sales@test.mx today\n")],
+                blocks=[Block("Example.kt", "//@ai contact sales@test.mx today\n")],
             ),
             Options(),
         )
@@ -71,7 +71,7 @@ class TestNetworkLeaks(unittest.TestCase):
         result = obfuscate(
             InputDoc(
                 prompt="",
-                blocks=[Block("Example.kt", "//@ia ip 10.0.0.1 here\n")],
+                blocks=[Block("Example.kt", "//@ai ip 10.0.0.1 here\n")],
             ),
             Options(),
         )
