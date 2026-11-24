@@ -48,15 +48,25 @@ model, and the alias map stays local.
 
 ## Quick start
 
+Install (Python 3.9 or newer, no dependencies) and run:
+
 ```
-python -m codeveil              # local page on 127.0.0.1 (--port PORT, --open to open the browser)
+pip install .
+codeveil                        # starts the local page and opens it in your browser
+```
+
+Without installing, run it from a checkout:
+
+```
+python -m codeveil              # local page on 127.0.0.1 (--port PORT, --no-open to skip opening the browser)
 python -m codeveil check-allowlist
 python -m unittest discover -s tests -v
 ```
 
 `python -m codeveil` prints a launch URL such as
-`http://127.0.0.1:8765/?t=<secret>`. Open that exact URL (or use `--open`):
-it gives your browser a session cookie and redirects to the page. Opening
+`http://127.0.0.1:8765/?t=<secret>`. The browser is opened on that URL
+automatically; pass `--no-open` to skip that (servers, CI) and open the printed
+URL yourself. Opening that exact URL gives your browser a session cookie and redirects to the page. Opening
 `http://127.0.0.1:8765/` without it answers 403, so other local users or
 programs cannot load the page or its API token. The secret is new on every
 start, so after a restart open the newly printed URL. If the port is busy

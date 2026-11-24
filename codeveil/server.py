@@ -815,13 +815,14 @@ def _send_view(chat, result) -> dict:
     return view
 
 
-def launch_server(port=None, open_browser: bool = False) -> int:
+def launch_server(port=None, open_browser: bool = True) -> int:
     """Starts the server on 127.0.0.1.
 
     Runs check_paths and the chat maintenance (archive and delete; while
     it runs, it repeats when listing chats, at most once an hour); prints
-    only the launch URL (with its per-start secret). Returns 1 on invalid
-    configuration or busy port.
+    the launch URL (with its per-start secret) and opens it in the
+    browser unless open_browser is False (a failure to open
+    is ignored). Returns 1 on invalid configuration or busy port.
     """
     home = default_home()
     config = load_config(home)
@@ -853,7 +854,10 @@ def launch_server(port=None, open_browser: bool = False) -> int:
     if open_browser:
         import webbrowser
 
-        webbrowser.open(url)
+        try:
+            webbrowser.open(url)
+        except Exception:  # noqa: BLE001 - no browser: the printed URL still works
+            pass
     try:
         server.serve_forever()
     except KeyboardInterrupt:

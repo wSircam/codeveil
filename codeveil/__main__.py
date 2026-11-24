@@ -32,9 +32,15 @@ def build_parser() -> "argparse.ArgumentParser":
         help="Server port (default 8765 or config.json).",
     )
     parser.add_argument(
+        "--no-open",
+        action="store_true",
+        help="Do not open the browser on start (for servers and CI); "
+        "the launch URL is still printed.",
+    )
+    parser.add_argument(
         "--open",
         action="store_true",
-        help="Opens the browser when the server starts.",
+        help=argparse.SUPPRESS,  # no-op: opening is the default now
     )
     subparsers = parser.add_subparsers(dest="command")
     subparsers.add_parser(
@@ -72,7 +78,7 @@ def main(argv=None) -> int:
     if arguments.command in (None, "server"):
         from .server import launch_server
 
-        return launch_server(port=arguments.port, open_browser=arguments.open)
+        return launch_server(port=arguments.port, open_browser=not arguments.no_open)
     return 0
 
 

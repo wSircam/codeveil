@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codeveil"
+version = "0.1.0"
+description = "Obfuscates code so it can be shared with an AI."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { file = "LICENSE" }
+dependencies = []
+
+[project.scripts]
+codeveil = "codeveil.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["codeveil*"]
+
+[tool.setuptools.package-data]
+codeveil = ["web/**", "templates/**", "data/**"]

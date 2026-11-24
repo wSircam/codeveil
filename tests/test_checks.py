@@ -195,7 +195,21 @@ class TestCliCheckAllowlist(unittest.TestCase):
         with mock.patch("codeveil.server.launch_server", return_value=0) as patched:
             code, _ = _run_cli([])
         self.assertEqual(code, 0)
-        patched.assert_called_once_with(port=None, open_browser=False)
+        patched.assert_called_once_with(port=None, open_browser=True)
+
+    def test_cli_no_open_disables_browser(self):
+        with mock.patch("codeveil.server.launch_server", return_value=0) as patched:
+            _run_cli(["--no-open", "--port", "8783"])
+        patched.assert_called_once_with(port=8783, open_browser=False)
+
+    def test_cli_open_alias_is_a_noop(self):
+        with mock.patch("codeveil.server.launch_server", return_value=0) as patched:
+            _run_cli(["--open"])
+        patched.assert_called_once_with(port=None, open_browser=True)
+
+    def test_open_flag_hidden_from_help(self):
+        self.assertNotIn("--open ", cli.build_parser().format_help())
+        self.assertIn("--no-open", cli.build_parser().format_help())
 
     def test_cli_version(self):
         buffer = io.StringIO()

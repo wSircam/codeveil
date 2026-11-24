@@ -156,6 +156,43 @@ class TestStartup(_Home):
         self.assertEqual(self.launch({}), {"port": 8765, "days": (7, 30)})
 
 
+class TestLaunchOpensBrowser(_Home):
+    """launch_server opens the printed launch URL unless told not to."""
+
+    URL = "http://127.0.0.1:1/?t=secret"
+
+    def launch(self, opener, **kwargs):
+        self.write({})
+
+        class FakeServer:
+            def launch_url(self):
+                return TestLaunchOpensBrowser.URL
+
+            def serve_forever(self):
+                raise KeyboardInterrupt
+
+            def server_close(self):
+                pass
+
+        with mock.patch.dict(os.environ, {"CODEVEIL_HOME": self.home}),                 mock.patch.object(server, "create_server", lambda *a: FakeServer()),                 mock.patch.object(ChatStore, "maintain", lambda *a: None),                 mock.patch("webbrowser.open", opener),                 contextlib.redirect_stdout(io.StringIO()) as output:
+            code = server.launch_server(**kwargs)
+        self.assertEqual(code, 0)
+        self.assertIn(self.URL, output.getvalue())
+
+    def test_opens_by_default(self):
+        opener = mock.Mock(return_value=True)
+        self.launch(opener)
+        opener.assert_called_once_with(self.URL)
+
+    def test_no_open(self):
+        opener = mock.Mock()
+        self.launch(opener, open_browser=False)
+        opener.assert_not_called()
+
+    def test_open_failure_is_ignored(self):
+        self.launch(mock.Mock(side_effect=RuntimeError("no browser")))
+
+
 class TestReasoningConfig(unittest.TestCase):
     def test_reasoning_values(self):
         self.assertEqual(model_reasoning({"id": "x"}), ("final", "default"))
