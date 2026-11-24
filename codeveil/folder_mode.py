@@ -58,7 +58,6 @@ MAX_FILE_BYTES = 1024 * 1024
 WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 WORDS_RUN_RE = re.compile(r"\w+")
 NOTES_RE = re.compile(r"^##\s*notes\s*$", re.IGNORECASE)
-REQUESTS_RE = re.compile(r"^##\s*requests\s*$", re.IGNORECASE)
 HEADER_RE = re.compile(r"^##\s")
 BLOCK_ID_RE = re.compile(r"^b(\d+)$")
 
@@ -104,7 +103,6 @@ class CollectResult:
 
     files: list = field(default_factory=list)
     notes: str = ""
-    requests: list = field(default_factory=list)
     new_names: dict = field(default_factory=dict)
     unknown_aliases: list = field(default_factory=list)
     suspicious: list = field(default_factory=list)
@@ -376,7 +374,7 @@ def _compose_turn(
         )
     )
 
-    # Goal, history and requests with the already updated map.
+    # Goal and history with the already updated map.
     prose_report = Report()
     goal_obf = transform_prose(
         work.goal or "", work.mapping, allowlist, options, prose_report
@@ -400,7 +398,6 @@ def _compose_turn(
         new=new,
         updated=updated,
         unchanged=all_unchanged,
-        requests=list(work.pending_requests),
         history=history,
     )
 
@@ -900,16 +897,11 @@ def collect_changes(chat, config: dict = None, store=None) -> CollectResult:
     if response_text is None:
         _add_once(result.warnings, "warning: the AI did not write RESPONSE.md")
     else:
-        notes_obf, requests_obf = _parse_response(response_text)
+        notes_obf = _parse_response(response_text)
         if notes_obf:
             restored = restore_prose(notes_obf, chat.mapping)
             result.notes = restored.text
             _accumulate(result, restored)
-        for line in requests_obf:
-            restored = restore_prose(line, chat.mapping)
-            result.requests.append(restored.text)
-            _accumulate(result, restored)
-        chat.pending_requests = list(requests_obf)
         response_same = response_text == _last_response_text(chat)
 
     for name in sorted(chat.control_hashes):
@@ -978,26 +970,19 @@ def _list_workspace_files(chat, workspace_path: str, control: set, ignore: set, 
 
 
 def _parse_response(text: str):
-    """Notes and Requests parts of RESPONSE.md, without restoring."""
+    """Notes part of RESPONSE.md, without restoring."""
     notes = []
-    requests = []
     section = None
     for line in (text or "").split("\n"):
         if NOTES_RE.match(line):
             section = "notes"
-            continue
-        if REQUESTS_RE.match(line):
-            section = "requests"
             continue
         if section is not None and HEADER_RE.match(line):
             section = None
             continue
         if section == "notes":
             notes.append(line)
-        elif section == "requests":
-            if line.strip().startswith("- "):
-                requests.append(line.strip())
-    return "\n".join(notes).strip("\n"), requests
+    return "\n".join(notes).strip("\n")
 
 
 def _last_response_text(chat):

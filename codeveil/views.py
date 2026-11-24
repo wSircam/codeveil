@@ -1,7 +1,7 @@
 """Serialization for the page: JSON views of the configuration, the
 chats, the reports and the results of sending, collecting and previewing.
 
-The AI answers and the requests are restored with restore_prose when
+The AI answers are restored with restore_prose when
 served; on disk they stay obfuscated. The chat list never includes code
 or code names.
 
@@ -19,7 +19,7 @@ from .folder_mode import new_names_pending
 from .chats import ChatError
 from .config import find_model, model_for_page, model_reasoning
 from .errors import ErrorCode
-from .response import extract_requests, new_in_responses, restore_response
+from .response import new_in_responses, restore_response
 from .restore import restore_code, restore_prose
 from .template import STARTER_MESSAGE
 
@@ -232,7 +232,6 @@ def chat_view(chat, config=None) -> dict:
         "turns": turns,
         "tokens": chat_tokens(chat),
         "last_review": _last_review(chat),
-        "pending_requests": _requests(chat, turns),
         "new_pending": _new_pending(chat),
         "new_named": chat.mapping.assigned_new_names(),
     }
@@ -247,17 +246,6 @@ def _last_review(chat):
             if isinstance(review, dict):
                 return review
     return None
-
-
-def _requests(chat, turns: list) -> list:
-    """Requests from the AI: in api, the questions of the LAST response
-    (response.extract_requests); in folder mode, the stored ones restored."""
-    if chat.mode == "api":
-        for view in reversed(turns):
-            if view["role"] == "response":
-                return extract_requests(view.get("segments") or [])
-        return []
-    return [restore_prose(request, chat.mapping).text for request in chat.pending_requests]
 
 
 def _message_number(chat, turn_number: int) -> int:
@@ -378,7 +366,6 @@ def collect_view(result) -> dict:
             for change in result.files
         ],
         "notes": result.notes,
-        "requests": list(result.requests),
         "new_names": dict(result.new_names or {}),
         "unknown_aliases": list(result.unknown_aliases),
         "suspicious": [dict(item) for item in result.suspicious],

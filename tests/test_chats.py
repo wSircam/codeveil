@@ -55,7 +55,6 @@ def build_chat() -> Chat:
     chat.turns.append(
         Turn(n=1, role="message", text="real message", at="2026-11-20T12:00:00", meta={})
     )
-    chat.pending_requests = ["- I need Cls3"]
     chat.resolved_new = ["NEW_old"]
     chat.control_hashes = {"PROMPT.md": "abc"}
     chat.workspace_path = "/tmp/does-not-exist"
@@ -86,6 +85,13 @@ class TestRoundTrip(unittest.TestCase):
         self.assertEqual(copy.status, "archived")
         self.assertEqual(copy.archived_at, "2026-11-01T10:00:00")
         self.assertEqual(json.loads(copy.to_json()), json.loads(chat.to_json()))
+
+    def test_legacy_pending_requests_key_is_ignored(self):
+        data = json.loads(build_chat().to_json())
+        data["pending_requests"] = ["- I need Cls3"]
+        copy = Chat.from_json(json.dumps(data))
+        self.assertFalse(hasattr(copy, "pending_requests"))
+        self.assertNotIn("pending_requests", json.loads(copy.to_json()))
 
     def test_broken_json_gives_chat_error(self):
         with self.assertRaises(ChatError):

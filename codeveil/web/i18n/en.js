@@ -62,10 +62,6 @@ registerLocale("en", {
 
     "context.back": "\u2190 Chats",
     "context.backLabel": "Back to the chat list",
-    "context.questions": "AI questions",
-    "context.questionsTitle": "What the AI asked you in its last response",
-    "context.questionsIntro": "What the AI asked you in its last response:",
-    "context.noQuestions": "(no questions)",
     "context.newPending": "NEW_ names to rename",
     "context.newIntro": "Type the real name you will use in your project.",
     "context.namedLabel": "NEW_ names with a real name",

@@ -61,10 +61,6 @@ registerLocale("es", {
 
     "context.back": "\u2190 Chats",
     "context.backLabel": "Volver a la lista de chats",
-    "context.questions": "Preguntas de la IA",
-    "context.questionsTitle": "Lo que la IA te pidio en su ultima respuesta",
-    "context.questionsIntro": "Lo que la IA te pidio en su ultima respuesta:",
-    "context.noQuestions": "(sin preguntas)",
     "context.newPending": "NEW_ pendientes de renombrar",
     "context.newIntro": "Escribe el nombre real que usaras en tu proyecto.",
     "context.namedLabel": "NEW_ con nombre real",

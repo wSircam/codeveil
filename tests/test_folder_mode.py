@@ -456,7 +456,7 @@ class TestCollect(FolderBase):
         write_file(os.path.join(ws, "x.txt"), "notes")
         write_file(
             os.path.join(ws, "RESPONSE.md"),
-            "## Notes\nAdjustment in Cls1 done.\n\n## Requests\n- I need to see the full Cls3.\n",
+            "## Notes\nAdjustment in Cls1 done.\n",
         )
         os.remove(os.path.join(ws, "Cls2.kt"))
 
@@ -479,13 +479,11 @@ class TestCollect(FolderBase):
         )
         self.assertIn("Cls99", result.unknown_aliases)
         self.assertEqual(result.notes, "Adjustment in BookRepository done.")
-        self.assertEqual(result.requests, ["- I need to see the full Book."])
         self.assertEqual(result.new_names["NEW_Validator"], 1)
         self.assertEqual(result.new_names["NEW_field"], 1)
         chat = self.store.load(self.chat.id)
         record = [b for b in chat.blocks if b.block_id == "b1"][0]
         self.assertEqual(record.versions[-1].origin, "ai")
-        self.assertEqual(chat.pending_requests, ["- I need to see the full Cls3."])
         self.assertEqual(chat.turns[-1].role, "response")
 
     def test_idempotence_and_pending(self):
@@ -509,7 +507,6 @@ class TestCollect(FolderBase):
         write_file(os.path.join(ws, "RESPONSE.md"), "## Notas\nhola\n\n## Pedidos\n- algo\n")
         result = collect_changes(self.chat, store=self.store)
         self.assertEqual(result.notes, "")
-        self.assertEqual(result.requests, [])
 
 
 class TestControl(FolderBase):
@@ -568,7 +565,7 @@ class TestCompleteWalkthrough(FolderBase):
         ws = os.path.join(self.ai_root, "codeveil", self.chat.id)
         write_file(
             os.path.join(ws, "RESPONSE.md"),
-            "## Notes\nChange done in Cls1.\n\n## Requests\n- Nothing for now.\n",
+            "## Notes\nChange done in Cls1.\n",
         )
         write_file(os.path.join(ws, "Cls1.kt"), OBF_BLOCK_1 + "\nval NEW_extra = 1\n")
         collect = collect_changes(self.chat, store=self.store)

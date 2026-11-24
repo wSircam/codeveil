@@ -289,7 +289,7 @@ class TestFolderWalkthrough(ServerBase):
         with open(cls1_path, "w", encoding="utf-8") as handle:
             handle.write(text)
         with open(os.path.join(folder, "RESPONSE.md"), "w", encoding="utf-8") as handle:
-            handle.write("## Notes\n\ndone\n\n## Requests\n\n- missing NEW_language\n")
+            handle.write("## Notes\n\ndone\n")
 
         status, _, body = self.post("/api/chats/%s/collect" % chat_id, {})
         self.assertEqual(status, 200)
@@ -299,7 +299,7 @@ class TestFolderWalkthrough(ServerBase):
         self.assertIn("BookRepository.kt (before)", changes["BookRepository.kt"]["diff"])
         self.assertIn("NEW_language", changes["BookRepository.kt"]["after_real"])
         self.assertIn("NEW_language", collected["new_names"])
-        self.assertTrue(any("missing" in p for p in collected["requests"]))
+        self.assertNotIn("requests", collected)
 
         # Second collection: idempotent.
         status, _, body = self.post("/api/chats/%s/collect" % chat_id, {})

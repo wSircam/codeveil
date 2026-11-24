@@ -159,7 +159,6 @@ class Chat:
     mapping: "Mapping"
     blocks: list = field(default_factory=list)
     turns: list = field(default_factory=list)
-    pending_requests: list = field(default_factory=list)
     resolved_new: list = field(default_factory=list)
     control_hashes: dict = field(default_factory=dict)
     workspace_path: str = None
@@ -235,7 +234,6 @@ class Chat:
                     }
                     for turn in self.turns
                 ],
-                "pending_requests": list(self.pending_requests),
                 "resolved_new": list(self.resolved_new),
                 "control_hashes": dict(self.control_hashes),
                 "workspace_path": self.workspace_path,
@@ -309,7 +307,6 @@ class Chat:
             mapping=mapping,
             blocks=blocks,
             turns=turns,
-            pending_requests=[str(x) for x in data.get("pending_requests", [])],
             resolved_new=[str(x) for x in data.get("resolved_new", [])],
             control_hashes=dict(data.get("control_hashes", {})),
             workspace_path=str(workspace) if workspace else None,

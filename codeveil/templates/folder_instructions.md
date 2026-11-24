@@ -20,7 +20,6 @@ You are a senior Android/Kotlin engineer. This folder contains code that was del
 - Do not run commands, do not compile and do not install anything. Do not read or write outside this folder.
 - Write your answer in RESPONSE.md (overwrite it every turn) with exactly these sections:
   - "## Notes": what you changed and why, brief and in English.
-  - "## Requests": one line per request, each starting with "- ", with what you are missing to solve it properly (naming the alias or describing what is missing). Omit the section if you are not missing anything.
 
 ## 3. Code rules
 
@@ -28,7 +27,7 @@ You are a senior Android/Kotlin engineer. This folder contains code that was del
 2. Do not change existing names or signatures unless PROMPT.md asks for it.
 3. Every NEW name (function, class, property, parameter, constant, file) must start with NEW_, for example NEW_validateAmount. Building new names from an alias is forbidden (no Cls2Impl, fn3Mapper, prop4Id). If you need a derived name, use NEW_ plus your own descriptive words.
 4. Existing strings appear as "STR_n": reuse them as they are. Write new strings normally.
-5. Do not invent what is not in the folder. If you are missing information, ask for it in "## Requests".
+5. Do not invent what is not in the folder.
 6. Leave the code complete in every file you modify. Never use "// rest unchanged", "// existing code" or "// no changes".
 7. If PROMPT.md only asks for analysis or explanation, do not touch the files and answer only in RESPONSE.md.
 

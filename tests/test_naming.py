@@ -1,5 +1,5 @@
 """NEW_ names named with their real name, versions of the chat
-fragments (GET /blocks) and requests without "?" (response.extract_requests).
+fragments (GET /blocks).
 
 Fictional domain: the pet shop of test_api.py. The AI answers with
 NEW_age; the human names it minAge.
@@ -26,7 +26,6 @@ from codeveil.folder_mode import Fragment  # noqa: E402
 from codeveil.mapping import Mapping  # noqa: E402
 from codeveil.naming import name_new, validate  # noqa: E402
 from codeveil.report import check_roundtrip  # noqa: E402
-from codeveil.response import extract_requests, is_request  # noqa: E402
 from codeveil.restore import restore_filename, restore_prose  # noqa: E402
 from codeveil.server import WEB_DIR  # noqa: E402
 from codeveil.views import _changes, block_view, chat_view  # noqa: E402
@@ -248,42 +247,6 @@ class TestServer(BaseServerApi):
                          ErrorCode.INVALID_CHAT_ID)
 
 
-class TestRequests(unittest.TestCase):
-    def test_requests_without_mark(self):
-        text = (
-            "Made the change.\n\n"
-            "If you could send the layout I will adjust it.\n\n"
-            "- Send me the `build.gradle`.\n"
-            "- **Share** PetService.\n"
-            "- I need to see the adapter.\n"
-            "- I need you to send me the model.\n"
-            "- Show me the log.\n"
-            "- Send the full stacktrace.\n"
-            "- I need to change the filter.\n"
-            "- If you pass null it fails.\n"
-            "- Sent the patch."
-        )
-        self.assertEqual(extract_requests([{"type": "text", "text": text}]), [
-            "If you could send the layout I will adjust it.",
-            "Send me the `build.gradle`.",
-            "Share PetService.",
-            "I need to see the adapter.",
-            "I need you to send me the model.",
-            "Show me the log.",
-            "Send the full stacktrace.",
-        ])
-
-    def test_marks_and_openings(self):
-        self.assertTrue(is_request("Share the file"))
-        self.assertTrue(is_request("Could you send the log"))
-        self.assertTrue(is_request("Please, share the log"))
-        self.assertTrue(is_request(chr(0xBF) + "If you could send the log"))
-        self.assertTrue(is_request("I'd need the log"))
-        self.assertFalse(is_request("We need the log"))
-        self.assertFalse(is_request("Sent the log"))
-        self.assertFalse(is_request(""))
-
-
 def read_web(name):
     with open(os.path.join(str(WEB_DIR), name), encoding="utf-8") as handle:
         return handle.read()
@@ -304,7 +267,7 @@ class TestStatic(unittest.TestCase):
         html = read_web("index.html")
         self.assertIn('src="/static/blocks.js"', html)
         self.assertIn('id="dialog-block"', html)
-        self.assertIn('<summary data-i18n-title="context.questionsTitle" data-i18n="context.questions">', html)
+        self.assertNotIn("sec-questions", html)
         panel = read_web("panel.js")
         self.assertIn("real_name: real", panel)
         self.assertIn('t("context.ignore")', panel)

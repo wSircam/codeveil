@@ -1,7 +1,7 @@
 "use strict";
 
 /* Side menu: its two views (chat list or context of the open chat), the
-   AI questions, pending NEW_ names and chat fragments, and the review of
+   pending NEW_ names and chat fragments, and the review of
    the last send in the right panel. */
 
 /* ------------------------------------------------------------------ */
@@ -9,7 +9,7 @@
 /* ------------------------------------------------------------------ */
 
 var KEY_COLLAPSED = "codeveil.context.collapsed";
-var CONTEXT_SECTIONS = ["sec-questions", "sec-new", "sec-fragments"];
+var CONTEXT_SECTIONS = ["sec-new", "sec-fragments"];
 
 /* View that applies (pure): the context only exists for a created chat
    (not for the draft, which is not on disk yet); anything else is the
@@ -119,9 +119,9 @@ function initMenuViews() {
 /* Context sections                                                    */
 /* ------------------------------------------------------------------ */
 
-/* Without an open chat the three sections say "(choose a chat)". */
+/* Without an open chat the sections say "(choose a chat)". */
 function sectionsWithoutChat() {
-  [["requests", "li"], ["new-pending", "p"], ["block-list", "li"]]
+  [["new-pending", "p"], ["block-list", "li"]]
     .forEach(function (pair) {
       var section = $(pair[0]);
       section.textContent = "";
@@ -143,35 +143,9 @@ function renderPanel() {
     renderReview(null, "review");
     return;
   }
-  renderQuestions(chat);
   renderNew(chat);
   renderChatBlocks(chat);
   renderReview(chatReview(chat), "review");
-}
-
-/* AI questions: in api chats, what the AI asked in its last response
-   (questions and typical requests, views.py). The checkbox is only a
-   visual mark and is not saved. Note: the variable is not called "api",
-   which is the global function of core.js that calls the server. */
-function renderQuestions(chat) {
-  var requests = $("requests");
-  requests.textContent = "";
-  var isApi = chat.mode === "api";
-  if (!chat.pending_requests.length) {
-    requests.appendChild(el("li", isApi ? t("context.noQuestions") : t("common.none"), "note"));
-  } else if (isApi) {
-    requests.appendChild(el("li", t("context.questionsIntro"), "note"));
-  }
-  chat.pending_requests.forEach(function (request) {
-    var item = document.createElement("li");
-    var label = el("label", "", "checkbox request-checkbox");
-    var box = document.createElement("input");
-    box.type = "checkbox";
-    label.appendChild(box);
-    label.appendChild(document.createTextNode(request));
-    item.appendChild(label);
-    requests.appendChild(item);
-  });
 }
 
 /* Pending NEW_ names: each new name of the AI with a field for its real

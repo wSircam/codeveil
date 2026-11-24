@@ -16,10 +16,6 @@ Read INSTRUCTIONS.md first. Then solve what this file asks, editing the files in
 - updated by the human (new version, replaces what was there): {{UPDATED}}
 - unchanged: {{UNCHANGED}}
 
-## Your requests that are still open
-
-{{REQUESTS}}
-
 ## History of previous messages
 
 {{HISTORY}}

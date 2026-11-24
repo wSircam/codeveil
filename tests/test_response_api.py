@@ -1,5 +1,5 @@
 """Api mode response in the page: restoration warnings, pending NEW_
-names and AI requests (api chats).
+names (api chats).
 
 Fictional domain: a pet shop (see test_api.py).
 """
@@ -126,58 +126,6 @@ class TestPendingNew(BaseApi):
 
         self.assertEqual(mention([3]), "mentioned in response 3")
         self.assertEqual(mention([1, 2, 4]), "mentioned in responses 1, 2 and 4")
-
-
-class TestRequests(unittest.TestCase):
-    """Extractor of the questions of the last response."""
-
-    def test_extractor(self):
-        from codeveil.response import extract_requests
-
-        text = (
-            "## Doubts?\n\n"
-            "Change done. Can you send me `search`?\n\n"
-            "A long paragraph that continues\non another line and asks something?\n\n"
-            "- Do you use Retrofit 2?\n"
-            "- another thing\n"
-            "  that continues here?\n"
-            "1. **Do you confirm the name?**\n"
-            "2. It is not a question.\n"
-            "This not?, ends in a period.\n\n"
-            "- Do you use Retrofit 2?"
-        )
-        segments = [
-            {"type": "text", "text": text},
-            {"type": "code", "lang": "kotlin", "name": "", "code": "val x = y?"},
-            {"type": "text", "text": "(do you see it well?)"},
-        ]
-        self.assertEqual(extract_requests(segments), [
-            "Doubts?",
-            "Change done. Can you send me `search`?",
-            "A long paragraph that continues on another line and asks something?",
-            "Do you use Retrofit 2?",
-            "another thing that continues here?",
-            "Do you confirm the name?",
-            "(do you see it well?)",
-        ])
-        self.assertEqual(extract_requests([]), [])
-        self.assertEqual(extract_requests([{"type": "text", "text": "No questions."}]), [])
-
-
-class TestRequestsInView(BaseApi):
-    def test_only_last_response(self):
-        fake = self.provider()
-        fake.response = openai_response("Can you pass me Cls1?")
-        self.assertTrue(self.send(fake).ok)
-        self.assertEqual(chat_view(self.chat)["pending_requests"],
-                         ["Can you pass me PetRepository?"])
-        fake.response = openai_response("Done.\n\n- Do you want tests for fn1?")
-        self.assertTrue(self.send(fake, "continue", []).ok)
-        self.assertEqual(chat_view(self.chat)["pending_requests"],
-                         ["Do you want tests for findPets?"])
-
-    def test_without_responses(self):
-        self.assertEqual(chat_view(self.chat)["pending_requests"], [])
 
 
 if __name__ == "__main__":

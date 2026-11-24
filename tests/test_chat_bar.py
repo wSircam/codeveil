@@ -107,14 +107,14 @@ class TestStructure(unittest.TestCase):
         listing = list_view(read_web("index.html"))
         for ident in ("btn-new-chat", "chat-list", "archived-section", "archived-list"):
             self.assertIn('id="%s"' % ident, listing)
-        for ident in ("requests", "new-pending", "block-list", "btn-back-to-chats",
+        for ident in ("new-pending", "block-list", "btn-back-to-chats",
                       "context-title"):
             self.assertNotIn('id="%s"' % ident, listing)
 
     def test_context_without_list_or_tokens(self):
         context = context_view(read_web("index.html"))
         for ident in ("btn-back-to-chats", "context-title", "context-profile",
-                      "context-archived", "requests", "new-pending", "block-list"):
+                      "context-archived", "new-pending", "block-list"):
             self.assertIn('id="%s"' % ident, context)
         for ident in ("btn-new-chat", "chat-list", "archived-section", "btn-tokens",
                       "tokens-popover"):
@@ -124,7 +124,7 @@ class TestStructure(unittest.TestCase):
         self.assertIn('data-i18n="context.back"', context)
         self.assertIn('data-i18n-aria-label="context.backLabel"', context)
         # Context sections open by default.
-        for ident in ("sec-questions", "sec-new", "sec-fragments"):
+        for ident in ("sec-new", "sec-fragments"):
             self.assertRegex(context, r'<details id="%s"[^>]*\bopen\b' % ident)
 
     def test_no_shortcut_to_switch_chat(self):

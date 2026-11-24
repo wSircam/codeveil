@@ -369,7 +369,7 @@ def _prose_word(word, counter, by_word, index, strings, result) -> str:
 
 
 def restore_prose(text: str, mapping: Mapping) -> RestoreResult:
-    """Restore prose (notes, requests, text outside blocks): whole words
+    """Restore prose (notes, text outside blocks): whole words
     that are aliases -> real name; STR_n -> original literal."""
     result = RestoreResult()
     if not text:

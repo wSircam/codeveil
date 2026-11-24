@@ -4,7 +4,7 @@ load_folder_instructions() reads folder_instructions.md and replaces
 {{CONVENTIONS}} with the content of conventions.txt (or with the
 fallback text if it is missing or empty). render_prompt_md() fills
 folder_prompt.md with the turn, the goal, the message, the state of the
-files, the open requests and the re-obfuscated history.
+files and the re-obfuscated history.
 
 Every template has a fallback constant with the same text in case the
 file is missing. All the texts are ASCII.
@@ -82,7 +82,6 @@ You are a senior Android/Kotlin engineer. This folder contains code that was del
 - Do not run commands, do not compile and do not install anything. Do not read or write outside this folder.
 - Write your answer in RESPONSE.md (overwrite it every turn) with exactly these sections:
   - "## Notes": what you changed and why, brief and in English.
-  - "## Requests": one line per request, each starting with "- ", with what you are missing to solve it properly (naming the alias or describing what is missing). Omit the section if you are not missing anything.
 
 ## 3. Code rules
 
@@ -90,7 +89,7 @@ You are a senior Android/Kotlin engineer. This folder contains code that was del
 2. Do not change existing names or signatures unless PROMPT.md asks for it.
 3. Every NEW name (function, class, property, parameter, constant, file) must start with NEW_, for example NEW_validateAmount. Building new names from an alias is forbidden (no Cls2Impl, fn3Mapper, prop4Id). If you need a derived name, use NEW_ plus your own descriptive words.
 4. Existing strings appear as "STR_n": reuse them as they are. Write new strings normally.
-5. Do not invent what is not in the folder. If you are missing information, ask for it in "## Requests".
+5. Do not invent what is not in the folder.
 6. Leave the code complete in every file you modify. Never use "// rest unchanged", "// existing code" or "// no changes".
 7. If PROMPT.md only asks for analysis or explanation, do not touch the files and answer only in RESPONSE.md.
 
@@ -116,10 +115,6 @@ Read INSTRUCTIONS.md first. Then solve what this file asks, editing the files in
 - new in this turn: {{NEW}}
 - updated by the human (new version, replaces what was there): {{UPDATED}}
 - unchanged: {{UNCHANGED}}
-
-## Your requests that are still open
-
-{{REQUESTS}}
 
 ## History of previous messages
 
@@ -229,14 +224,12 @@ def render_prompt_md(
     new: list,
     updated: list,
     unchanged: list,
-    requests: list,
     history: list,
 ) -> str:
     """Fills the PROMPT.md template.
 
     goal and message arrive already obfuscated with the current map. The
-    file lists are alias names. The requests are already obfuscated
-    lines. history is a list of pairs (turn number, obfuscated text) of
+    file lists are alias names. history is a list of pairs (turn number, obfuscated text) of
     the previous messages.
     """
     text = _read_file("folder_prompt.md")
@@ -253,7 +246,6 @@ def render_prompt_md(
             "NEW": ", ".join(new) if new else NONE_TEXT,
             "UPDATED": ", ".join(updated) if updated else NONE_TEXT,
             "UNCHANGED": ", ".join(unchanged) if unchanged else NONE_TEXT,
-            "REQUESTS": "\n".join(requests) if requests else NONE_TEXT,
             "HISTORY": render_history(history),
         },
     )

@@ -23,23 +23,6 @@ FILE_RE = re.compile(
     re.IGNORECASE,
 )
 NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*\.[A-Za-z0-9]+$")
-# Markdown list item (- , * , + or 1. / 1)) and heading (# to ######).
-LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+]|\d{1,9}[.)])\s+(.*)$")
-HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
-# Requests without "?" (conservative: only at the start of the sentence).
-REQUEST_RE = re.compile(
-    r"^(?:please,?\s+)?(?:"
-    r"if\s+you\s+(?:could|can|would)\s+(?:please\s+)?"
-    r"(?:share|send|show|paste|provide|give)\b"
-    r"|(?:could|can|would|will)\s+you\s+(?:please\s+)?"
-    r"(?:share|send|show|paste|provide|give)\b"
-    r"|(?:share|send|show|paste|provide|give)\b"
-    r"|i(?:'d|\s+would)?\s+need\s+(?:to\s+(?:see|review|know|check)"
-    r"|(?:the|a|an|more|access)\b"
-    r"|you\s+to\s+(?:share|send|show|provide|paste))"
-    r")",
-    re.IGNORECASE,
-)
 
 
 def split_segments(text: str) -> list:
@@ -195,59 +178,6 @@ def _add_counts(target: dict, source: dict) -> None:
     """Adds NEW_ counts."""
     for name, count in (source or {}).items():
         target[name] = target.get(name, 0) + count
-
-
-def extract_requests(segments: list) -> list:
-    """Questions or requests of an already restored response (api chats).
-
-    Walks only the text segments: each list item (- , * , 1.) with its
-    continuation lines, each heading and each paragraph is a candidate;
-    it stays if it ends in "?" (ignoring bold, backticks and closing
-    parentheses) or if it is a typical request without "?" (is_request).
-    No duplicates, in order of appearance.
-    """
-    found = []
-    for segment in segments or []:
-        if segment.get("type") != "text":
-            continue
-        for item in _text_items(segment.get("text") or ""):
-            clean = " ".join(item.replace("**", "").split())
-            if clean.rstrip("*_`) ").endswith("?") or is_request(clean):
-                _add_once(found, clean)
-    return found
-
-
-def is_request(sentence: str) -> bool:
-    """True if the sentence starts like a typical request without "?":
-    "If you could share...", "Could you send...", "Share/Send/Show me...",
-    "I need to see/the/more...". Ignores opening marks and emphasis."""
-    start = (sentence or "").lstrip(" \t*_`(\"'\u00bf\u00a1>")
-    return REQUEST_RE.match(start) is not None
-
-
-def _text_items(text: str) -> list:
-    """List items, headings and paragraphs of a markdown text."""
-    items = []
-    current = None
-    in_list = False
-    for line in text.split("\n"):
-        if not line.strip():
-            current = None
-            continue
-        item = LIST_ITEM_RE.match(line)
-        heading = HEADING_RE.match(line)
-        if item or heading:
-            current = [(item or heading).group(1)]
-            items.append(current)
-            in_list = bool(item)
-            current = current if item else None
-        elif current is not None and (not in_list or line[:1].isspace()):
-            current.append(line.strip())
-        else:
-            current = [line.strip()]
-            items.append(current)
-            in_list = False
-    return [" ".join(parts) for parts in items]
 
 
 def _add_once(items: list, value) -> None:

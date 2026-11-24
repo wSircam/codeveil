@@ -424,7 +424,6 @@ function draftChat(config) {
     turns: [],
     tokens: null,
     last_review: null,
-    pending_requests: [],
     new_pending: {},
     new_named: {}
   };
