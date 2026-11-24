@@ -17,7 +17,7 @@ import threading
 import unittest
 
 from codeveil.errors import ErrorCode
-from codeveil.server import WEB_DIR, create_server
+from codeveil.server import CSP, WEB_DIR, create_server
 from codeveil.template import STARTER_MESSAGE
 
 GOLDEN_PROMPT = (
@@ -100,9 +100,11 @@ class ServerBase(unittest.TestCase):
     def path(self, *parts) -> str:
         return os.path.join(self.base, *parts)
 
-    def request(self, method, path, body=None, token=None, host=None, raw=None):
+    def request(self, method, path, body=None, token=None, host=None, raw=None, cookie=None):
         """HTTP request capturing stdout and stderr."""
         headers = {}
+        if cookie is not None:
+            headers["Cookie"] = cookie
         data = raw
         if body is not None:
             data = json.dumps(body).encode("utf-8")
@@ -142,6 +144,15 @@ class ServerBase(unittest.TestCase):
         used = self.token if token == "auto" else token
         return self.request("GET", path, token=used, host=host)
 
+    def session_cookie(self) -> str:
+        """Cookie header that the launch URL gives the browser."""
+        return "codeveil_session_%d=%s" % (self.port, self.server.app.session_secret)
+
+    def page(self, cookie="auto", host=None):
+        """GET / as the browser that opened the launch URL (session cookie)."""
+        used = self.session_cookie() if cookie == "auto" else cookie
+        return self.request("GET", "/", cookie=used, host=host)
+
     def send_golden(self, chat_id):
         """POST /send with the golden example."""
         return self.post("/api/chats/%s/send" % chat_id, INPUT_DOC)
@@ -177,14 +188,15 @@ class TestSecurity(ServerBase):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
 
     def test_static_files_and_404(self):
-        status, headers, body = self.get("/")
+        status, headers, body = self.page()
         self.assertEqual(status, 200)
         self.assertIn(self.token, body.decode("utf-8"))
         values = {name.lower(): value for name, value in headers}
         self.assertEqual(values["cache-control"], "no-store")
         self.assertEqual(values["x-content-type-options"], "nosniff")
         self.assertEqual(values["referrer-policy"], "no-referrer")
-        self.assertEqual(values["content-security-policy"], "default-src 'self'")
+        self.assertEqual(values["content-security-policy"], CSP)
+        self.assertEqual(values["x-frame-options"], "DENY")
         for path in (
             "/static/app.js",
             "/static/core.js",
@@ -207,7 +219,11 @@ class TestSecurity(ServerBase):
         self.assert_error(body, ErrorCode.ROUTE_NOT_FOUND)
 
     def test_host_and_token(self):
-        status, _, body = self.get("/", host="evil.com")
+        status, _, body = self.page(host="evil.com")
+        self.assertEqual(status, 403)
+        self.assert_error(body, ErrorCode.HOST_NOT_ALLOWED)
+        status, _, body = self.request(
+            "GET", "/?t=" + self.server.app.launch_secret, host="evil.com")
         self.assertEqual(status, 403)
         self.assert_error(body, ErrorCode.HOST_NOT_ALLOWED)
         status, _, body = self.request("POST", "/api/chats", token=None)
@@ -215,6 +231,134 @@ class TestSecurity(ServerBase):
         self.assert_error(body, ErrorCode.INVALID_TOKEN)
         status, _, _ = self.post("/api/chats", {"title": "x"}, token="wrong")
         self.assertEqual(status, 403)
+
+
+class TestLaunchUrl(ServerBase):
+    """The page (and its API token) only reaches the browser that opened
+    the launch URL printed in the terminal."""
+
+    def assert_forbidden_page(self, status, headers, body):
+        self.assertEqual(status, 403)
+        text = body.decode("utf-8")
+        self.assertIn("URL printed in the terminal", text)
+        app = self.server.app
+        for secret in (app.token, app.launch_secret, app.session_secret):
+            self.assertNotIn(secret, text)
+        values = {name.lower(): value for name, value in headers}
+        self.assertNotIn("set-cookie", values)
+        self.assertEqual(values["x-frame-options"], "DENY")
+
+    def test_launch_url_shape(self):
+        url = self.server.launch_url()
+        self.assertEqual(
+            url, "http://127.0.0.1:%d/?t=%s" % (self.port, self.server.app.launch_secret))
+        app = self.server.app
+        self.assertEqual(len({app.token, app.launch_secret, app.session_secret}), 3)
+        self.assertGreaterEqual(len(app.launch_secret), 43)
+
+    def test_root_without_secret_is_forbidden(self):
+        # A valid Host is not enough: any local client could send it.
+        self.assert_forbidden_page(*self.request("GET", "/", host="127.0.0.1"))
+        self.assert_forbidden_page(*self.page(cookie=None))
+        # The X-Token header does not open the page either.
+        self.assert_forbidden_page(*self.request("GET", "/", token=self.token))
+
+    def test_launch_secret_sets_cookie_and_redirects(self):
+        status, headers, body = self.request("GET", "/?t=" + self.server.app.launch_secret)
+        self.assertEqual(status, 302)
+        self.assertNotIn(self.token.encode("utf-8"), body)
+        values = {name.lower(): value for name, value in headers}
+        self.assertEqual(values["location"], "/")
+        self.assertEqual(values["cache-control"], "no-store")
+        self.assertEqual(values["x-frame-options"], "DENY")
+        cookie = values["set-cookie"]
+        parts = [part.strip() for part in cookie.split(";")]
+        self.assertEqual(parts[0], self.session_cookie())
+        self.assertIn("HttpOnly", parts)
+        self.assertIn("SameSite=Strict", parts)
+        self.assertIn("Path=/", parts)
+        self.assertNotIn("secure", cookie.lower())
+        # The cookie opens the page with the API token.
+        status, _, body = self.page(cookie=parts[0])
+        self.assertEqual(status, 200)
+        self.assertIn(self.token, body.decode("utf-8"))
+
+    def test_html_only_with_valid_cookie(self):
+        status, _, body = self.page()
+        self.assertEqual(status, 200)
+        self.assertIn(self.token, body.decode("utf-8"))
+        name = "codeveil_session_%d" % self.port
+        for cookie in (
+            name + "=wrong",
+            name + "=",
+            name + "=" + self.server.app.launch_secret,
+            name + "=" + self.token,
+            "codeveil_session_1=" + self.server.app.session_secret,
+            "other=1",
+            "",
+        ):
+            self.assert_forbidden_page(*self.page(cookie=cookie))
+        # Among other cookies.
+        status, _, _ = self.page(cookie="a=1; %s; b=2" % self.session_cookie())
+        self.assertEqual(status, 200)
+
+    def test_wrong_launch_secret_is_rejected(self):
+        app = self.server.app
+        for query in (
+            "t=wrong",
+            "t=",
+            "t",
+            "t=" + app.token,
+            "t=" + app.session_secret,
+            "t=" + app.launch_secret[:-1],
+            "t=%C3%B1",
+            "t=%s&t=%s" % (app.launch_secret, app.launch_secret),
+        ):
+            self.assert_forbidden_page(*self.request("GET", "/?" + query))
+        # A wrong secret is rejected even with a valid cookie.
+        self.assert_forbidden_page(*self.request(
+            "GET", "/?t=wrong", cookie=self.session_cookie()))
+
+    def test_security_headers_everywhere(self):
+        responses = [
+            self.page(),
+            self.page(cookie=None),
+            self.get("/static/app.js"),
+            self.get("/api/config"),
+            self.get("/api/config", token="wrong"),
+            self.get("/other"),
+        ]
+        for status, headers, _ in responses:
+            values = {name.lower(): value for name, value in headers}
+            self.assertEqual(values["x-frame-options"], "DENY", status)
+        _, headers, _ = self.page()
+        values = {name.lower(): value for name, value in headers}
+        csp = values["content-security-policy"]
+        for directive in ("default-src 'self'", "frame-ancestors 'none'",
+                          "base-uri 'none'", "form-action 'none'"):
+            self.assertIn(directive, csp)
+
+
+class TestExclusiveBind(unittest.TestCase):
+    """On Windows a second server cannot share a busy port."""
+
+    @unittest.skipUnless(os.name == "nt", "SO_EXCLUSIVEADDRUSE only exists on Windows")
+    def test_second_server_on_same_port_fails(self):
+        home = tempfile.TemporaryDirectory()
+        self.addCleanup(home.cleanup)
+        config = {"workspace_root": os.path.join(home.name, "work")}
+        first = create_server(home.name, config, port=0)
+        self.addCleanup(first.server_close)
+        self.assertFalse(first.allow_reuse_address)
+        with self.assertRaises(OSError):
+            second = create_server(home.name, config, port=first.server_address[1])
+            second.server_close()
+
+    @unittest.skipIf(os.name == "nt", "POSIX keeps SO_REUSEADDR")
+    def test_posix_keeps_reuse_address(self):
+        from codeveil.server import CodeveilServer
+
+        self.assertTrue(CodeveilServer.allow_reuse_address)
 
 
 class TestFolderWalkthrough(ServerBase):

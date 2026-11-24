@@ -268,7 +268,7 @@ class TestApiKey(BaseSettings):
         view = self.call("GET", "/api/settings")
         self.assertEqual(view["providers"][0]["key"]["status"], "file")
         self.call("GET", "/api/config")
-        status, _, html = self.get("/")
+        status, _, html = self.page()
         self.assertEqual(status, 200)
         self.responses_text += html.decode("utf-8")
         for fragment in (KEY, KEY[-4:], KEY[:8]):

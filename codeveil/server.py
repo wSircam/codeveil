@@ -6,6 +6,12 @@ a per-start token in the X-Token header of every /api/* route, limits
 the body to 5 MB and serves only the whitelist of static routes. Logs
 are silent: bodies, code and names are never printed.
 
+The page (which embeds the API token) is served only to the browser that
+opened the launch URL printed in the terminal, /?t=<launch secret>: that
+request gets an HttpOnly session cookie and a redirect to /. Without the
+cookie, / answers 403. On Windows the port is bound exclusively, so a
+busy port fails instead of being shared with another process.
+
 Every error answer is {"error": {"code", "message", "params"?}} (see
 errors.py); an AI provider HTTP error is passed through as
 {"error": {"code": "provider_error", "status", "message"}}.
@@ -14,13 +20,15 @@ errors.py); an AI provider HTTP error is passed through as
 from __future__ import annotations
 
 import json
+import os
 import re
 import secrets
+import socket
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from . import languages, settings_key
 from .languages import profiles
@@ -63,6 +71,18 @@ MAX_BODY = 5 * 1024 * 1024
 # answering 413, so that the client receives the answer and not a reset.
 MAX_DISCARD = 64 * 1024 * 1024
 TOKEN_MARK = "__CODEVEIL_TOKEN__"
+# Session cookie set by the launch URL. The port is part of the name
+# because cookies are not isolated by port: two servers on 127.0.0.1 must
+# not overwrite each other's cookie.
+SESSION_COOKIE = "codeveil_session_%d"
+CSP = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+# Answer of / without a valid launch secret or session cookie. Static and
+# free of secrets on purpose.
+FORBIDDEN_PAGE = (
+    b"403 Forbidden\n\n"
+    b"Open the URL printed in the terminal where codeveil was started\n"
+    b"(it looks like http://127.0.0.1:PORT/?t=...).\n"
+)
 # GET /api/chats/<id>/blocks/<block_id>: versions of a fragment.
 BLOCK_RE = re.compile(r"^/api/chats/([^/]+)/blocks/(b[0-9]{1,6})$")
 # POST /api/chats/new/<action>: draft chat (does not exist on disk yet);
@@ -127,13 +147,20 @@ class InvalidRequest(AppError):
 
 
 class Application:
-    """Server state: configuration, chats and per-start token."""
+    """Server state: configuration, chats and per-start secrets.
+
+    All three secrets are new on every start and never persisted:
+    `token` goes in the X-Token header of /api/*, `launch_secret` in the
+    launch URL (?t=) and `session_secret` in the session cookie that the
+    launch URL sets."""
 
     def __init__(self, home, config: dict, store: ChatStore):
         self.home = str(home)
         self.config = dict(config or {})
         self.store = store
         self.token = secrets.token_urlsafe(32)
+        self.launch_secret = secrets.token_urlsafe(32)
+        self.session_secret = secrets.token_urlsafe(32)
         self._locks = {}
         self._global_lock = threading.Lock()
         self._maintenance_lock = threading.Lock()
@@ -209,10 +236,24 @@ def _read_list(path: Path) -> list:
 
 
 class CodeveilServer(ThreadingHTTPServer):
-    """Server bound to 127.0.0.1."""
+    """Server bound to 127.0.0.1.
+
+    On Windows SO_REUSEADDR lets a second process bind the same address
+    and port, so it is not set there; SO_EXCLUSIVEADDRUSE is set instead
+    and a busy port fails to bind. POSIX keeps SO_REUSEADDR (it only
+    skips TIME_WAIT there and does not allow sharing a listening port)."""
 
     daemon_threads = True
-    allow_reuse_address = True
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+    def launch_url(self) -> str:
+        """URL to open the page: carries the launch secret."""
+        return "http://127.0.0.1:%d/?t=%s" % (self.server_address[1], self.app.launch_secret)
 
 
 def create_server(home, config: dict = None, port=None) -> CodeveilServer:
@@ -288,17 +329,26 @@ class RequestHandler(BaseHTTPRequestHandler):
     # Responses
     # ------------------------------------------------------------------
 
-    def _respond(self, status: int, body: bytes, content_type: str, html: bool = False) -> None:
+    def end_headers(self):
+        # Every response, including the ones of BaseHTTPRequestHandler
+        # (send_error) and the live stream: the page is never framed.
+        self.send_header("X-Frame-Options", "DENY")
+        super().end_headers()
+
+    def _respond(self, status: int, body: bytes, content_type: str, html: bool = False,
+                 headers: dict = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         if getattr(self, "_close", False):
             self.send_header("Connection", "close")
         if html:
-            self.send_header("Content-Security-Policy", "default-src 'self'")
+            self.send_header("Content-Security-Policy", CSP)
         self.end_headers()
         if body:
             self.wfile.write(body)
@@ -416,13 +466,10 @@ class RequestHandler(BaseHTTPRequestHandler):
     def _handle_get(self):
         if not self._valid_host():
             return self._error(403, ErrorCode.HOST_NOT_ALLOWED, "host not allowed")
-        path = urlparse(self.path).path
+        url = urlparse(self.path)
+        path = url.path
         if path == "/":
-            html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
-            html = html.replace(TOKEN_MARK, self.app.token)
-            return self._respond(
-                200, html.encode("utf-8"), "text/html; charset=utf-8", html=True
-            )
+            return self._page(url.query)
         if path.startswith("/static/"):
             name = path[len("/static/"):]
             if name not in STATIC_FILES:
@@ -453,6 +500,42 @@ class RequestHandler(BaseHTTPRequestHandler):
                         405, ErrorCode.METHOD_NOT_ALLOWED, "method not allowed")
                 return self._json(200, chat_view(self.app.store.load(chat_id), self.app.config))
         return self._not_found()
+
+    def _page(self, query: str) -> None:
+        """GET /: launch secret -> cookie and redirect; cookie -> page
+        with the API token; anything else -> static 403."""
+        secrets_given = parse_qs(query, keep_blank_values=True).get("t")
+        if secrets_given is not None:
+            if len(secrets_given) == 1 and _same(secrets_given[0], self.app.launch_secret):
+                cookie = "%s=%s; HttpOnly; SameSite=Strict; Path=/" % (
+                    self._cookie_name(), self.app.session_secret)
+                # The redirect takes the secret out of the address bar and history.
+                return self._respond(302, b"", "text/plain; charset=utf-8",
+                                     headers={"Location": "/", "Set-Cookie": cookie})
+            return self._forbidden_page()
+        if not _same(self._session_cookie(), self.app.session_secret):
+            return self._forbidden_page()
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        html = html.replace(TOKEN_MARK, self.app.token)
+        return self._respond(
+            200, html.encode("utf-8"), "text/html; charset=utf-8", html=True
+        )
+
+    def _forbidden_page(self) -> None:
+        self._respond(403, FORBIDDEN_PAGE, "text/plain; charset=utf-8", html=True)
+
+    def _cookie_name(self) -> str:
+        return SESSION_COOKIE % self.server.server_address[1]
+
+    def _session_cookie(self) -> str:
+        """Value of this server's session cookie, or "" if absent."""
+        name = self._cookie_name()
+        for header in self.headers.get_all("Cookie") or []:
+            for pair in header.split(";"):
+                key, sep, value = pair.strip().partition("=")
+                if sep and key == name:
+                    return value.strip()
+        return ""
 
     # ------------------------------------------------------------------
     # POST
@@ -767,6 +850,13 @@ class RequestHandler(BaseHTTPRequestHandler):
         self._json(200, {"ok": True, "warnings": warnings})
 
 
+def _same(received: str, expected: str) -> bool:
+    """Constant-time comparison; an empty or non-ASCII value never matches."""
+    if not received or not received.isascii():
+        return False
+    return secrets.compare_digest(received, expected)
+
+
 def _send_view(chat, result) -> dict:
     """Result of an api send with the chat id if it went well (a freshly
     created draft needs it to open)."""
@@ -780,8 +870,8 @@ def launch_server(port=None, open_browser: bool = False) -> int:
 
     Runs check_paths and the chat maintenance (archive and delete; while
     it runs, it repeats when listing chats, at most once an hour); prints
-    only the URL and the workspace_root path. Returns 1 on invalid
-    configuration or busy port.
+    only the launch URL (with its per-start secret) and the workspace_root
+    path. Returns 1 on invalid configuration or busy port.
     """
     home = default_home()
     config = load_config(home)
@@ -806,10 +896,12 @@ def launch_server(port=None, open_browser: bool = False) -> int:
         pass
     try:
         server = create_server(home, config, port)
-    except OSError:
-        print("port in use: %d" % port)
+    except OSError as error:
+        print("port %d is already in use or not available (errno %s); "
+              "pick another with --port PORT" % (port, error.errno))
         return 1
-    url = "http://127.0.0.1:%d/" % server.server_address[1]
+    url = server.launch_url()
+    print("Open this URL in your browser (valid until the server stops):")
     print(url)
     print("workspace_root: %s" % server.app.config.get("workspace_root"))
     if open_browser:

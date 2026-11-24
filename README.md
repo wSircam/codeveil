@@ -54,6 +54,15 @@ python -m codeveil check-allowlist
 python -m unittest discover -s tests -v
 ```
 
+`python -m codeveil` prints a launch URL such as
+`http://127.0.0.1:8765/?t=<secret>`. Open that exact URL (or use `--open`):
+it gives your browser a session cookie and redirects to the page. Opening
+`http://127.0.0.1:8765/` without it answers 403, so other local users or
+programs cannot load the page or its API token. The secret is new on every
+start, so after a restart open the newly printed URL. If the port is busy
+the server stops with an error instead of sharing it; pick another one with
+`--port`.
+
 ## Configuration
 
 API mode reads `config.json` from `CODEVEIL_HOME` (default `~/.codeveil`).

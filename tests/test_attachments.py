@@ -40,9 +40,10 @@ class TestAttachmentStaticFiles(ServerBase):
             self.assertTrue(values["content-type"].startswith("text/javascript"))
             self.assertEqual(values["cache-control"], "no-store")
             self.assertGreater(len(body), 100)
-        status, headers, _ = self.get("/")
+        status, headers, _ = self.page()
+        self.assertEqual(status, 200)
         values = {n.lower(): v for n, v in headers}
-        self.assertEqual(values["content-security-policy"], "default-src 'self'")
+        self.assertTrue(values["content-security-policy"].startswith("default-src 'self'"))
         status, _, _ = self.get("/static/other.js")
         self.assertEqual(status, 404)
 
