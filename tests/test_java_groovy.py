@@ -112,7 +112,7 @@ class SortByUsage(unittest.TestCase):
             'sortByUsage([".kt",".xml"],{})])`,ctx));'
         )
         output = subprocess.run(
-            [NODE, "-e", script, os.path.join(WEB, "perfiles.js")],
+            [NODE, "-e", script, os.path.join(WEB, "profiles.js")],
             capture_output=True, text=True, timeout=30, check=True,
         )
         self.assertEqual(json.loads(output.stdout), [
