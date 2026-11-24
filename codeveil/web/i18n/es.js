@@ -20,7 +20,6 @@ registerLocale("es", {
     "common.save": "Guardar",
     "common.understandRisk": "Entiendo el riesgo",
 
-    "topbar.menu": "Menu",
     "topbar.menuLabel": "Mostrar u ocultar el menu de chats",
     "topbar.panel": "Panel",
     "topbar.panelLabel": "Mostrar u ocultar el panel de vista previa",
@@ -39,6 +38,8 @@ registerLocale("es", {
     "chat.archivedUnarchiveFirst": "Chat archivado: desarchivalo para continuar.",
     "chat.copyPath": "Copiar ruta",
     "chat.copyStarter": "Copiar mensaje inicial",
+    "chat.renameTitle": "Clic para renombrar",
+    "chat.titleLabel": "Titulo del chat",
     "chat.mode.api": "api",
     "chat.mode.folder": "carpeta",
     "chat.status.active": "activo",
@@ -88,8 +89,8 @@ registerLocale("es", {
 
     "compose.conversationLabel": "Conversacion",
     "compose.message": "Mensaje",
-    "compose.attachments": "Adjuntos",
-    "compose.review": "Revisar",
+    "compose.review": "Revisar antes de enviar",
+    "compose.moreActions": "Mas opciones de envio",
     "compose.reviewTitle": "Muestra el texto ofuscado antes de enviar (Ctrl+Enter desde el mensaje)",
     "compose.send": "Enviar",
     "compose.rebuildTitle": "Reenvia objetivo, ultima version de cada snippet y el mensaje como conversacion nueva",
@@ -112,7 +113,7 @@ registerLocale("es", {
     "tokens.partialNote.one": "(parcial: {count} respuesta sin dato)",
     "tokens.partialNote.other": "(parcial: {count} respuestas sin dato)",
 
-    "timeline.empty": "Todavia no hay mensajes. Escribe abajo y pulsa Revisar para ver el texto ofuscado antes de enviarlo.",
+    "timeline.empty": "Todavia no hay mensajes. Escribe abajo y envialo; para ver antes el texto ofuscado, elige Revisar antes de enviar en el menu junto a Enviar (o pulsa Ctrl+Enter).",
     "timeline.draftEmpty": "Chat nuevo. Escribe abajo: Revisar muestra el texto ofuscado y el chat se crea al enviar el primer mensaje.",
     "timeline.archivedEmpty": "Chat archivado sin mensajes.",
     "timeline.contextRebuilt": "contexto recreado",
@@ -146,7 +147,6 @@ registerLocale("es", {
     "snippet.onlyExtensions": "Solo se admiten archivos {list}.",
     "snippet.duplicateName": "Ya hay otro snippet con ese nombre: usa otro nombre o quita uno.",
     "snippet.removeLabel": "Quitar el snippet {name}",
-    "snippet.noAttachments": "Sin adjuntos: usa el boton + (carpeta, archivo, snippet o imagen) o pega una imagen con Ctrl+V.",
 
     "range.from": "Lineas desde",
     "range.to": "Lineas hasta",
@@ -281,8 +281,8 @@ registerLocale("es", {
     "startup.noKeyButton": "Agregar API key",
     "startup.guideTitle": "Como empezar",
     "startup.step1": "Pega o adjunta codigo: el boton + agrega un snippet, archivos o una carpeta.",
-    "startup.step2": "Revisar muestra el texto ya ofuscado antes de que salga de tu equipo.",
-    "startup.step3": "Enviar manda el mensaje; el chat se crea en ese momento.",
+    "startup.step2": "Revisar antes de enviar (menu junto a Enviar, o Ctrl+Enter) muestra el texto ya ofuscado antes de que salga de tu equipo.",
+    "startup.step3": "Enviar (el boton redondo con la flecha) manda el mensaje; el chat se crea en ese momento.",
     "startup.ready": "Listo: ya puedes escribir.",
 
     "settings.closeLabel": "Cerrar ajustes",

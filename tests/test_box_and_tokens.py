@@ -74,7 +74,7 @@ class TestPure(unittest.TestCase):
 class TestTokensStatic(unittest.TestCase):
     def test_accessible_button_next_to_the_selector(self):
         html = read_web("index.html")
-        row = html[html.index('class="model-row"'):]
+        row = html[html.index('class="composer-toolbar"'):]
         row = row[:row.index('id="tokens-popover"')]
         self.assertIn('id="model-selector"', row)
         self.assertIn('id="btn-tokens"', row)

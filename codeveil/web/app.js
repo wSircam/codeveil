@@ -12,14 +12,11 @@ function init() {
   });
   $("draft-profile").addEventListener("change", changeDraftProfile);
 
-  /* Chat header: copy path and starter message. Renaming and editing the
-     goal are in the "..." menu of each chat of the list. */
-  $("btn-copy-path").addEventListener("click", function () {
-    if (state.chat) { copyWithNotice($("btn-copy-path"), state.chat.workspace_path || ""); }
-  });
-  $("btn-copy-starter").addEventListener("click", function () {
-    if (state.chat) { copyWithNotice($("btn-copy-starter"), state.chat.starter_message || ""); }
-  });
+  /* Top bar: the title renames in place (title.js) and the chat menu
+     holds the options of the open chat (chats.js). Editing the goal is in
+     that menu and in the "..." of each chat of the list. */
+  initTitleEdit();
+  buildChatMenu();
   $("btn-edit-save").addEventListener("click", saveChatEdit);
   $("btn-edit-cancel").addEventListener("click", closeEditDialog);
   $("btn-edit-close").addEventListener("click", closeEditDialog);
@@ -41,7 +38,9 @@ function init() {
   initArchived();
   initMenuViews();
 
-  /* Sending. */
+  /* Sending: the round button sends directly; Review before sending and
+     Rebuild context live in the menu next to it. */
+  bindMenu($("send-menu"), $("btn-send-more"), $("send-menu-list"), null);
   $("btn-review").addEventListener("click", function () {
     review().catch(function (error) { $("send-error").textContent = error.message; });
   });
@@ -91,6 +90,7 @@ function init() {
    already translated (i18n.js); the texts built by JS are rebuilt. */
 function relabelPage() {
   buildAttachMenu();
+  buildChatMenu();
   if (state.config) {
     paintWorkspaceFolder();
     var previous = $("model-selector").value;

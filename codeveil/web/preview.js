@@ -181,6 +181,7 @@ function markSending(active) {
     $("btn-review").disabled = true;
     $("btn-send-direct").disabled = true;
     $("btn-rebuild").disabled = true;
+    syncSendMenu();
   } else {
     updateButtons();
   }

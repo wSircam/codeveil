@@ -21,7 +21,6 @@ registerLocale("en", {
     "common.save": "Save",
     "common.understandRisk": "I understand the risk",
 
-    "topbar.menu": "Menu",
     "topbar.menuLabel": "Show or hide the chat menu",
     "topbar.panel": "Panel",
     "topbar.panelLabel": "Show or hide the preview panel",
@@ -40,6 +39,8 @@ registerLocale("en", {
     "chat.archivedUnarchiveFirst": "Archived chat: unarchive it to continue.",
     "chat.copyPath": "Copy path",
     "chat.copyStarter": "Copy starter message",
+    "chat.renameTitle": "Click to rename",
+    "chat.titleLabel": "Chat title",
     "chat.mode.api": "api",
     "chat.mode.folder": "folder",
     "chat.status.active": "active",
@@ -89,8 +90,8 @@ registerLocale("en", {
 
     "compose.conversationLabel": "Conversation",
     "compose.message": "Message",
-    "compose.attachments": "Attachments",
-    "compose.review": "Review",
+    "compose.review": "Review before sending",
+    "compose.moreActions": "More send options",
     "compose.reviewTitle": "Shows the obfuscated text before sending (Ctrl+Enter from the message)",
     "compose.send": "Send",
     "compose.rebuildTitle": "Sends again the goal, the latest version of each snippet and the message as a new conversation",
@@ -113,7 +114,7 @@ registerLocale("en", {
     "tokens.partialNote.one": "(partial: {count} response without data)",
     "tokens.partialNote.other": "(partial: {count} responses without data)",
 
-    "timeline.empty": "No messages yet. Write below and press Review to see the obfuscated text before sending it.",
+    "timeline.empty": "No messages yet. Write below and send it; to see the obfuscated text first, choose Review before sending in the menu next to Send (or press Ctrl+Enter).",
     "timeline.draftEmpty": "New chat. Write below: Review shows the obfuscated text and the chat is created when the first message is sent.",
     "timeline.archivedEmpty": "Archived chat without messages.",
     "timeline.contextRebuilt": "context rebuilt",
@@ -147,7 +148,6 @@ registerLocale("en", {
     "snippet.onlyExtensions": "Only {list} files are accepted.",
     "snippet.duplicateName": "There is another snippet with that name: use another name or remove one.",
     "snippet.removeLabel": "Remove the snippet {name}",
-    "snippet.noAttachments": "No attachments: use the + button (folder, files, snippet or image) or paste an image with Ctrl+V.",
 
     "range.from": "Lines from",
     "range.to": "Lines to",
@@ -282,8 +282,8 @@ registerLocale("en", {
     "startup.noKeyButton": "Add API key",
     "startup.guideTitle": "How to start",
     "startup.step1": "Paste or attach code: the + button adds a snippet, files or a folder.",
-    "startup.step2": "Review shows the already obfuscated text before it leaves your computer.",
-    "startup.step3": "Send sends the message; the chat is created at that moment.",
+    "startup.step2": "Review before sending (menu next to Send, or Ctrl+Enter) shows the already obfuscated text before it leaves your computer.",
+    "startup.step3": "Send (the round arrow button) sends the message; the chat is created at that moment.",
     "startup.ready": "Ready: you can write now.",
 
     "settings.closeLabel": "Close settings",

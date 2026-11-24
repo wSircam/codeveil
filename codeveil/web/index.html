@@ -10,34 +10,49 @@
 </head>
 <body>
 <header class="topbar">
-  <button id="btn-menu" type="button" class="icon-button" data-i18n="topbar.menu"
-    data-i18n-aria-label="topbar.menuLabel" data-i18n-title="topbar.menuLabel"></button>
-  <span class="brand">codeveil</span>
-  <span id="topbar-folder" class="topbar-folder"></span>
-  <button id="btn-settings" type="button" class="icon-button" aria-haspopup="dialog"
-    data-i18n="topbar.settings" data-i18n-title="topbar.settingsTitle"></button>
+  <button id="btn-menu" type="button" class="icon-button topbar-icon"
+    data-i18n-aria-label="topbar.menuLabel" data-i18n-title="topbar.menuLabel">
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+      <path d="M2 4h12M2 8h12M2 12h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>
+  </button>
+  <!-- Open chat title (title.js): click to rename it in place. -->
+  <div class="topbar-title">
+    <h1 class="chat-title-heading">
+      <button id="btn-chat-title" type="button" class="title-button"><span id="chat-title"></span></button>
+    </h1>
+    <input id="chat-title-input" class="title-input" type="text" maxlength="80" spellcheck="false"
+      autocomplete="off" data-i18n-aria-label="chat.titleLabel" hidden>
+    <span id="chat-profile" class="badge"></span>
+  </div>
   <button id="btn-panel" type="button" class="icon-button" data-i18n="topbar.panel"
     data-i18n-aria-label="topbar.panelLabel" data-i18n-title="topbar.panelLabel"></button>
+  <!-- Options of the open chat only (chats.js: buildChatMenu). -->
+  <span id="chat-menu" class="chat-menu"></span>
 </header>
 
 <div id="layout" class="layout">
 
   <aside id="side-menu" class="zone zone-chats" data-i18n-aria-label="sideMenu.label">
     <!-- List view (panel.js): navigation between chats. Shown without an
-         open chat, with the new chat in draft or after "<- Chats". -->
+         open chat, with the new chat in draft or after "<- Chats". Only
+         the list scrolls: "New chat" stays pinned on top. -->
     <nav id="list-view" class="menu-view" data-i18n-aria-label="sideMenu.listLabel">
       <div class="menu-head">
+        <span class="brand">codeveil</span>
         <button id="btn-new-chat" type="button" class="primary full-width" data-i18n="chat.new"></button>
       </div>
-      <div id="chat-list" class="chat-list" role="list" data-i18n-aria-label="sideMenu.chats"></div>
-      <details id="archived-section" class="menu-section archived-section" hidden>
-        <summary id="archived-summary"></summary>
-        <p class="note" data-i18n="archived.note"></p>
-        <div id="archived-list" class="chat-list" role="list" data-i18n-aria-label="archived.listLabel"></div>
-      </details>
+      <div class="menu-scroll">
+        <div id="chat-list" class="chat-list" role="list" data-i18n-aria-label="sideMenu.chats"></div>
+        <details id="archived-section" class="menu-section archived-section" hidden>
+          <summary id="archived-summary"></summary>
+          <p class="note" data-i18n="archived.note"></p>
+          <div id="archived-list" class="chat-list" role="list" data-i18n-aria-label="archived.listLabel"></div>
+        </details>
+      </div>
     </nav>
     <!-- Context view (panel.js): what belongs to the open chat. -->
-    <section id="context-view" class="menu-view" aria-labelledby="context-title" hidden>
+    <section id="context-view" class="menu-view context-view" aria-labelledby="context-title" hidden>
       <button id="btn-back-to-chats" type="button" class="back-to-chats"
         data-i18n-aria-label="context.backLabel" data-i18n-title="context.backLabel" data-i18n="context.back"></button>
       <div class="context-head">
@@ -54,74 +69,98 @@
         <ul id="block-list" class="list"></ul>
       </details>
     </section>
+    <!-- Global options (they affect every chat), pinned at the bottom. -->
+    <div class="menu-foot">
+      <span id="workspace-folder" class="workspace-folder"></span>
+      <button id="btn-settings" type="button" class="settings-button full-width" aria-haspopup="dialog"
+        data-i18n-title="topbar.settingsTitle">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+          <circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/>
+          <path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"
+            fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+        <span data-i18n="topbar.settings"></span>
+      </button>
+    </div>
   </aside>
 
   <main class="zone zone-center" data-i18n-aria-label="compose.conversationLabel">
+    <!-- Chat details under the top bar: draft profile, goal and, in old
+         folder mode chats, the work folder and the starter message. -->
     <div id="chat-header" class="chat-header card" hidden>
-      <div class="header-row">
-        <div class="title-with-profile">
-          <h2 id="chat-title"></h2>
-          <span id="chat-profile" class="badge"></span>
-          <span id="draft-profile-box" class="draft-profile" hidden>
-            <label for="draft-profile" data-i18n="profile.label"></label>
-            <select id="draft-profile" aria-describedby="draft-profile-note"></select>
-          </span>
-        </div>
-      </div>
+      <span id="draft-profile-box" class="draft-profile" hidden>
+        <label for="draft-profile" data-i18n="profile.label"></label>
+        <select id="draft-profile" aria-describedby="draft-profile-note"></select>
+      </span>
       <p id="draft-profile-note" class="note" data-i18n="profile.draftNote" hidden></p>
       <p id="chat-goal" class="goal"></p>
       <p id="chat-folder" class="path-row">
         <span id="chat-path" class="mono"></span>
-        <button id="btn-copy-path" type="button" data-i18n="chat.copyPath"></button>
       </p>
       <p id="chat-starter-text" class="note"></p>
-      <button id="btn-copy-starter" type="button" data-i18n="chat.copyStarter"></button>
     </div>
 
     <div id="timeline" class="timeline"></div>
     <div id="conflicts-panel" class="card conflicts" hidden></div>
 
-    <section id="compose-zone" class="compose-zone card">
+    <section id="compose-zone" class="compose-zone">
       <div id="archived-notice" class="archived-notice" role="status" hidden>
         <span data-i18n="chat.archivedReadOnly"></span>
         <button id="btn-unarchive" type="button" data-i18n="chat.unarchive"></button>
       </div>
-      <label for="message" data-i18n="compose.message"></label>
-      <textarea id="message" class="mono"></textarea>
-      <p id="startup-announce" class="sr-only" role="status" aria-live="polite"></p>
-
-      <div class="attachments-head">
-        <span class="section-label" data-i18n="compose.attachments"></span>
-        <span id="attach-menu" class="attach-actions"></span>
+      <!-- One rounded box: attachment chips, the message and a toolbar. -->
+      <div class="composer">
+        <div id="fragments-container" class="fragments-container"></div>
+        <label for="message" class="sr-only" data-i18n="compose.message"></label>
+        <textarea id="message" class="mono"></textarea>
+        <div class="composer-toolbar">
+          <span id="attach-menu" class="attach-actions"></span>
+          <span class="toolbar-spacer"></span>
+          <label for="model-selector" class="sr-only" data-i18n="model.label"></label>
+          <select id="model-selector" class="model-selector"></select>
+          <button id="btn-tokens" type="button" class="tokens-button" disabled
+            data-i18n-aria-label="tokens.title" aria-haspopup="dialog" aria-expanded="false"
+            aria-controls="tokens-popover">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+              <path d="M2 14V2M2 14h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <path d="M5 11V8M8.5 11V4.5M12 11V6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+            <span id="tokens-summary" class="tokens-summary"></span>
+          </button>
+          <!-- Send: the round primary button sends directly; the chevron
+               menu holds Review before sending and Rebuild context (menu.js). -->
+          <div class="send-group">
+            <div id="send-menu" class="action-menu menu-up">
+              <button id="btn-send-more" type="button" class="icon-button send-more"
+                aria-controls="send-menu-list"
+                data-i18n-aria-label="compose.moreActions" data-i18n-title="compose.moreActions">
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+                  <path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              <div id="send-menu-list" class="popup-menu">
+                <button id="btn-review" type="button" role="menuitem" tabindex="-1"
+                  data-i18n-title="compose.reviewTitle"
+                  aria-keyshortcuts="Control+Enter" data-i18n="compose.review"></button>
+                <button id="btn-rebuild" type="button" role="menuitem" tabindex="-1" disabled
+                  data-i18n-title="compose.rebuildTitle" data-i18n="rebuild.confirm"></button>
+              </div>
+            </div>
+            <button id="btn-send-direct" type="button" class="primary send-button"
+              data-i18n-aria-label="compose.send" data-i18n-title="compose.send">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+                <path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
+        </div>
       </div>
+      <p id="startup-announce" class="sr-only" role="status" aria-live="polite"></p>
       <input id="att-input-files" type="file" multiple hidden tabindex="-1">
       <input id="att-input-folder" type="file" webkitdirectory hidden tabindex="-1">
       <input id="att-input-images" type="file" accept="image/*" multiple hidden tabindex="-1">
-      <div id="fragments-container" class="fragments-container"></div>
       <p id="profile-notice" class="note" role="status"></p>
-
-      <div class="button-row">
-        <button id="btn-review" type="button" class="primary"
-          data-i18n-title="compose.reviewTitle"
-          aria-keyshortcuts="Control+Enter" data-i18n="compose.review"></button>
-        <button id="btn-send-direct" type="button" data-i18n="compose.send"></button>
-        <button id="btn-rebuild" type="button" disabled
-          data-i18n-title="compose.rebuildTitle" data-i18n="rebuild.confirm"></button>
-      </div>
       <p id="send-error" class="error" role="alert"></p>
-      <div class="model-row">
-        <label for="model-selector" data-i18n="model.label"></label>
-        <select id="model-selector" class="model-selector"></select>
-        <button id="btn-tokens" type="button" class="tokens-button" disabled
-          data-i18n-aria-label="tokens.title" aria-haspopup="dialog" aria-expanded="false"
-          aria-controls="tokens-popover">
-          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
-            <path d="M2 14V2M2 14h12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-            <path d="M5 11V8M8.5 11V4.5M12 11V6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-          </svg>
-          <span id="tokens-summary" class="tokens-summary"></span>
-        </button>
-      </div>
       <div id="tokens-popover" class="tokens-popover" role="dialog" data-i18n-aria-label="tokens.title"
         tabindex="-1" hidden></div>
     </section>

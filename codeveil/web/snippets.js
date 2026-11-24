@@ -177,7 +177,4 @@ function renderFragments() {
     container.appendChild(chip);
   });
   renderImages(container);
-  if (!state.fragments.length && !state.images.length) {
-    container.appendChild(el("p", t("snippet.noAttachments"), "note"));
-  }
 }

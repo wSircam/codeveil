@@ -30,7 +30,8 @@ function initAttachments() {
   $("frag-to").addEventListener("input", updateDialogSegment);
 }
 
-/* A single "+" button with the attach menu (menu.js). Called again when
+/* A single "+" button with the attach menu (menu.js), at the bottom left
+   of the compose box; it opens upwards. Called again when
    the language changes: its labels are set when it is created. */
 function buildAttachMenu() {
   var holder = $("attach-menu");
@@ -45,9 +46,8 @@ function buildAttachMenu() {
     } },
     { text: t("attach.snippet"), action: function () { openFragmentDialog(null); } },
     { text: t("attach.image"), action: function () { $("att-input-images").click(); } }
-  ], { text: "+", title: t("attach.title"),
-       label: t("attach.label"), className: "attach-menu" });
-  menu.querySelector(".more-button").id = "btn-add-attachment";
+  ], { text: "+", title: t("attach.title"), id: "btn-add-attachment",
+       label: t("attach.label"), className: "attach-menu menu-up menu-start" });
   holder.appendChild(menu);
   $("btn-add-attachment").disabled = disabled;
 }

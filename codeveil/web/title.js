@@ -3,7 +3,7 @@
 /* Automatic title. After the first send of a new chat the server asks
    for the title in parallel; the page follows it with light polling
    (GET /api/chats/<id>/title) while title_auto is still true and shows
-   it with a typewriter effect in the header, in the list item and in the
+   it with a typewriter effect in the top bar, in the list item and in the
    chat context title of the side menu. With prefers-reduced-motion the
    change is direct. If it does not arrive (failure or polling runs out),
    the chat stays "New chat" without a notice. */
@@ -87,4 +87,79 @@ function typeTitle(node, title) {
   };
   node.textContent = "";
   advance();
+}
+
+/* ------------------------------------------------------------------ */
+/* Rename in place: click on the title of the top bar                  */
+/* ------------------------------------------------------------------ */
+
+/* Only a created, active chat: the draft is not on disk yet and an
+   archived chat is read-only. */
+function titleEditable(chat) {
+  return !!chat && !chat.draft && !isArchived(chat);
+}
+
+/* The title is a button when it can be renamed; otherwise it stays as
+   plain text (disabled, same look). */
+function paintTitleButton(chat) {
+  var button = $("btn-chat-title");
+  var editable = titleEditable(chat);
+  button.disabled = !editable;
+  button.title = editable ? t("chat.renameTitle") : "";
+}
+
+var titleEdit = null; // {id, goal, title} while the field is open
+
+function startTitleEdit() {
+  var chat = state.chat;
+  if (!titleEditable(chat) || titleEdit) { return; }
+  titleEdit = { id: chat.id, goal: chat.goal || "", title: chat.title || "" };
+  var input = $("chat-title-input");
+  // The provisional "New chat" of a chat still waiting for its title starts empty.
+  input.value = chat.title_auto && chat.title === "New chat" ? "" : (chat.title || "");
+  $("btn-chat-title").hidden = true;
+  input.hidden = false;
+  input.focus();
+  input.select();
+}
+
+/* save: Enter or leaving the field; Esc cancels. returnFocus: back on
+   the title (keyboard), not when the click went somewhere else. An empty
+   or unchanged title saves nothing. */
+async function finishTitleEdit(save, returnFocus) {
+  var edit = titleEdit;
+  if (!edit) { return; }
+  titleEdit = null;
+  var input = $("chat-title-input");
+  var title = input.value.trim();
+  input.hidden = true;
+  $("btn-chat-title").hidden = false;
+  if (returnFocus) { $("btn-chat-title").focus(); }
+  if (!save || !title || title === edit.title) { return; }
+  $("chat-title").textContent = title;
+  try {
+    await api("POST", "/api/chats/" + edit.id + "/edit", { title: title, goal: edit.goal });
+    if (state.chat && state.chat.id === edit.id) { await openChat(edit.id); }
+    await refreshList();
+  } catch (error) {
+    if (state.chat && state.chat.id === edit.id) { $("chat-title").textContent = displayTitle(state.chat); }
+    $("send-error").textContent = error.message;
+  }
+}
+
+function initTitleEdit() {
+  var input = $("chat-title-input");
+  $("btn-chat-title").addEventListener("click", startTitleEdit);
+  input.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      finishTitleEdit(true, true);
+    } else if (event.key === "Escape") {
+      // It does not reach the global Esc (floating columns).
+      event.preventDefault();
+      event.stopPropagation();
+      finishTitleEdit(false, true);
+    }
+  });
+  input.addEventListener("blur", function () { finishTitleEdit(true, false); });
 }

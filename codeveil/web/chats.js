@@ -12,9 +12,11 @@ async function loadConfig() {
   fillProfileSelector();
 }
 
+/* Work folder: global information, at the bottom of the side menu. */
 function paintWorkspaceFolder() {
-  $("topbar-folder").textContent = state.config ?
-    t("topbar.workspace", { path: state.config.workspace_root || "" }) : "";
+  var text = state.config ? t("topbar.workspace", { path: state.config.workspace_root || "" }) : "";
+  $("workspace-folder").textContent = text;
+  $("workspace-folder").title = text;
 }
 
 function fillModelSelector() {
@@ -258,12 +260,18 @@ async function openChat(id) {
   if (state.chat.title_auto) { followTitle(state.chat.id); }
 }
 
-/* Header: fixed profile badge in a created chat; profile selector only
-   in the draft (it becomes fixed on the first send). */
+/* Top bar: title (a click edits it in place, title.js), fixed profile badge in a
+   created chat and the chat menu. Details card under the bar: profile
+   selector only in the draft (it becomes fixed on the first send), the
+   goal and, in old folder mode chats, the path and starter message;
+   without any of them the card is hidden. */
 function paintHeader(chat) {
   var draft = !!chat.draft;
-  $("chat-header").hidden = false;
+  var folder = chat.mode === "folder";
+  $("chat-header").hidden = !(draft || chat.goal || folder);
   $("chat-title").textContent = displayTitle(chat);
+  paintTitleButton(chat);
+  $("btn-chat-menu").disabled = draft;
   $("chat-profile").hidden = draft;
   $("draft-profile-box").hidden = !draft;
   $("draft-profile-note").hidden = !draft;
@@ -286,7 +294,6 @@ function paintChat() {
   var folder = chat.mode === "folder";
   $("chat-folder").hidden = !folder;
   $("chat-starter-text").hidden = !folder;
-  $("btn-copy-starter").hidden = !folder;
   $("chat-path").textContent = chat.workspace_path || "";
   $("chat-starter-text").textContent = chat.starter_message || "";
   updateButtons();
@@ -476,5 +483,46 @@ function updateButtons() {
     $("btn-review").disabled = true;
     $("btn-send-direct").disabled = true;
   }
+  syncSendMenu();
   applyStartupBox();
+}
+
+/* The send options menu (chevron next to Send) is disabled when none of
+   its items can be used. */
+function syncSendMenu() {
+  $("btn-send-more").disabled = $("btn-review").disabled && $("btn-rebuild").disabled;
+}
+
+/* ------------------------------------------------------------------ */
+/* Chat menu of the top bar: options of the open chat only             */
+/* ------------------------------------------------------------------ */
+
+/* Same actions as the "..." of the list (edit, archive or unarchive,
+   delete) plus copying the path and starter message of old folder mode
+   chats. The draft has none (the trigger is disabled). */
+function chatMenuItems() {
+  var chat = state.chat;
+  if (!chat || chat.draft) { return []; }
+  var options = chatOptions(chat);
+  var folder = chat.mode === "folder";
+  var copy = function (text) {
+    return function () { copyWithNotice($("btn-chat-menu"), text || ""); };
+  };
+  options.splice(options.length - 1, 0,
+    { labelKey: "chat.copyPath", hidden: !folder, handler: copy(chat.workspace_path) },
+    { labelKey: "chat.copyStarter", hidden: !folder, handler: copy(chat.starter_message) });
+  return options;
+}
+
+/* Built once and again when the language changes (its labels are set
+   when it is created). */
+function buildChatMenu() {
+  var holder = $("chat-menu");
+  var previous = $("btn-chat-menu");
+  var disabled = previous ? previous.disabled : true;
+  holder.textContent = "";
+  holder.appendChild(actionMenu("", chatMenuItems, {
+    id: "btn-chat-menu", title: t("menu.chatActions"), label: t("menu.chatActions")
+  }));
+  $("btn-chat-menu").disabled = disabled;
 }
