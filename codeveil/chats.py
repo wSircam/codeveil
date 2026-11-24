@@ -71,7 +71,7 @@ def atomic_write_text(path: str, text: str, restricted: bool = False) -> None:
     requested for the temporary file (the system may ignore it).
     """
     directory = os.path.dirname(os.path.abspath(path))
-    os.makedirs(directory, exist_ok=True)
+    os.makedirs(directory, mode=0o700, exist_ok=True)
     handle = tempfile.NamedTemporaryFile(
         "w", encoding="utf-8", dir=directory, delete=False, newline=""
     )
@@ -336,7 +336,7 @@ def _parse_time(text: str):
 
 def validate_id(chat_id: str) -> str:
     """Validates the id format; ChatError if invalid."""
-    if not isinstance(chat_id, str) or not re.match(CHAT_ID_RE, chat_id):
+    if not isinstance(chat_id, str) or not re.fullmatch(CHAT_ID_RE, chat_id):
         raise ChatError(ErrorCode.INVALID_CHAT_ID, "invalid chat id")
     return chat_id
 
@@ -387,7 +387,7 @@ class ChatStore:
         """
         if touch:
             chat.updated = now_iso()
-        os.makedirs(self.chats_dir, exist_ok=True)
+        os.makedirs(self.chats_dir, mode=0o700, exist_ok=True)
         atomic_write_text(self._chat_path(chat.id), chat.to_json(), restricted=True)
 
     def load(self, chat_id: str) -> Chat:

@@ -154,7 +154,7 @@ class TestChatStore(ChatTestBase):
         self.assertNotIn("goal", json.dumps(item))
 
     def test_invalid_id_rejected(self):
-        for bad in ("", "not-an-id", "../../etc", "20261120-120000-ZZZZ"):
+        for bad in ("", "not-an-id", "../../etc", "20261120-120000-ZZZZ", "20261120-120000-abcd\n"):
             with self.assertRaises(ChatError) as caught:
                 self.store.load(bad)
             self.assertEqual(caught.exception.code, ErrorCode.INVALID_CHAT_ID)

@@ -392,7 +392,7 @@ class RequestHandler(BaseHTTPRequestHandler):
         if len(parts) < 3 or parts[0] != "api" or parts[1] != "chats":
             raise InvalidRequest(404, ErrorCode.ROUTE_NOT_FOUND, "route not found")
         chat_id = parts[2]
-        if len(parts) > 4 or not isinstance(chat_id, str) or not re.match(CHAT_ID_RE, chat_id):
+        if len(parts) > 4 or not isinstance(chat_id, str) or not re.fullmatch(CHAT_ID_RE, chat_id):
             raise InvalidRequest(400, ErrorCode.INVALID_CHAT_ID, "invalid chat id")
         action = parts[3] if len(parts) > 3 else None
         if action is not None and action not in ACTIONS:

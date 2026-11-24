@@ -413,6 +413,7 @@ registerLocale("es", {
     "settings.key.pasteFirst": "Pega la key antes de guardar.",
     "settings.key.saved": "Key guardada.",
     "settings.key.deleted": "Key borrada.",
+    "settings.key.clearedOnChange": "El tipo o la baseURL del provider cambio, asi que la API key guardada de {names} se borro por seguridad. Pega la key de nuevo.",
     "settings.key.status": "Estado: {status}",
     "settings.key.status.file": "configurada (archivo en CODEVEIL_HOME)",
     "settings.key.status.env": "configurada (variable de entorno)",

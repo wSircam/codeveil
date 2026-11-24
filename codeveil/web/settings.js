@@ -358,12 +358,17 @@ async function runSave(change) {
   confirmedSettings = data.settings;
   fillSettingsDefault();
   paintOrphans(confirmedSettings.orphan_keys || []);
-  if (plan.notice) { $("st-status").textContent = plan.notice; }
+  var notice = plan.notice || "";
+  var cleared = data.keys_cleared || [];
+  if (cleared.length) {
+    notice = (notice ? notice + " " : "") + t("settings.key.clearedOnChange", { names: cleared.join(", ") });
+  }
+  if (notice) { $("st-status").textContent = notice; }
   // Without restarting: the model selector of the compose zone is rebuilt
   // with the new providers, keeping the chosen model and the draft
   // profile (refreshStartup).
   try { await refreshStartup(); } catch (error) { $("st-error").textContent = error.message; }
-  return { notice: plan.notice };
+  return { notice: notice };
 }
 
 /* ------------------------------------------------------------------ */

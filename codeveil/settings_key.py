@@ -255,8 +255,8 @@ def handle_post(app, path: str, data: dict):
     """(code, json) for POST /api/settings, /key and /test."""
     try:
         if path == "/api/settings":
-            settings.save(app, data)
-            return 200, {"ok": True, "settings": view(app)}
+            cleared = settings.save(app, data)
+            return 200, {"ok": True, "settings": view(app), "keys_cleared": cleared}
         if path == "/api/settings/key":
             return 200, save_key(app, data)
         if path == "/api/settings/test":

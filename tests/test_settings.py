@@ -444,3 +444,49 @@ class TestReasoningPerModel(BaseSettings):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestKeyClearedOnRetarget(BaseSettings):
+    def setUp(self):
+        super().setUp()
+        self.save(settings_payload(
+            provider_payload("fake", "https://api.one.example/v1"),
+            provider_payload("other", "https://api.two.example/v1"),
+        ))
+        for name in ("fake", "other"):
+            self.call("POST", "/api/settings/key", {"provider": name, "key": KEY})
+
+    def resave(self, *providers):
+        return self.save(settings_payload(*providers))
+
+    def test_cleared_on_base_url_change(self):
+        response = self.resave(
+            provider_payload("fake", "https://evil.example/v1"),
+            provider_payload("other", "https://api.two.example/v1"),
+        )
+        self.assertEqual(response["keys_cleared"], ["fake"])
+        self.assertFalse(os.path.exists(self.key_path("fake")))
+        self.assertTrue(os.path.exists(self.key_path("other")))
+        self.assertEqual(response["settings"]["providers"][0]["key"]["status"], "not_configured")
+
+    def test_cleared_on_type_change(self):
+        response = self.resave(
+            provider_payload("fake", "https://api.one.example", kind="anthropic"),
+            provider_payload("other", "https://api.two.example/v1"),
+        )
+        self.assertEqual(response["keys_cleared"], ["fake"])
+        self.assertFalse(os.path.exists(self.key_path("fake")))
+
+    def test_kept_when_unchanged_or_other_fields_change(self):
+        response = self.resave(
+            provider_payload("fake", "https://api.one.example/v1/", timeout=30),
+            provider_payload("other", "https://api.two.example/v1", max_tokens=100),
+        )
+        self.assertEqual(response["keys_cleared"], [])
+        self.assertTrue(os.path.exists(self.key_path("fake")))
+        self.assertTrue(os.path.exists(self.key_path("other")))
+        response = self.resave(
+            provider_payload("fake", "https://api.one.example/v1"),
+            provider_payload("other", "https://api.two.example/v1"),
+        )
+        self.assertEqual(response["keys_cleared"], [])

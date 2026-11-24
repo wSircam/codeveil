@@ -285,8 +285,48 @@ def _save_list(home, name: str, lines: list, current: list) -> None:
     atomic_write_text(os.path.join(str(home), name), text, restricted=True)
 
 
-def save(app, data: dict) -> None:
+def _provider_target(item) -> tuple:
+    """(type, normalized baseURL) a stored key would be sent to."""
+    if not isinstance(item, dict):
+        return (None, None)
+    try:
+        url = _base_url(item.get("baseURL"))
+    except ProviderError:
+        url = str(item.get("baseURL") or "").strip().rstrip("/")
+    return (str(item.get("type") or "").strip().lower(), url)
+
+
+def _clear_keys_of_retargeted(home, old_providers, new_providers) -> list:
+    """Deletes the stored key of every provider whose type or baseURL changed.
+
+    The key file is tied to the provider NAME: without this, editing the
+    baseURL would send the old key to a new host. Returns the names whose
+    key file was deleted (sorted). Must be called with LOCK held.
+    """
+    old = {}
+    for item in old_providers if isinstance(old_providers, list) else []:
+        if isinstance(item, dict) and isinstance(item.get("name"), str):
+            old[item["name"].strip().lower()] = item
+    cleared = []
+    for item in new_providers:
+        before = old.get(item["name"].lower())
+        if before is None or _provider_target(before) == _provider_target(item):
+            continue
+        name = str(before["name"]).strip()
+        if not NAME_RE.match(name):
+            continue
+        path = os.path.join(str(home), "api_key_%s.txt" % name)
+        if os.path.isfile(path):
+            os.remove(path)
+            cleared.append(item["name"])
+    return sorted(cleared)
+
+
+def save(app, data: dict) -> list:
     """Validates, writes config.json and the lists, and reloads app.config.
+
+    Returns the names of the providers whose stored key was deleted because
+    their type or baseURL changed.
 
     The reload replaces the dict (it does not mutate it): a send in
     progress keeps the configuration it started with.
@@ -294,6 +334,7 @@ def save(app, data: dict) -> None:
     clean = validate(data)
     with LOCK:
         raw = read_raw_config(app.home)
+        cleared = _clear_keys_of_retargeted(app.home, raw.get("providers"), clean["providers"])
         for key in EDITABLE:
             raw[key] = clean[key]
         text = json.dumps(raw, ensure_ascii=True, indent=2) + "\n"
@@ -304,3 +345,4 @@ def save(app, data: dict) -> None:
         for key in EDITABLE:
             new[key] = clean[key]
         app.config = new
+    return cleared

@@ -414,6 +414,7 @@ registerLocale("en", {
     "settings.key.pasteFirst": "Paste the key before saving.",
     "settings.key.saved": "Key saved.",
     "settings.key.deleted": "Key deleted.",
+    "settings.key.clearedOnChange": "The provider type or baseURL changed, so the saved API key of {names} was deleted for safety. Paste the key again.",
     "settings.key.status": "Status: {status}",
     "settings.key.status.file": "configured (file in CODEVEIL_HOME)",
     "settings.key.status.env": "configured (environment variable)",
