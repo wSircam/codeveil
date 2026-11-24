@@ -1,4 +1,4 @@
-"""Tests of the performance optimizations (restore, report, folder mode).
+"""Tests of the performance optimizations (restore, report, leak scan).
 
 Each optimization must give exactly the same result as the simple
 version. Here the edge cases are fixed (alias that is a prefix of
@@ -377,7 +377,7 @@ class TestFolderScan(unittest.TestCase):
     """_scan_written_text: original name as a whole word = leak."""
 
     def scan(self, text, names=("findPet", "Breed")):
-        from codeveil.folder_mode import _scan_written_text
+        from codeveil.turns import _scan_written_text
 
         mapping = alias_map()
         for name in names:

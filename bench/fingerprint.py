@@ -24,7 +24,7 @@ import tempfile
 from codeveil import languages
 from codeveil.api import preview_turn_api
 from codeveil.chats import ChatStore
-from codeveil.folder_mode import Fragment
+from codeveil.turns import Fragment
 from codeveil.mapping import Mapping
 from codeveil.obfuscate import Block, InputDoc, obfuscate
 from codeveil.report import check_roundtrip
@@ -277,7 +277,7 @@ def api_section():
         doc, swift = _input(rng)
         with tempfile.TemporaryDirectory() as home:
             # Chat profile according to the input language (Swift: ios).
-            chat = ChatStore(home).create("t", "goal " + doc.prompt, "api", list(doc.terms),
+            chat = ChatStore(home).create("t", "goal " + doc.prompt, list(doc.terms),
                                           "ios" if swift else "android")
             fragments = [Fragment(b.filename, b.code) for b in doc.blocks]
             try:

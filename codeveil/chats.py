@@ -7,9 +7,8 @@ obfuscated in the block versions. ChatStore saves one JSON per chat in
 home/chats with an atomic write and 0o600 permissions when the system
 allows it.
 
-check_paths validates the folder layout at startup and rejects the
-dangerous combinations with ChatError; warning-only cases are returned
-as a list of messages.
+check_paths validates the location of CODEVEIL_HOME at startup and
+rejects the dangerous ones with ChatError.
 """
 
 from __future__ import annotations
@@ -17,7 +16,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import tempfile
 import uuid
 from dataclasses import dataclass, field
@@ -28,11 +26,9 @@ from .mapping import Mapping
 
 CHAT_ID_RE = r"^\d{8}-\d{6}-[0-9a-f]{4}$"
 CHAT_VERSION = 1
-MARKER_NAME = ".codeveil-chat"
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
 MAX_VERSIONS = 5
 
-MODES = ("folder", "api")
 # Only two states: active or archived (read-only).
 STATUS_ACTIVE = "active"
 STATUS_ARCHIVED = "archived"
@@ -42,12 +38,14 @@ ARCHIVED_MESSAGE = "chat archived: unarchive it to continue"
 def archived_error():
     """The ChatError raised when writing to an archived chat."""
     return ChatError(ErrorCode.CHAT_ARCHIVED, ARCHIVED_MESSAGE)
+
+
 # Provisional title of a new chat until the automatic one arrives.
 NEW_CHAT_TITLE = "New chat"
 
 
 class ChatError(AppError):
-    """Error of chats and folder mode.
+    """Error of chats and sends.
 
     Messages never include code or real names.
     """
@@ -153,18 +151,14 @@ class Chat:
     id: str
     title: str
     goal: str
-    mode: str
     status: str
     terms: list
     mapping: "Mapping"
     blocks: list = field(default_factory=list)
     turns: list = field(default_factory=list)
     resolved_new: list = field(default_factory=list)
-    control_hashes: dict = field(default_factory=dict)
-    workspace_path: str = None
     created: str = field(default_factory=now_iso)
     updated: str = field(default_factory=now_iso)
-    unexpected: list = field(default_factory=list)
     # Language profile (languages/profiles.py): set when the chat is
     # created and never changes. A chat without the field is "android".
     profile: str = "android"
@@ -178,7 +172,6 @@ class Chat:
     @property
     def archived(self) -> bool:
         return self.status == STATUS_ARCHIVED
-
     def archive(self, at: str = None) -> None:
         """Archives the chat (read-only); at is the ISO moment."""
         self.status = STATUS_ARCHIVED
@@ -198,7 +191,6 @@ class Chat:
                 "title": self.title,
                 "title_auto": bool(self.title_auto),
                 "goal": self.goal,
-                "mode": self.mode,
                 "profile": self.profile,
                 "status": self.status,
                 "archived_at": self.archived_at,
@@ -235,11 +227,8 @@ class Chat:
                     for turn in self.turns
                 ],
                 "resolved_new": list(self.resolved_new),
-                "control_hashes": dict(self.control_hashes),
-                "workspace_path": self.workspace_path,
                 "created": self.created,
                 "updated": self.updated,
-                "unexpected": list(self.unexpected),
             },
             ensure_ascii=False,
             indent=2,
@@ -291,7 +280,6 @@ class Chat:
             )
             for item in data.get("turns", [])
         ]
-        workspace = data.get("workspace_path")
         updated = str(data.get("updated", now_iso()))
         status, archived_at = _read_status(data, updated)
         return cls(
@@ -299,7 +287,6 @@ class Chat:
             title=str(data.get("title", "")),
             title_auto=data.get("title_auto") is True,
             goal=str(data.get("goal", "")),
-            mode=str(data.get("mode", "folder")),
             profile=str(data.get("profile") or "android"),
             status=status,
             archived_at=archived_at,
@@ -308,11 +295,8 @@ class Chat:
             blocks=blocks,
             turns=turns,
             resolved_new=[str(x) for x in data.get("resolved_new", [])],
-            control_hashes=dict(data.get("control_hashes", {})),
-            workspace_path=str(workspace) if workspace else None,
             created=str(data.get("created", now_iso())),
             updated=updated,
-            unexpected=[str(x) for x in data.get("unexpected", [])],
         )
 
 
@@ -353,7 +337,7 @@ class ChatStore:
         """Path of a chat JSON, with the id validated."""
         return os.path.join(self.chats_dir, validate_id(chat_id) + ".json")
 
-    def create(self, title: str, goal: str, mode: str, terms=(), profile=None) -> Chat:
+    def create(self, title: str, goal: str, terms=(), profile=None) -> Chat:
         """Creates a new chat (not saved); the id has a random suffix.
 
         profile: id in the profile registry (None: the default); an
@@ -361,8 +345,6 @@ class ChatStore:
         """
         from .languages import profiles
 
-        if mode not in MODES:
-            raise ChatError(ErrorCode.INVALID_CHAT_MODE, "invalid chat mode")
         chosen = profiles.default() if profile is None else profiles.by_id(profile)
         if chosen is None:
             raise ChatError(ErrorCode.INVALID_CHAT_PROFILE, "invalid chat profile")
@@ -372,7 +354,6 @@ class ChatStore:
             id=chat_id,
             title=title or "",
             goal=goal or "",
-            mode=mode,
             status=STATUS_ACTIVE,
             terms=[str(term) for term in (terms or [])],
             mapping=Mapping(),
@@ -412,7 +393,6 @@ class ChatStore:
                     "id": chat.id,
                     "title": chat.title,
                     "title_auto": bool(chat.title_auto),
-                    "mode": chat.mode,
                     "profile": chat.profile,
                     "status": chat.status,
                     "archived_at": chat.archived_at,
@@ -423,43 +403,12 @@ class ChatStore:
             )
         return items
 
-    def delete(self, chat_id: str) -> list:
-        """Deletes the JSON and the work folder.
-
-        The folder is only deleted if it contains the marker with the
-        same id; otherwise it is kept and a warning is given. Returns the
-        warnings.
-        """
+    def delete(self, chat_id: str) -> None:
+        """Deletes the chat JSON."""
         path = self._chat_path(chat_id)
         if not os.path.isfile(path):
             raise ChatError(ErrorCode.CHAT_NOT_FOUND, "chat does not exist")
-        try:
-            with open(path, "r", encoding="utf-8") as handle:
-                chat = Chat.from_json(handle.read())
-        except (OSError, ChatError):
-            chat = None
         os.remove(path)
-        warnings = []
-        if chat is not None and chat.workspace_path:
-            warnings.extend(self._delete_workspace(str(chat_id), chat.workspace_path))
-        return warnings
-
-    def _delete_workspace(self, chat_id: str, workspace_path: str) -> list:
-        """Deletes the folder only if the marker carries the same id."""
-        marker_id = None
-        try:
-            with open(os.path.join(workspace_path, MARKER_NAME), "r",
-                      encoding="utf-8") as handle:
-                marker_id = handle.read().strip()
-        except OSError:
-            pass
-        if marker_id == chat_id:
-            shutil.rmtree(workspace_path, ignore_errors=True)
-            return []
-        return [
-            "warning: the work folder does not have this chat marker;"
-            " it was not deleted"
-        ]
 
     def _iter_chats(self):
         """Loadable chats of the folder (broken ones are skipped)."""
@@ -475,9 +424,8 @@ class ChatStore:
 
     def maintain(self, archive_days: int, delete_days: int, now=None) -> dict:
         """Maintenance: archives the active chats without activity
-        (`updated`) for more than archive_days and deletes (with delete,
-        which respects the folder marker) those archived for more than
-        delete_days. now: UTC datetime (tests).
+        (`updated`) for more than archive_days and deletes those archived
+        for more than delete_days. now: UTC datetime (tests).
         Returns {"archived": [ids], "deleted": [ids]}."""
         now = now or datetime.now(timezone.utc)
         archive_limit = now - timedelta(days=archive_days)
@@ -519,43 +467,21 @@ def _inside_repo(path: str) -> bool:
         current = parent
 
 
-def check_paths(home, workspace_root, ai_root=None) -> list:
-    """Validates the folder layout.
+def check_paths(home, ai_root=None) -> None:
+    """Validates the location of CODEVEIL_HOME.
 
-    Rejects with ChatError: workspace_root inside CODEVEIL_HOME or the
-    other way around, workspace_root equal to the home directory or to
-    the system root, CODEVEIL_HOME inside ai_root (if defined) and
-    either of them inside a folder with .git. Warning-only cases
-    (workspace_root outside ai_root) are returned.
+    Rejects with ChatError: CODEVEIL_HOME equal to the system root,
+    inside ai_root (if defined) or inside a folder with .git.
     """
-    warnings = []
     home_path = os.path.abspath(os.path.expanduser(str(home)))
-    workspace = os.path.abspath(os.path.expanduser(str(workspace_root)))
-    if _is_inside(workspace, home_path) or _is_inside(home_path, workspace):
-        raise ChatError(
-            ErrorCode.PATHS_NESTED,
-            "the work folder and CODEVEIL_HOME cannot be nested",
-        )
-    personal = os.path.abspath(os.path.expanduser("~"))
-    if workspace == personal or workspace == os.path.abspath(os.sep):
-        raise ChatError(
-            ErrorCode.PATHS_WORKSPACE_IS_HOME,
-            "the work folder cannot be the home directory"
-            " or the system root",
-        )
     if home_path == os.path.abspath(os.sep):
         raise ChatError(ErrorCode.PATHS_HOME_IS_ROOT, "CODEVEIL_HOME cannot be the system root")
     if ai_root:
         ai_path = os.path.abspath(os.path.expanduser(str(ai_root)))
         if _is_inside(home_path, ai_path):
             raise ChatError(ErrorCode.PATHS_HOME_INSIDE_AI_ROOT, "CODEVEIL_HOME cannot be inside ai_root")
-        if not _is_inside(workspace, ai_path):
-            warnings.append("warning: the work folder is outside ai_root")
-    for path in (workspace, home_path):
-        if _inside_repo(path):
-            raise ChatError(
-                ErrorCode.PATHS_INSIDE_GIT_REPO,
-                "the folders cannot be inside a repository"
-                " with .git",
-            )
-    return warnings
+    if _inside_repo(home_path):
+        raise ChatError(
+            ErrorCode.PATHS_INSIDE_GIT_REPO,
+            "CODEVEIL_HOME cannot be inside a repository with .git",
+        )

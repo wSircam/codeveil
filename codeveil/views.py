@@ -1,5 +1,5 @@
 """Serialization for the page: JSON views of the configuration, the
-chats, the reports and the results of sending, collecting and previewing.
+chats, the reports and the results of sending and previewing.
 
 The AI answers are restored with restore_prose when
 served; on disk they stay obfuscated. The chat list never includes code
@@ -15,23 +15,19 @@ from __future__ import annotations
 import difflib
 
 from . import languages
-from .folder_mode import new_names_pending
 from .chats import ChatError
 from .config import find_model, model_for_page, model_reasoning
 from .errors import ErrorCode
 from .response import new_in_responses, restore_response
 from .restore import restore_code, restore_prose
-from .template import STARTER_MESSAGE
+from .turns import new_names_pending
 
 
 def config_view(config: dict) -> dict:
     """Configuration visible to the page."""
     config = config or {}
     return {
-        "workspace_root": str(config.get("workspace_root") or ""),
         "teams": list(config.get("teams") or []),
-        "default_mode": str(config.get("default_mode") or "folder"),
-        "cli_instructions_filename": config.get("cli_instructions_filename"),
         "providers": _providers_view(config.get("providers")),
         "default_model": _default_view(config.get("default_model")),
     }
@@ -160,9 +156,9 @@ def reasoning_hidden(config, meta) -> bool:
 def _turn_view(chat, turn, config=None) -> dict:
     """A turn for the page: real message or restored response.
 
-    In api mode the response is split into text segments and code blocks,
-    each one restored (response.py), with the restoration warnings
-    (unknown aliases, compound names, warnings).
+    The response is split into text segments and code blocks, each one
+    restored (response.py), with the restoration warnings (unknown
+    aliases, compound names, warnings).
     """
     view = {"n": turn.n, "role": turn.role, "text": "", "summary": ""}
     if turn.role == "message":
@@ -170,7 +166,7 @@ def _turn_view(chat, turn, config=None) -> dict:
         view["summary"] = _meta_summary(turn.meta)
         view["rebuild"] = bool((turn.meta or {}).get("rebuild"))
         _context_summary(chat, turn, view)
-    elif chat.mode == "api":
+    else:
         restored = restore_response(turn.text or "", chat.mapping)
         view["text"] = restored["text"]
         view["segments"] = restored["segments"]
@@ -182,18 +178,15 @@ def _turn_view(chat, turn, config=None) -> dict:
         reasoning = (turn.meta or {}).get("reasoning")
         if isinstance(reasoning, str) and reasoning.strip() and not reasoning_hidden(config, turn.meta):
             view["reasoning"] = restore_prose(reasoning, chat.mapping).text
-    else:
-        view["text"] = restore_prose(turn.text or "", chat.mapping).text
     return view
 
 
 def _new_pending(chat) -> dict:
-    """Pending NEW_ names: those of the blocks and, in api, those of the
-    responses (only files, or "mentioned in response N"). Those named
-    with their real name (naming.py) are no longer pending."""
+    """Pending NEW_ names: those of the blocks and those of the responses
+    (only files, or "mentioned in response N"). Those named with their real name (naming.py) are no
+    longer pending."""
     pending = new_names_pending(chat)
-    if chat.mode == "api":
-        pending = new_in_responses(chat, pending)
+    pending = new_in_responses(chat, pending)
     named = chat.mapping.assigned_new_names()
     return {name: places for name, places in pending.items()
             if name not in named}
@@ -220,14 +213,11 @@ def chat_view(chat, config=None) -> dict:
         "id": chat.id,
         "title": chat.title,
         "title_auto": bool(chat.title_auto),
-        "mode": chat.mode,
         "profile": chat.profile,
         "status": chat.status,
         "archived_at": chat.archived_at,
         "goal": chat.goal,
         "terms": list(chat.terms),
-        "workspace_path": chat.workspace_path,
-        "starter_message": STARTER_MESSAGE if chat.mode == "folder" else "",
         "blocks": blocks,
         "turns": turns,
         "tokens": chat_tokens(chat),
@@ -338,77 +328,24 @@ def report_view(report) -> dict:
     }
 
 
-def send_result_view(result) -> dict:
-    """Serialized SendResult."""
-    return {
-        "ok": bool(result.ok),
-        "report": report_view(result.report),
-        "written": list(result.written),
-        "unchanged": list(result.unchanged),
-        "conflicts": [dict(c) for c in result.conflicts],
-        "starter_message": result.starter_message,
-        "error": result.error,
-    }
-
-
-def collect_view(result) -> dict:
-    """Serialized CollectResult."""
-    return {
-        "files": [
-            {
-                "status": change.status,
-                "block_id": change.block_id,
-                "name_real": change.name_real,
-                "name_alias": change.name_alias,
-                "diff": change.diff,
-                "after_real": change.after_real,
-            }
-            for change in result.files
-        ],
-        "notes": result.notes,
-        "new_names": dict(result.new_names or {}),
-        "unknown_aliases": list(result.unknown_aliases),
-        "suspicious": [dict(item) for item in result.suspicious],
-        "warnings": list(result.warnings),
-    }
-
-
-def preview_view(result) -> dict:
-    """Result of previewing: the final text, the report and the
-    conflicts, with no effects on the chat."""
-    return {
-        "ok": bool(result.ok),
-        "markdown": result.prompt_md,
-        "report": report_view(result.report),
-        "conflicts": [dict(c) for c in result.conflicts],
-        "error": result.error,
-        "blocking": bool(result.blocking),
-    }
-
-
 def api_preview_view(result) -> dict:
-    """Api mode preview: the exact text of the messages."""
+    """Preview: the exact text of the messages."""
     return {
         "ok": bool(result.ok),
         "markdown": result.text,
         "system": result.system,
         "messages": [dict(m) for m in result.messages],
         "report": report_view(result.report),
-        "conflicts": [],
         "error": result.error,
         "blocking": bool(result.blocking),
     }
 
 
 def api_result_view(result) -> dict:
-    """Result of sending or rebuilding in api mode (without the API key)."""
+    """Result of sending or rebuilding (without the API key)."""
     return {
         "ok": bool(result.ok),
         "report": report_view(result.report),
-        "written": [],
-        "unchanged": [],
-        "conflicts": [],
-        "starter_message": "",
         "error": result.error,
         "provider": result.provider,
         "model": result.model,

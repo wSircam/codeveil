@@ -1,8 +1,8 @@
 """Tests of the server and the page.
 
-The server is started in a thread with port 0 and temporary directories
-as CODEVEIL_HOME and workspace_root. The api mode walk-through with a
-fake provider is in test_api_server.py.
+The server is started in a thread with port 0 and a temporary directory
+as CODEVEIL_HOME. The send walk-through with a fake provider is in
+test_api_server.py.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ import unittest
 
 from codeveil.errors import ErrorCode
 from codeveil.server import CSP, WEB_DIR, create_server
-from codeveil.template import STARTER_MESSAGE
 
 GOLDEN_PROMPT = (
     "`searchBooks` in BookRepository calls `BookApi.search`. "
@@ -66,18 +65,13 @@ class ServerBase(unittest.TestCase):
         self.base = self._tmp.name
         self.home = self.path("home")
         self.ai_root = self.path("ai")
-        self.workspace = self.path("ai", "codeveil")
         os.makedirs(self.home)
         os.makedirs(self.ai_root)
         self.config = {
             "teams": [],
-            "workspace_root": self.workspace,
             "ai_root": self.ai_root,
-            "cli_instructions_filename": None,
-            "ignore_files": [],
             "chat_archive_after_days": 7,
             "chat_delete_after_archived_days": 30,
-            "default_mode": "folder",
             "port": 8765,
             "providers": [],
             "default_model": None,
@@ -157,10 +151,10 @@ class ServerBase(unittest.TestCase):
         """POST /send with the golden example."""
         return self.post("/api/chats/%s/send" % chat_id, INPUT_DOC)
 
-    def create_chat(self, mode="folder", terms=None):
+    def create_chat(self, terms=None):
         status, _, data = self.post(
             "/api/chats",
-            body={"title": "test", "goal": "improve the catalog", "mode": mode, "terms": terms or []},
+            body={"title": "test", "goal": "improve the catalog", "terms": terms or []},
         )
         self.assertEqual(status, 200)
         return json.loads(data)
@@ -169,9 +163,6 @@ class ServerBase(unittest.TestCase):
         path = os.path.join(self.home, "chats", chat_id + ".json")
         with open(path, "r", encoding="utf-8") as handle:
             return json.load(handle)
-
-    def folder_of(self, chat_id) -> str:
-        return os.path.join(self.workspace, chat_id)
 
     def assert_error(self, content, code):
         """The body is {"error": {"code", "message"}} with the given code."""
@@ -346,7 +337,7 @@ class TestExclusiveBind(unittest.TestCase):
     def test_second_server_on_same_port_fails(self):
         home = tempfile.TemporaryDirectory()
         self.addCleanup(home.cleanup)
-        config = {"workspace_root": os.path.join(home.name, "work")}
+        config = {}
         first = create_server(home.name, config, port=0)
         self.addCleanup(first.server_close)
         self.assertFalse(first.allow_reuse_address)
@@ -361,8 +352,8 @@ class TestExclusiveBind(unittest.TestCase):
         self.assertTrue(CodeveilServer.allow_reuse_address)
 
 
-class TestFolderWalkthrough(ServerBase):
-    """Folder mode walk-through, plus the preview."""
+class TestChatLifecycle(ServerBase):
+    """Edit, preview without effects, listing and deletion."""
 
     def test_edit_chat(self):
         chat = self.create_chat()
@@ -377,80 +368,20 @@ class TestFolderWalkthrough(ServerBase):
         self.assertEqual(stored["title"], "new title")
         self.assertEqual(stored["goal"], "new goal")
 
-    def test_folder_walkthrough_with_preview(self):
+    def test_preview_twice_and_listing(self):
         chat = self.create_chat()
         chat_id = chat["id"]
-        folder = self.folder_of(chat_id)
-
-        # Preview twice: same text and no effects.
+        snapshot = self.read_chat(chat_id)
         status, _, body = self.post("/api/chats/%s/preview" % chat_id, INPUT_DOC)
         self.assertEqual(status, 200)
         preview = json.loads(body)
-        self.assertTrue(preview["ok"])
-        self.assertFalse(os.path.isdir(folder))
-        snapshot = self.read_chat(chat_id)
+        self.assertTrue(preview["ok"], preview)
         status, _, body = self.post("/api/chats/%s/preview" % chat_id, INPUT_DOC)
         self.assertEqual(status, 200)
         self.assertEqual(preview["markdown"], json.loads(body)["markdown"])
         self.assertEqual(self.read_chat(chat_id), snapshot)
-
-        # Send: the files appear and PROMPT.md matches the preview.
-        status, _, data = self.post("/api/chats/%s/send" % chat_id, INPUT_DOC)
-        self.assertEqual(status, 200)
-        result = json.loads(data)
-        self.assertTrue(result["ok"], result)
-        self.assertEqual(
-            sorted(os.listdir(folder)),
-            [".codeveil-chat", "Cls1.kt", "Cls2.kt", "INSTRUCTIONS.md", "PROMPT.md"],
-        )
-        real_prompt = ""
-        with open(os.path.join(folder, "PROMPT.md"), "r", encoding="utf-8") as handle:
-            real_prompt = handle.read()
-        self.assertEqual(real_prompt, preview["markdown"])
-        everything = ""
-        for name in sorted(os.listdir(folder)):
-            with open(os.path.join(folder, name), "r", encoding="utf-8") as handle:
-                everything += handle.read()
         for name in REAL_NAMES:
-            self.assertNotIn(name, everything)
             self.assertNotIn(name, preview["markdown"])
-
-        # Chat view: real message and folder mode starter message.
-        status, _, body = self.get("/api/chats/" + chat_id)
-        view = json.loads(body)
-        self.assertEqual(view["starter_message"], STARTER_MESSAGE)
-        self.assertEqual(len(view["turns"]), 1)
-        self.assertEqual(view["turns"][0]["role"], "message")
-        self.assertEqual(view["blocks"][0]["filename_real"], "BookRepository.kt")
-
-        # The AI edits a file and writes RESPONSE.md; collect.
-        cls1_path = os.path.join(folder, "Cls1.kt")
-        with open(cls1_path, "r", encoding="utf-8") as handle:
-            text = handle.read()
-        text = text.replace(
-            "return prop1.fn2(prop2)", "return prop1.fn2(prop2, NEW_language)"
-        )
-        with open(cls1_path, "w", encoding="utf-8") as handle:
-            handle.write(text)
-        with open(os.path.join(folder, "RESPONSE.md"), "w", encoding="utf-8") as handle:
-            handle.write("## Notes\n\ndone\n")
-
-        status, _, body = self.post("/api/chats/%s/collect" % chat_id, {})
-        self.assertEqual(status, 200)
-        collected = json.loads(body)
-        changes = {c["name_real"]: c for c in collected["files"]}
-        self.assertEqual(changes["BookRepository.kt"]["status"], "modified")
-        self.assertIn("BookRepository.kt (before)", changes["BookRepository.kt"]["diff"])
-        self.assertIn("NEW_language", changes["BookRepository.kt"]["after_real"])
-        self.assertIn("NEW_language", collected["new_names"])
-        self.assertNotIn("requests", collected)
-
-        # Second collection: idempotent.
-        status, _, body = self.post("/api/chats/%s/collect" % chat_id, {})
-        collected2 = json.loads(body)
-        statuses = [c["status"] for c in collected2["files"]]
-        self.assertTrue(all(s in ("unchanged", "unexpected") for s in statuses))
-        self.assertEqual(len(self.read_chat(chat_id)["turns"]), 2)
 
         # The list does not contain code names.
         status, _, body = self.get("/api/chats")
@@ -463,37 +394,16 @@ class TestFolderWalkthrough(ServerBase):
         for name in REAL_NAMES:
             self.assertNotIn(name, self.output)
 
-    def test_delete_with_and_without_marker(self):
+    def test_delete_removes_only_the_json(self):
         chat = self.create_chat()
         chat_id = chat["id"]
-        status, _, data = self.send_golden(chat_id)
-        self.assertEqual(status, 200)
-        self.assertTrue(json.loads(data)["ok"])
-        folder = self.folder_of(chat_id)
-        self.assertEqual(
-            sorted(os.listdir(folder)),
-            [".codeveil-chat", "Cls1.kt", "Cls2.kt", "INSTRUCTIONS.md", "PROMPT.md"],
-        )
-        # Without a marker: the folder is kept.
-        os.remove(os.path.join(folder, ".codeveil-chat"))
         status, _, body = self.request(
             "DELETE", "/api/chats/" + chat_id, token=self.token
         )
         self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"ok": True})
         self.assertFalse(os.path.exists(os.path.join(self.home, "chats", chat_id + ".json")))
-        self.assertTrue(os.path.isdir(folder))
-
-        # With a marker: the JSON and the folder are deleted.
-        chat2 = self.create_chat()
-        status, _, data = self.send_golden(chat2["id"])
-        self.assertTrue(json.loads(data)["ok"])
-        folder2 = self.folder_of(chat2["id"])
-        status, _, body = self.request(
-            "DELETE", "/api/chats/" + chat2["id"], token=self.token
-        )
-        self.assertEqual(status, 200)
-        self.assertFalse(os.path.exists(os.path.join(self.home, "chats", chat2["id"] + ".json")))
-        self.assertFalse(os.path.isdir(folder2))
+        self.assertEqual(sorted(os.listdir(self.base)), ["ai", "home"])
 
 
 class TestLimits(ServerBase):
@@ -546,16 +456,16 @@ class TestLimits(ServerBase):
         status, _, body = self.get("/api/config")
         self.assertEqual(status, 200)
         data = json.loads(body)
-        self.assertEqual(data["workspace_root"], self.workspace)
-        self.assertEqual(data["default_mode"], "folder")
+        for key in ("workspace_root", "default_mode", "cli_instructions_filename"):
+            self.assertNotIn(key, data)
         for key in ("terms_txt", "user_txt", "languages", "profiles", "default_profile",
                     "providers", "default_model", "teams"):
             self.assertIn(key, data)
         status, _, body = self.get("/api/chats/" + chat["id"])
         self.assertEqual(status, 200)
         view = json.loads(body)
-        self.assertEqual(view["starter_message"], STARTER_MESSAGE)
-        self.assertEqual(view["mode"], "folder")
+        for key in ("mode", "workspace_path", "starter_message"):
+            self.assertNotIn(key, view)
 
 
 class TestPreview(ServerBase):
@@ -575,8 +485,8 @@ class TestPreview(ServerBase):
         self.assertFalse(preview["ok"])
         self.assertTrue(any("URL" in e for e in preview["report"]["errors"]))
 
-    def test_api_mode_preview_without_effects(self):
-        chat = self.create_chat(mode="api")
+    def test_preview_without_effects(self):
+        chat = self.create_chat()
         path = "/api/chats/%s/preview" % chat["id"]
         snapshot = self.read_chat(chat["id"])
         status, _, body = self.post(path, INPUT_DOC)
@@ -588,10 +498,9 @@ class TestPreview(ServerBase):
         for name in REAL_NAMES:
             self.assertNotIn(name, preview["markdown"])
         self.assertEqual(self.read_chat(chat["id"]), snapshot)
-        self.assertFalse(os.path.exists(self.workspace))
 
-    def test_api_mode_without_providers(self):
-        chat = self.create_chat(mode="api")
+    def test_send_without_providers(self):
+        chat = self.create_chat()
         status, _, body = self.send_golden(chat["id"])
         self.assertEqual(status, 200)
         data = json.loads(body)
@@ -600,20 +509,16 @@ class TestPreview(ServerBase):
         self.assertIn("no providers configured", data["error"]["message"])
         self.assertEqual(self.read_chat(chat["id"])["turns"], [])
 
-    def test_new_chat_defaults_to_api(self):
-        status, _, body = self.post("/api/chats", {"title": "t", "goal": "g"})
-        self.assertEqual(status, 200)
-        view = json.loads(body)
-        self.assertEqual(view["mode"], "api")
-        self.assertEqual(view["starter_message"], "")
-        status, _, body = self.post("/api/chats/%s/collect" % view["id"], {})
-        self.assertEqual(status, 400)
-        self.assert_error(body, ErrorCode.COLLECT_FOLDER_ONLY)
+    def test_collect_route_is_gone(self):
+        chat = self.create_chat()
+        status, _, body = self.post("/api/chats/%s/collect" % chat["id"], {})
+        self.assertEqual(status, 404)
+        self.assert_error(body, ErrorCode.ROUTE_NOT_FOUND)
 
-    def test_invalid_mode(self):
-        status, _, body = self.post("/api/chats", {"title": "t", "mode": "carpeta"})  # allow-spanish: old value must be rejected
-        self.assertEqual(status, 400)
-        self.assert_error(body, ErrorCode.INVALID_CHAT_MODE)
+    def test_mode_in_the_body_is_ignored(self):
+        status, _, body = self.post("/api/chats", {"title": "t", "mode": "folder"})
+        self.assertEqual(status, 200)
+        self.assertNotIn("mode", self.read_chat(json.loads(body)["id"]))
 
     def test_archived_chat_rejects_preview(self):
         chat = self.create_chat()

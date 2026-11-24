@@ -20,7 +20,7 @@ from unittest import mock
 from codeveil import provider as prov
 from codeveil.api import preview_turn_api, send_turn_api
 from codeveil.errors import ErrorCode
-from codeveil.folder_mode import Fragment
+from codeveil.turns import Fragment
 from codeveil.languages import profiles
 from codeveil.chats import ChatError, ChatStore
 from codeveil.response import restore_response, split_segments
@@ -158,12 +158,11 @@ class BaseApi(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = os.path.join(tmp.name, "home")
-        self.workspace = os.path.join(tmp.name, "work")
         os.makedirs(self.home)
         with open(os.path.join(self.home, "api_key_fake.txt"), "w", encoding="utf-8") as handle:
             handle.write(KEY + "\n")
         self.store = ChatStore(self.home)
-        self.chat = self.store.create("test", "improve findPets", "api", [])
+        self.chat = self.store.create("test", "improve findPets", [])
         self.store.save(self.chat)
 
     def provider(self, **kwargs):
@@ -254,13 +253,6 @@ class TestOpenAI(BaseApi):
         self.assertTrue(self.send(fake, "continue", []).ok)
         roles = [m["role"] for m in fake.received[3]["body"]["messages"]]
         self.assertEqual(roles, ["system", "user", "assistant", "user"])
-
-    def test_does_not_touch_workspace(self):
-        fake = self.provider()
-        self.assertTrue(self.send(fake).ok)
-        self.assertFalse(os.path.exists(self.workspace))
-        self.assertIsNone(self.chat.workspace_path)
-
 
 class TestAnthropic(BaseApi):
     """Same walk-through with an anthropic type provider."""
@@ -441,7 +433,7 @@ class TestApiSystem(unittest.TestCase):
 
     def test_preview_uses_the_chat_profile(self):
         with tempfile.TemporaryDirectory() as home:
-            chat = ChatStore(home).create("t", "goal", "api", [], "ios")
+            chat = ChatStore(home).create("t", "goal", [], "ios")
             preview = preview_turn_api(chat, "review", [Fragment("A.swift", "struct A {}")])
         self.assertTrue(preview.ok, preview.error)
         self.assertIn("This chat is about Swift.", preview.text)

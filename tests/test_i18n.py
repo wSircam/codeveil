@@ -151,8 +151,6 @@ class TestKeysUsedByThePage(unittest.TestCase):
         self.assertEqual(missing, [])
 
     def test_dynamic_keys_cover_the_wire_values(self):
-        for value in ("api", "folder"):
-            self.assertIn("chat.mode." + value, self.english)
         for value in ("active", "archived"):
             self.assertIn("chat.status." + value, self.english)
         for value in ("file", "env", "not_configured"):

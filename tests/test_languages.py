@@ -13,7 +13,7 @@ import unittest
 from codeveil import languages
 from codeveil.allowlist import Allowlist
 from codeveil.api import preview_turn_api
-from codeveil.folder_mode import Fragment
+from codeveil.turns import Fragment
 from codeveil.chats import ChatError, ChatStore
 from codeveil.checks import check_allowlist
 from codeveil.obfuscate import Block, InputDoc, obfuscate
@@ -59,7 +59,7 @@ class Registry(unittest.TestCase):
 
     def test_api_config_delivers_languages(self):
         with tempfile.TemporaryDirectory() as home:
-            server = create_server(home, {"workspace_root": os.path.join(home, "w")}, port=0)
+            server = create_server(home, {}, port=0)
             try:
                 data = server.app.config_json()
             finally:
@@ -204,14 +204,14 @@ class UnknownExtension(unittest.TestCase):
 
     def test_api_submission_rejected(self):
         with tempfile.TemporaryDirectory() as home:
-            chat = ChatStore(home).create("test", "goal", "api", [])
+            chat = ChatStore(home).create("test", "goal", [])
             with self.assertRaises(ChatError) as error:
                 preview_turn_api(chat, "hello", [Fragment("View.m", "@interface X @end")])
             self.assertIn("unsupported extension: .m", str(error.exception))
 
     def test_api_swift_submission(self):
         with tempfile.TemporaryDirectory() as home:
-            chat = ChatStore(home).create("test", "goal", "api", [], "ios")
+            chat = ChatStore(home).create("test", "goal", [], "ios")
             preview = preview_turn_api(
                 chat, "review", [Fragment("Book.swift", "struct Book { let bookTitle: String }")]
             )

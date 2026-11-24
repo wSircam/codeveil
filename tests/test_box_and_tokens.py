@@ -141,7 +141,7 @@ class TestSendStatic(unittest.TestCase):
         self.assertIn("failPending(message, retry, restoreSend)", js)
         self.assertIn("failPending(leaks, null, restoreSend)", js)
         send = function_body(js, "send")
-        for branch in ("showConflicts(data.conflicts)", "openRebuildDialog(data)"):
+        for branch in ("openRebuildDialog(data)",):
             before = send[:send.index(branch)]
             self.assertTrue(before.rstrip().endswith("restoreSend();"), branch)
         self.assertIn("onEdit()", read_web("timeline.js"))

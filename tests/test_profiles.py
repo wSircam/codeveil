@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from codeveil.api import preview_turn_api
 from codeveil.errors import ErrorCode
-from codeveil.folder_mode import Fragment, _build_allowlist, preview_turn
+from codeveil.turns import Fragment, _build_allowlist
 from codeveil.chats import BlockRecord, Chat, ChatError, ChatStore
 from codeveil.languages import profiles
 from codeveil.textproc import Options
@@ -35,7 +35,7 @@ XML = Fragment(
 
 
 def _chat(home, profile=None):
-    return ChatStore(home).create("t", "goal", "api", [], profile)
+    return ChatStore(home).create("t", "goal", [], profile)
 
 
 class Registry(unittest.TestCase):
@@ -119,14 +119,6 @@ class Submission(unittest.TestCase):
             self.assertIn("this chat is iOS (Swift): .kt is not allowed",
                           str(error.exception))
 
-    def test_folder_rejects_extension_outside_the_profile(self):
-        with tempfile.TemporaryDirectory() as home:
-            chat = ChatStore(home).create("t", "goal", "folder", [], "ios")
-            with self.assertRaises(ChatError) as error:
-                preview_turn(chat, "review", [XML], Options(), home)
-            self.assertIn("this chat is iOS (Swift): .xml is not allowed",
-                          str(error.exception))
-
     def test_profile_accepts_its_languages(self):
         with tempfile.TemporaryDirectory() as home:
             self.assertTrue(preview_turn_api(_chat(home), "review", [KOTLIN, XML]).ok)
@@ -135,7 +127,7 @@ class Submission(unittest.TestCase):
 
 class AllowlistPerProfile(unittest.TestCase):
     """Only the lists of the profile languages present in the chat or in the
-    submission count (see folder_mode._build_allowlist)."""
+    submission count (see turns._build_allowlist)."""
 
     def _with_old_block(self, home, profile, name):
         chat = _chat(home, profile)
@@ -234,7 +226,7 @@ class Server(ServerBase):
         self.assertEqual(json.loads(listing)[0]["profile"], "ios")
 
     def test_create_without_profile_is_android(self):
-        self.assertEqual(self.create_chat(mode="api")["profile"], "android")
+        self.assertEqual(self.create_chat()["profile"], "android")
 
     def test_create_with_invalid_profile(self):
         status, _, body = self.post("/api/chats", {"title": "t", "mode": "api",

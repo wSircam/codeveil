@@ -16,7 +16,7 @@ from unittest import mock
 
 from codeveil import languages
 from codeveil.api import preview_turn_api
-from codeveil.folder_mode import Fragment
+from codeveil.turns import Fragment
 from codeveil.chats import ChatStore, Turn
 from codeveil.mapping import Mapping
 from codeveil.obfuscate import Block, InputDoc, obfuscate
@@ -175,7 +175,7 @@ class Consistency(unittest.TestCase):
 
     def test_chat_preview(self):
         with tempfile.TemporaryDirectory() as home:
-            chat = ChatStore(home).create("cart", "show notices", "api", [])
+            chat = ChatStore(home).create("cart", "show notices", [])
             fragments = [Fragment(n, _read(n)) for n in ("activity_cart.xml", "CartActivity.kt")]
             preview = preview_turn_api(chat, "make tv_stock_notice show up", fragments)
         self.assertTrue(preview.ok, preview.error)
@@ -232,7 +232,7 @@ class Answer(unittest.TestCase):
         self.assertIn("NEW_tv_notice", restored["new_names"])
         self.assertIn("NEWTvNotice", restored["new_names"])
         with tempfile.TemporaryDirectory() as home:
-            chat = ChatStore(home).create("cart", "notices", "api", [])
+            chat = ChatStore(home).create("cart", "notices", [])
             chat.mapping = res.mapping
             chat.turns.append(Turn(n=1, role="response", text=text, at="2026-11-20T12:00:00"))
             self.assertIn("NEW_tv_notice", new_in_responses(chat))

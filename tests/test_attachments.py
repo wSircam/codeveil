@@ -114,7 +114,7 @@ class TestSendManyFragments(ServerBase):
         self.assertLess(size, 5 * 1024 * 1024)
 
     def test_30_fragments_preview(self):
-        chat = self.create_chat(mode="api")
+        chat = self.create_chat()
         fragments = self.fragments(30, 20, 10)
         body = {"message": "review", "fragments": fragments,
                 "provider": None, "model": None}
@@ -130,7 +130,7 @@ class TestSendManyFragments(ServerBase):
         self.assertNotIn("method3", preview["markdown"])
 
     def test_body_over_the_cap_still_gives_413(self):
-        chat = self.create_chat(mode="api")
+        chat = self.create_chat()
         status, _, _ = self.post(
             "/api/chats/%s/preview" % chat["id"],
             raw=b"x" * (5 * 1024 * 1024 + 1),
@@ -139,7 +139,7 @@ class TestSendManyFragments(ServerBase):
 
     def test_segment_travels_without_the_rest_of_the_file(self):
         """The server only sees what arrives in code (the range already applied)."""
-        chat = self.create_chat(mode="api")
+        chat = self.create_chat()
         fragments = [{
             "filename": "Partial.kt", "label": "",
             "code": "fun segment(): Int = 1\n", "mode": "auto",

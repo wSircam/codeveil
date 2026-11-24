@@ -34,8 +34,8 @@ from . import languages, settings_key
 from .languages import profiles
 from .api import preview_turn_api, send_turn_api
 from .errors import AppError, ErrorCode, error_payload
-from .folder_mode import Fragment, collect_changes, preview_turn, send_turn
 from .naming import name_new
+from .turns import Fragment
 from .chats import (
     CHAT_ID_RE,
     NEW_CHAT_TITLE,
@@ -48,7 +48,6 @@ from .chats import (
 from .config import (
     DEFAULT_PORT,
     default_home,
-    default_workspace_root,
     load_config,
     maintenance_days,
 )
@@ -59,10 +58,7 @@ from .views import (
     api_result_view,
     block_view,
     chat_view,
-    collect_view,
     config_view,
-    preview_view,
-    send_result_view,
 )
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -125,7 +121,6 @@ STATIC_FILES.update({name: JS_TYPE for name in LOCALE_FILES})
 ACTIONS = (
     "preview",
     "send",
-    "collect",
     "rebuild",
     "resolve-new",
     "edit",
@@ -185,13 +180,9 @@ class Application:
                 return None
 
     def lock(self, chat_id: str):
-        """Per-chat lock: only one api send at a time on the same chat."""
+        """Per-chat lock: only one send at a time on the same chat."""
         with self._global_lock:
             return self._locks.setdefault(chat_id, threading.Lock())
-
-    @property
-    def workspace_root(self) -> str:
-        return str(self.config.get("workspace_root") or "")
 
     def preloaded_terms(self) -> list:
         """Personal terms from CODEVEIL_HOME/terms.txt."""
@@ -259,8 +250,6 @@ class CodeveilServer(ThreadingHTTPServer):
 def create_server(home, config: dict = None, port=None) -> CodeveilServer:
     """Creates the server on 127.0.0.1; port 0 for tests."""
     config = dict(config or {})
-    if not config.get("workspace_root"):
-        config["workspace_root"] = str(default_workspace_root())
     server = CodeveilServer(
         ("127.0.0.1", int(port if port is not None else 8765)), RequestHandler
     )
@@ -572,21 +561,20 @@ class RequestHandler(BaseHTTPRequestHandler):
             return self._chat_action(chat_id, action, data)
         return self._not_found()
 
-    def _new_chat(self, data: dict, mode: str):
-        """New chat in memory (not saved). An api chat without a title
-        keeps the provisional one and `title_auto` (automatic title on
-        the first send, auto_title.py)."""
+    def _new_chat(self, data: dict):
+        """New chat in memory (not saved). A chat without a title keeps
+        the provisional one and `title_auto` (automatic title on the
+        first send, auto_title.py)."""
         terms = data.get("terms")
         if terms is not None and not isinstance(terms, list):
             raise InvalidRequest(400, ErrorCode.INVALID_TERMS, "invalid terms")
         # Unknown profile: ChatError from store.create (400).
         profile = data.get("profile")
         title = str(data.get("title") or "").strip()
-        auto = not title and mode == "api"
+        auto = not title
         chat = self.app.store.create(
             NEW_CHAT_TITLE if auto else title,
             str(data.get("goal") or ""),
-            mode,
             [str(t) for t in (terms or [])],
             None if profile is None else str(profile),
         )
@@ -594,10 +582,7 @@ class RequestHandler(BaseHTTPRequestHandler):
         return chat
 
     def _create_chat(self, data: dict) -> None:
-        mode = str(data.get("mode") or "api")
-        if mode not in ("folder", "api"):
-            raise InvalidRequest(400, ErrorCode.INVALID_CHAT_MODE, "invalid chat mode")
-        chat = self._new_chat(data, mode)
+        chat = self._new_chat(data)
         self.app.store.save(chat)
         self._json(200, chat_view(chat, self.app.config))
 
@@ -610,7 +595,7 @@ class RequestHandler(BaseHTTPRequestHandler):
         data = dict(data)
         data.pop("title", None)
         data.pop("goal", None)
-        chat = self._new_chat(data, "api")
+        chat = self._new_chat(data)
         if action == "preview":
             return self._preview(chat, data)
         with self.app.lock(chat.id):
@@ -629,7 +614,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             with self.app.lock(chat_id):
                 return self._edit(self.app.store.load(chat_id), data)
         if action in ("send", "rebuild", "resolve-new"):
-            # An api send takes a while: it is serialized per chat and
+            # A send takes a while: it is serialized per chat and
             # reloaded inside. Naming a NEW_ changes the map: it also waits
             # for the send in progress so that its save does not overwrite it.
             with self.app.lock(chat_id):
@@ -642,8 +627,6 @@ class RequestHandler(BaseHTTPRequestHandler):
         self._require_active(chat, action)
         if action == "preview":
             return self._preview(chat, data)
-        if action == "collect":
-            return self._collect(chat)
         if action in ("archive", "unarchive"):
             return self._archive(chat, action == "archive")
         return self._not_found()
@@ -680,27 +663,17 @@ class RequestHandler(BaseHTTPRequestHandler):
         )
 
     def _preview(self, chat, data: dict) -> None:
-        if chat.mode == "api":
-            result = preview_turn_api(
-                chat,
-                str(data.get("message") or ""),
-                self._fragments(data),
-                Options(),
-                rebuild=bool(data.get("rebuild")),
-            )
-            return self._json(200, api_preview_view(result))
-        result = preview_turn(
+        result = preview_turn_api(
             chat,
             str(data.get("message") or ""),
             self._fragments(data),
             Options(),
-            self.app.workspace_root,
-            config=self.app.config,
+            rebuild=bool(data.get("rebuild")),
         )
-        self._json(200, preview_view(result))
+        self._json(200, api_preview_view(result))
 
     def _send_api(self, chat, data: dict, action: str, on_progress=None):
-        """Api send; on the first send of a chat with a pending automatic
+        """Send; on the first send of a chat with a pending automatic
         title, it also requests the title in parallel (auto_title.py)."""
         title = None
         if action == "send" and chat.title_auto and not chat.turns:
@@ -737,7 +710,7 @@ class RequestHandler(BaseHTTPRequestHandler):
         return "stream=1" in (urlparse(self.path).query or "").split("&")
 
     def _send_live(self, chat, data: dict, action: str) -> None:
-        """Live api send (application/x-ndjson, one JSON per line):
+        """Live send (application/x-ndjson, one JSON per line):
         reasoning and text events ({"append"} or {"full"}, already
         restored) while the model answers, and at the end done with the
         same JSON that /send returns (result) or error. An error before
@@ -762,32 +735,9 @@ class RequestHandler(BaseHTTPRequestHandler):
         stream.write({"event": "done", "result": _send_view(chat, result)})
 
     def _send(self, chat, data: dict, action: str = "send") -> None:
-        if chat.mode == "api":
-            if self._wants_live():
-                return self._send_live(chat, data, action)
-            return self._json(200, _send_view(chat, self._send_api(chat, data, action)))
-        if action == "rebuild":
-            return self._error(
-                400, ErrorCode.REBUILD_API_ONLY, "rebuild context only works in api chats")
-        result = send_turn(
-            chat,
-            str(data.get("message") or ""),
-            self._fragments(data),
-            Options(),
-            self.app.workspace_root,
-            force=bool(data.get("force")),
-            resolutions=data.get("resolutions") or None,
-            config=self.app.config,
-            store=self.app.store,
-        )
-        self._json(200, send_result_view(result))
-
-    def _collect(self, chat) -> None:
-        if chat.mode != "folder":
-            return self._error(
-                400, ErrorCode.COLLECT_FOLDER_ONLY, "collect only works in folder mode")
-        result = collect_changes(chat, self.app.config, self.app.store)
-        self._json(200, collect_view(result))
+        if self._wants_live():
+            return self._send_live(chat, data, action)
+        self._json(200, _send_view(chat, self._send_api(chat, data, action)))
 
     def _resolve_new(self, chat, data: dict) -> None:
         """Without real_name: ignore the NEW_ (resolved_new). With real_name:
@@ -846,8 +796,8 @@ class RequestHandler(BaseHTTPRequestHandler):
         chat_id, action = self._parts(path)
         if action is not None:
             return self._not_found()
-        warnings = self.app.store.delete(chat_id)
-        self._json(200, {"ok": True, "warnings": warnings})
+        self.app.store.delete(chat_id)
+        self._json(200, {"ok": True})
 
 
 def _same(received: str, expected: str) -> bool:
@@ -858,7 +808,7 @@ def _same(received: str, expected: str) -> bool:
 
 
 def _send_view(chat, result) -> dict:
-    """Result of an api send with the chat id if it went well (a freshly
+    """Result of a send with the chat id if it went well (a freshly
     created draft needs it to open)."""
     view = api_result_view(result)
     view["chat_id"] = chat.id if result.ok else None
@@ -870,8 +820,8 @@ def launch_server(port=None, open_browser: bool = False) -> int:
 
     Runs check_paths and the chat maintenance (archive and delete; while
     it runs, it repeats when listing chats, at most once an hour); prints
-    only the launch URL (with its per-start secret) and the workspace_root
-    path. Returns 1 on invalid configuration or busy port.
+    only the launch URL (with its per-start secret). Returns 1 on invalid
+    configuration or busy port.
     """
     home = default_home()
     config = load_config(home)
@@ -880,14 +830,11 @@ def launch_server(port=None, open_browser: bool = False) -> int:
             port = int(config.get("port"))
         except (TypeError, ValueError):
             port = DEFAULT_PORT
-    workspace_root = str(config.get("workspace_root") or default_workspace_root())
     try:
-        warnings = check_paths(home, workspace_root, config.get("ai_root"))
+        check_paths(home, config.get("ai_root"))
     except ChatError as error:
-        print("folder error: %s" % error)
+        print("CODEVEIL_HOME error: %s" % error)
         return 1
-    for warning in warnings:
-        print(warning)
     store = ChatStore(home)
     archive, delete = maintenance_days(config)
     try:
@@ -903,7 +850,6 @@ def launch_server(port=None, open_browser: bool = False) -> int:
     url = server.launch_url()
     print("Open this URL in your browser (valid until the server stops):")
     print(url)
-    print("workspace_root: %s" % server.app.config.get("workspace_root"))
     if open_browser:
         import webbrowser
 

@@ -28,7 +28,7 @@ from test_api_server import INPUT_DOC, BaseServerApi  # noqa: E402
 from codeveil import provider as prov  # noqa: E402
 from codeveil.api import send_turn_api  # noqa: E402
 from codeveil.errors import ErrorCode  # noqa: E402
-from codeveil.folder_mode import Fragment  # noqa: E402
+from codeveil.turns import Fragment  # noqa: E402
 from codeveil.live import LiveStream, safe_prefix  # noqa: E402
 from codeveil.provider_stream import (  # noqa: E402
     SSEReader, close_result, state_for, call_live,
@@ -329,7 +329,6 @@ class BaseLiveServer(BaseServerApi):
         self.fake = fake
         self.addCleanup(fake.close)
         config = live_config(fake, display)
-        config["workspace_root"] = self.workspace
         self.server.app.config = config
 
     def chat(self):

@@ -1,7 +1,7 @@
 """Direct API mode in chats (simplified version).
 
 The tool builds the obfuscated conversation and sends it itself to the
-configured model (provider.py). It does not touch the work folder.
+configured model (provider.py).
 
 Conversation: a fixed system message (templates/system_api.md) and the
 previous turns of the chat as user/assistant messages. The human
@@ -13,8 +13,7 @@ With summary=True the rebuild first asks the model for a summary of what
 was discussed (templates/summary_api.md) and includes it in the rebuilt
 message; it is kept in meta["summary"] of the rebuild turn.
 
-Same safety net as in folder mode: round trip per fragment (it cannot
-be forced) and leak scan over all the human text that goes out (without
+Safety net: round trip per fragment (it cannot be forced) and leak scan over all the human text that goes out (without
 force it is not sent). The response is stored obfuscated; it is
 restored when served (response.py).
 """
@@ -28,11 +27,12 @@ import re
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
-from .folder_mode import (
+from .turns import (
     _build_allowlist,
     _commit,
     _file_alias,
     _next_block_id,
+    _require_writable,
     _scan_written_text,
     _validate_send,
 )
@@ -40,8 +40,6 @@ from . import languages
 from .languages import profiles
 from .errors import LEAKS_ERROR, ErrorCode, error_payload
 from .chats import (
-    archived_error,
-    STATUS_ACTIVE,
     BlockRecord,
     ChatError,
     Turn,
@@ -275,8 +273,7 @@ def render_conversation(system: str, messages: list) -> str:
 def _validate(chat, message, fragments, rebuild) -> str:
     """Send validation; a rebuild can go without a message or snippets."""
     if rebuild and not (message or "").strip() and not fragments:
-        if chat.status != STATUS_ACTIVE:
-            raise archived_error()
+        _require_writable(chat)
         return ""
     return _validate_send(chat, message, fragments)
 
@@ -411,7 +408,7 @@ def send_turn_api(chat, message, fragments, options, config, home,
 
     With leaks and force=False it does not send. Round-trip failure:
     ChatError. Provider error: ok=False with a generic message; the chat
-    does not change. Never writes to workspace_root.
+    does not change.
 
     rebuild with summary=True: first asks for the summary of what was
     discussed (same system, current history and summary instruction); if

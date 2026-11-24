@@ -74,7 +74,7 @@ def validate(chat, new: str, real: str, allowlist=None) -> str:
         raise ChatError(
             ErrorCode.REAL_NAME_HAS_TERM, "the real name contains a sensitive term")
     if allowlist is None:
-        from .folder_mode import _build_allowlist
+        from .turns import _build_allowlist
 
         allowlist = _build_allowlist(chat, Options())
     category = allowlist.category_of(real)

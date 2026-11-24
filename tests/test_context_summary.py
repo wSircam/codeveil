@@ -22,7 +22,7 @@ from test_api_server import BaseServerApi, INPUT_DOC  # noqa: E402
 from codeveil import api  # noqa: E402
 from codeveil.api import SUMMARY_TITLE, preview_turn_api, send_turn_api  # noqa: E402
 from codeveil.errors import ErrorCode  # noqa: E402
-from codeveil.folder_mode import Fragment  # noqa: E402
+from codeveil.turns import Fragment  # noqa: E402
 from codeveil.template import load_api_summary  # noqa: E402
 from codeveil.views import chat_view, chat_tokens  # noqa: E402
 

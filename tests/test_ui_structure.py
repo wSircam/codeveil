@@ -66,8 +66,8 @@ class TestTopBar(unittest.TestCase):
         chats = read_web("chats.js")
         items = function_body(chats, "chatMenuItems")
         self.assertIn("chatOptions(chat)", items)
-        self.assertIn('"chat.copyPath"', items)
-        self.assertIn('"chat.copyStarter"', items)
+        self.assertNotIn("copyPath", items)
+        self.assertNotIn("copyStarter", items)
         self.assertIn('$("btn-chat-menu").disabled = draft', function_body(chats, "paintHeader"))
         self.assertIn("buildChatMenu()", read_web("app.js"))
         self.assertIn("buildChatMenu()", function_body(read_web("app.js"), "relabelPage"))
@@ -94,7 +94,7 @@ class TestSideMenu(unittest.TestCase):
         menu = between('id="side-menu"', "</aside>")
         foot = menu[menu.index('class="menu-foot"'):]
         self.assertIn('id="btn-settings"', foot)
-        self.assertIn('id="workspace-folder"', foot)
+        self.assertNotIn('id="workspace-folder"', HTML)
         # After both views: visible from the list and from the context.
         self.assertGreater(menu.index('class="menu-foot"'), menu.index('id="context-view"'))
 

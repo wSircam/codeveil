@@ -194,7 +194,7 @@ def mention(numbers: list) -> str:
 
 
 def new_in_responses(chat, base=None) -> dict:
-    """Pending NEW_ names of an api chat: name -> [where it appears].
+    """Pending NEW_ names of a chat: name -> [where it appears].
 
     base: those of the human blocks (new_names_pending), already with
     real file names. An AI block with a name adds its file (alias

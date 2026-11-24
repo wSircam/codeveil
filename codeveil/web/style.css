@@ -38,7 +38,7 @@
 
 * { box-sizing: border-box; }
 
-/* hidden wins over the display of the classes (for example .path-row). */
+/* hidden wins over the display of the classes (for example .menu-section). */
 [hidden] { display: none !important; }
 
 html, body { height: 100%; }
@@ -447,15 +447,6 @@ textarea[readonly] { min-height: 80px; }
   border-top: 1px solid var(--border);
 }
 
-.workspace-folder {
-  font-size: 0.7rem;
-  color: var(--subtle);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.workspace-folder:empty { display: none; }
-
 .settings-button {
   display: flex;
   align-items: center;
@@ -676,10 +667,6 @@ summary:hover { color: var(--text); }
 .tokens-line { display: flex; justify-content: space-between; gap: 8px; margin: 2px 0; }
 
 .goal { margin: 0 0 4px; }
-
-.path-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-
-#chat-path { min-width: 0; font-size: 0.75rem; color: var(--subtle); word-break: break-all; }
 
 /* Grows with its content and does not shrink: the center column scrolls
    (with flex: 1 it shrank and long turns covered the compose zone). */
@@ -1069,15 +1056,6 @@ button.fragment-button:hover:not(:disabled) .fragment-name { text-decoration: un
 .diff-added { background: var(--diff-added); }
 .diff-removed { background: var(--diff-removed); }
 .diff-skip { color: var(--subtle); font-style: italic; }
-
-.conflict-row {
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 8px;
-  margin-bottom: 8px;
-}
-
-.conflicts { border-color: var(--error); }
 
 /* ------------------------------------------------------------------ */
 /* Dialogs                                                             */
@@ -1480,7 +1458,6 @@ button.fragment-button:hover:not(:disabled) .fragment-name { text-decoration: un
   .preview-panel:not([hidden]) { animation: appear var(--muted) ease-out; }
   .turn-new { animation: appear 240ms var(--ease) both; }
   .turn-new + .turn-new { animation-delay: 60ms; }
-  #conflicts-panel:not([hidden]) { animation: appear var(--muted) ease-out; }
 
   /* Automatic title (title.js): cursor while typing. */
   .typing::after {

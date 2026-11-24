@@ -3,7 +3,7 @@
 Validates and saves in CODEVEIL_HOME/config.json ONLY the keys the page
 can change (providers, default_model, timeout, chat_archive_after_days,
 chat_delete_after_archived_days) and the personal lists terms.txt and
-user.txt. Everything else in config.json (workspace_root, ai_root, port,
+user.txt. Everything else in config.json (ai_root, port,
 view_access, unknown keys) is kept as is: the page cannot move folders
 or change the port. The page API uses the same key names as config.json.
 Writes are atomic, with 0o600 permissions when the system allows it.

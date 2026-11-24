@@ -33,15 +33,12 @@ class ErrorCode:
     INVALID_TERMS = "invalid_terms"
     INVALID_FRAGMENT = "invalid_fragment"
     INVALID_NAME = "invalid_name"
-    REBUILD_API_ONLY = "rebuild_api_only"
-    COLLECT_FOLDER_ONLY = "collect_folder_only"
     # Chats
     INVALID_CHAT_ID = "invalid_chat_id"
     CHAT_NOT_FOUND = "chat_not_found"
     CHAT_CORRUPT = "chat_corrupt"
     CHAT_CORRUPT_JSON = "chat_corrupt_json"
     CHAT_CORRUPT_MAP = "chat_corrupt_map"
-    INVALID_CHAT_MODE = "invalid_chat_mode"
     INVALID_CHAT_PROFILE = "invalid_chat_profile"
     CHAT_ARCHIVED = "chat_archived"
     BLOCK_NOT_FOUND = "block_not_found"
@@ -49,8 +46,6 @@ class ErrorCode:
     EMPTY_SEND = "empty_send"
     NAME_EMPTY = "name_empty"
     NAME_HAS_SEPARATORS = "name_has_separators"
-    NAME_RESERVED = "name_reserved"
-    INVALID_CLI_FILENAME = "invalid_cli_filename"
     UNSUPPORTED_EXTENSION = "unsupported_extension"
     EXTENSION_NOT_IN_PROFILE = "extension_not_in_profile"
     INVALID_FRAGMENT_MODE = "invalid_fragment_mode"
@@ -58,7 +53,6 @@ class ErrorCode:
     BLOCK_TO_UPDATE_MISSING = "block_to_update_missing"
     ROUNDTRIP_FAILED = "roundtrip_failed"
     LEAKS_DETECTED = "leaks_detected"
-    EDIT_CONFLICT = "edit_conflict"
     SUMMARY_FAILED = "summary_failed"
     # Naming NEW_ names
     INVALID_NEW_NAME = "invalid_new_name"
@@ -71,9 +65,7 @@ class ErrorCode:
     REAL_NAME_HAS_TERM = "real_name_has_term"
     REAL_NAME_RESERVED_WORD = "real_name_reserved_word"
     REAL_NAME_PUBLIC = "real_name_public"
-    # Folder layout
-    PATHS_NESTED = "paths_nested"
-    PATHS_WORKSPACE_IS_HOME = "paths_workspace_is_home"
+    # Location of CODEVEIL_HOME
     PATHS_HOME_IS_ROOT = "paths_home_is_root"
     PATHS_HOME_INSIDE_AI_ROOT = "paths_home_inside_ai_root"
     PATHS_INSIDE_GIT_REPO = "paths_inside_git_repo"
@@ -171,7 +163,5 @@ def provider_error_payload(status, message: str) -> dict:
     return {"code": ErrorCode.PROVIDER_ERROR, "status": status, "message": message}
 
 
-EDIT_CONFLICT_ERROR = error_payload(
-    ErrorCode.EDIT_CONFLICT, "edit conflict: choose your version or the AI one")
 LEAKS_ERROR = error_payload(
     ErrorCode.LEAKS_DETECTED, "leaks detected: check the report")

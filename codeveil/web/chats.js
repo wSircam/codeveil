@@ -7,16 +7,8 @@
 
 async function loadConfig() {
   state.config = await api("GET", "/api/config");
-  paintWorkspaceFolder();
   fillModelSelector();
   fillProfileSelector();
-}
-
-/* Work folder: global information, at the bottom of the side menu. */
-function paintWorkspaceFolder() {
-  var text = state.config ? t("topbar.workspace", { path: state.config.workspace_root || "" }) : "";
-  $("workspace-folder").textContent = text;
-  $("workspace-folder").title = text;
 }
 
 function fillModelSelector() {
@@ -118,7 +110,7 @@ function chatItem(summary) {
   button.appendChild(el("span", displayTitle(summary), "chat-title-text"));
   var sub = el("span", "", "chat-sub");
   sub.appendChild(profileBadge(summary.profile, true));
-  sub.appendChild(document.createTextNode(" " + modeText(summary)));
+  sub.appendChild(document.createTextNode(" " + statusText(summary)));
   button.appendChild(sub);
   button.addEventListener("click", function () {
     enterChat(summary.id).catch(function (error) { $("send-error").textContent = error.message; });
@@ -168,12 +160,11 @@ function withErrorNotice(action) {
   };
 }
 
-function modeText(summary) {
-  var mode = t("chat.mode." + summary.mode);
+function statusText(summary) {
   if (isArchived(summary)) {
-    return t("chatList.archivedLine", { mode: mode, date: summary.archived_at || "" });
+    return t("chatList.archivedLine", { date: summary.archived_at || "" });
   }
-  return mode + " - " + t("chat.status." + summary.status) + " - " + summary.updated;
+  return t("chat.status." + summary.status) + " - " + summary.updated;
 }
 
 async function simpleAction(id, action) {
@@ -189,8 +180,7 @@ var chatToDelete = null;
 function askDeleteChat(summary) {
   chatToDelete = summary.id;
   var name = summary.title || t("chat.untitled");
-  $("delete-text").textContent = summary.mode === "folder" ?
-    t("deleteDialog.textFolder", { name: name }) : t("deleteDialog.text", { name: name });
+  $("delete-text").textContent = t("deleteDialog.text", { name: name });
   $("dialog-delete").showModal();
 }
 
@@ -262,13 +252,11 @@ async function openChat(id) {
 
 /* Top bar: title (a click edits it in place, title.js), fixed profile badge in a
    created chat and the chat menu. Details card under the bar: profile
-   selector only in the draft (it becomes fixed on the first send), the
-   goal and, in old folder mode chats, the path and starter message;
-   without any of them the card is hidden. */
+   selector only in the draft (it becomes fixed on the first send) and
+   the goal; without either of them the card is hidden. */
 function paintHeader(chat) {
   var draft = !!chat.draft;
-  var folder = chat.mode === "folder";
-  $("chat-header").hidden = !(draft || chat.goal || folder);
+  $("chat-header").hidden = !(draft || chat.goal);
   $("chat-title").textContent = displayTitle(chat);
   paintTitleButton(chat);
   $("btn-chat-menu").disabled = draft;
@@ -290,12 +278,6 @@ function paintChat() {
   paintHeader(chat);
   updateTokens();
   showReadOnly(chat);
-  // Path and starter message only exist in old folder mode chats.
-  var folder = chat.mode === "folder";
-  $("chat-folder").hidden = !folder;
-  $("chat-starter-text").hidden = !folder;
-  $("chat-path").textContent = chat.workspace_path || "";
-  $("chat-starter-text").textContent = chat.starter_message || "";
   updateButtons();
   renderTimeline();
   renderPanel();
@@ -423,7 +405,6 @@ function draftChat(config) {
     title: "New chat",
     title_auto: true,
     goal: "",
-    mode: "api",
     profile: config.default_profile || "android",
     status: "active",
     terms: (config.terms_txt || []).slice(),
@@ -478,7 +459,7 @@ function updateButtons() {
   var active = (!chat || !isArchived(chat)) && !state.sending;
   $("btn-review").disabled = !active;
   $("btn-send-direct").disabled = !active;
-  $("btn-rebuild").disabled = !(active && chat && chat.mode === "api" && chat.turns.length > 0);
+  $("btn-rebuild").disabled = !(active && chat && chat.turns.length > 0);
   if (startupBlocked()) {
     $("btn-review").disabled = true;
     $("btn-send-direct").disabled = true;
@@ -498,20 +479,11 @@ function syncSendMenu() {
 /* ------------------------------------------------------------------ */
 
 /* Same actions as the "..." of the list (edit, archive or unarchive,
-   delete) plus copying the path and starter message of old folder mode
-   chats. The draft has none (the trigger is disabled). */
+   delete). The draft has none (the trigger is disabled). */
 function chatMenuItems() {
   var chat = state.chat;
   if (!chat || chat.draft) { return []; }
-  var options = chatOptions(chat);
-  var folder = chat.mode === "folder";
-  var copy = function (text) {
-    return function () { copyWithNotice($("btn-chat-menu"), text || ""); };
-  };
-  options.splice(options.length - 1, 0,
-    { labelKey: "chat.copyPath", hidden: !folder, handler: copy(chat.workspace_path) },
-    { labelKey: "chat.copyStarter", hidden: !folder, handler: copy(chat.starter_message) });
-  return options;
+  return chatOptions(chat);
 }
 
 /* Built once and again when the language changes (its labels are set

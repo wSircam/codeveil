@@ -13,7 +13,6 @@ DEFAULT_PORT = 8765
 DEFAULT_ARCHIVE_DAYS = 7
 DEFAULT_DELETE_DAYS = 30
 MAX_DAYS = 3650
-DEFAULT_WORKSPACE_NAME = "CodeveilWorkspace"
 DEFAULT_API_TIMEOUT = 120
 
 
@@ -23,11 +22,6 @@ def default_home() -> Path:
     if env_home:
         return Path(env_home).expanduser()
     return Path.home() / ".codeveil"
-
-
-def default_workspace_root() -> Path:
-    """Returns the default work folder (outside CODEVEIL_HOME)."""
-    return Path.home() / DEFAULT_WORKSPACE_NAME
 
 
 # Reasoning per model (keys reasoning_display and reasoning_effort).
@@ -95,17 +89,13 @@ def load_config(home: Path | None = None) -> Dict[str, Any]:
     """
     base: Dict[str, Any] = {
         "teams": [],
-        "workspace_root": str(default_workspace_root()),
         "ai_root": None,
-        "cli_instructions_filename": None,
-        "ignore_files": [],
         "chat_archive_after_days": DEFAULT_ARCHIVE_DAYS,
         "chat_delete_after_archived_days": DEFAULT_DELETE_DAYS,
-        "default_mode": "folder",
         "port": DEFAULT_PORT,
         "providers": [],
         "default_model": None,
-        # Seconds to wait per model call (api mode).
+        # Seconds to wait per model call.
         "timeout": DEFAULT_API_TIMEOUT,
         # Active view-access plugins (list of names, for example
         # ["view_binding"]); None: all the registered ones.

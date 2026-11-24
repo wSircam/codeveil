@@ -46,7 +46,7 @@ class TestDraft(BaseServerApi):
         chat_id = data["chat_id"]
         self.assertEqual(self.chats_on_disk(), [chat_id + ".json"])
         chat = self.get("/api/chats/" + chat_id)
-        self.assertEqual((chat["profile"], chat["mode"], chat["status"]), ("android", "api", "active"))
+        self.assertEqual((chat["profile"], chat["status"]), ("android", "active"))
         self.assertEqual([t["role"] for t in chat["turns"]], ["message", "response"])
         self.assertEqual(chat["goal"], "")
         # A second send goes to the created chat, not to another draft.

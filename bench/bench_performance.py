@@ -61,10 +61,10 @@ def _measure_api(corpus) -> float:
 
     from codeveil.api import preview_turn_api
     from codeveil.chats import ChatStore
-    from codeveil.folder_mode import Fragment
+    from codeveil.turns import Fragment
 
     with tempfile.TemporaryDirectory() as home:
-        chat = ChatStore(home).create("bench", "review findPet", "api", [])
+        chat = ChatStore(home).create("bench", "review findPet", [])
         fragments = [Fragment(name, code) for name, code in corpus]
         result, seconds = _timed(
             lambda: preview_turn_api(chat, "review findPet", fragments)

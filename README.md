@@ -42,7 +42,7 @@ model, and the alias map stays local.
 - **Leak report:** flags anything that might still reveal the original code.
 - **Local web UI:** a chat-style page served on `127.0.0.1`, with file
   attachments and saved chats.
-- **API mode:** talks to any OpenAI-compatible provider (including local ones
+- **Model providers:** talks to any OpenAI-compatible provider (including local ones
   such as Ollama). API keys never go in the config file.
 - **Zero dependencies:** Python standard library only.
 
@@ -65,7 +65,7 @@ the server stops with an error instead of sharing it; pick another one with
 
 ## Configuration
 
-API mode reads `config.json` from `CODEVEIL_HOME` (default `~/.codeveil`).
+codeveil reads `config.json` from `CODEVEIL_HOME` (default `~/.codeveil`).
 It needs at least one provider, and the provider's API key in
 `CODEVEIL_HOME/api_key_<name>.txt` or in the `CODEVEIL_API_KEY_<NAME>`
 environment variable.
@@ -89,8 +89,7 @@ unarchive them from the chat's "..." menu) and archived chats are deleted after
 `chat_delete_after_archived_days` days.
 
 Other keys: `timeout` (seconds, default 120), `port` (default 8765),
-`workspace_root`, `ai_root`, `teams`, `view_access`,
-`cli_instructions_filename`, `ignore_files`.
+`ai_root`, `teams`, `view_access`.
 
 ## Translating the UI
 

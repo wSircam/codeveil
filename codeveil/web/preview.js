@@ -1,6 +1,6 @@
 "use strict";
 
-/* Preview, send, conflicts and collect. */
+/* Preview and send. */
 
 function fragmentsPayload() {
   return state.fragments.map(function (frag) {
@@ -72,14 +72,12 @@ async function review() {
   } else {
     $("preview-error").textContent = errorMessage(data.error);
   }
-  if ((data.conflicts || []).length) {
-    $("preview-error").textContent = t("preview.conflicts");
-  }
 }
 
 /* Segments of the final text: header (system, always the same), previous
-   messages and new message (the last one). Without a message list (folder
-   mode) everything is the new message. Pure: [{key, title, text, open}]. */
+   messages and new message (the last one). Without a message list (a
+   blocking error) everything is the new message. Pure: [{key, title,
+   text, open}]. */
 function previewSegments(data) {
   var messages = data.messages || [];
   if (!messages.length) {
@@ -169,7 +167,7 @@ async function sendDirect() {
     message: $("message").value,
     fragments: fragmentsPayload()
   };
-  await send(false, null);
+  await send(false);
 }
 
 /* Buttons disabled while waiting ("sending..." goes in the provisional
@@ -187,9 +185,9 @@ function markSending(active) {
   }
 }
 
-/* In an api chat without configured providers nothing can be sent. */
+/* Without configured providers nothing can be sent. */
 function missingModels() {
-  if (state.chat && state.chat.mode === "api" && !hasModels()) {
+  if (state.chat && !hasModels()) {
     hidePreview();
     $("send-error").textContent = t("send.noModels");
     return true;
@@ -199,7 +197,7 @@ function missingModels() {
 
 /* Sends (or rebuilds) with state.lastSend. The message appears in the
    timeline right away; if it fails, the bubble offers to retry. */
-async function send(force, resolutions, action) {
+async function send(force, action) {
   if (!state.lastSend || state.sending || missingModels()) { return; }
   action = action || "send";
   var sentChat = state.chat;
@@ -209,7 +207,6 @@ async function send(force, resolutions, action) {
     message: state.lastSend.message,
     fragments: state.lastSend.fragments,
     force: !!force,
-    resolutions: resolutions || null,
     provider: chosen.provider,
     model: chosen.model
   };
@@ -228,7 +225,7 @@ async function send(force, resolutions, action) {
   try {
     data = live ? await apiLive(path, body, liveEvent) : await api("POST", path, body);
   } catch (error) {
-    reportFailure(error.message, force, resolutions, action);
+    reportFailure(error.message, force, action);
     return;
   } finally {
     markSending(false);
@@ -237,18 +234,13 @@ async function send(force, resolutions, action) {
     // Already sent: the server keeps the review in the turn.
     delete state.reviews[chatId];
     state.lastSend = null;
-    $("conflicts-panel").hidden = true;
     renderFragments();
     await openAfterSend(sentChat, data);
     return;
   }
   state.reviews[chatId] = data.report;
   renderPanel();
-  if ((data.conflicts || []).length) {
-    removePending();
-    restoreSend();
-    showConflicts(data.conflicts);
-  } else if (action === "rebuild" && (data.report.errors || []).length) {
+  if (action === "rebuild" && (data.report.errors || []).length) {
     removePending();
     restoreSend();
     openRebuildDialog(data);
@@ -260,7 +252,7 @@ async function send(force, resolutions, action) {
       $("send-error").textContent = leaks;
     }
   } else {
-    reportFailure(errorMessage(data.error) || t("send.notSent"), force, resolutions, action);
+    reportFailure(errorMessage(data.error) || t("send.notSent"), force, action);
   }
 }
 
@@ -284,8 +276,8 @@ async function openAfterSend(sentChat, data) {
 }
 
 /* Send error in the bubble (or below if the bubble is gone). */
-function reportFailure(message, force, resolutions, action) {
-  var retry = function () { send(force, resolutions, action); };
+function reportFailure(message, force, action) {
+  var retry = function () { send(force, action); };
   if (!failPending(message, retry, restoreSend)) {
     restoreSend();
     $("send-error").textContent = message;
@@ -312,7 +304,7 @@ function clearComposeBox() {
 }
 
 /* Returns the message and the snippets of a send that did not go out
-   (error, leaks, conflicts) to the box: nothing is lost. */
+   (error, leaks) to the box: nothing is lost. */
 function restoreSend() {
   var sent = state.lastSend;
   if (!sent) { return; }
@@ -326,42 +318,4 @@ function restoreSend() {
 
 function hidePreview() {
   $("preview-panel").hidden = true;
-}
-
-function showConflicts(conflicts) {
-  var panel = $("conflicts-panel");
-  panel.hidden = false;
-  panel.textContent = "";
-  panel.appendChild(el("h3", t("conflicts.title")));
-  panel.appendChild(el("p", t("conflicts.intro")));
-  var decisions = {};
-  conflicts.forEach(function (conflict) {
-    var row = el("div", "", "conflict-row");
-    var name = conflict.filename_real + (conflict.label ? " [" + conflict.label + "]" : "");
-    row.appendChild(el("p", name));
-    var selector = document.createElement("select");
-    var mine = document.createElement("option");
-    mine.value = "human";
-    mine.textContent = t("conflicts.mine");
-    var ai = document.createElement("option");
-    ai.value = "ai";
-    ai.textContent = t("conflicts.ai");
-    selector.appendChild(mine);
-    selector.appendChild(ai);
-    selector.value = "human";
-    decisions[conflict.block_id] = selector;
-    row.appendChild(selector);
-    panel.appendChild(row);
-  });
-  var apply = el("button", t("conflicts.apply"));
-  apply.type = "button";
-  apply.className = "primary";
-  apply.addEventListener("click", async function () {
-    var resolutions = {};
-    Object.keys(decisions).forEach(function (id) {
-      resolutions[id] = decisions[id].value;
-    });
-    await send(false, resolutions);
-  });
-  panel.appendChild(apply);
 }

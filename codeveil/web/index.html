@@ -71,7 +71,6 @@
     </section>
     <!-- Global options (they affect every chat), pinned at the bottom. -->
     <div class="menu-foot">
-      <span id="workspace-folder" class="workspace-folder"></span>
       <button id="btn-settings" type="button" class="settings-button full-width" aria-haspopup="dialog"
         data-i18n-title="topbar.settingsTitle">
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
@@ -85,8 +84,7 @@
   </aside>
 
   <main class="zone zone-center" data-i18n-aria-label="compose.conversationLabel">
-    <!-- Chat details under the top bar: draft profile, goal and, in old
-         folder mode chats, the work folder and the starter message. -->
+    <!-- Chat details under the top bar: draft profile and goal. -->
     <div id="chat-header" class="chat-header card" hidden>
       <span id="draft-profile-box" class="draft-profile" hidden>
         <label for="draft-profile" data-i18n="profile.label"></label>
@@ -94,14 +92,9 @@
       </span>
       <p id="draft-profile-note" class="note" data-i18n="profile.draftNote" hidden></p>
       <p id="chat-goal" class="goal"></p>
-      <p id="chat-folder" class="path-row">
-        <span id="chat-path" class="mono"></span>
-      </p>
-      <p id="chat-starter-text" class="note"></p>
     </div>
 
     <div id="timeline" class="timeline"></div>
-    <div id="conflicts-panel" class="card conflicts" hidden></div>
 
     <section id="compose-zone" class="compose-zone">
       <div id="archived-notice" class="archived-notice" role="status" hidden>

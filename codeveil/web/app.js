@@ -48,7 +48,7 @@ function init() {
     sendDirect().catch(function (error) { $("send-error").textContent = error.message; });
   });
   $("btn-send").addEventListener("click", function () {
-    send($("risk-checkbox").checked, null);
+    send($("risk-checkbox").checked);
   });
   $("btn-rebuild").addEventListener("click", function () {
     rebuild().catch(function (error) { $("send-error").textContent = error.message; });
@@ -92,7 +92,6 @@ function relabelPage() {
   buildAttachMenu();
   buildChatMenu();
   if (state.config) {
-    paintWorkspaceFolder();
     var previous = $("model-selector").value;
     fillModelSelector();
     if (previous && Array.prototype.some.call($("model-selector").options, function (o) {

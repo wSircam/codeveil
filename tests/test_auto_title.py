@@ -25,7 +25,7 @@ from test_api_server import INPUT_DOC, BaseServerApi  # noqa: E402
 from codeveil import auto_title as title_module  # noqa: E402
 from codeveil.api import send_turn_api  # noqa: E402
 from codeveil.errors import ErrorCode  # noqa: E402
-from codeveil.folder_mode import Fragment  # noqa: E402
+from codeveil.turns import Fragment  # noqa: E402
 from codeveil.auto_title import MAX_TITLE, AutoTitle, clean_title  # noqa: E402
 from codeveil.views import chat_view  # noqa: E402
 

@@ -13,7 +13,6 @@ from datetime import datetime, timedelta, timezone
 
 from codeveil.chats import (
     ARCHIVED_MESSAGE,
-    MARKER_NAME,
     TIME_FORMAT,
     Chat,
     ChatStore,
@@ -86,7 +85,7 @@ class BaseStore(unittest.TestCase):
             json.dump(data, handle)
 
     def new(self, **fields):
-        chat = self.store.create("t", "g", "api", [])
+        chat = self.store.create("t", "g", [])
         self.store.save(chat)
         if fields:
             self.set_dates(chat.id, **fields)
@@ -137,16 +136,6 @@ class TestMaintenance(BaseStore):
         self.set_dates(chat_id, archived_at=ago(2))
         self.assertEqual(self.store.maintain(2, 1, now=NOW)["deleted"], [chat_id])
 
-    def test_deletion_respects_the_folder_marker(self):
-        folder = os.path.join(self._tmp.name, "work", "x")
-        os.makedirs(folder)
-        with open(os.path.join(folder, MARKER_NAME), "w", encoding="utf-8") as handle:
-            handle.write("other-id")
-        chat_id = self.new(status="archived", archived_at=ago(31), workspace_path=folder)
-        self.assertEqual(self.store.maintain(7, 30, now=NOW)["deleted"], [chat_id])
-        self.assertFalse(os.path.exists(self.path(chat_id)))
-        self.assertTrue(os.path.isdir(folder))
-
     def test_tolerates_broken_chats_and_invalid_dates(self):
         os.makedirs(os.path.join(self.home, "chats"), exist_ok=True)
         with open(self.path("20260101-000000-abcd"), "w", encoding="utf-8") as handle:
@@ -184,7 +173,7 @@ class TestArchiveServer(ServerBase):
         return json.loads(data)
 
     def test_archive_and_unarchive(self):
-        chat = self.create_chat(mode="api")
+        chat = self.create_chat()
         self.set_dates(chat["id"], updated="2026-01-01T00:00:00")
         data = self.action(chat["id"], "archive")
         self.assertEqual(data["status"], "archived")
@@ -203,24 +192,22 @@ class TestArchiveServer(ServerBase):
         self.assertEqual(self.read_chat(chat["id"])["status"], "active")
 
     def test_old_aliases_do_not_exist(self):
-        chat = self.create_chat(mode="api")
+        chat = self.create_chat()
         for action in ("cerrar", "reabrir", "archivar", "desarchivar"):
             data = self.action(chat["id"], action, expected=404)
             self.assertEqual(data["error"]["code"], ErrorCode.ROUTE_NOT_FOUND)
 
     def test_archived_rejects_writing_with_a_clear_message(self):
-        for mode in ("api", "folder"):
-            chat = self.create_chat(mode=mode)
-            self.action(chat["id"], "archive")
-            for action in ("send", "preview", "rebuild"):
-                data = self.action(chat["id"], action, INPUT_DOC, expected=400)
-                self.assertEqual(data["error"]["code"], ErrorCode.CHAT_ARCHIVED, (mode, action))
-                self.assertEqual(data["error"]["message"], ARCHIVED_MESSAGE, (mode, action))
-            self.assertFalse(os.path.exists(self.folder_of(chat["id"])))
-            self.assertEqual(self.read_chat(chat["id"])["turns"], [])
+        chat = self.create_chat()
+        self.action(chat["id"], "archive")
+        for action in ("send", "preview", "rebuild"):
+            data = self.action(chat["id"], action, INPUT_DOC, expected=400)
+            self.assertEqual(data["error"]["code"], ErrorCode.CHAT_ARCHIVED, action)
+            self.assertEqual(data["error"]["message"], ARCHIVED_MESSAGE, action)
+        self.assertEqual(self.read_chat(chat["id"])["turns"], [])
 
     def test_edit_when_archived(self):
-        chat = self.create_chat(mode="api")
+        chat = self.create_chat()
         self.action(chat["id"], "archive")
         view = self.action(chat["id"], "edit", {"title": "new", "goal": "other"})
         self.assertEqual((view["title"], view["goal"], view["status"]),
@@ -228,7 +215,7 @@ class TestArchiveServer(ServerBase):
         self.assertTrue(view["archived_at"])
 
     def test_list_and_view_with_status(self):
-        chat = self.create_chat(mode="api")
+        chat = self.create_chat()
         self.action(chat["id"], "archive")
         status, _, data = self.get("/api/chats")
         self.assertEqual(status, 200)
@@ -239,7 +226,7 @@ class TestArchiveServer(ServerBase):
         self.assertEqual(json.loads(data)["status"], "archived")
 
     def test_viewing_a_chat_does_not_count_as_activity(self):
-        chat = self.create_chat(mode="api")
+        chat = self.create_chat()
         self.set_dates(chat["id"], updated="2026-01-01T00:00:00")
         status, _, _ = self.get("/api/chats/%s" % chat["id"])
         self.assertEqual(status, 200)
@@ -252,11 +239,11 @@ class TestArchiveServer(ServerBase):
         clock = [1000.0]
         app.clock = lambda: clock[0]
         app._last_maintenance = None
-        one = self.create_chat(mode="api")
+        one = self.create_chat()
         self.set_dates(one["id"], updated="2026-01-01T00:00:00")
         self.get("/api/chats")
         self.assertEqual(self.read_chat(one["id"])["status"], "archived")
-        two = self.create_chat(mode="api")
+        two = self.create_chat()
         self.set_dates(two["id"], updated="2026-01-01T00:00:00")
         clock[0] += MAINTENANCE_INTERVAL - 1
         self.get("/api/chats")
@@ -266,7 +253,7 @@ class TestArchiveServer(ServerBase):
         self.assertEqual(self.read_chat(two["id"])["status"], "archived")
 
     def test_maintenance_uses_the_config_days(self):
-        chat = self.create_chat(mode="api")
+        chat = self.create_chat()
         three_days_ago = (datetime.now(timezone.utc) - timedelta(days=3)).strftime(TIME_FORMAT)
         self.set_dates(chat["id"], updated=three_days_ago)
         self.server.app.maintain(force=True)

@@ -1,6 +1,6 @@
 "use strict";
 
-/* "Rebuild context" (api chats): its own dialog explaining what is sent
+/* "Rebuild context": its own dialog explaining what is sent
    again; if the server answers with leaks, the dialog opens again with
    the list and the "I understand the risk" checkbox to force it. A
    round-trip failure can never be forced (the server answers 400 and
@@ -8,7 +8,7 @@
 
 async function rebuild() {
   $("send-error").textContent = "";
-  if (!state.chat || state.chat.mode !== "api" || missingModels()) { return; }
+  if (!state.chat || missingModels()) { return; }
   openRebuildDialog(null);
 }
 
@@ -45,7 +45,7 @@ async function confirmRebuild() {
     message: $("message").value, fragments: fragmentsPayload(), summary: summary
   };
   // send() paints the bubble before its first await: its status is adjusted.
-  var sending = send(force, null, "rebuild");
+  var sending = send(force, "rebuild");
   if (summary && pendingBubble) {
     pendingBubble.status.textContent = t("rebuild.summarizing");
   }

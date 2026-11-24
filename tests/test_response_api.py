@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from codeveil.folder_mode import Fragment
+from codeveil.turns import Fragment
 from codeveil.response import restore_response
 from codeveil.views import chat_view
 

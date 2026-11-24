@@ -7,8 +7,8 @@
   Each language ships a lexer, a symbol classifier and base allowlist lists (`data/base/<language>/`).
 - `codeveil/languages/profiles.py`: **profiles** (`android` = kotlin+xml, `ios` = swift). The profile is fixed when
   the chat is created (`Chat.profile`) and decides (a) which extensions a send accepts
-  (`folder_mode._validate_send`), (b) which base lists may be activated (`folder_mode._build_allowlist`) and (c) the
-  system message of API mode.
+  (`turns._validate_send`), (b) which base lists may be activated (`turns._build_allowlist`) and (c) the
+  system message sent to the model.
 - `web/profiles.js`: reads `/api/config` (`profiles`, `default_profile`); `supportedExtensions()` feeds the
   "Attach files" filter, the snippet dialog type selector and validation. The selector lists extensions in the
   profile's fixed order.

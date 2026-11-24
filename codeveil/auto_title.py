@@ -28,7 +28,7 @@ import logging
 import re
 import threading
 
-from .folder_mode import _scan_written_text
+from .turns import _scan_written_text
 from .chats import ChatError
 from .provider import ProviderError, call_full
 from .restore import restore_prose

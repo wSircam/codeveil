@@ -156,8 +156,7 @@ class TestSaveSettings(BaseSettings):
         self.assertEqual(config["default_model"]["model"], "model-one")
         self.assertEqual(config["terms_txt"], ["Acme", "Project X"])
         self.assertEqual(config["user_txt"], ["MyName"])
-        # The page does not move folders or change the port.
-        self.assertEqual(self.server.app.config["workspace_root"], self.workspace)
+        # The page does not change the port.
         self.assertEqual(self.server.app.config["port"], 8765)
         # Atomic write: no stray temporary files.
         self.assertEqual(

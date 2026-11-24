@@ -1,9 +1,8 @@
-"""Api mode walk-through through the server.
+"""Send walk-through through the server.
 
 The tool server in a thread (port 0) and a local fake provider; it is
 checked that the preview matches what is sent, that what is served is
-restored, that the API key appears in no output and that an api chat
-writes nothing to workspace_root.
+restored and that the API key appears in no output.
 """
 
 from __future__ import annotations
@@ -41,14 +40,12 @@ class BaseServerApi(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = os.path.join(tmp.name, "home")
-        self.workspace = os.path.join(tmp.name, "ai", "codeveil")
         os.makedirs(self.home)
         with open(os.path.join(self.home, "api_key_fake.txt"), "w", encoding="utf-8") as handle:
             handle.write(KEY)
         self.fake = FakeProvider()
         self.addCleanup(self.fake.close)
         config = config_for(self.fake)
-        config["workspace_root"] = self.workspace
         self.output = io.StringIO()
         with contextlib.redirect_stdout(self.output), contextlib.redirect_stderr(self.output):
             self.server = create_server(self.home, config, port=0)
@@ -93,7 +90,6 @@ class BaseServerApi(unittest.TestCase):
 class TestApiWalkthrough(BaseServerApi):
     def test_walkthrough(self):
         chat = self.post("/api/chats", {"title": "t", "goal": "improve findPets", "terms": []})
-        self.assertEqual(chat["mode"], "api")
         path = "/api/chats/%s/" % chat["id"]
         preview = self.post(path + "preview", INPUT_DOC)
         self.assertTrue(preview["ok"], preview)
@@ -108,7 +104,6 @@ class TestApiWalkthrough(BaseServerApi):
         code = [s for s in view["turns"][1]["segments"] if s["type"] == "code"][0]
         self.assertIn("findPets", code["code"])
         self.assertIn("NEW_age", view["new_pending"])
-        self.assertIsNone(view["workspace_path"])
 
         rebuilt = self.post(path + "rebuild", {"message": "", "fragments": []})
         self.assertTrue(rebuilt["ok"], rebuilt)
@@ -119,7 +114,6 @@ class TestApiWalkthrough(BaseServerApi):
 
         configuration = self.get("/api/config")
         self.assertNotIn("baseURL", json.dumps(configuration))
-        self.assertFalse(os.path.exists(self.workspace))
         self.assertNotIn(KEY, self.responses)
         self.assertNotIn(KEY, self.output.getvalue())
         with open(os.path.join(self.home, "chats", chat["id"] + ".json"), encoding="utf-8") as h:
