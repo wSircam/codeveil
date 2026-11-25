@@ -18,6 +18,7 @@ restored when served (response.py).
 from __future__ import annotations
 
 import copy
+import dataclasses
 import re
 from dataclasses import dataclass, field
 
@@ -304,6 +305,10 @@ def send_turn_api(chat, message, fragments, options, config, home,
     before the main call it launches the title request in parallel (only
     the obfuscated message and the alias names). The caller notifies with
     title.finish(ok) when the send is over.
+
+    The chat's reasoning override (chat.reasoning_effort, chosen in the
+    composer) replaces the model's default level for the main call; the
+    title request keeps its own setting (auto_title.py).
     """
     options = options or Options()
     message = _validate_send(chat, message, fragments)
@@ -312,6 +317,9 @@ def send_turn_api(chat, message, fragments, options, config, home,
         key = read_api_key(home, target.name)
     except ProviderError as error:
         return ApiResult(ok=False, report=Report(), error=error.payload())
+    override = getattr(chat, "reasoning_effort", None)
+    if override:
+        target = dataclasses.replace(target, reasoning_effort=override)
     work = copy.deepcopy(chat)
     allowlist = _build_allowlist(work, options, fragments)
     composed = _compose(work, message, fragments, options, allowlist)

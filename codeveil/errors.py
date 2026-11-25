@@ -40,6 +40,7 @@ class ErrorCode:
     CHAT_CORRUPT_JSON = "chat_corrupt_json"
     CHAT_CORRUPT_MAP = "chat_corrupt_map"
     INVALID_CHAT_PROFILE = "invalid_chat_profile"
+    INVALID_CHAT_REASONING = "invalid_chat_reasoning"
     CHAT_ARCHIVED = "chat_archived"
     BLOCK_NOT_FOUND = "block_not_found"
     # Sending

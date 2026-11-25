@@ -11,6 +11,9 @@ function init() {
     $("message").focus();
   });
   $("draft-profile").addEventListener("change", changeDraftProfile);
+  $("reasoning-selector").addEventListener("change", function () {
+    changeReasoning().catch(function (error) { $("send-error").textContent = error.message; });
+  });
 
   /* Top bar: the title renames in place (title.js) and the chat menu
      holds the options of the open chat (chats.js). Editing the goal is in

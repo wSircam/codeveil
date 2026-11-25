@@ -60,6 +60,85 @@ function chosenModel() {
 }
 
 /* ------------------------------------------------------------------ */
+/* Reasoning level of the chat: compact picker next to the model       */
+/* ------------------------------------------------------------------ */
+
+/* Values of the picker; "default" means no override (the level set for
+   the model in Settings). The others are stored on the chat. */
+var REASONING_LEVELS = ["default", "low", "medium", "high"];
+
+/* Level set in Settings for the chosen model ("default": none requested). */
+function modelDefaultLevel() {
+  var model = hasModels() ? modelData(chosenModel()) : null;
+  var level = model && model.reasoning_effort;
+  return REASONING_LEVELS.indexOf(level) > 0 ? level : "default";
+}
+
+/* Text of an option (pure apart from t): "Default" names the model's
+   level when the model asks for one, e.g. "Default (high)". */
+function reasoningOptionText(level, modelLevel) {
+  if (level !== "default") { return t("reasoning." + level); }
+  if (modelLevel && modelLevel !== "default") {
+    return t("reasoning.defaultWith", { level: t("reasoning." + modelLevel) });
+  }
+  return t("reasoning.default");
+}
+
+/* Picker value for a chat (pure): its override, or "default". */
+function chatReasoningValue(chat) {
+  var level = chat && chat.reasoning_effort;
+  return REASONING_LEVELS.indexOf(level) > 0 ? level : "default";
+}
+
+/* Repaints the picker for state.chat and the chosen model. Disabled
+   without models and in an archived (read-only) chat. The options are
+   rebuilt only when their texts change (language or model default), so
+   a repaint does not close a list the user has open. */
+function paintReasoning() {
+  var selector = $("reasoning-selector");
+  if (!selector) { return; }
+  var modelLevel = modelDefaultLevel();
+  var texts = REASONING_LEVELS.map(function (level) { return reasoningOptionText(level, modelLevel); });
+  var current = Array.prototype.map.call(selector.options, function (o) { return o.textContent; });
+  if (current.join("\u0000") !== texts.join("\u0000")) {
+    selector.textContent = "";
+    REASONING_LEVELS.forEach(function (level, i) {
+      var option = el("option", texts[i]);
+      option.value = level;
+      selector.appendChild(option);
+    });
+  }
+  selector.value = chatReasoningValue(state.chat);
+  selector.disabled = !hasModels() || !state.chat || isArchived(state.chat);
+}
+
+/* A change is kept on the chat: the draft keeps it in memory and sends
+   it with its first message (draftData); a created chat saves it right
+   away. If saving fails, the previous level comes back. */
+async function changeReasoning() {
+  var chat = state.chat;
+  if (!chat || isArchived(chat)) { return; }
+  var value = $("reasoning-selector").value;
+  var level = value === "default" ? null : value;
+  var previous = chat.reasoning_effort || null;
+  chat.reasoning_effort = level;
+  if (chat.draft) { return; }
+  try {
+    var data = await api("POST", "/api/chats/" + chat.id + "/reasoning", { reasoning_effort: level });
+    chat.reasoning_effort = data.reasoning_effort || null;
+  } catch (error) {
+    chat.reasoning_effort = previous;
+    $("send-error").textContent = error.message;
+  }
+  // The same chat may have been reloaded meanwhile (after a send): it
+  // takes the saved level too.
+  if (state.chat && state.chat !== chat && state.chat.id === chat.id) {
+    state.chat.reasoning_effort = chat.reasoning_effort;
+  }
+  if (state.chat && state.chat.id === chat.id) { paintReasoning(); }
+}
+
+/* ------------------------------------------------------------------ */
 /* Chat list                                                           */
 /* ------------------------------------------------------------------ */
 
@@ -407,6 +486,7 @@ function draftChat(config) {
     goal: "",
     profile: config.default_profile || "android",
     status: "active",
+    reasoning_effort: null,
     terms: (config.terms_txt || []).slice(),
     blocks: [],
     turns: [],
@@ -432,11 +512,13 @@ function changeDraftProfile() {
   renderFragments();
 }
 
-/* What the server needs to build the draft (pure): profile and terms.
+/* What the server needs to build the draft (pure): profile, terms and
+   the reasoning level chosen in the composer (null: the model's default).
    Empty in an already created chat. */
 function draftData(chat) {
   if (!chat || !chat.draft) { return {}; }
-  return { profile: chat.profile, terms: (chat.terms || []).slice() };
+  return { profile: chat.profile, terms: (chat.terms || []).slice(),
+    reasoning_effort: chat.reasoning_effort || null };
 }
 
 /* Before Review or Send: there is always a chat (created or draft); an
@@ -453,8 +535,10 @@ async function ensureChat() {
 
 /* Enables the send buttons depending on the chat and whether a send is
    in progress. An archived chat is read-only. The draft also accepts
-   Review and Send (the first send creates it). */
+   Review and Send (the first send creates it). The reasoning picker
+   follows the chat and the chosen model. */
 function updateButtons() {
+  paintReasoning();
   var chat = state.chat;
   var active = (!chat || !isArchived(chat)) && !state.sending;
   $("btn-review").disabled = !active;

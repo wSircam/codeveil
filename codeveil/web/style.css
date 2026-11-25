@@ -630,6 +630,36 @@ summary:hover { color: var(--text); }
 .model-selector:enabled { color: var(--text); }
 .model-selector:enabled:hover { border-color: var(--control-border); }
 
+/* Reasoning level of the chat, next to the model selector: same compact
+   look; it shrinks before the send buttons do. */
+.reasoning-selector {
+  width: auto;
+  min-width: 0;
+  max-width: 140px;
+  flex: 0 1 auto;
+  font-size: 0.75rem;
+  color: var(--subtle);
+  background: transparent;
+  border-color: transparent;
+  padding: 4px 6px;
+  text-overflow: ellipsis;
+}
+
+.reasoning-selector:enabled { color: var(--text); }
+.reasoning-selector:enabled:hover { border-color: var(--control-border); }
+
+@media (max-width: 699px) {
+  .reasoning-selector { max-width: 88px; }
+  .composer-toolbar .model-selector { flex: 0 1 auto; }
+}
+
+/* Very narrow screens: the toolbar may wrap instead of pushing the send
+   buttons out of view. */
+@media (max-width: 420px) {
+  .composer-toolbar { flex-wrap: wrap; row-gap: 2px; }
+  .composer-toolbar .send-group { margin-left: auto; }
+}
+
 .tokens-button {
   display: inline-flex;
   align-items: center;

@@ -42,6 +42,7 @@ from .chats import (
     ChatError,
     ChatStore,
     archived_error,
+    chat_reasoning,
     check_paths,
     validate_id,
 )
@@ -126,9 +127,10 @@ ACTIONS = (
     "title",
     "archive",
     "unarchive",
+    "reasoning",
 )
 # Actions that an archived (read-only) chat rejects with 400.
-WRITE_ACTIONS = ("preview", "send")
+WRITE_ACTIONS = ("preview", "send", "reasoning")
 # Seconds between two chat maintenance runs while the server is running.
 MAINTENANCE_INTERVAL = 3600
 
@@ -563,7 +565,8 @@ class RequestHandler(BaseHTTPRequestHandler):
     def _new_chat(self, data: dict):
         """New chat in memory (not saved). A chat without a title keeps
         the provisional one and `title_auto` (automatic title on the
-        first send, auto_title.py)."""
+        first send, auto_title.py). reasoning_effort: the level chosen in
+        the composer before the chat existed (invalid: ChatError)."""
         terms = data.get("terms")
         if terms is not None and not isinstance(terms, list):
             raise InvalidRequest(400, ErrorCode.INVALID_TERMS, "invalid terms")
@@ -578,6 +581,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             None if profile is None else str(profile),
         )
         chat.title_auto = auto
+        chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
         return chat
 
     def _create_chat(self, data: dict) -> None:
@@ -612,6 +616,13 @@ class RequestHandler(BaseHTTPRequestHandler):
             # title_auto is still set.
             with self.app.lock(chat_id):
                 return self._edit(self.app.store.load(chat_id), data)
+        if action == "reasoning":
+            # Under the lock: a send in progress saves the chat at the end
+            # and would overwrite the new level.
+            with self.app.lock(chat_id):
+                chat = self.app.store.load(chat_id)
+                self._require_active(chat, action)
+                return self._reasoning(chat, data)
         if action in ("send", "resolve-new"):
             # A send takes a while: it is serialized per chat and
             # reloaded inside. Naming a NEW_ changes the map: it also waits
@@ -640,6 +651,14 @@ class RequestHandler(BaseHTTPRequestHandler):
         chat.goal = str(data.get("goal") or "")
         self.app.store.save(chat)
         return self._json(200, chat_view(chat, self.app.config))
+
+    def _reasoning(self, chat, data: dict) -> None:
+        """Reasoning level of the chat (composer picker): low, medium or
+        high; null, "" or "default" go back to the model's default. It is
+        a setting, not activity: `updated` does not move."""
+        chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
+        self.app.store.save(chat, touch=False)
+        return self._json(200, {"ok": True, "reasoning_effort": chat.reasoning_effort})
 
     @staticmethod
     def _require_active(chat, action: str) -> None:

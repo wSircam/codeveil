@@ -21,6 +21,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
+from .config import REASONING_EFFORT
 from .errors import AppError, ErrorCode
 from .mapping import Mapping
 
@@ -38,6 +39,19 @@ ARCHIVED_MESSAGE = "chat archived: unarchive it to continue"
 def archived_error():
     """The ChatError raised when writing to an archived chat."""
     return ChatError(ErrorCode.CHAT_ARCHIVED, ARCHIVED_MESSAGE)
+
+
+def chat_reasoning(value):
+    """Validated reasoning override of a chat (low, medium or high).
+
+    None, "" and "default" mean no override (the model's default level,
+    set in Settings). Anything else outside REASONING_EFFORT is a
+    ChatError."""
+    if value is None or value == "" or value == "default":
+        return None
+    if not isinstance(value, str) or value not in REASONING_EFFORT:
+        raise ChatError(ErrorCode.INVALID_CHAT_REASONING, "invalid chat reasoning level")
+    return value
 
 
 # Provisional title of a new chat until the automatic one arrives.
@@ -168,6 +182,9 @@ class Chat:
     # automatic title (auto_title.py); renaming by hand or receiving the
     # title sets it to False. Chats without the field: False.
     title_auto: bool = False
+    # Reasoning level chosen for this chat in the composer (low, medium or
+    # high); None uses the model's default level. Chats without the field: None.
+    reasoning_effort: str = None
 
     @property
     def archived(self) -> bool:
@@ -183,57 +200,56 @@ class Chat:
         self.archived_at = None
 
     def to_json(self) -> str:
-        """Serializes the chat; lossless round trip."""
-        return json.dumps(
-            {
-                "version": CHAT_VERSION,
-                "id": self.id,
-                "title": self.title,
-                "title_auto": bool(self.title_auto),
-                "goal": self.goal,
-                "profile": self.profile,
-                "status": self.status,
-                "archived_at": self.archived_at,
-                "terms": list(self.terms),
-                "mapping": json.loads(self.mapping.to_json()),
-                "blocks": [
-                    {
-                        "block_id": block.block_id,
-                        "filename_real": block.filename_real,
-                        "label": block.label,
-                        "file_alias": block.file_alias,
-                        "is_new": block.is_new,
-                        "deleted": block.deleted,
-                        "versions": [
-                            {
-                                "n": version.n,
-                                "origin": version.origin,
-                                "obf_text": version.obf_text,
-                                "turn": version.turn,
-                            }
-                            for version in block.versions
-                        ],
-                    }
-                    for block in self.blocks
-                ],
-                "turns": [
-                    {
-                        "n": turn.n,
-                        "role": turn.role,
-                        "text": turn.text,
-                        "at": turn.at,
-                        "meta": dict(turn.meta),
-                    }
-                    for turn in self.turns
-                ],
-                "resolved_new": list(self.resolved_new),
-                "created": self.created,
-                "updated": self.updated,
-            },
-            ensure_ascii=False,
-            indent=2,
-            sort_keys=True,
-        )
+        """Serializes the chat; lossless round trip. The reasoning
+        override is written only when set."""
+        data = {
+            "version": CHAT_VERSION,
+            "id": self.id,
+            "title": self.title,
+            "title_auto": bool(self.title_auto),
+            "goal": self.goal,
+            "profile": self.profile,
+            "status": self.status,
+            "archived_at": self.archived_at,
+            "terms": list(self.terms),
+            "mapping": json.loads(self.mapping.to_json()),
+            "blocks": [
+                {
+                    "block_id": block.block_id,
+                    "filename_real": block.filename_real,
+                    "label": block.label,
+                    "file_alias": block.file_alias,
+                    "is_new": block.is_new,
+                    "deleted": block.deleted,
+                    "versions": [
+                        {
+                            "n": version.n,
+                            "origin": version.origin,
+                            "obf_text": version.obf_text,
+                            "turn": version.turn,
+                        }
+                        for version in block.versions
+                    ],
+                }
+                for block in self.blocks
+            ],
+            "turns": [
+                {
+                    "n": turn.n,
+                    "role": turn.role,
+                    "text": turn.text,
+                    "at": turn.at,
+                    "meta": dict(turn.meta),
+                }
+                for turn in self.turns
+            ],
+            "resolved_new": list(self.resolved_new),
+            "created": self.created,
+            "updated": self.updated,
+        }
+        if self.reasoning_effort:
+            data["reasoning_effort"] = self.reasoning_effort
+        return json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True)
 
     @classmethod
     def from_json(cls, text: str) -> "Chat":
@@ -297,7 +313,16 @@ class Chat:
             resolved_new=[str(x) for x in data.get("resolved_new", [])],
             created=str(data.get("created", now_iso())),
             updated=updated,
+            reasoning_effort=_read_reasoning(data.get("reasoning_effort")),
         )
+
+
+def _read_reasoning(value):
+    """Reasoning override from the JSON; a broken value is no override."""
+    try:
+        return chat_reasoning(value)
+    except ChatError:
+        return None
 
 
 def _read_status(data: dict, updated: str):

@@ -194,6 +194,8 @@ def chat_view(chat, config=None) -> dict:
         "profile": chat.profile,
         "status": chat.status,
         "archived_at": chat.archived_at,
+        # Reasoning level chosen for the chat; None: the model's default.
+        "reasoning_effort": chat.reasoning_effort,
         "goal": chat.goal,
         "terms": list(chat.terms),
         "blocks": blocks,
