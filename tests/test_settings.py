@@ -195,6 +195,27 @@ class TestSaveSettings(BaseSettings):
         self.assertEqual(disk["chat_archive_after_days"], 7)
         self.assertEqual(disk["chat_delete_after_archived_days"], 30)
 
+    def test_auto_title_defaults_to_on_and_persists(self):
+        self.assertTrue(self.call("GET", "/api/settings")["auto_title"])
+        self.assertTrue(self.call("GET", "/api/config")["auto_title"])
+        # Absent from the payload: default true.
+        self.save(settings_payload())
+        self.assertTrue(self.config_on_disk()["auto_title"])
+        self.save(settings_payload(auto_title=False))
+        self.assertIs(self.config_on_disk()["auto_title"], False)
+        self.assertIs(self.call("GET", "/api/settings")["auto_title"], False)
+        self.assertIs(self.call("GET", "/api/config")["auto_title"], False)
+        self.assertIs(self.server.app.config["auto_title"], False)
+        self.save(settings_payload(auto_title=True))
+        self.assertIs(self.config_on_disk()["auto_title"], True)
+        self.assertTrue(self.call("GET", "/api/settings")["auto_title"])
+
+    def test_auto_title_must_be_a_boolean(self):
+        for bad in ("false", 0, 1, "", [], {}):
+            response = self.save(settings_payload(auto_title=bad), expected=400)
+            self.assertEqual(response["error"]["code"], ErrorCode.SETTING_NOT_BOOLEAN, bad)
+        self.assertFalse(os.path.exists(os.path.join(self.home, "config.json")))
+
     def test_list_without_changes_keeps_comments(self):
         path = os.path.join(self.home, "terms.txt")
         with open(path, "w", encoding="utf-8") as handle:

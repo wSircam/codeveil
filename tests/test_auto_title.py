@@ -265,5 +265,38 @@ class TestTitleServer(BaseServerApi):
         self.assertEqual(self.get("/api/chats/%s/title" % chat["id"])["title"], "Mine")
 
 
+class TestTitleSettingOff(BaseServerApi):
+    """With auto_title off the first send makes no title request."""
+
+    def test_no_title_request_and_manual_rename_works(self):
+        app = self.server.app
+        app.config = dict(app.config, auto_title=False)
+        data = self.post("/api/chats/new/send", dict(INPUT_DOC))
+        self.assertTrue(data["ok"], data)
+        time.sleep(0.3)
+        self.assertEqual(len(self.fake.received), 1)
+        self.assertFalse(any(is_title(r["body"]) for r in self.fake.received))
+        chat = self.get("/api/chats/" + data["chat_id"])
+        self.assertEqual((chat["title"], chat["title_auto"]), ("New chat", True))
+        renamed = self.post("/api/chats/%s/edit" % chat["id"], {"title": "Mine", "goal": ""})
+        self.assertEqual((renamed["title"], renamed["title_auto"]), ("Mine", False))
+
+    def test_page_does_not_wait_for_a_title_when_off(self):
+        from codeveil.server import WEB_DIR
+        with open(os.path.join(str(WEB_DIR), "title.js"), encoding="utf-8") as handle:
+            js = handle.read()
+        self.assertIn("!autoTitleOn()", js)
+        self.assertIn("state.config.auto_title !== false", js)
+
+    def test_on_by_default(self):
+        self.assertTrue(self.get("/api/config")["auto_title"])
+        data = self.post("/api/chats/new/send", dict(INPUT_DOC))
+        for _ in range(100):
+            if not self.get("/api/chats/%s/title" % data["chat_id"])["title_auto"]:
+                break
+            time.sleep(0.05)
+        self.assertEqual(len(self.fake.received), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -18,6 +18,7 @@ var LOOSE_FIELDS = [
   { id: "st-timeout", key: "timeout", kind: "number", min: 1, max: 3600, integer: false },
   { id: "st-archive", key: "chat_archive_after_days", kind: "number", min: 1, max: 3650, integer: true },
   { id: "st-delete", key: "chat_delete_after_archived_days", kind: "number", min: 1, max: 3650, integer: true },
+  { id: "st-autotitle", key: "auto_title", kind: "boolean" },
   { id: "st-terms", key: "terms", kind: "lines" },
   { id: "st-user", key: "user", kind: "lines" }
 ];
@@ -61,6 +62,7 @@ function bodyFromConfirmed(confirmed) {
     timeout: emptyIfNull(c.timeout),
     chat_archive_after_days: emptyIfNull(c.chat_archive_after_days),
     chat_delete_after_archived_days: emptyIfNull(c.chat_delete_after_archived_days),
+    auto_title: c.auto_title !== false,
     terms: (c.terms || []).slice(),
     user: (c.user || []).slice()
   };
@@ -190,6 +192,7 @@ function readFieldValue(def, text) {
 function confirmedFieldValue(confirmed, def) {
   var value = (confirmed || {})[def.key];
   if (def.kind === "lines") { return (value || []).slice(); }
+  if (def.kind === "boolean") { return value !== false; }
   if (def.kind === "default") {
     return value && value.provider ? { provider: value.provider, model: value.model || "" } : null;
   }
@@ -268,6 +271,7 @@ function paintSettings() {
   paintDaysNote();
   $("st-terms").value = (c.terms || []).join("\n");
   $("st-user").value = (c.user || []).join("\n");
+  $("st-autotitle").checked = c.auto_title !== false;
   fillSettingsDefault();
   paintOrphans(c.orphan_keys || []);
   LOOSE_FIELDS.forEach(function (def) { markField(def, "", ""); });
@@ -400,7 +404,7 @@ function autosaveField(def) {
   clearTimeout(def.timer);
   def.timer = null;
   var field = $(def.id);
-  var read = readFieldValue(def, field.value);
+  var read = def.kind === "boolean" ? { value: field.checked } : readFieldValue(def, field.value);
   if (read.error) { markField(def, "error", read.error); return; }
   var confirmed = confirmedFieldValue(confirmedSettings, def);
   if (JSON.stringify(read.value) === JSON.stringify(confirmed) && !def.sending) {

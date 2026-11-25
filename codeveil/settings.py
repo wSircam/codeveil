@@ -2,7 +2,7 @@
 
 Validates and saves in CODEVEIL_HOME/config.json ONLY the keys the page
 can change (providers, default_model, timeout, chat_archive_after_days,
-chat_delete_after_archived_days) and the personal lists terms.txt and
+chat_delete_after_archived_days, auto_title) and the personal lists terms.txt and
 user.txt. Everything else in config.json (ai_root, port,
 view_access, unknown keys) is kept as is: the page cannot move folders
 or change the port. The page API uses the same key names as config.json.
@@ -37,6 +37,7 @@ EDITABLE = (
     "timeout",
     "chat_archive_after_days",
     "chat_delete_after_archived_days",
+    "auto_title",
 )
 MAX_PROVIDERS = 20
 MAX_MODELS = 50
@@ -93,6 +94,17 @@ def _number(value, field: str, minimum: float, maximum: float, integer: bool):
     if not integer and number == int(number):
         number = int(number)
     return number
+
+
+def _boolean(value, field: str, default: bool) -> bool:
+    """True or false; the default if absent. Anything else is rejected."""
+    if value is None:
+        return default
+    if not isinstance(value, bool):
+        raise SettingsError(
+            ErrorCode.SETTING_NOT_BOOLEAN, "%s: must be true or false" % field,
+            {"field": field})
+    return value
 
 
 def _models(value, label: str) -> list:
@@ -249,6 +261,7 @@ def validate(data: dict) -> dict:
         "timeout": timeout if timeout is not None else 120,
         "chat_archive_after_days": archive if archive is not None else DEFAULT_ARCHIVE_DAYS,
         "chat_delete_after_archived_days": delete if delete is not None else DEFAULT_DELETE_DAYS,
+        "auto_title": _boolean(data.get("auto_title"), "automatic chat titles", True),
         "terms": _lines(data.get("terms"), "sensitive terms"),
         "user": _lines(data.get("user"), "personal names"),
     }

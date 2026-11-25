@@ -92,6 +92,8 @@ def load_config(home: Path | None = None) -> Dict[str, Any]:
         "ai_root": None,
         "chat_archive_after_days": DEFAULT_ARCHIVE_DAYS,
         "chat_delete_after_archived_days": DEFAULT_DELETE_DAYS,
+        # Ask the model for a short title on the first send of a new chat.
+        "auto_title": True,
         "port": DEFAULT_PORT,
         "providers": [],
         "default_model": None,
@@ -116,6 +118,11 @@ def load_config(home: Path | None = None) -> Dict[str, Any]:
         if key in base:
             base[key] = value
     return base
+
+
+def auto_title_enabled(config: Dict[str, Any]) -> bool:
+    """True unless config.json explicitly sets auto_title to false."""
+    return (config or {}).get("auto_title") is not False
 
 
 def maintenance_days(config: Dict[str, Any]):

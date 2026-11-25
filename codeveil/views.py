@@ -16,7 +16,7 @@ import difflib
 
 from . import languages
 from .chats import ChatError
-from .config import find_model, model_for_page, model_reasoning
+from .config import auto_title_enabled, find_model, model_for_page, model_reasoning
 from .errors import ErrorCode
 from .response import new_in_responses, restore_response
 from .restore import restore_code, restore_prose
@@ -30,6 +30,7 @@ def config_view(config: dict) -> dict:
         "teams": list(config.get("teams") or []),
         "providers": _providers_view(config.get("providers")),
         "default_model": _default_view(config.get("default_model")),
+        "auto_title": auto_title_enabled(config),
     }
 
 

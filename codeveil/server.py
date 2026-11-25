@@ -47,6 +47,7 @@ from .chats import (
 )
 from .config import (
     DEFAULT_PORT,
+    auto_title_enabled,
     default_home,
     load_config,
     maintenance_days,
@@ -673,7 +674,8 @@ class RequestHandler(BaseHTTPRequestHandler):
         """Send; on the first send of a chat with a pending automatic
         title, it also requests the title in parallel (auto_title.py)."""
         title = None
-        if action == "send" and chat.title_auto and not chat.turns:
+        if (action == "send" and chat.title_auto and not chat.turns
+                and auto_title_enabled(self.app.config)):
             title = AutoTitle(self.app.store, self.app.lock(chat.id), chat.id)
         ok = False
         try:

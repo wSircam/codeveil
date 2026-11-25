@@ -75,6 +75,7 @@ class ErrorCode:
     SETTING_EMPTY = "setting_empty"
     SETTING_INVALID_TEXT = "setting_invalid_text"
     SETTING_NOT_NUMBER = "setting_not_number"
+    SETTING_NOT_BOOLEAN = "setting_not_boolean"
     SETTING_NOT_INTEGER = "setting_not_integer"
     SETTING_OUT_OF_RANGE = "setting_out_of_range"
     SETTING_INVALID_LIST = "setting_invalid_list"

@@ -13,9 +13,15 @@ var TITLE_ATTEMPTS = 60;
 var TYPING_STEP = 35;
 var titlePolls = {};
 
+/* False when the "Name new chats automatically" setting is off: the
+   server then asks for no title, so there is nothing to wait for. */
+function autoTitleOn() {
+  return !state.config || state.config.auto_title !== false;
+}
+
 /* Follows the title of a chat (only once per chat at a time). */
 function followTitle(id) {
-  if (!id || titlePolls[id]) { return; }
+  if (!id || titlePolls[id] || !autoTitleOn()) { return; }
   titlePolls[id] = true;
   var attempts = 0;
   var step = function () {

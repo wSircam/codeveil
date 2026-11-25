@@ -19,7 +19,7 @@ from . import settings
 from .settings import SettingsError
 from .chats import atomic_write_text
 from .errors import ErrorCode, error_payload
-from .config import model_for_page
+from .config import auto_title_enabled, model_for_page
 from .provider import (
     read_env_key,
     NAME_RE,
@@ -116,6 +116,7 @@ def view(app) -> dict:
         "timeout": config.get("timeout"),
         "chat_archive_after_days": config.get("chat_archive_after_days"),
         "chat_delete_after_archived_days": config.get("chat_delete_after_archived_days"),
+        "auto_title": auto_title_enabled(config),
         "terms": app.preloaded_terms(),
         "user": app.user_names(),
         "orphan_keys": orphan_keys(app.home, [p["name"] for p in providers]),

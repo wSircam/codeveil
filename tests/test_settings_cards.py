@@ -26,7 +26,7 @@ NODE = shutil.which("node")
 SETTINGS_FILES = ("settings.js", "settings_providers.js", "settings_nav.js")
 AUTOSAVE = {
     "st-default": "network", "st-timeout": "network", "st-archive": "chats",
-    "st-delete": "chats", "st-terms": "privacy", "st-user": "privacy",
+    "st-delete": "chats", "st-autotitle": "chats", "st-terms": "privacy", "st-user": "privacy",
 }
 
 

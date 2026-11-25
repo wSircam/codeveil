@@ -98,6 +98,9 @@ Inactive chats are archived after `chat_archive_after_days` days (read only;
 unarchive them from the chat's "..." menu) and archived chats are deleted after
 `chat_delete_after_archived_days` days.
 
+The first message of a new chat sends one extra request to name the chat. Turn it
+off with `"auto_title": false` (or the toggle in Settings > Chats).
+
 Other keys: `timeout` (seconds, default 120), `port` (default 8765),
 `ai_root`, `teams`, `view_access`.
 
