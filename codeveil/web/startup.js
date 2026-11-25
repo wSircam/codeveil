@@ -187,7 +187,7 @@ function goToSettingsTarget(target) {
   if (target.isNew) { addProvider(); return; }
   var card = target.provider ? cardOf(target.provider) : null;
   if (!card) { return; }
-  openProviderCard(card, target.provider);
+  openProviderCard(card, target.provider, true);
   var field = target.key ? $("st-providers").querySelector(".st-key-field") : null;
   if (field) {
     field.scrollIntoView({ block: "center" });

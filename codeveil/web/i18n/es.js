@@ -83,9 +83,10 @@ registerLocale("es", {
 
     "compose.conversationLabel": "Conversacion",
     "compose.message": "Mensaje",
-    "compose.review": "Revisar antes de enviar",
-    "compose.reviewTitle": "Muestra el texto ofuscado antes de enviar (Ctrl+Enter desde el mensaje)",
+    "compose.review": "Revisar y enviar",
+    "compose.reviewTitle": "Muestra primero el texto ofuscado y luego confirmas y envias (Ctrl+Enter desde el mensaje)",
     "compose.send": "Enviar",
+    "compose.sendTitle": "Enviar ahora, sin la vista previa",
     "compose.placeholderDraft": "Escribe tu pregunta o adjunta archivos... (Ctrl+Enter: Revisar)",
     "compose.placeholderBlocked": "Configura un proveedor en Ajustes para escribir",
     "compose.placeholderChat": "Escribe lo que le diras a la IA (Ctrl+Enter: Revisar)",

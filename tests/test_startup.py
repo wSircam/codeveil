@@ -151,6 +151,10 @@ class TestLogic(unittest.TestCase):
 
 
 class TestWiring(unittest.TestCase):
+    def test_key_prompt_opens_card_folded(self):
+        # Folded fields keep the key section visible (settings_providers.js).
+        self.assertIn("openProviderCard(card, target.provider, true)", read_web("startup.js"))
+
     def test_file_served_and_loaded(self):
         self.assertIn("startup.js", STATIC_FILES)
         self.assertIn('src="/static/startup.js"', read_web("index.html"))

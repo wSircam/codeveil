@@ -84,9 +84,10 @@ registerLocale("en", {
 
     "compose.conversationLabel": "Conversation",
     "compose.message": "Message",
-    "compose.review": "Review before sending",
-    "compose.reviewTitle": "Shows the obfuscated text before sending (Ctrl+Enter from the message)",
+    "compose.review": "Review and send",
+    "compose.reviewTitle": "Shows the obfuscated text first, then you confirm and send (Ctrl+Enter from the message)",
     "compose.send": "Send",
+    "compose.sendTitle": "Send now, without the preview",
     "compose.placeholderDraft": "Type your question or attach files... (Ctrl+Enter: Review)",
     "compose.placeholderBlocked": "Set up a provider in Settings to write",
     "compose.placeholderChat": "Type what you will tell the AI (Ctrl+Enter: Review)",
