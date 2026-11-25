@@ -31,6 +31,13 @@
   --muted: 200ms;
   --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
   --reading-width: 920px;
+  /* Settings type scale: section title > field label > body. */
+  --type-title-size: 0.95rem;
+  --type-title-weight: 700;
+  --type-label-size: 0.85rem;
+  --type-label-weight: 600;
+  --type-body-size: 0.75rem;
+  --type-body-weight: 400;
 }
 
 :root[data-theme="light"] { color-scheme: light; }
@@ -1440,6 +1447,33 @@ button.fragment-button:hover:not(:disabled) .fragment-name { text-decoration: un
 
 
 .st-orphan-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* ------------------------------------------------------------------ */
+/* Settings typography: section title (h3) > field label > body        */
+/* ------------------------------------------------------------------ */
+
+#dialog-settings h3 {
+  font-size: var(--type-title-size);
+  font-weight: var(--type-title-weight);
+}
+
+#dialog-settings label,
+#dialog-settings h4,
+#dialog-settings .st-details dt {
+  font-size: var(--type-label-size);
+  font-weight: var(--type-label-weight);
+  color: var(--text);
+}
+
+#dialog-settings label { margin-top: 12px; margin-bottom: 2px; }
+
+#dialog-settings h4 { margin: 14px 0 4px; }
+
+#dialog-settings .note {
+  font-size: var(--type-body-size);
+  font-weight: var(--type-body-weight);
+  color: var(--subtle);
+}
 
 /* ------------------------------------------------------------------ */
 /* Miscellaneous                                                       */

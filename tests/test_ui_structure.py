@@ -168,5 +168,15 @@ class TestPopupMenu(unittest.TestCase):
         self.assertIn("closeActionMenu(true)", key)
 
 
+class TestSettingsTypeScale(unittest.TestCase):
+    def test_tokens_exist_and_settings_use_them(self):
+        css = read_web("style.css")
+        for token in ("title", "label", "body"):
+            self.assertIn("--type-%s-size:" % token, css)
+            self.assertIn("--type-%s-weight:" % token, css)
+        self.assertIn("font-size: var(--type-label-size);", css)
+        self.assertIn("#dialog-settings .note {", css)
+
+
 if __name__ == "__main__":
     unittest.main()
