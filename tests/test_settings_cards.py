@@ -114,7 +114,7 @@ class TestStructure(unittest.TestCase):
     def test_cards_with_summary_and_inline_save_cancel(self):
         js = read_web("settings_providers.js")
         summary = function_body(js, "providerCard")
-        for text in ("providerSummary", 't("common.edit")', 't("common.remove")'):
+        for text in ("providerDetails", 't("common.edit")', 't("common.remove")'):
             self.assertIn(text, summary)
         buttons = function_body(js, "editButtons")
         self.assertIn('t("common.save")', buttons)
@@ -128,6 +128,31 @@ class TestStructure(unittest.TestCase):
         # Removing asks for an inline confirmation (no window.confirm).
         self.assertIn("askConfirmation", function_body(js, "confirmRemoveProvider"))
         self.assertIn("askConfirmation", function_body(js, "confirmRemoveModel"))
+
+    def test_saved_provider_folds_its_fields_but_not_on_errors(self):
+        js = read_web("settings_providers.js")
+        saved = function_body(js, "onProviderSaved")
+        self.assertIn("openProviderCard(card, name, true)", saved)
+        # The error path of the save returns before reaching onProviderSaved.
+        save = function_body(js, "saveProviderCard")
+        self.assertLess(save.index("catch (error)"), save.index("onProviderSaved("))
+        self.assertIn("return;", save[save.index("catch (error)"):save.index("onProviderSaved(")])
+        opened = function_body(js, "openProviderCard")
+        self.assertIn("form.hidden = true", opened)
+        self.assertIn("foldedProviderHead", opened)
+        folded = function_body(js, "foldedProviderHead")
+        self.assertIn("form.hidden = false", folded)
+        self.assertIn('t("common.edit")', folded)
+
+    def test_provider_card_is_a_label_value_list_with_key_badge(self):
+        js = read_web("settings_providers.js")
+        details = function_body(js, "providerDetails")
+        for text in ('"dl"', '"dt"', '"dd"', "st-badge"):
+            self.assertIn(text, details)
+        css = read_web("style.css")
+        for text in (".st-details", ".st-badge-not_configured", ".st-badge-file", ".st-badge-env",
+                     "overflow-wrap: anywhere", "min-width: 0"):
+            self.assertIn(text, css)
 
     def test_key_and_test_use_the_settings_routes(self):
         js = read_web("settings_providers.js")
@@ -233,8 +258,8 @@ const r = vm.runInContext(`(function () {
   return JSON.stringify({
     untouched: JSON.stringify(C) === copy,
     changes: changes,
-    summaries: C.providers.map(providerSummary)
-      .concat([providerSummary({name: "n", type: "openai", baseURL: "", models: [{}]})]),
+    summaries: C.providers.map(providerRows)
+      .concat([providerRows({name: "n", type: "openai", baseURL: "", models: [{}]})]),
     models: C.providers[0].models.map(modelSummary),
     hosts: ["https://API.x.com:8443/v1", "http://127.0.0.1:9000", "http://[::1]:80/v1", "no scheme", ""]
       .map(urlHost),
@@ -299,12 +324,25 @@ class TestPureFunctions(unittest.TestCase):
     def test_does_not_modify_the_confirmed_state(self):
         self.assertTrue(self.r["untouched"])
 
-    def test_provider_summary(self):
-        self.assertEqual(self.r["summaries"], [
-            ["acme", "openai", "api.acme.example", "2 models", "key configured"],
-            ["local", "anthropic", "127.0.0.1", "1 model", "no key"],
-            ["n", "openai", "", "1 model", "no key"],
-        ])
+    def test_provider_summary_rows(self):
+        def rows(url, models, key, status=None):
+            row_key = {"id": "key", "label": "API key", "values": [key]}
+            if status:
+                row_key["status"] = status
+            return [
+                {"id": "type", "label": "Type", "values": [rows.type]},
+                {"id": "url", "label": "Base URL", "values": [url]},
+                {"id": "models", "label": "Models", "values": models},
+                row_key,
+            ]
+        rows.type = "openai"
+        first = rows("https://api.acme.example/v1", ["GLM-5.3-Flash", "gpt-x"],
+                     "key configured", "file")
+        rows.type = "anthropic"
+        second = rows("http://127.0.0.1:9000", ["one"], "no key", "not_configured")
+        rows.type = "openai"
+        third = rows("", [""], "no key", "not_configured")
+        self.assertEqual(self.r["summaries"], [first, second, third])
 
     def test_model_summary(self):
         self.assertEqual(self.r["models"], [

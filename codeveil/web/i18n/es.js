@@ -354,11 +354,11 @@ registerLocale("es", {
     "settings.provider.duplicateName": "Ya hay un proveedor con ese nombre.",
     "settings.provider.urlRequired": "Escribe la baseURL.",
     "settings.provider.firstModelRequired": "Escribe el id del primer modelo: cada proveedor necesita al menos uno.",
+    "settings.provider.rowUrl": "URL base",
+    "settings.provider.closeLabel": "Cerrar el proveedor {name}",
     "settings.provider.keyConfigured": "key configurada",
     "settings.provider.keyEnv": "key en variable de entorno",
     "settings.provider.noKey": "sin key",
-    "settings.provider.models.one": "{count} modelo",
-    "settings.provider.models.other": "{count} modelos",
 
     "settings.model.title": "Modelos",
     "settings.model.add": "+ Agregar modelo",

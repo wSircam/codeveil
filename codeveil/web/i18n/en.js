@@ -355,11 +355,11 @@ registerLocale("en", {
     "settings.provider.duplicateName": "There is already a provider with that name.",
     "settings.provider.urlRequired": "Type the baseURL.",
     "settings.provider.firstModelRequired": "Type the id of the first model: each provider needs at least one.",
+    "settings.provider.rowUrl": "Base URL",
+    "settings.provider.closeLabel": "Close the provider {name}",
     "settings.provider.keyConfigured": "key configured",
     "settings.provider.keyEnv": "key in an environment variable",
     "settings.provider.noKey": "no key",
-    "settings.provider.models.one": "{count} model",
-    "settings.provider.models.other": "{count} models",
 
     "settings.model.title": "Models",
     "settings.model.add": "+ Add model",

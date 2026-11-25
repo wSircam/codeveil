@@ -1305,6 +1305,49 @@ button.fragment-button:hover:not(:disabled) .fragment-name { text-decoration: un
   padding: 10px 12px 12px;
 }
 
+/* Provider card summary: label/value list and key status badge. */
+.st-head[hidden], .st-provider-form[hidden] { display: none; }
+
+.st-provider-head { align-items: flex-start; }
+
+.st-provider-summary { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+
+.st-provider-name { margin: 0 0 4px; font-weight: bold; }
+
+.st-details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 0;
+}
+
+.st-details dt { color: var(--subtle); font-size: 0.85rem; }
+
+.st-details dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+.st-detail-line { display: block; }
+
+.st-badge {
+  display: inline-block;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  background: var(--panel);
+}
+
+.st-badge-file { background: var(--diff-added); border-color: var(--control-border); }
+
+.st-badge-env { background: var(--accent-soft); border-color: var(--control-border); }
+
+.st-badge-not_configured { border-color: var(--error); color: var(--error); font-weight: bold; }
+
+@media (max-width: 480px) {
+  .st-provider-head .st-actions { flex: 1 1 100%; justify-content: flex-end; }
+  .st-details { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .st-details dd { margin-bottom: 4px; }
+}
+
 .st-card-title { margin: 0 0 6px; }
 
 .st-models { list-style: none; margin: 0 0 8px; padding: 0; }

@@ -34,14 +34,22 @@ function urlHost(url) {
   return match ? match[1].toLowerCase() : text;
 }
 
-/* Parts of a provider summary: name, type, host, models and key. */
-function providerSummary(p) {
-  var n = (p.models || []).length;
+/* Rows of a provider summary: [{id, label, values, status}]. `values`
+   are the text lines of the row (one per model for the models row);
+   `status` ("file", "env" or "not_configured") is only set on the key
+   row, which is painted as a badge. Pure. */
+function providerRows(p) {
   var status = p.key && p.key.status;
-  var key = status === "file" ? t("settings.provider.keyConfigured") :
+  status = status === "file" || status === "env" ? status : "not_configured";
+  var keyText = status === "file" ? t("settings.provider.keyConfigured") :
     status === "env" ? t("settings.provider.keyEnv") : t("settings.provider.noKey");
-  return [p.name || "", p.type || "openai", urlHost(p.baseURL),
-    t("settings.provider.models", { count: n }), key];
+  var models = (p.models || []).map(function (m) { return m.name || m.id || ""; });
+  return [
+    { id: "type", label: t("settings.provider.type"), values: [p.type || "openai"] },
+    { id: "url", label: t("settings.provider.rowUrl"), values: [p.baseURL || ""] },
+    { id: "models", label: t("settings.model.title"), values: models },
+    { id: "key", label: t("settings.key.title"), values: [keyText], status: status }
+  ];
 }
 
 /* Reasoning options per model: [value, dictionary key]. The first value
@@ -161,6 +169,24 @@ function paintSummary(parts) {
   return line;
 }
 
+/* Summary of a saved provider: its name and a label/value list (type,
+   base URL, models, key status). The key status is a badge. */
+function providerDetails(p) {
+  var box = el("div", null, "st-summary st-provider-summary");
+  box.appendChild(el("p", p.name || "", "st-provider-name"));
+  var list = el("dl", null, "st-details");
+  providerRows(p).forEach(function (row) {
+    list.appendChild(el("dt", row.label));
+    var value = el("dd", null, "st-detail st-detail-" + row.id);
+    row.values.forEach(function (text) {
+      value.appendChild(el("span", text, row.status ? "st-badge st-badge-" + row.status : "st-detail-line"));
+    });
+    list.appendChild(value);
+  });
+  box.appendChild(list);
+  return box;
+}
+
 /* The animation lives in style.css under prefers-reduced-motion: no-preference. */
 function animateSettingsEnter(node) {
   node.classList.remove("st-enter");
@@ -264,8 +290,8 @@ function providerCard(p) {
   var card = el("section", null, "st-provider");
   card.dataset.name = p.name;
   card.setAttribute("aria-label", t("settings.provider.cardLabel", { name: p.name }));
-  var head = el("div", null, "st-head");
-  head.appendChild(paintSummary(providerSummary(p)));
+  var head = el("div", null, "st-head st-provider-head");
+  head.appendChild(providerDetails(p));
   var actions = el("div", null, "st-actions");
   var edit = settingsButton(t("common.edit"), "st-edit", t("settings.provider.editLabel", { name: p.name }));
   var remove = settingsButton(t("common.remove"), "st-remove", t("settings.provider.removeLabel", { name: p.name }));
@@ -325,28 +351,40 @@ function confirmRemoveProvider(card, name, button) {
 /* ------------------------------------------------------------------ */
 
 /* Opens the card `place` inline (name of the saved provider, or null
-   for a new one). */
-function openProviderCard(place, name) {
+   for a new one). With `collapsed` (saved provider only) the fields
+   stay folded into the summary and only the models and the API key
+   sections are open; "Edit" in that summary unfolds the fields. */
+function openProviderCard(place, name, collapsed) {
   if (!releaseProviderEditor(place)) { return; }
   var p = name ? confirmedProvider(name) : null;
   if (name && !p) { return; }
+  collapsed = !!(collapsed && p);
   var card = el("section", null, "st-provider st-open");
   card.dataset.name = name || "";
   card.setAttribute("aria-label", name ? t("settings.provider.editLabel", { name: name }) : t("settings.provider.new"));
-  card.appendChild(el("h4", name ? t("settings.provider.cardLabel", { name: name }) : t("settings.provider.new"), "st-card-title"));
+  var form = el("div", null, "st-provider-form");
+  form.appendChild(el("h4", name ? t("settings.provider.cardLabel", { name: name }) : t("settings.provider.new"), "st-card-title"));
   var ed = { card: card, name: name, fields: providerFields(p || { type: "openai" }, !!p) };
-  card.appendChild(ed.fields.node);
+  form.appendChild(ed.fields.node);
   if (!p) {
-    card.appendChild(el("h4", t("settings.provider.firstModel")));
+    form.appendChild(el("h4", t("settings.provider.firstModel")));
     ed.firstModel = modelFields({});
-    card.appendChild(ed.firstModel.node);
+    form.appendChild(ed.firstModel.node);
   }
   ed.message = cardMessage();
-  card.appendChild(ed.message);
+  form.appendChild(ed.message);
+  // Cancel of a card that was folded goes back to the folded state.
   ed.buttons = editButtons(name ? t("settings.provider.what", { name: name }) : t("settings.provider.whatNew"),
-    function () { saveProviderCard(ed); }, function () { ed.close(); });
-  card.appendChild(ed.buttons.node);
+    function () { saveProviderCard(ed); },
+    function () { if (collapsed) { openProviderCard(card, name, true); } else { ed.close(); } });
+  form.appendChild(ed.buttons.node);
   completeProviderEditor(ed, place, p);
+  if (collapsed) {
+    ed.summary = foldedProviderHead(ed, p, form);
+    card.appendChild(ed.summary.node);
+    form.hidden = true;
+  }
+  card.appendChild(form);
   if (p) {
     card.appendChild(modelsSection(ed));
     card.appendChild(keySection(p));
@@ -357,7 +395,32 @@ function openProviderCard(place, name) {
   place.replaceWith(card);
   providerEditor = ed;
   animateSettingsEnter(card);
-  ed.focus("st-name");
+  if (!collapsed) { ed.focus("st-name"); }
+}
+
+/* Folded head of an open card: the summary with "Edit" (unfolds the
+   fields in `form`) and "Close" (back to the plain collapsed card). */
+function foldedProviderHead(ed, p, form) {
+  var node = el("div", null, "st-head st-provider-head");
+  node.appendChild(providerDetails(p));
+  var actions = el("div", null, "st-actions");
+  var edit = settingsButton(t("common.edit"), "st-edit", t("settings.provider.editLabel", { name: p.name }));
+  var close = settingsButton(t("common.close"), "st-close", t("settings.provider.closeLabel", { name: p.name }));
+  edit.addEventListener("click", function () {
+    node.hidden = true;
+    form.hidden = false;
+    animateSettingsEnter(form);
+    ed.focus("st-name");
+  });
+  close.addEventListener("click", function () { ed.close(); });
+  actions.appendChild(edit);
+  actions.appendChild(close);
+  node.appendChild(actions);
+  var message = cardMessage();
+  var box = el("div");
+  box.appendChild(node);
+  box.appendChild(message);
+  return { node: box, edit: edit, message: message };
 }
 
 /* Reading, changes, focus and closing of an open provider card. */
@@ -504,21 +567,22 @@ async function saveProviderCard(ed) {
   onProviderSaved(ed, data.name, r.notice);
 }
 
-/* After saving: collapses and shows the summary. A new provider stays
-   open to paste its key (it could not be done before). */
+/* After saving (a new provider or an edit): the fields fold into the
+   summary and only the models and API key sections stay open (a new
+   provider can only get its key now). Failed saves never get here. */
 function onProviderSaved(ed, name, notice) {
   paintProviders();
   var card = cardOf(name);
   if (!card) { return; }
-  if (!ed.name) {
-    openProviderCard(card, name);
-    notifyCard(providerEditor.message, t("settings.provider.savedNew"), "ok");
+  openProviderCard(card, name, true);
+  if (providerEditor && providerEditor.summary) {
+    if (ed.name) {
+      notifySaved(providerEditor.summary.message);
+    } else {
+      notifyCard(providerEditor.summary.message, t("settings.provider.savedNew"), "ok");
+    }
     var key = providerEditor.card.querySelector(".st-key-field");
-    if (key) { key.focus(); }
-  } else {
-    notifySaved(card.message);
-    animateSettingsEnter(card);
-    card.querySelector(".st-edit").focus();
+    if (!ed.name && key) { key.focus(); } else { providerEditor.summary.edit.focus(); }
   }
   if (notice) { $("st-status").textContent = notice; }
 }
