@@ -52,14 +52,12 @@ function renderTurn(turn, number) {
   if (turn.role === "message") {
     // Chat style: bubble on the right, no label; the send summary stays
     // as a small note below.
-    if (turn.rebuild) { article.appendChild(el("p", t("timeline.contextRebuilt"), "turn-mark")); }
     var bubble = el("div", "", "bubble");
     bubble.appendChild(el("p", turn.text || "", "turn-text"));
     article.appendChild(bubble);
     if (turn.summary) {
       article.appendChild(el("p", serverText(turn.summary), "note bubble-note"));
     }
-    if (turn.context_summary) { article.appendChild(summaryDetails(turn)); }
     renderWarnings(article, turn.warnings);
     return article;
   }
@@ -133,7 +131,7 @@ var pendingBubble = null;
 
 /* Shows the message in the timeline as soon as Send is pressed, with
    "sending..."; when it goes well, openChat replaces it with the real turn. */
-function showPending(sent, rebuild) {
+function showPending(sent) {
   removePending();
   var container = $("timeline");
   Array.prototype.forEach.call(container.querySelectorAll(".empty"), function (node) {
@@ -141,9 +139,8 @@ function showPending(sent, rebuild) {
   });
   var article = el("article", "", "turn turn-message turn-pending turn-new");
   article.setAttribute("aria-busy", "true");
-  if (rebuild) { article.appendChild(el("p", t("timeline.contextRebuilt"), "turn-mark")); }
   var bubble = el("div", "", "bubble");
-  bubble.appendChild(el("p", sent.message || (rebuild ? t("timeline.noNewMessage") : ""), "turn-text"));
+  bubble.appendChild(el("p", sent.message || "", "turn-text"));
   article.appendChild(bubble);
   var snippets = (sent.fragments || []).length;
   if (snippets) {

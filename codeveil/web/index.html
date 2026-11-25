@@ -102,6 +102,8 @@
         <button id="btn-unarchive" type="button" data-i18n="chat.unarchive"></button>
       </div>
       <!-- One rounded box: attachment chips, the message and a toolbar. -->
+      <div id="composer-collapse" class="composer-collapse">
+      <div class="composer-collapse-inner">
       <div class="composer">
         <div id="fragments-container" class="fragments-container"></div>
         <label for="message" class="sr-only" data-i18n="compose.message"></label>
@@ -120,25 +122,17 @@
             </svg>
             <span id="tokens-summary" class="tokens-summary"></span>
           </button>
-          <!-- Send: the round primary button sends directly; the chevron
-               menu holds Review before sending and Rebuild context (menu.js). -->
+          <!-- Send: the round primary button sends directly; the eye button
+               next to it opens the review before sending. -->
           <div class="send-group">
-            <div id="send-menu" class="action-menu menu-up">
-              <button id="btn-send-more" type="button" class="icon-button send-more"
-                aria-controls="send-menu-list"
-                data-i18n-aria-label="compose.moreActions" data-i18n-title="compose.moreActions">
-                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
-                  <path d="M4 10l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-              </button>
-              <div id="send-menu-list" class="popup-menu">
-                <button id="btn-review" type="button" role="menuitem" tabindex="-1"
-                  data-i18n-title="compose.reviewTitle"
-                  aria-keyshortcuts="Control+Enter" data-i18n="compose.review"></button>
-                <button id="btn-rebuild" type="button" role="menuitem" tabindex="-1" disabled
-                  data-i18n-title="compose.rebuildTitle" data-i18n="rebuild.confirm"></button>
-              </div>
-            </div>
+            <button id="btn-review" type="button" class="icon-button review-button"
+              aria-keyshortcuts="Control+Enter"
+              data-i18n-aria-label="compose.review" data-i18n-title="compose.reviewTitle">
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
+                <path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                <circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.5"/>
+              </svg>
+            </button>
             <button id="btn-send-direct" type="button" class="primary send-button"
               data-i18n-aria-label="compose.send" data-i18n-title="compose.send">
               <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
@@ -147,6 +141,8 @@
             </button>
           </div>
         </div>
+      </div>
+      </div>
       </div>
       <p id="startup-announce" class="sr-only" role="status" aria-live="polite"></p>
       <input id="att-input-files" type="file" multiple hidden tabindex="-1">
@@ -295,36 +291,6 @@
   </div>
 </dialog>
 
-<dialog id="dialog-rebuild" class="dialog-panel dialog-confirm" aria-labelledby="rebuild-dialog-title" aria-describedby="rebuild-text">
-  <div class="dialog-head">
-    <span id="rebuild-dialog-title" data-i18n="rebuild.confirm"></span>
-    <button id="btn-rebuild-close" type="button" class="icon-button"
-      data-i18n-aria-label="rebuild.closeWithoutSending" data-i18n-title="rebuild.closeWithoutSending">X</button>
-  </div>
-  <div id="rebuild-text">
-    <p data-i18n="rebuild.intro"></p>
-    <ul class="bullet-list">
-      <li data-i18n="rebuild.itemGoal"></li>
-      <li data-i18n="rebuild.itemSnippets"></li>
-      <li data-i18n="rebuild.itemMessage"></li>
-    </ul>
-    <p class="note" data-i18n="rebuild.note"></p>
-  </div>
-  <div class="rebuild-summary">
-    <label class="checkbox"><input type="checkbox" id="rebuild-summary-check" checked aria-describedby="rebuild-summary-note"> <span data-i18n="rebuild.includeSummary"></span></label>
-    <p id="rebuild-summary-note" class="note" data-i18n="rebuild.summaryNote"></p>
-  </div>
-  <div id="rebuild-leaks" hidden>
-    <p class="error" data-i18n="rebuild.leaksIntro"></p>
-    <ul id="rebuild-errors" class="list"></ul>
-    <label class="checkbox"><input type="checkbox" id="rebuild-risk"> <span data-i18n="common.understandRisk"></span></label>
-  </div>
-  <div class="button-row dialog-foot">
-    <button id="btn-rebuild-cancel" type="button" data-i18n="common.cancel"></button>
-    <button id="btn-rebuild-confirm" type="button" class="primary"></button>
-  </div>
-</dialog>
-
 <dialog id="dialog-block" class="dialog-panel dialog-block" aria-labelledby="block-title">
   <div class="dialog-head">
     <span id="block-title"></span>
@@ -467,7 +433,6 @@
 <script src="/static/images.js"></script>
 <script src="/static/live.js"></script>
 <script src="/static/preview.js"></script>
-<script src="/static/rebuild.js"></script>
 <script src="/static/startup.js"></script>
 <script src="/static/settings_providers.js"></script>
 <script src="/static/settings_nav.js"></script>

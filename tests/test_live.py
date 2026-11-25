@@ -416,14 +416,6 @@ class TestLiveEndpoint(BaseLiveServer):
         self.assertEqual(status, 400)
         self.assertEqual(data["error"]["code"], ErrorCode.EMPTY_SEND)
 
-    def test_live_rebuild(self):
-        chat = self.chat()
-        self.assertTrue(self.live(chat["id"])[1][-1]["result"]["ok"])
-        _, events = self.live(chat["id"], "rebuild", {"message": "", "fragments": []})
-        self.assertTrue(events[-1]["result"]["ok"], events[-1])
-        self.assertTrue(any(e["event"] == "text" for e in events))
-        self.assertTrue(self.get("/api/chats/" + chat["id"])["turns"][2]["rebuild"])
-
 
 class TestHiddenReasoning(BaseLiveServer):
     def test_stored_but_not_shown(self):

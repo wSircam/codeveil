@@ -74,8 +74,7 @@ def _meta_summary(meta: dict) -> str:
 
 def _turn_tokens(turn, key="tokens"):
     """{"input", "output"} stored in the turn (meta[key]: "tokens" in
-    the response, "tokens_summary" in a rebuild message with a summary),
-    or None if it is not valid."""
+    the response), or None if it is not valid."""
     tokens = (turn.meta or {}).get(key)
     if not isinstance(tokens, dict):
         return None
@@ -89,10 +88,9 @@ def _turn_tokens(turn, key="tokens"):
 
 
 def chat_tokens(chat):
-    """Total tokens of the chat: sum of the responses with data, of the
-    summary calls of "Rebuild context" (meta.tokens_summary of the rebuild
-    message that has meta.summary) and of the automatic title
-    (meta.tokens_title of the first message, only if the provider gave it).
+    """Total tokens of the chat: sum of the responses with data and of the
+    automatic title (meta.tokens_title of the first message, only if the
+    provider gave it).
 
     None if no call has it (never a false 0). "partial" is True if some
     call has no data.
@@ -108,8 +106,6 @@ def chat_tokens(chat):
                 output_tokens += title["output"]
         if turn.role == "response":
             tokens = _turn_tokens(turn)
-        elif turn.role == "message" and (turn.meta or {}).get("summary"):
-            tokens = _turn_tokens(turn, "tokens_summary")
         else:
             continue
         if tokens is None:
@@ -121,23 +117,6 @@ def chat_tokens(chat):
     if not with_data:
         return None
     return {"input": input_tokens, "output": output_tokens, "partial": without_data > 0}
-
-
-def _context_summary(chat, turn, view) -> None:
-    """Summary used in a "Rebuild context" with a summary, restored with
-    the map like a response (response.restore_response: text and segments,
-    never aliases). It goes in "context_summary" because "summary" is
-    already the summary of what was sent (2 new, ...)."""
-    meta = turn.meta or {}
-    text = meta.get("summary")
-    if not meta.get("rebuild") or not isinstance(text, str) or not text.strip():
-        return
-    restored = restore_response(text, chat.mapping)
-    view["context_summary"] = restored["text"]
-    view["context_summary_segments"] = restored["segments"]
-    tokens = _turn_tokens(turn, "tokens_summary")
-    if tokens:
-        view["tokens_summary"] = tokens
 
 
 def reasoning_hidden(config, meta) -> bool:
@@ -164,8 +143,6 @@ def _turn_view(chat, turn, config=None) -> dict:
     if turn.role == "message":
         view["text"] = turn.text
         view["summary"] = _meta_summary(turn.meta)
-        view["rebuild"] = bool((turn.meta or {}).get("rebuild"))
-        _context_summary(chat, turn, view)
     else:
         restored = restore_response(turn.text or "", chat.mapping)
         view["text"] = restored["text"]
@@ -342,7 +319,7 @@ def api_preview_view(result) -> dict:
 
 
 def api_result_view(result) -> dict:
-    """Result of sending or rebuilding (without the API key)."""
+    """Result of sending (without the API key)."""
     return {
         "ok": bool(result.ok),
         "report": report_view(result.report),
@@ -351,5 +328,4 @@ def api_result_view(result) -> dict:
         "model": result.model,
         "response": result.response,
         "tokens": result.tokens,
-        "tokens_summary": result.tokens_summary,
     }

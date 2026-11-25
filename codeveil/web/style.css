@@ -375,17 +375,6 @@ textarea[readonly] { min-height: 80px; }
 
 .notice { color: var(--warning); }
 
-/* "Rebuild context" with a summary: dialog checkbox and the summary
-   used, collapsed in the timeline (rebuild.js). */
-.rebuild-summary { margin: 8px 0; }
-.rebuild-summary .note { margin-left: 22px; }
-.context-summary { margin: 4px 0 8px; font-size: 0.85rem; }
-.context-summary summary { cursor: pointer; color: var(--subtle); }
-.context-summary-body {
-  margin: 6px 0 0; padding: 4px 10px; max-height: 24rem; overflow: auto;
-  overflow-wrap: anywhere; border-left: 3px solid var(--subtle);
-}
-
 .caption { font-size: 0.75rem; color: var(--subtle); margin: 0 0 4px; }
 
 .button-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
@@ -690,7 +679,7 @@ summary:hover { color: var(--text); }
 
 .bubble-note { max-width: 80%; text-align: right; margin: 4px 4px 0; }
 
-/* Discreet mark ("Response 2 - model", "context rebuilt"). */
+/* Discreet mark ("Response 2 - model"). */
 .turn-mark { font-size: 0.7rem; color: var(--subtle); margin: 0 0 4px; }
 
 .turn-message .turn-mark { text-align: right; margin: 0 4px 3px; }
@@ -820,8 +809,8 @@ h5.md-heading { font-size: 0.85rem; }
 .composer {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 8px 8px 6px;
+  gap: 2px;
+  padding: 4px 8px 4px;
   border: 1px solid var(--control-border);
   border-radius: calc(var(--radius) * 2);
   background: var(--panel);
@@ -833,20 +822,23 @@ h5.md-heading { font-size: 0.85rem; }
   display: flex;
   align-items: center;
   gap: 4px;
+  margin-top: -2px;
 }
 .toolbar-spacer { flex: 1 1 auto; min-width: 0; }
 
 .send-group { display: flex; align-items: center; gap: 2px; flex: none; }
 .send-group .action-menu { margin: 0; }
-.send-more {
+.review-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 6px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
   border-color: transparent;
+  background: transparent;
 }
-.send-more[aria-expanded="true"] { border-color: var(--control-border); color: var(--text); }
-.send-group .popup-menu { min-width: 200px; }
 .send-button {
   display: inline-flex;
   align-items: center;
@@ -875,16 +867,37 @@ h5.md-heading { font-size: 0.85rem; }
   font-weight: 600;
 }
 .archived-notice[hidden] { display: none; }
-.compose-zone.read-only > :not(.archived-notice) { opacity: 0.6; }
+
+/* Composer of an archived chat: collapsed and removed from the focus and
+   accessibility trees (visibility), not just faded. The grid row goes
+   from 1fr to 0fr so the height can animate (see the motion block). The
+   inner box keeps room for the shadow and focus border it would clip. */
+.composer-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+}
+.composer-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding: 4px 6px 8px;
+  margin: -4px -6px -8px;
+}
+.compose-zone.read-only .composer-collapse {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+}
 
 #message {
-  min-height: 56px;
+  min-height: 36px;
   max-height: 45vh;
   resize: none;
   field-sizing: content;
   border: none;
   background: transparent;
-  padding: 4px 6px;
+  padding: 2px 6px;
 }
 /* The focus shows on the border of the whole box (.composer:focus-within). */
 #message:focus-visible { outline: none; }
@@ -1496,6 +1509,22 @@ button.fragment-button:hover:not(:disabled) .fragment-name { text-decoration: un
       content-visibility var(--muted) allow-discrete;
   }
   details[open]::details-content { block-size: auto; opacity: 1; }
+
+  /* Composer of an archived chat: it collapses (height, opacity) and
+     visibility flips at the end when hiding, at the start when showing,
+     so the hidden box never takes the focus. Only this state change. */
+  .composer-collapse {
+    transition:
+      grid-template-rows var(--muted) var(--ease),
+      opacity var(--muted) var(--ease),
+      visibility 0s linear 0s;
+  }
+  .compose-zone.read-only .composer-collapse {
+    transition:
+      grid-template-rows var(--muted) var(--ease),
+      opacity var(--muted) var(--ease),
+      visibility 0s linear var(--muted);
+  }
 
   /* New panels and turns. */
   .preview-panel:not([hidden]) { animation: appear var(--muted) ease-out; }

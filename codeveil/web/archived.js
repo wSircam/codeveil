@@ -3,7 +3,7 @@
 /* Archived chats: collapsible "Archived (N)" section at the bottom of
    the side menu, read-only notice of the open chat and transitions when
    a chat moves between active and archived. An archived chat cannot be
-   sent, reviewed or rebuilt until it is unarchived; its timeline looks
+   sent or reviewed until it is unarchived; its timeline looks
    normal. */
 
 var KEY_ARCHIVED_OPEN = "codeveil.archived.open";

@@ -57,8 +57,6 @@ class TestAttachmentStaticFiles(ServerBase):
         self.assertRegex(html, r'<input id="att-input-files"[^>]*\bmultiple\b')
         self.assertRegex(html, r'<input id="att-input-folder"[^>]*\bwebkitdirectory\b')
         self.assertIn('<dialog id="dialog-attachments"', html)
-        self.assertIn('<dialog id="dialog-rebuild"', html)
-        self.assertIn('id="rebuild-risk"', html)
         # Order: the new modules go before app.js, which wires them.
         self.assertLess(html.index("ranges.js"), html.index("app.js"))
         self.assertLess(html.index("attachments.js"), html.index("app.js"))

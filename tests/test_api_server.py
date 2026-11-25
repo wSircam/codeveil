@@ -16,7 +16,6 @@ import sys
 import tempfile
 import threading
 import unittest
-from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -105,13 +104,6 @@ class TestApiWalkthrough(BaseServerApi):
         self.assertIn("findPets", code["code"])
         self.assertIn("NEW_age", view["new_pending"])
 
-        rebuilt = self.post(path + "rebuild", {"message": "", "fragments": []})
-        self.assertTrue(rebuilt["ok"], rebuilt)
-        self.assertEqual([m["role"] for m in self.fake.received[1]["body"]["messages"]],
-                         ["system", "user"])
-        view = self.get("/api/chats/" + chat["id"])
-        self.assertTrue(view["turns"][2]["rebuild"])
-
         configuration = self.get("/api/config")
         self.assertNotIn("baseURL", json.dumps(configuration))
         self.assertNotIn(KEY, self.responses)
@@ -129,45 +121,6 @@ class TestApiWalkthrough(BaseServerApi):
             "status": 401,
             "message": json.dumps({"error": {"message": "invalid key " + KEY}}),
         })
-
-
-class TestForcedRebuild(BaseServerApi):
-    """Rebuild context with leaks: it can be forced with force, just like
-    send; a round-trip failure never can."""
-
-    WITH_LEAK = {"message": "look at https://example.com/x", "fragments": [],
-                 "provider": "fake", "model": "model-one"}
-
-    def chat_with_one_turn(self):
-        chat = self.post("/api/chats", {"title": "t", "goal": "improve findPets", "terms": []})
-        path = "/api/chats/%s/" % chat["id"]
-        self.assertTrue(self.post(path + "send", INPUT_DOC)["ok"])
-        return chat["id"], path
-
-    def test_leaks_without_and_with_force(self):
-        chat_id, path = self.chat_with_one_turn()
-        without = self.post(path + "rebuild", self.WITH_LEAK)
-        self.assertFalse(without["ok"])
-        self.assertEqual(without["error"]["code"], ErrorCode.LEAKS_DETECTED)
-        self.assertTrue(without["report"]["errors"])
-        self.assertEqual(len(self.fake.received), 1)
-        self.assertEqual(len(self.get("/api/chats/" + chat_id)["turns"]), 2)
-
-        forced = self.post(path + "rebuild", dict(self.WITH_LEAK, force=True))
-        self.assertTrue(forced["ok"], forced)
-        self.assertEqual(len(self.fake.received), 2)
-        self.assertEqual([m["role"] for m in self.fake.received[1]["body"]["messages"]],
-                         ["system", "user"])
-        view = self.get("/api/chats/" + chat_id)
-        self.assertTrue(view["turns"][2]["rebuild"])
-        self.assertNotIn(KEY, self.responses)
-
-    def test_round_trip_cannot_be_forced(self):
-        _, path = self.chat_with_one_turn()
-        with mock.patch("codeveil.api.check_roundtrip", return_value="round trip failed"):
-            error = self.post(path + "rebuild", dict(INPUT_DOC, force=True), expected=400)
-        self.assertEqual(error["error"]["code"], ErrorCode.ROUNDTRIP_FAILED)
-        self.assertEqual(len(self.fake.received), 1)
 
 
 if __name__ == "__main__":

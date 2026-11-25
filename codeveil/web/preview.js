@@ -178,8 +178,6 @@ function markSending(active) {
   if (active) {
     $("btn-review").disabled = true;
     $("btn-send-direct").disabled = true;
-    $("btn-rebuild").disabled = true;
-    syncSendMenu();
   } else {
     updateButtons();
   }
@@ -195,7 +193,7 @@ function missingModels() {
   return false;
 }
 
-/* Sends (or rebuilds) with state.lastSend. The message appears in the
+/* Sends with state.lastSend. The message appears in the
    timeline right away; if it fails, the bubble offers to retry. */
 async function send(force, action) {
   if (!state.lastSend || state.sending || missingModels()) { return; }
@@ -211,14 +209,13 @@ async function send(force, action) {
     model: chosen.model
   };
   Object.assign(body, draftData(sentChat));
-  if (action === "rebuild") { body.summary = !!state.lastSend.summary; }
   var data;
   // Model with live reasoning: streaming (live.js) when possible.
   var live = isLiveModel(chosen) && supportsLive();
   var path = "/api/chats/" + chatId + "/" + action;
   $("send-error").textContent = "";
   hidePreview();
-  showPending(state.lastSend, action === "rebuild");
+  showPending(state.lastSend);
   if (live) { showLive(chosen.model); }
   clearComposeBox();
   markSending(true);
@@ -240,11 +237,7 @@ async function send(force, action) {
   }
   state.reviews[chatId] = data.report;
   renderPanel();
-  if (action === "rebuild" && (data.report.errors || []).length) {
-    removePending();
-    restoreSend();
-    openRebuildDialog(data);
-  } else if ((data.report.errors || []).length && !force) {
+  if ((data.report.errors || []).length && !force) {
     // Retrying would give the same: only Edit is offered.
     var leaks = t("send.leaks", { error: errorMessage(data.error) || t("send.leaksDetected") });
     if (!failPending(leaks, null, restoreSend)) {

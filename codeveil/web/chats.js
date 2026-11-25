@@ -459,19 +459,11 @@ function updateButtons() {
   var active = (!chat || !isArchived(chat)) && !state.sending;
   $("btn-review").disabled = !active;
   $("btn-send-direct").disabled = !active;
-  $("btn-rebuild").disabled = !(active && chat && chat.turns.length > 0);
   if (startupBlocked()) {
     $("btn-review").disabled = true;
     $("btn-send-direct").disabled = true;
   }
-  syncSendMenu();
   applyStartupBox();
-}
-
-/* The send options menu (chevron next to Send) is disabled when none of
-   its items can be used. */
-function syncSendMenu() {
-  $("btn-send-more").disabled = $("btn-review").disabled && $("btn-rebuild").disabled;
 }
 
 /* ------------------------------------------------------------------ */

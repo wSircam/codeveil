@@ -200,7 +200,7 @@ class TestArchiveServer(ServerBase):
     def test_archived_rejects_writing_with_a_clear_message(self):
         chat = self.create_chat()
         self.action(chat["id"], "archive")
-        for action in ("send", "preview", "rebuild"):
+        for action in ("send", "preview"):
             data = self.action(chat["id"], action, INPUT_DOC, expected=400)
             self.assertEqual(data["error"]["code"], ErrorCode.CHAT_ARCHIVED, action)
             self.assertEqual(data["error"]["message"], ARCHIVED_MESSAGE, action)

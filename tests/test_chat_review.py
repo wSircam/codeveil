@@ -60,7 +60,6 @@ class TestChatPage(unittest.TestCase):
     def test_chat_style_timeline(self):
         timeline, css = read_web("timeline.js"), read_web("style.css")
         self.assertNotIn("Human message", timeline)
-        self.assertIn('t("timeline.contextRebuilt")', timeline)
         self.assertIn(".bubble", css)
         self.assertGreaterEqual(css.count("--bubble-bg:"), 1)
 

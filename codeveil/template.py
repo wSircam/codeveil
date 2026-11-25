@@ -1,5 +1,4 @@
-"""API mode templates: system message, rebuild summary and automatic
-title instructions.
+"""API mode templates: system message and automatic title instructions.
 
 Every template has a fallback constant with the same text in case the
 file is missing. All the texts are ASCII.
@@ -21,17 +20,6 @@ SYSTEM_API_FALLBACK = (
     " Answer in markdown and put code in ``` blocks with the correct"
     " language ({{TAGS}}); if it is a file, write before it File:"
     " <alias name>, for example File: Cls1{{EXTENSION}}."
-)
-
-# Fallback of the summary instruction of "Rebuild context" with summary
-# (templates/summary_api.md).
-SUMMARY_API_FALLBACK = (
-    "Before continuing, summarize the conversation so far. This summary"
-    " will replace the history. Write a concise summary in markdown with:"
-    " goal, bugs and findings, decisions, proposed changes (with the"
-    " file name), pending items and open questions. Use the same"
-    " identifiers exactly as they appear; do not rewrite the complete code."
-    " Answer only with the summary."
 )
 
 # Fallback of the automatic title instruction of a new chat
@@ -78,14 +66,6 @@ def load_api_system(profile=None) -> str:
         "EXTRA": extra,
     })
     return text.rstrip("\n")
-
-
-def load_api_summary() -> str:
-    """Summary instruction of "Rebuild context" (templates/summary_api.md)."""
-    text = _read_file("summary_api.md")
-    if text is None or not text.strip():
-        text = SUMMARY_API_FALLBACK
-    return text.replace("\r\n", "\n").strip()
 
 
 def load_api_title() -> str:

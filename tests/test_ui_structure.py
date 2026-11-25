@@ -108,17 +108,36 @@ class TestComposer(unittest.TestCase):
         self.assertEqual(order, sorted(order))
         self.assertIn('class="composer-toolbar"', box)
 
-    def test_secondary_actions_in_the_send_menu(self):
-        menu = between('id="send-menu"', 'id="btn-send-direct"')
-        for ident in ("btn-send-more", "send-menu-list", "btn-review", "btn-rebuild"):
-            self.assertIn('id="%s"' % ident, menu)
-        self.assertRegex(menu, r'<button id="btn-review"[^>]*role="menuitem"')
-        self.assertRegex(menu, r'<button id="btn-rebuild"[^>]*role="menuitem"')
-        self.assertIn('aria-keyshortcuts="Control+Enter"', menu)
-        self.assertIn('bindMenu($("send-menu"), $("btn-send-more"), $("send-menu-list"), null)',
-                      read_web("app.js"))
-        self.assertIn("syncSendMenu()", function_body(read_web("chats.js"), "updateButtons"))
-        self.assertIn("syncSendMenu()", function_body(read_web("preview.js"), "markSending"))
+    def test_review_is_a_standalone_icon_button_next_to_send(self):
+        group = between('<div class="send-group">', '</div>')
+        self.assertLess(group.index('id="btn-review"'), group.index('id="btn-send-direct"'))
+        self.assertRegex(group, r'<button id="btn-review"[^>]*class="[^"]*review-button')
+        self.assertIn('<svg', between('id="btn-review"', 'id="btn-send-direct"'))
+        self.assertIn('data-i18n-aria-label="compose.review"', group)
+        self.assertIn('data-i18n-title="compose.reviewTitle"', group)
+        self.assertIn('aria-keyshortcuts="Control+Enter"', group)
+        # No chevron menu or rebuild leftovers.
+        for stale in ("btn-send-more", "send-menu", "btn-rebuild", "dialog-rebuild"):
+            self.assertNotIn(stale, HTML)
+        app = read_web("app.js")
+        self.assertIn('$("btn-review").addEventListener("click"', app)
+        self.assertNotIn("send-menu", app)
+        self.assertNotIn("syncSendMenu", read_web("chats.js") + read_web("preview.js"))
+
+    def test_rebuild_is_gone(self):
+        for name in ("rebuild.js",):
+            self.assertFalse(os.path.exists(os.path.join(str(WEB_DIR), name)), name)
+        self.assertNotIn("rebuild", HTML.lower())
+
+    def test_archived_composer_collapses_with_easing(self):
+        self.assertIn('class="composer-collapse"', HTML)
+        css = read_web("style.css")
+        hidden = css_block(css, ".compose-zone.read-only .composer-collapse")
+        for rule in ("grid-template-rows: 0fr", "opacity: 0", "visibility: hidden"):
+            self.assertIn(rule, hidden)
+        motion = css[css.index("@media (prefers-reduced-motion: no-preference)"):]
+        self.assertIn("grid-template-rows var(--muted) var(--ease)", motion)
+        self.assertIn("visibility 0s linear var(--muted)", motion)
 
     def test_send_is_a_primary_round_button(self):
         self.assertRegex(HTML, r'<button id="btn-send-direct"[^>]*class="primary send-button"')

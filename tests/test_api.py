@@ -170,12 +170,12 @@ class BaseApi(unittest.TestCase):
         self.addCleanup(fake.close)
         return fake
 
-    def send(self, fake, message=MESSAGE, fragments=None, rebuild=False, timeout=5):
+    def send(self, fake, message=MESSAGE, fragments=None, timeout=5):
         if fragments is None:
             fragments = [Fragment("PetRepository.kt", CODE)]
         return send_turn_api(
             self.chat, message, fragments, None, config_for(fake, timeout),
-            self.home, rebuild=rebuild, store=self.store,
+            self.home, store=self.store,
         )
 
     def chat_json(self) -> str:
@@ -235,24 +235,6 @@ class TestOpenAI(BaseApi):
         self.assertTrue(messages[1]["content"].rstrip().endswith("```"))
         self.assertIn("we will use `Cls4`", messages[1]["content"])
 
-    def test_rebuild(self):
-        fake = self.provider()
-        self.assertTrue(self.send(fake).ok)
-        self.assertTrue(self.send(fake, "another", [Fragment("Breed.kt", CODE_BREED)]).ok)
-        result = self.send(fake, "", [], rebuild=True)
-        self.assertTrue(result.ok, result.error)
-        messages = fake.received[2]["body"]["messages"]
-        self.assertEqual([m["role"] for m in messages], ["system", "user"])
-        content = messages[1]["content"]
-        self.assertIn("Goal: improve fn1", content)
-        self.assertIn("File: Cls1.kt", content)
-        self.assertIn("File: Cls4.kt", content)
-        self.assert_no_real(fake.received[2]["raw"], REAL_NAMES_TURN_2)
-        self.assertTrue(self.chat.turns[-2].meta["rebuild"])
-        # The next send starts from the rebuilt turn.
-        self.assertTrue(self.send(fake, "continue", []).ok)
-        roles = [m["role"] for m in fake.received[3]["body"]["messages"]]
-        self.assertEqual(roles, ["system", "user", "assistant", "user"])
 
 class TestAnthropic(BaseApi):
     """Same walk-through with an anthropic type provider."""

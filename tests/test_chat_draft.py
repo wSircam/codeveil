@@ -117,7 +117,7 @@ class TestDraft(BaseServerApi):
         self.assertEqual(self.fake.received, [])
 
     def test_other_draft_actions_do_not_exist(self):
-        for action in ("edit", "rebuild", "archive"):
+        for action in ("edit", "archive"):
             self.post("/api/chats/new/" + action, {}, expected=400)
         self.assertEqual(self.chats_on_disk(), [])
 

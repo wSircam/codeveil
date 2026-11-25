@@ -38,9 +38,8 @@ function init() {
   initArchived();
   initMenuViews();
 
-  /* Sending: the round button sends directly; Review before sending and
-     Rebuild context live in the menu next to it. */
-  bindMenu($("send-menu"), $("btn-send-more"), $("send-menu-list"), null);
+  /* Sending: the round button sends directly; the eye button next to it
+     opens the review before sending. */
   $("btn-review").addEventListener("click", function () {
     review().catch(function (error) { $("send-error").textContent = error.message; });
   });
@@ -50,10 +49,6 @@ function init() {
   $("btn-send").addEventListener("click", function () {
     send($("risk-checkbox").checked);
   });
-  $("btn-rebuild").addEventListener("click", function () {
-    rebuild().catch(function (error) { $("send-error").textContent = error.message; });
-  });
-  initRebuild();
   initBlocks();
   initSettings();
   initStartup();

@@ -109,7 +109,6 @@ STATIC_FILES = {
     "attachments.js": JS_TYPE,
     "live.js": JS_TYPE,
     "preview.js": JS_TYPE,
-    "rebuild.js": JS_TYPE,
     "blocks.js": JS_TYPE,
     "startup.js": JS_TYPE,
     "settings_nav.js": JS_TYPE,
@@ -121,7 +120,6 @@ STATIC_FILES.update({name: JS_TYPE for name in LOCALE_FILES})
 ACTIONS = (
     "preview",
     "send",
-    "rebuild",
     "resolve-new",
     "edit",
     "title",
@@ -129,7 +127,7 @@ ACTIONS = (
     "unarchive",
 )
 # Actions that an archived (read-only) chat rejects with 400.
-WRITE_ACTIONS = ("preview", "send", "rebuild")
+WRITE_ACTIONS = ("preview", "send")
 # Seconds between two chat maintenance runs while the server is running.
 MAINTENANCE_INTERVAL = 3600
 
@@ -613,7 +611,7 @@ class RequestHandler(BaseHTTPRequestHandler):
             # title_auto is still set.
             with self.app.lock(chat_id):
                 return self._edit(self.app.store.load(chat_id), data)
-        if action in ("send", "rebuild", "resolve-new"):
+        if action in ("send", "resolve-new"):
             # A send takes a while: it is serialized per chat and
             # reloaded inside. Naming a NEW_ changes the map: it also waits
             # for the send in progress so that its save does not overwrite it.
@@ -668,7 +666,6 @@ class RequestHandler(BaseHTTPRequestHandler):
             str(data.get("message") or ""),
             self._fragments(data),
             Options(),
-            rebuild=bool(data.get("rebuild")),
         )
         self._json(200, api_preview_view(result))
 
@@ -698,15 +695,13 @@ class RequestHandler(BaseHTTPRequestHandler):
             provider=str(data.get("provider") or "") or None,
             model=str(data.get("model") or "") or None,
             force=bool(data.get("force")),
-            rebuild=action == "rebuild",
             store=self.app.store,
-            summary=action == "rebuild" and data.get("summary") is True,
             on_progress=on_progress,
             title=title,
         )
 
     def _wants_live(self) -> bool:
-        """?stream=1 on /send or /rebuild: live NDJSON response."""
+        """?stream=1 on /send: live NDJSON response."""
         return "stream=1" in (urlparse(self.path).query or "").split("&")
 
     def _send_live(self, chat, data: dict, action: str) -> None:
