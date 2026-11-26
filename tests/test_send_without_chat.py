@@ -105,7 +105,7 @@ class TestChatDraft(unittest.TestCase):
         self.assertEqual(ios["profile"], "ios")
         self.assertEqual(ios["terms"], [])
         self.assertEqual(empty["profile"], "android")
-        self.assertEqual(data, {"profile": "ios", "terms": ["Acme"]})
+        self.assertEqual(data, {"profile": "ios", "terms": ["Acme"], "reasoning_effort": None})
         self.assertEqual(created, {})
         self.assertEqual(nothing, {})
 
