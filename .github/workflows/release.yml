@@ -1,0 +1,111 @@
+# Release builds: Windows installer + zip, macOS dmg (arm64 and x86_64).
+#
+# Runs ONLY when a tag like v0.1.0 is pushed, or manually (workflow_dispatch).
+# It never runs on ordinary pushes or pull requests, to save Actions minutes.
+#
+# Billing note: on PRIVATE repositories macOS runners count 10x and Windows
+# runners 2x against the free minutes. GitHub Actions is free for PUBLIC repos.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tag must match codeveil.VERSION
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="$(python -c 'from codeveil import VERSION; print(VERSION)')"
+          echo "tag=$tag version=$version"
+          if [ "$tag" != "$version" ]; then
+            echo "::error::Tag v$tag does not match codeveil.VERSION ($version)"
+            exit 1
+          fi
+
+  build:
+    needs: check-version
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows-x64
+          - os: macos-latest
+            name: macos-arm64
+          - os: macos-15-intel
+            name: macos-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyInstaller
+        run: python -m pip install pyinstaller==6.22.3
+      - name: Install Inno Setup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) {
+            choco install innosetup -y
+          }
+      - name: Build
+        run: python packaging/build.py
+      - name: Smoke test
+        shell: bash
+        run: |
+          version="$(python -c 'from codeveil import VERSION; print(VERSION)')"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            exe="dist/codeveil.exe"
+          else
+            exe="dist/codeveil"
+          fi
+          output="$("$exe" --version)"
+          echo "$output"
+          case "$output" in
+            *"$version"*) ;;
+            *) echo "::error::--version output does not contain $version"; exit 1 ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codeveil-${{ matrix.name }}
+          path: dist/release/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" artifacts/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "codeveil ${GITHUB_REF_NAME#v}" \
+            --generate-notes

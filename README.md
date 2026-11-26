@@ -73,6 +73,25 @@ start, so after a restart open the newly printed URL. If the port is busy
 the server stops with an error instead of sharing it; pick another one with
 `--port`.
 
+## Download / install
+
+No Python or git needed: download a file from the
+[Releases](../../releases) page.
+
+- **Windows:** `codeveil-<version>-windows-x64-setup.exe` installs for the
+  current user (no admin rights) and adds a Start menu shortcut. A plain
+  `codeveil-<version>-windows-x64.zip` with just `codeveil.exe` is also
+  available. Windows SmartScreen may warn about an unsigned app: choose
+  "More info" > "Run anyway".
+- **macOS:** `codeveil-<version>-macos-arm64.dmg` (Apple Silicon) or
+  `codeveil-<version>-macos-x86_64.dmg` (Intel). Open it, copy the files to a
+  folder and double-click `Start codeveil.command`. The build is unsigned, so
+  the first time right-click the file and choose Open, or run
+  `xattr -dr com.apple.quarantine <folder>`.
+
+Either way a console window stays open while codeveil runs and your browser
+opens the page; close the window to stop it.
+
 ## Configuration
 
 codeveil reads `config.json` from `CODEVEIL_HOME` (default `~/.codeveil`).
@@ -137,6 +156,18 @@ To add a language:
 keys and placeholders as English and a message for every server error code
 (`errors.<code>`, see `codeveil/errors.py`). Errors from the AI provider are
 always shown verbatim after a translated label.
+
+## Building release binaries
+
+```
+pip install pyinstaller
+python packaging/build.py       # output in dist/release/ (--skip-installer to skip Inno Setup)
+```
+
+On Windows this produces a zip and, if [Inno Setup](https://jrsoftware.org/isinfo.php)
+is installed, the installer. macOS builds must be made on a Mac and produce a
+`.dmg` for the machine's architecture. Official releases are built by GitHub
+Actions when a `vX.Y.Z` tag is pushed (the tag must match `codeveil.VERSION`).
 
 ## Benchmarks
 

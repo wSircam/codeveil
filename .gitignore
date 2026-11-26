@@ -18,3 +18,7 @@ __pycache__/
 # Tooling
 .pytest_cache/
 .claude/
+
+# Release builds
+build/
+dist/
