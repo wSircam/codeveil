@@ -521,6 +521,9 @@
     "desktop.empty.button": "Open Settings",
     "desktop.menu.about": "About codeveil",
     "desktop.menu.aboutTitle": "About codeveil",
-    "desktop.menu.aboutBody": "codeveil {version}\nObfuscates code so it can be shared with an AI."
+    "desktop.menu.aboutBody": "codeveil {version}\nObfuscates code so it can be shared with an AI.",
+    "desktop.footer.note": "Code is obfuscated on this computer before it is sent. Review what is sent before sending; the AI can still make mistakes.",
+    "desktop.footer.whatIsSent": "What is sent",
+    "desktop.guide.title": "What do you want to share safely today?"
   }
 }

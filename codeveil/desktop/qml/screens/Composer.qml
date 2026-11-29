@@ -286,6 +286,24 @@ Item {
             color: Theme.error
             Accessible.role: Accessible.AlertMessage
         }
+
+        // Usage warning, always visible under the box.
+        Text {
+            Layout.fillWidth: true
+            Layout.topMargin: 2
+            text: I18n.tr("desktop.footer.note") + " "
+                  + "<a href=\"#\" style=\"color:" + Theme.subtle + "\">"
+                  + I18n.tr("desktop.footer.whatIsSent") + "</a>"
+            textFormat: Text.RichText
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontSmall
+            color: Theme.subtle
+            linkColor: Theme.subtle
+            onLinkActivated: events.reviewRequested()
+            HoverHandler { cursorShape: parent.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
+        }
     }
 
     FileDialog {
