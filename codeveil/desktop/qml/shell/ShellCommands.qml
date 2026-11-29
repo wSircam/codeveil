@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
 
-// The window-level commands, shared by the menu bar and the shortcuts.
+// The window-level commands used by the shortcuts.
 QtObject {
     function newChat() {
         appState.setOpenChatId("")
