@@ -23,7 +23,7 @@ Row keys (missing keys read as empty values):
     summary    send summary of a message: {"key", "params"} or {"text"}
     fragments  labels of the fragments attached to a message (list of str)
     status     pending row: "sending" | "answering" | "failed"
-    error      pending row when failed: {"key", "params", "fallback", "verbatim"}
+    error      pending row when failed: {"key", "params", "verbatim"?, "retryable"}
 """
 
 from __future__ import annotations
