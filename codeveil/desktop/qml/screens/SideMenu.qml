@@ -3,9 +3,11 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../theme"
 import "../components"
+import "../sidemenu"
+import "dialogs"
 
-// Left column. Placeholder: brand, "New chat", an empty list area and Settings.
-// Owned by the side menu work package (chat list, archived section, context view).
+// Left column: brand, "New chat", then one of two exclusive views (chat list or
+// the context of the open chat) and Settings. Data comes from the `chats` bridge.
 Rectangle {
     id: root
     color: Theme.panel
@@ -44,18 +46,23 @@ Rectangle {
             Layout.bottomMargin: 8
             iconName: "plus"
             text: I18n.tr("chat.new")
+            onClicked: chats.newChat()
         }
 
-        // List area (filled by the chat list model later).
+        // The two views never show together.
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Text {
-                anchors.centerIn: parent
-                text: I18n.tr("desktop.sideMenu.empty")
-                font.family: Theme.sans
-                font.pixelSize: Theme.fontBody
-                color: Theme.subtle
+            clip: true
+
+            ChatListView {
+                anchors.fill: parent
+                visible: chats.menuView === "list"
+            }
+            ContextView {
+                anchors.fill: parent
+                visible: chats.menuView === "context"
+                onFragmentClicked: (blockId, name) => blockDialog.show(blockId, name)
             }
         }
 
@@ -84,4 +91,6 @@ Rectangle {
             }
         }
     }
+
+    BlockVersionsDialog { id: blockDialog }
 }
