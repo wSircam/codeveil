@@ -498,6 +498,20 @@
     "errors.provider_response_too_large": "Provider response too large.",
     "errors.provider_empty_response": "Empty provider response.",
     "errors.provider_stream_cut": "The provider response was cut off before finishing.",
-    "errors.provider_error": "Provider error."
+    "errors.provider_error": "Provider error.",
+
+    "desktop.sideMenu.empty": "No chats yet",
+    "desktop.sideMenu.archived": "Archived ({count})",
+    "desktop.timeline.placeholder": "Your conversation will appear here.",
+    "desktop.composer.placeholder": "Message...",
+    "desktop.composer.attach": "Attach",
+    "desktop.composer.model": "Model",
+    "desktop.composer.reasoning": "Reasoning",
+    "desktop.composer.send": "Send",
+    "desktop.panel.empty": "Nothing to review yet.",
+    "desktop.settings.placeholder": "Settings will be available here soon.",
+    "desktop.empty.title": "Set up a provider to start",
+    "desktop.empty.body": "Add a provider and an API key in Settings to start chatting.",
+    "desktop.empty.button": "Open Settings"
   }
 }

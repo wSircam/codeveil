@@ -1,0 +1,112 @@
+"""Entry point of the desktop app: python -m codeveil desktop.
+
+Creates the application, the QML engine and the context properties that
+every screen can use. Frozen after the shell work package: screens get their
+data from the bridge objects, not from changes here.
+
+Context properties:
+    appState  AppState    openChatId, panelOpen, sideMenuOpen, theme, language, ...
+    i18n      Translator  tr(key, params) and language
+    chats     ChatsBridge       timeline  TimelineBridge
+    composer  ComposerBridge    review    ReviewBridge
+    settings  SettingsBridge    startup   StartupBridge
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from PySide6.QtCore import QLocale, QTimer, QUrl
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuickControls2 import QQuickStyle
+
+from .appstate import AppState
+from .bridge.chats import ChatsBridge
+from .bridge.composer import ComposerBridge
+from .bridge.review import ReviewBridge
+from .bridge.settings import SettingsBridge
+from .bridge.startup import StartupBridge
+from .bridge.tasks import TaskRunner
+from .bridge.timeline import TimelineBridge
+from .i18n import DEFAULT_LANGUAGE, Translator, available_languages
+from .winutil import set_dark_title_bar
+
+QML_DIR = Path(__file__).resolve().parent / "qml"
+APP_NAME = "codeveil"
+
+
+def system_language() -> str:
+    """Language code of the OS when a dictionary exists for it, else English."""
+    code = QLocale.system().name().split("_")[0].lower()
+    return code if code in available_languages() else DEFAULT_LANGUAGE
+
+
+class DesktopShell:
+    """The engine plus every object registered for QML. Keeps them alive."""
+
+    def __init__(self, language: str = None):
+        QGuiApplication.setApplicationName(APP_NAME)
+        self.translator = Translator(language or system_language())
+        self.app_state = AppState(self.translator)
+        self.tasks = TaskRunner()
+        self.bridges = {
+            "chats": ChatsBridge(),
+            "timeline": TimelineBridge(),
+            "composer": ComposerBridge(),
+            "review": ReviewBridge(),
+            "settings": SettingsBridge(),
+            "startup": StartupBridge(),
+        }
+        self.warnings = []
+        self.engine = QQmlApplicationEngine()
+        self.engine.warnings.connect(self._collect_warnings)
+        self.engine.addImportPath(str(QML_DIR))
+        context = self.engine.rootContext()
+        context.setContextProperty("appState", self.app_state)
+        context.setContextProperty("i18n", self.translator)
+        for name, bridge in self.bridges.items():
+            context.setContextProperty(name, bridge)
+
+    def _collect_warnings(self, errors) -> None:
+        self.warnings.extend(error.toString() for error in errors)
+
+    def load(self) -> bool:
+        """Loads Main.qml. True when the window exists."""
+        self.engine.load(QUrl.fromLocalFile(str(QML_DIR / "Main.qml")))
+        return bool(self.engine.rootObjects())
+
+    @property
+    def window(self):
+        roots = self.engine.rootObjects()
+        return roots[0] if roots else None
+
+    def apply_title_bar(self) -> None:
+        """Dark or light title bar to match the theme (Windows only)."""
+        window = self.window
+        if window is not None:
+            set_dark_title_bar(int(window.winId()), self.app_state.dark)
+
+    def close(self) -> None:
+        """Destroys QML first so no binding sees a dead bridge object."""
+        self.tasks.wait_for_done(2000)
+        self.engine = None
+
+
+def run(argv=None) -> int:
+    """Starts the desktop app and returns the exit code."""
+    QQuickStyle.setStyle("Basic")  # no native look: every control is styled in QML
+    app = QGuiApplication(list(argv) if argv is not None else sys.argv)
+
+    shell = DesktopShell()
+    if not shell.load():
+        for message in shell.warnings:
+            print(message, file=sys.stderr)
+        return 1
+    shell.app_state.darkChanged.connect(shell.apply_title_bar)
+    QTimer.singleShot(0, shell.apply_title_bar)
+
+    code = app.exec()
+    shell.close()
+    return code

@@ -48,6 +48,10 @@ def build_parser() -> "argparse.ArgumentParser":
         help="Starts the local page (also the default mode).",
     )
     subparsers.add_parser(
+        "desktop",
+        help="Starts the desktop app (needs: pip install \"codeveil[desktop]\").",
+    )
+    subparsers.add_parser(
         "check-allowlist",
         help="Validates the format of the data/ lists.",
     )
@@ -69,12 +73,30 @@ def _run_check_allowlist() -> int:
     return 1
 
 
+def _run_desktop() -> int:
+    """Starts the desktop app; PySide6 is optional and imported lazily."""
+    try:
+        from .desktop.app import run
+    except ImportError as error:
+        if "PySide6" not in str(error) and getattr(error, "name", "") != "PySide6":
+            raise
+        print(
+            "The desktop app needs PySide6. Install it with:\n"
+            '    pip install "codeveil[desktop]"',
+            file=sys.stderr,
+        )
+        return 2
+    return run()
+
+
 def main(argv=None) -> int:
     """CLI entry point. Returns the exit code."""
     parser = build_parser()
     arguments = parser.parse_args(argv)
     if arguments.command == "check-allowlist":
         return _run_check_allowlist()
+    if arguments.command == "desktop":
+        return _run_desktop()
     if arguments.command in (None, "server"):
         from .web.server import launch_server
 

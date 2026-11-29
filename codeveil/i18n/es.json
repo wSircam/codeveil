@@ -498,6 +498,20 @@
     "errors.provider_response_too_large": "Respuesta del proveedor demasiado grande.",
     "errors.provider_empty_response": "Respuesta del proveedor vacia.",
     "errors.provider_stream_cut": "La respuesta del proveedor se corto antes de terminar.",
-    "errors.provider_error": "Error del proveedor."
+    "errors.provider_error": "Error del proveedor.",
+
+    "desktop.sideMenu.empty": "Todav\u00eda no hay chats",
+    "desktop.sideMenu.archived": "Archivados ({count})",
+    "desktop.timeline.placeholder": "Tu conversaci\u00f3n aparecer\u00e1 aqu\u00ed.",
+    "desktop.composer.placeholder": "Mensaje...",
+    "desktop.composer.attach": "Adjuntar",
+    "desktop.composer.model": "Modelo",
+    "desktop.composer.reasoning": "Razonamiento",
+    "desktop.composer.send": "Enviar",
+    "desktop.panel.empty": "Todav\u00eda no hay nada que revisar.",
+    "desktop.settings.placeholder": "Los ajustes estar\u00e1n disponibles aqu\u00ed pronto.",
+    "desktop.empty.title": "Configura un proveedor para empezar",
+    "desktop.empty.body": "A\u00f1ade un proveedor y una clave de API en Ajustes para empezar a chatear.",
+    "desktop.empty.button": "Abrir Ajustes"
   }
 }
