@@ -86,6 +86,9 @@ class TestPureViews(unittest.TestCase):
                 "new_pending": {"NEW_a": ["mentioned in response 1"]}, "new_named": {"NEW_b": "Real"}}
         context = chat_context(view, PROFILES)
         self.assertTrue(context["titleEditable"])
+        self.assertEqual(context["goal"], "g")
+        self.assertEqual(context["profile"], "Android")
+        self.assertEqual(context["profileName"], "Android (Kotlin + XML)")
         self.assertEqual([i["id"] for i in context["menuItems"]], ["edit", "archive", "delete"])
         self.assertEqual(context["blocks"], [{"blockId": "b1", "name": "A.kt [x]", "version": 2}])
         self.assertEqual(context["newNamed"], [{"name": "NEW_b", "real": "Real"}])
@@ -99,6 +102,7 @@ class TestPureViews(unittest.TestCase):
         self.assertTrue(draft["isDraft"])
         self.assertTrue(draft["isNew"])
         self.assertEqual(draft["menuItems"], [])
+        self.assertEqual((draft["goal"], draft["profileName"]), ("", ""))
         self.assertFalse(draft["titleEditable"])
 
 

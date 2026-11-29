@@ -85,7 +85,8 @@ def chat_context(view, profiles) -> dict:
     if view is None:
         return {
             "chatId": "", "isDraft": True, "isArchived": False, "title": "",
-            "isNew": True, "profile": "", "goal": "", "titleEditable": False,
+            "isNew": True, "profile": "", "profileName": "", "goal": "",
+            "titleEditable": False,
             "menuItems": [], "blocks": [], "newPending": [], "newNamed": [],
         }
     chat = dict(view)
@@ -97,6 +98,7 @@ def chat_context(view, profiles) -> dict:
         "title": title.text,
         "isNew": title.key == "chat.new",
         "profile": profile_label(chat.get("profile"), profiles),
+        "profileName": menu_rules.profile_name(chat.get("profile"), profiles),
         "goal": chat.get("goal") or "",
         "titleEditable": menu_rules.title_editable(chat),
         "menuItems": menu_items_view(chat),
