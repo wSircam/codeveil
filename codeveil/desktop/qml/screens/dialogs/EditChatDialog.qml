@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import "../../theme"
 import "../../components"
 
-// Name and goal of the open chat. Saved with chats.edit.
+// Name and goal of a chat (the open one or any chat of the list). Saved with chats.editChat.
 Popup {
     id: dlg
     parent: Overlay.overlay
@@ -16,25 +16,41 @@ Popup {
 
     property var error: null
     property bool busy: false
+    property bool loaded: false
+    property string chatId: ""
 
-    function show() {
-        titleField.text = chats.current.isNew ? "" : (chats.current.title || "")
-        goalField.text = chats.current.goal || ""
+    function show(id) {
+        chatId = id
         error = null
         busy = false
+        if (id === chats.current.chatId) {
+            fill(chats.current)
+        } else {
+            loaded = false
+            titleField.text = ""
+            goalField.text = ""
+            chats.loadDetails(id)
+        }
         open()
         titleField.forceActiveFocus()
     }
+    function fill(details) {
+        titleField.text = details.isNew ? "" : (details.title || "")
+        goalField.text = details.goal || ""
+        loaded = true
+    }
     function save() {
+        if (!loaded) return
         busy = true
         error = null
-        chats.edit(titleField.text, goalField.text)
+        chats.editChat(chatId, titleField.text, goalField.text)
     }
 
     Connections {
         target: chats
+        function onDetailsLoaded(details) { if (details.chatId === dlg.chatId && !dlg.loaded) dlg.fill(details) }
         function onActionDone(action) { if (action === "edit" && dlg.busy) { dlg.busy = false; dlg.close() } }
-        function onActionFailed(action, err) { if (action === "edit" && dlg.busy) { dlg.busy = false; dlg.error = err } }
+        function onActionFailed(action, err) { if (action === "edit" && dlg.opened && (dlg.busy || !dlg.loaded)) { dlg.busy = false; dlg.error = err } }
     }
 
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 120 } }
@@ -83,7 +99,7 @@ Popup {
             spacing: 8
             Item { Layout.fillWidth: true }
             AccentButton { outlined: true; text: I18n.tr("common.cancel"); onClicked: dlg.close() }
-            AccentButton { text: I18n.tr("common.save"); enabled: !dlg.busy; onClicked: dlg.save() }
+            AccentButton { text: I18n.tr("common.save"); enabled: dlg.loaded && !dlg.busy; onClicked: dlg.save() }
         }
     }
 }

@@ -69,6 +69,14 @@ def list_rows(chats, profiles) -> tuple:
             built.empty_key or "")
 
 
+def menu_items_view(chat) -> list:
+    """Actions of a chat "..." menu as plain maps: [{id, labelKey, danger}]."""
+    return [
+        {"id": item.id, "labelKey": item.label.key, "danger": item.danger}
+        for item in menu_rules.chat_menu_items(chat)
+    ]
+
+
 def chat_context(view, profiles) -> dict:
     """Plain map of the open chat for the top bar and the context view.
 
@@ -91,10 +99,7 @@ def chat_context(view, profiles) -> dict:
         "profile": profile_label(chat.get("profile"), profiles),
         "goal": chat.get("goal") or "",
         "titleEditable": menu_rules.title_editable(chat),
-        "menuItems": [
-            {"id": item.id, "labelKey": item.label.key, "danger": item.danger}
-            for item in menu_rules.chat_menu_items(chat)
-        ],
+        "menuItems": menu_items_view(chat),
         "blocks": [
             {"blockId": block["block_id"], "name": menu_rules.fragment_label(block),
              "version": block.get("version", 1)}
@@ -125,6 +130,8 @@ class ChatsBridge(QObject):
     # Versions of a fragment: BlockView dict, or the error of loading it.
     blockLoaded = Signal("QVariant")
     blockFailed = Signal("QVariant")
+    # Title and goal of a chat loaded for the edit dialog.
+    detailsLoaded = Signal("QVariant")
 
     def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
@@ -351,8 +358,12 @@ class ChatsBridge(QObject):
 
     @Slot(str, str)
     def edit(self, title: str, goal: str) -> None:
-        """Name and goal of the open chat (EditChatDialog)."""
-        chat_id = self._open_id
+        """Name and goal of the open chat."""
+        self.editChat(self._open_id, title, goal)
+
+    @Slot(str, str, str)
+    def editChat(self, chat_id: str, title: str, goal: str) -> None:
+        """Name and goal of any chat (EditChatDialog); it does not open it."""
         if not chat_id or self.ctx is None or self.ctx.service is None:
             return
         service = self.ctx.service
@@ -360,16 +371,46 @@ class ChatsBridge(QObject):
         self._run(lambda: service.edit_chat(chat_id, data),
                   self._after_edit("edit", chat_id), self._fail("edit"))
 
+    @Slot(str)
+    def loadDetails(self, chat_id: str) -> None:
+        """Loads the title and goal of a chat for the edit dialog; the result
+        arrives in detailsLoaded as {chatId, title, isNew, goal}."""
+        service = self.ctx.service if self.ctx is not None else None
+        if not chat_id or service is None:
+            return
+
+        def done(view):
+            context = chat_context(view, self._profiles)
+            self.detailsLoaded.emit({
+                "chatId": chat_id, "title": context["title"],
+                "isNew": context["isNew"], "goal": context["goal"],
+            })
+
+        self._run(lambda: service.load_chat(chat_id), done, self._fail("edit"))
+
+    @Slot(bool, result="QVariantList")
+    def menuItemsFor(self, archived: bool) -> list:
+        """Actions of the "..." menu of a chat that is (or is not) archived:
+        [{id, labelKey, danger}]. The same rules as the open chat's menu."""
+        return menu_items_view({"status": "archived" if archived else "active"})
+
     @Slot()
     def archive(self) -> None:
-        self._set_archived(True)
+        self.archiveChat(self._open_id)
 
     @Slot()
     def unarchive(self) -> None:
-        self._set_archived(False)
+        self.unarchiveChat(self._open_id)
 
-    def _set_archived(self, archive: bool) -> None:
-        chat_id = self._open_id
+    @Slot(str)
+    def archiveChat(self, chat_id: str) -> None:
+        self._set_archived(chat_id, True)
+
+    @Slot(str)
+    def unarchiveChat(self, chat_id: str) -> None:
+        self._set_archived(chat_id, False)
+
+    def _set_archived(self, chat_id: str, archive: bool) -> None:
         if not chat_id or self.ctx is None or self.ctx.service is None:
             return
         service = self.ctx.service
@@ -380,20 +421,29 @@ class ChatsBridge(QObject):
     @Slot(result="QVariant")
     def deleteText(self) -> dict:
         """Msg {key, params} of the delete confirmation for the open chat."""
-        summary = {"title": (self._view or {}).get("title") or ""}
-        return menu_rules.delete_dialog_text(summary).as_dict()
+        return self.deleteTextFor((self._view or {}).get("title") or "")
+
+    @Slot(str, result="QVariant")
+    def deleteTextFor(self, title: str) -> dict:
+        """Msg {key, params} of the delete confirmation for a chat title."""
+        return menu_rules.delete_dialog_text({"title": title or ""}).as_dict()
 
     @Slot()
     def deleteChat(self) -> None:
         """Deletes the open chat, then opens a new draft."""
-        chat_id = self._open_id
+        self.deleteChatById(self._open_id)
+
+    @Slot(str)
+    def deleteChatById(self, chat_id: str) -> None:
+        """Deletes any chat. Only deleting the open chat opens a new draft."""
         if not chat_id or self.ctx is None or self.ctx.service is None:
             return
         service = self.ctx.service
 
         def done(_result):
             self.actionDone.emit("delete")
-            self._open_draft()
+            if chat_id == self._open_id:
+                self._open_draft()
             self.ctx.events.chatDeleted.emit(chat_id)
             self.ctx.events.chatsChanged.emit()
 

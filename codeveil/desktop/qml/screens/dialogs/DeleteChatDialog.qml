@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import "../../theme"
 import "../../components"
 
-// Confirmation before deleting the open chat (chats.deleteChat).
+// Confirmation before deleting a chat (chats.deleteChatById).
 Popup {
     id: dlg
     parent: Overlay.overlay
@@ -15,12 +15,14 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     property string message: ""
+    property string chatId: ""
     property var error: null
     property bool busy: false
 
     // The name is the chat title, or the translated "untitled" (a nested message).
-    function show() {
-        const msg = chats.deleteText()
+    function show(id, title) {
+        chatId = id
+        const msg = chats.deleteTextFor(title || "")
         const params = {}
         for (const name in msg.params) {
             const value = msg.params[name]
@@ -92,7 +94,7 @@ Popup {
                     font.weight: Font.Medium
                     color: Theme.textOnAccent
                 }
-                onClicked: { dlg.busy = true; dlg.error = null; chats.deleteChat() }
+                onClicked: { dlg.busy = true; dlg.error = null; chats.deleteChatById(dlg.chatId) }
             }
         }
     }

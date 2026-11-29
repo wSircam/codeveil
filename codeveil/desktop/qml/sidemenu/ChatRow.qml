@@ -16,6 +16,10 @@ Rectangle {
     required property string timeKey
     required property int timeN
 
+    signal editRequested(string chatId)
+    signal deleteRequested(string chatId, string title)
+
+    readonly property string displayTitle: isNew ? I18n.tr("chat.new") : (title !== "" ? title : chatId)
     readonly property bool selected: appState.openChatId === chatId
     readonly property string timeText: archived
         ? I18n.tr("chatList.archivedLine", { date: archivedAt.substring(0, 10) })
@@ -28,16 +32,20 @@ Rectangle {
 
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: chats.openChat(root.chatId) }
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: (point) => actionsMenu.popup(point.position.x, point.position.y)
+    }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.leftMargin: 10
-        anchors.rightMargin: 10
+        anchors.rightMargin: 40
         spacing: 3
         Item { Layout.fillHeight: true }
         Text {
             Layout.fillWidth: true
-            text: root.isNew ? I18n.tr("chat.new") : (root.title !== "" ? root.title : root.chatId)
+            text: root.displayTitle
             elide: Text.ElideRight
             font.family: Theme.sans
             font.pixelSize: Theme.fontBody
@@ -55,5 +63,28 @@ Rectangle {
             }
         }
         Item { Layout.fillHeight: true }
+    }
+
+    // "..." button: shown on hover, with the keyboard focus or while its menu is open.
+    IconButton {
+        id: moreButton
+        anchors.right: parent.right
+        anchors.rightMargin: 6
+        anchors.verticalCenter: parent.verticalCenter
+        iconName: "more"
+        tip: I18n.tr("menu.chatActions")
+        opacity: hover.hovered || activeFocus || actionsMenu.visible ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 90 } }
+        Accessible.name: I18n.tr("menu.chatActionsFor", { name: root.displayTitle })
+        onClicked: actionsMenu.popup(x + width - actionsMenu.implicitWidth, y + height + 2)
+    }
+
+    ChatActionsMenu {
+        id: actionsMenu
+        chatId: root.chatId
+        chatTitle: root.isNew ? "" : root.title
+        archived: root.archived
+        onEditRequested: (id) => root.editRequested(id)
+        onDeleteRequested: (id, title) => root.deleteRequested(id, title)
     }
 }
