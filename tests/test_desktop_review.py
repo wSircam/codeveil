@@ -1,0 +1,163 @@
+"""Right panel (preview and last send review) tests. Skips without PySide6."""
+
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+try:
+    import PySide6  # noqa: F401
+except ImportError:  # pragma: no cover - depends on the environment
+    raise unittest.SkipTest("PySide6 is not installed")
+
+from PySide6.QtCore import qInstallMessageHandler  # noqa: E402
+from PySide6.QtGui import QGuiApplication  # noqa: E402
+
+from service_base import GOLDEN_FRAGMENTS, GOLDEN_PROMPT, ServiceHome  # noqa: E402
+from test_desktop_shell import gui_app, spin_until  # noqa: E402
+
+from codeveil.desktop.bridge.review import ReviewBridge, server_text, shape_review  # noqa: E402
+
+REPORT = {
+    "kept": {"types": ["String", "Int"], "other": []},
+    "strings_total": 4,
+    "strings_interpolated": 1,
+    "new_in_prompt": ["NEW_a"],
+    "plain_words_matching": [],
+    "declared_but_kept": ["Foo"],
+    "errors": ["leak: sensitive term in the output"],
+    "warnings": ["warning: sequence of 8 or more digits", "custom"],
+    "counts": {"var": 2, "class": 3},
+}
+
+
+class TestShaping(unittest.TestCase):
+
+    def test_server_text_maps_known_texts(self):
+        self.assertEqual(server_text("leak: original name in the output (alias: C1)"),
+                         {"text": "leak: original name in the output (alias: C1)",
+                          "key": "server.leakNameAlias", "params": {"alias": "C1"}})
+        item = server_text("round-trip error: first differing token at position 7 (type name)")
+        self.assertEqual((item["key"], item["params"]),
+                         ("server.roundtrip", {"position": 7, "type": "name"}))
+        self.assertEqual(server_text("something else")["key"], "")
+
+    def test_review_shape(self):
+        self.assertIsNone(shape_review(None))
+        shaped = shape_review(REPORT)
+        self.assertEqual(shaped["aliasList"], "3 class, 2 var")
+        self.assertEqual(shaped["stringsTotal"], 4)
+        self.assertEqual([item["key"] for item in shaped["errors"]], ["server.leakTerm"])
+        titles = [section["titleKey"] for section in shaped["lists"]]
+        self.assertEqual(titles, ["review.newInPrompt", "review.declaredKept", "review.warnings"])
+        warnings = shaped["lists"][-1]
+        self.assertEqual(warnings["count"], 2)
+        self.assertEqual(warnings["items"][0]["key"], "server.warnDigits")
+        self.assertEqual(warnings["items"][1]["key"], "")
+        self.assertEqual(shaped["kept"], [{"category": "other", "text": ""},
+                                          {"category": "types", "text": "String, Int"}])
+
+
+class PanelCase(ServiceHome):
+
+    @classmethod
+    def setUpClass(cls):
+        gui_app()
+
+    def setUp(self):
+        super().setUp()
+        from codeveil.desktop.appstate import AppState
+        from codeveil.desktop.bridge.context import AppEvents, BridgeContext
+        from codeveil.desktop.bridge.tasks import TaskRunner
+        from codeveil.desktop.i18n import Translator
+
+        self.state = AppState(Translator("en"))
+        self.events = AppEvents()
+        self.tasks = TaskRunner()
+        ctx = BridgeContext(self.service, self.tasks, self.state, self.events)
+        self.bridge = ReviewBridge(ctx)
+
+
+class TestBridge(PanelCase):
+
+    def test_preview_flow(self):
+        chat = self.create_chat(terms=["Secret"])
+        self.state.setOpenChatId(chat["id"])
+        result = self.call(self.service.preview, chat["id"],
+                           {"message": GOLDEN_PROMPT, "fragments": GOLDEN_FRAGMENTS})
+        self.events.previewReady.emit(result)
+        self.assertTrue(self.bridge.previewVisible)
+        self.assertTrue(self.state.panelOpen)
+        self.assertEqual(self.bridge.preview["segments"][-1]["key"], "new")
+        self.assertTrue(self.bridge.lastReview)  # the preview report is the review in memory
+        self.assertTrue(spin_until(lambda: "Secret" in self.bridge.termsText))
+        self.bridge.setTermsText("Secret\nab\nbook")
+        self.assertEqual(self.bridge.terms(), ["Secret", "ab", "book"])
+        self.assertTrue(all(m["term"] in ("Secret", "book") for m in self.bridge.matches))
+        self.assertEqual(self.bridge.canSend, not self.bridge.preview["hasErrors"])
+        self.bridge.hidePreview()
+        self.assertFalse(self.bridge.previewVisible)
+        self.assertFalse(self.bridge.canSend)
+
+    def test_risk_gates_the_send(self):
+        self.bridge.showPreview({"report": REPORT, "blocking": False, "markdown": "x", "messages": []})
+        self.assertTrue(self.bridge.preview["hasErrors"])
+        self.assertFalse(self.bridge.canSend)
+        self.bridge.setRiskAccepted(True)
+        self.assertTrue(self.bridge.canSend)
+        self.bridge.showPreview({"report": REPORT, "blocking": True, "markdown": "x", "messages": []})
+        self.bridge.setRiskAccepted(True)
+        self.assertFalse(self.bridge.canSend)
+
+    def test_last_review_loads_from_the_chat(self):
+        chat = self.create_chat()
+        self.state.setOpenChatId(chat["id"])
+        self.events.chatOpened.emit(chat["id"])
+        spin_until(lambda: False, 100)
+        self.assertIsNone(self.bridge.lastReview)
+        # A send that did not go out keeps its report in memory.
+        self.events.sendFinished.emit(chat["id"], {"ok": False, "report": REPORT})
+        self.assertEqual(self.bridge.lastReview["stringsTotal"], 4)
+
+    def test_copy_and_clamp(self):
+        self.bridge.showPreview({"report": REPORT, "markdown": "final text", "messages": []})
+        self.bridge.copyText()
+        self.assertEqual(QGuiApplication.clipboard().text(), "final text")
+        self.assertEqual(self.bridge.clampPanelWidth(100, 1000), 300)
+        self.assertEqual(self.bridge.clampPanelWidth(900, 1000), 500)
+
+
+class TestQml(PanelCase):
+
+    def test_right_panel_loads_without_warnings(self):
+        from codeveil.desktop.app import DesktopShell
+
+        messages = []
+        previous = qInstallMessageHandler(lambda mode, context, text: messages.append(text))
+        try:
+            shell = DesktopShell("en")
+            self.assertTrue(shell.load())
+            review = shell.bridges["review"]
+            shell.app_state.setPanelOpen(True)
+            review.showPreview({"report": REPORT, "blocking": False,
+                                "markdown": "final text", "messages": [],
+                                "error": {"code": "leaks_detected", "message": "Leaks", "params": {}}})
+            review.setTermsText("final")
+            spin_until(lambda: False, 400)
+            review.hidePreview()
+            spin_until(lambda: False, 100)
+            shell.close()
+        finally:
+            qInstallMessageHandler(previous)
+        messages = [m for m in messages if not m.startswith("QFontDatabase")]
+        self.assertEqual(shell.warnings, [])
+        self.assertEqual(messages, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
