@@ -12,7 +12,7 @@ Popup {
     modal: true
     width: 420
     padding: 20
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    closePolicy: Popup.CloseOnEscape
 
     property var error: null
     property bool busy: false
@@ -87,10 +87,56 @@ Popup {
             font.pixelSize: Theme.fontSmall
             color: Theme.subtle
         }
-        AppField {
-            id: goalField
+        Rectangle {
             Layout.fillWidth: true
-            onAccepted: dlg.save()
+            Layout.preferredHeight: 3 * 18 + 16
+            radius: Theme.radius
+            color: Theme.panel
+            border.width: goalField.activeFocus ? 2 : 1
+            border.color: goalField.activeFocus ? Theme.accent : Theme.border
+
+            Flickable {
+                id: goalFlick
+                anchors.fill: parent
+                anchors.margins: 1
+                contentWidth: width
+                contentHeight: goalField.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: AppScrollBar {}
+
+                // Wraps; Enter inserts a new line, Ctrl+Enter saves.
+                TextArea {
+                    id: goalField
+                    width: goalFlick.width
+                    wrapMode: TextArea.Wrap
+                    topPadding: 7
+                    bottomPadding: 7
+                    leftPadding: 10
+                    rightPadding: 10
+                    font.family: Theme.sans
+                    font.pixelSize: Theme.fontBody
+                    color: Theme.text
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.textOnAccent
+                    selectByMouse: true
+                    background: null
+                    Accessible.name: I18n.tr("editDialog.goal")
+                    Keys.onPressed: (event) => {
+                        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                                && (event.modifiers & Qt.ControlModifier)) {
+                            dlg.save()
+                            event.accepted = true
+                        }
+                    }
+                    onCursorRectangleChanged: {
+                        const r = cursorRectangle
+                        if (r.y < goalFlick.contentY) goalFlick.contentY = r.y
+                        else if (r.y + r.height > goalFlick.contentY + goalFlick.height)
+                            goalFlick.contentY = r.y + r.height - goalFlick.height
+                    }
+                }
+            }
         }
         ErrorText { Layout.fillWidth: true; error: dlg.error }
         RowLayout {
