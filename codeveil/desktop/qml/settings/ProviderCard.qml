@@ -29,6 +29,11 @@ Rectangle {
         return fields.dirty() || modelsSection.dirty()
     }
     function modelDirty() { return open && !isNew && modelsSection.dirty() }
+    // Opened by the startup target: the key field or the models in focus.
+    function focusTarget(key) {
+        if (key) keySection.focusKey()
+        else modelsSection.focusAdd()
+    }
     function notify(text, kind) { msg.autoClear = true; msg.notify(text, kind) }
     function focusFirst() {
         if (fieldsShown || isNew) fields.focusField("")

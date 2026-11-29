@@ -9,6 +9,8 @@ from __future__ import annotations
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication, Qt
 
+from ..ui_logic.settings import SETTINGS_SECTIONS
+
 THEMES = ("system", "light", "dark")
 MIN_PANEL_WIDTH = 280
 MAX_PANEL_WIDTH = 900
@@ -26,6 +28,7 @@ class AppState(QObject):
     panelWidthChanged = Signal()
     settingsOpenChanged = Signal()
     settingsTabChanged = Signal()
+    lastSettingsTabChanged = Signal()
 
     def __init__(self, translator, parent=None):
         super().__init__(parent)
@@ -37,6 +40,8 @@ class AppState(QObject):
         self._panel_width = 420
         self._settings_open = False
         self._settings_tab = -1
+        self._settings_target: dict = {}
+        self._last_settings_tab = 0
         self._dark = self._compute_dark()
         translator.languageChanged.connect(self.languageChanged)
         hints = QGuiApplication.styleHints()
@@ -145,6 +150,19 @@ class AppState(QObject):
     def settingsTab(self) -> int:
         return self._settings_tab
 
+    # -- last Settings tab used (remembered across restarts by startup.save_state) --
+    def _get_last_settings_tab(self) -> int:
+        return self._last_settings_tab
+
+    def _set_last_settings_tab(self, value: int) -> None:
+        value = max(0, min(len(SETTINGS_SECTIONS) - 1, int(value)))
+        if value != self._last_settings_tab:
+            self._last_settings_tab = value
+            self.lastSettingsTabChanged.emit()
+
+    lastSettingsTab = Property(
+        int, _get_last_settings_tab, _set_last_settings_tab, notify=lastSettingsTabChanged)
+
     # -- slots -----------------------------------------------------------------------
     @Slot(str)
     def setOpenChatId(self, chat_id: str) -> None:
@@ -176,6 +194,24 @@ class AppState(QObject):
 
     @Slot(int)
     def openSettings(self, tab: int = -1) -> None:
+        self._settings_target = {}
+        self._open_settings(tab)
+
+    @Slot(int, "QVariantMap")
+    def openSettingsAt(self, tab: int, target: dict) -> None:
+        """Opens Settings at `tab` and asks the page to open `target` (a
+        startup_settings_target dict: a new provider card, or a provider's
+        card with the key or the models in focus)."""
+        self._settings_target = dict(target or {})
+        self._open_settings(tab)
+
+    @Slot(result="QVariantMap")
+    def takeSettingsTarget(self) -> dict:
+        """The pending target of openSettingsAt, once (then it is cleared)."""
+        target, self._settings_target = self._settings_target, {}
+        return target
+
+    def _open_settings(self, tab: int) -> None:
         if tab != self._settings_tab:
             self._settings_tab = tab
             self.settingsTabChanged.emit()

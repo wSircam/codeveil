@@ -9,6 +9,7 @@ import "../timeline"
 // most 920 px; follows new content to the end unless the user scrolled up.
 Item {
     id: root
+    objectName: "timeline"
 
     readonly property real contentW: Math.min(920, width - 48)
     readonly property var model: timeline.model

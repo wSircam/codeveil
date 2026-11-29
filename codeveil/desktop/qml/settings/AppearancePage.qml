@@ -4,8 +4,8 @@ import QtQuick.Layouts
 import "../theme"
 import "../components"
 
-// Theme and language. Both apply at once and last for the session: the
-// configuration has no place to store them.
+// Theme and language. Both apply at once and are remembered across restarts
+// (QSettings, saved when the app closes; see bridge/startup.py).
 SettingsPage {
     id: page
     title: I18n.tr("settings.appearance.title")

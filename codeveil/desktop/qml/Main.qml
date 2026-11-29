@@ -61,12 +61,14 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Loader {
+                    id: centerLoader
+                    objectName: "centerLoader"
                     anchors.fill: parent
-                    sourceComponent: startup.needsSetup ? emptyC : timelineC
+                    sourceComponent: startup.draftBlocked ? emptyC : timelineC
                 }
             }
 
-            Composer { Layout.fillWidth: true }
+            Composer { id: composerBar; Layout.fillWidth: true }
         }
 
         // Right panel (resizable)
@@ -83,6 +85,36 @@ ApplicationWindow {
             }
         }
     }
+
+    // After Settings closes: to the message field if the app can be used now,
+    // otherwise to the button of the empty state. The diagnosis refreshes
+    // asynchronously after a save, so it waits a moment.
+    Connections {
+        target: appState
+        function onSettingsOpenChanged() {
+            if (!appState.settingsOpen) focusTimer.restart()
+        }
+    }
+    Timer {
+        id: focusTimer
+        interval: 250
+        onTriggered: {
+            if (appState.settingsOpen) return
+            if (!startup.needsSetup) composerBar.focusField()
+            else if (centerLoader.item && centerLoader.item.focusButton) centerLoader.item.focusButton()
+        }
+    }
+    // Setup completed while the empty state was shown: tell screen readers.
+    Connections {
+        target: startup
+        function onDraftBlockedChanged() {
+            if (!startup.draftBlocked && win.wasBlocked)
+                announcer.Accessible.announce(I18n.tr("startup.ready"), Accessible.Polite)
+            win.wasBlocked = startup.draftBlocked
+        }
+    }
+    property bool wasBlocked: startup.draftBlocked
+    Item { id: announcer; visible: false; Accessible.role: Accessible.Pane }
 
     Component { id: emptyC; EmptyState {} }
     Component { id: timelineC; Timeline {} }

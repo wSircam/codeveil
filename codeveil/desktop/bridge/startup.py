@@ -50,6 +50,7 @@ class StartupBridge(QObject):
     needsSetupChanged = Signal()
     diagnosisChanged = Signal()
     showGuideChanged = Signal()
+    draftBlockedChanged = Signal()
 
     def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
@@ -61,6 +62,7 @@ class StartupBridge(QObject):
         if ctx is not None:
             ctx.events.settingsChanged.connect(self.refresh)
             ctx.app_state.openChatIdChanged.connect(self.showGuideChanged)
+            ctx.app_state.openChatIdChanged.connect(self.draftBlockedChanged)
             self.refresh()
 
     @Property(bool, notify=needsSetupChanged)
@@ -83,6 +85,13 @@ class StartupBridge(QObject):
     def showGuide(self) -> bool:
         draft = self.ctx is None or not self.ctx.app_state.openChatId
         return draft and self._diagnosis["ready"]
+
+    @Property(bool, notify=draftBlockedChanged)
+    def draftBlocked(self) -> bool:
+        """Something is missing and the open chat is a draft: only then the
+        empty state replaces the timeline (a created chat keeps its history)."""
+        draft = self.ctx is None or not self.ctx.app_state.openChatId
+        return draft and not self._diagnosis["ready"]
 
     @Slot(str)
     def setChosenProvider(self, provider: str) -> None:
@@ -117,6 +126,7 @@ class StartupBridge(QObject):
         self._diagnosis = diagnosis
         self.diagnosisChanged.emit()
         self.showGuideChanged.emit()
+        self.draftBlockedChanged.emit()
         if was_setup != self.needsSetup:
             self.needsSetupChanged.emit()
 
@@ -124,7 +134,8 @@ class StartupBridge(QObject):
     def openSettings(self) -> None:
         """Opens Settings at the tab that fixes the diagnosis."""
         if self.ctx is not None:
-            self.ctx.app_state.openSettings(self._diagnosis["settingsTab"])
+            self.ctx.app_state.openSettingsAt(
+                self._diagnosis["settingsTab"], self._diagnosis["target"])
 
 
 # -- remembered window state (QSettings, stored outside the repo by Qt) ---------
@@ -150,6 +161,7 @@ def save_state(settings, window, app_state) -> None:
     settings.setValue("ui/panelWidth", app_state.panelWidth)
     settings.setValue("ui/theme", app_state.theme)
     settings.setValue("ui/language", app_state.language)
+    settings.setValue("ui/settingsTab", app_state.lastSettingsTab)
     settings.sync()
 
 
@@ -173,6 +185,10 @@ def restore_app_state(settings, app_state) -> None:
     language = settings.value("ui/language")
     if language:
         app_state.setLanguage(str(language))
+    try:
+        app_state.lastSettingsTab = int(settings.value("ui/settingsTab", 0))
+    except (TypeError, ValueError):
+        pass
 
 
 def restore_window(settings, window) -> None:

@@ -25,14 +25,13 @@ Popup {
 
     readonly property bool narrow: width < 640
     property int tab: 0
-    property int lastTab: 0
     property bool discardVisible: false
     property string discardWhat: ""
 
     function selectTab(index, focusTab) {
         const count = settings.sections.length
         tab = Math.max(0, Math.min(count - 1, index))
-        lastTab = tab
+        appState.lastSettingsTab = tab
         if (focusTab) tabs.forceActiveFocus()
     }
     // Saves what was typed, then closes unless a card has unsaved changes
@@ -67,8 +66,9 @@ Popup {
                 if (dlg.opened) return
                 SettingsUi.reset()
                 providersPage.reset()
+                providersPage.target = appState.takeSettingsTarget()
                 dlg.discardVisible = false
-                dlg.selectTab(appState.settingsTab >= 0 ? appState.settingsTab : dlg.lastTab, false)
+                dlg.selectTab(appState.settingsTab >= 0 ? appState.settingsTab : appState.lastSettingsTab, false)
                 dlg.open()
             } else if (dlg.opened && !dlg.requestClose()) {
                 appState.settingsOpen = true
