@@ -16,7 +16,7 @@ try:
 except ImportError:  # pragma: no cover - depends on the environment
     raise unittest.SkipTest("PySide6 is not installed")
 
-from PySide6.QtCore import QSettings, qInstallMessageHandler  # noqa: E402
+from PySide6.QtCore import QObject, QSettings, qInstallMessageHandler  # noqa: E402
 
 from codeveil.desktop.appstate import AppState  # noqa: E402
 from codeveil.desktop.bridge.context import AppEvents, BridgeContext  # noqa: E402
@@ -30,6 +30,7 @@ from codeveil.desktop.bridge.startup import (  # noqa: E402
 from codeveil.desktop.bridge.tasks import TaskRunner  # noqa: E402
 from codeveil.desktop.i18n import Translator  # noqa: E402
 from service_base import FakeProviderService, ServiceHome  # noqa: E402
+from test_desktop_settings import QmlCase  # noqa: E402
 from test_desktop_shell import gui_app, spin_until  # noqa: E402
 
 
@@ -100,6 +101,137 @@ class TestStartupBridgeConfigured(FakeProviderService):
         ctx.events.settingsChanged.emit()
         self.assertTrue(spin_until(lambda: bridge.needsSetup))
         self.assertEqual(changes, [True])
+
+
+WINDOW_FIND = """
+function inWindow(item, name) {
+    if (item.objectName === name && item.visible) return item
+    for (let i = 0; i < item.children.length; i++) {
+        const f = inWindow(item.children[i], name); if (f) return f
+    }
+    return null
+}
+"""
+
+
+class TestStartupQml(ServiceHome):
+    """Main.qml with a fresh install: the empty state only covers the draft."""
+
+    @classmethod
+    def setUpClass(cls):
+        gui_app()
+
+    def _shell(self):
+        from codeveil.desktop.app import DesktopShell
+
+        shell = DesktopShell("en", service=self.service)
+        self.assertTrue(shell.load(), shell.warnings)
+        self.addCleanup(shell.close)
+        return shell
+
+    @staticmethod
+    def _center(shell):
+        for name in ("emptyState", "timeline"):
+            if shell.window.findChild(QObject, name) is not None:
+                return name
+        return ""
+
+    def test_empty_state_only_for_the_draft(self):
+        shell = self._shell()
+        startup = shell.bridges["startup"]
+        self.assertTrue(spin_until(lambda: startup.needsSetup))
+        self.assertTrue(startup.draftBlocked)
+        self.assertTrue(spin_until(lambda: self._center(shell) == "emptyState"))
+        shell.app_state.setOpenChatId("c1")
+        self.assertTrue(startup.needsSetup)
+        self.assertFalse(startup.draftBlocked)
+        self.assertTrue(spin_until(lambda: self._center(shell) == "timeline"))
+        shell.app_state.setOpenChatId("")
+        self.assertTrue(spin_until(lambda: self._center(shell) == "emptyState"))
+
+    def test_button_opens_a_new_provider_card(self):
+        shell = self._shell()
+        startup = shell.bridges["startup"]
+        self.assertTrue(spin_until(lambda: startup.needsSetup))
+        startup.openSettings()
+
+        def adding():  # the card of a new provider has an empty name
+            return shell.window.findChild(QObject, "card-message-") is not None
+
+        self.assertTrue(spin_until(adding))
+        self.assertEqual(shell.app_state.takeSettingsTarget(), {})
+
+
+class TestStartupQmlMissingKey(QmlCase, FakeProviderService):
+
+    def test_button_opens_the_provider_card_with_the_key_field(self):
+        os.remove(os.path.join(self.home, "api_key_fake.txt"))
+        self.open_window()
+        startup = self.shell.bridges["startup"]
+        self.assertTrue(spin_until(lambda: startup.diagnosis["kind"] == "no_key"))
+        self.assertEqual(startup.diagnosis["target"]["provider"], "fake")
+        startup.openSettings()
+        self.assertTrue(self.wait_for("return find('key-field') !== null"))
+        # The key field has the focus (its text input is the active item).
+        self.assertTrue(self.wait_for("return find('key-field').input.activeFocus === true"))
+
+    def test_focus_goes_to_the_empty_state_button_after_settings_closes(self):
+        os.remove(os.path.join(self.home, "api_key_fake.txt"))
+        self.open_window()
+        startup = self.shell.bridges["startup"]
+        self.assertTrue(spin_until(lambda: startup.needsSetup))
+        self.open_settings(0)
+        self.shell.app_state.closeSettings()
+        self.assertTrue(self.wait_for(WINDOW_FIND + "const b = inWindow(contentItem, 'startup-action-button'); return b !== null && b.activeFocus"))
+
+
+class TestSettingsTarget(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        gui_app()
+
+    def test_target_is_taken_once_and_plain_open_clears_it(self):
+        state = AppState(Translator("en"))
+        state.openSettingsAt(0, {"section": "providers", "provider": "p", "key": True})
+        self.assertTrue(state.settingsOpen)
+        self.assertEqual(state.takeSettingsTarget()["provider"], "p")
+        self.assertEqual(state.takeSettingsTarget(), {})
+        state.openSettingsAt(0, {"provider": "p"})
+        state.openSettings(-1)
+        self.assertEqual(state.takeSettingsTarget(), {})
+
+    def test_startup_target_names_the_provider(self):
+        config = {"providers": [{"name": "p", "models": [{"id": "m"}], "key_configured": False}]}
+        target = diagnosis_dict(config)["target"]
+        self.assertEqual(target, {"section": "providers", "provider": "p", "key": True})
+        config = {"providers": [{"name": "q", "models": []}]}
+        target = diagnosis_dict(config)["target"]
+        self.assertEqual((target["provider"], target["key"]), ("q", False))
+        self.assertTrue(diagnosis_dict({"providers": []})["target"]["isNew"])
+
+    def test_last_settings_tab_is_clamped_and_remembered(self):
+        directory = tempfile.mkdtemp()
+        settings = QSettings(os.path.join(directory, "s.ini"), QSettings.Format.IniFormat)
+        first = AppState(Translator("en"))
+        first.lastSettingsTab = 3
+        first.lastSettingsTab = 99
+        self.assertEqual(first.lastSettingsTab, 5)
+        first.lastSettingsTab = 3
+
+        class FakeWindow:
+            def visibility(self):
+                from PySide6.QtGui import QWindow
+                return QWindow.Visibility.Maximized
+
+        save_state(settings, FakeWindow(), first)
+        second = AppState(Translator("en"))
+        restore_app_state(settings, second)
+        self.assertEqual(second.lastSettingsTab, 3)
+        settings.setValue("ui/settingsTab", "junk")
+        third = AppState(Translator("en"))
+        restore_app_state(settings, third)
+        self.assertEqual(third.lastSettingsTab, 0)
 
 
 class TestWindowState(unittest.TestCase):

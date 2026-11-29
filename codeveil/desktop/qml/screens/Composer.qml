@@ -14,6 +14,7 @@ Item {
     implicitHeight: column.implicitHeight + 16
 
     function openSnippet(index) { snippetDialog.openFor(index) }
+    function focusField() { field.forceActiveFocus() }
 
     // The startup diagnosis follows the provider of the chosen model.
     readonly property string chosenProvider: composer.chosenProvider

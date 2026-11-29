@@ -40,6 +40,20 @@ SettingsPage {
                                   : I18n.tr("settings.discard.provider") }
     }
     function focusUnsaved() { if (activeCard) activeCard.focusFirst() }
+    // The startup target ({isNew} or {provider, key}) waits for the data to
+    // load, then opens the new provider card or the named provider's card.
+    property var target: ({})
+    function applyTarget() {
+        const t = target
+        target = ({})
+        if (t.isNew) {
+            adding = true
+        } else if (t.provider && settings.loaded) {
+            if (!release(null)) return
+            openName = t.provider
+            Qt.callLater(function () { if (activeCard) activeCard.focusTarget(t.key === true) })
+        }
+    }
     // Back to the confirmed state (the dialog was closed or reopened).
     function reset() {
         openName = ""
@@ -49,6 +63,9 @@ SettingsPage {
 
     Connections {
         target: settings
+        function onStateChanged() {
+            if (pageRoot.target.isNew || pageRoot.target.provider) pageRoot.applyTarget()
+        }
         function onDone(tag, result) {
             const item = pageRoot.pending[tag]
             if (!item) return
