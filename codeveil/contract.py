@@ -1,0 +1,608 @@
+"""Typed contract of the application API (service.CodeveilService).
+
+`CodeveilApi` is the transport-agnostic API that every front end uses:
+the HTTP adapter (web/server.py) serializes its results to JSON, and an
+in-process desktop app can call it directly. The TypedDicts below
+describe the plain dicts the API accepts and returns. They are derived
+from what the code builds (chat/views.py, chat/chats.py, service.py,
+configuration/settings_key.py, chat/live.py) and are the same shapes as
+the JSON of the HTTP API: nothing here changes the wire format.
+
+Typing notes (Python 3.9 floor, no typing_extensions): optional keys
+are declared in a `total=False` base class and the keys that are always
+present in a `total=True` subclass. A key that is always present but
+may be null is typed Optional[...].
+
+Live sends report through an `on_event(kind, data)` callback. `kind` is
+the plain string value of a `LiveEvent` member and `data` is one of the
+LiveEvent payloads: zero or more "reasoning"/"text" deltas, then exactly
+one "done" ({"result": <SendResult>}) or one "error" ({"error":
+<ErrorPayload>}).
+"""
+
+from __future__ import annotations
+
+import enum
+from typing import (
+    Any,
+    Callable,
+    ContextManager,
+    Dict,
+    List,
+    Literal,
+    Optional,
+    Protocol,
+    TypedDict,
+    Union,
+    runtime_checkable,
+)
+
+
+# ----------------------------------------------------------------------
+# Errors
+# ----------------------------------------------------------------------
+
+
+class _ErrorPayloadOptional(TypedDict, total=False):
+    # Codeveil errors: optional values for the translated message.
+    params: Dict[str, Any]
+    # Provider HTTP errors (code "provider_error"): HTTP status or None.
+    status: Optional[int]
+
+
+class ErrorPayload(_ErrorPayloadOptional):
+    """Error object ({code, message, params?}) of errors.py. A provider
+    HTTP error carries `status` instead of `params` and the provider body
+    verbatim in `message`."""
+
+    code: str
+    message: str
+
+
+# ----------------------------------------------------------------------
+# Configuration and settings
+# ----------------------------------------------------------------------
+
+
+class ModelView(TypedDict):
+    """A model for the page (config.model_for_page)."""
+
+    id: str
+    name: str
+    reasoning_display: str
+    reasoning_effort: str
+
+
+class DefaultModelView(TypedDict):
+    """default_model as the page sees it; the values come unchecked from
+    config.json."""
+
+    provider: Optional[str]
+    model: Optional[str]
+
+
+class ProviderView(TypedDict):
+    """Provider in the config view: no baseURL and no key."""
+
+    name: str
+    type: str
+    models: List[ModelView]
+    key_configured: bool
+
+
+class LanguageView(TypedDict):
+    id: str
+    extensions: List[str]
+
+
+class ProfileView(TypedDict):
+    id: str
+    name: str
+    extensions: List[str]
+
+
+class ConfigView(TypedDict):
+    """config_json(): the configuration visible to the page."""
+
+    teams: List[Any]
+    providers: List[ProviderView]
+    default_model: Optional[DefaultModelView]
+    auto_title: bool
+    terms_txt: List[str]
+    user_txt: List[str]
+    languages: List[LanguageView]
+    profiles: List[ProfileView]
+    default_profile: str
+
+
+KeyStatusValue = Literal["file", "env", "not_configured"]
+
+
+class KeyStatus(TypedDict):
+    """Where the API key of a provider comes from; never the key."""
+
+    status: KeyStatusValue
+    # Environment variable that would be read ("" for an invalid name).
+    variable: str
+
+
+class SettingsProviderView(TypedDict):
+    name: str
+    type: str
+    baseURL: str
+    models: List[ModelView]
+    max_tokens: Optional[Union[int, float]]
+    timeout: Optional[Union[int, float]]
+    key: KeyStatus
+
+
+class SettingsView(TypedDict):
+    """settings_view(): editable settings, without keys or paths. The
+    numeric values come from config.json as they are (Any)."""
+
+    providers: List[SettingsProviderView]
+    default_model: Optional[DefaultModelView]
+    timeout: Any
+    chat_archive_after_days: Any
+    chat_delete_after_archived_days: Any
+    auto_title: bool
+    terms: List[str]
+    user: List[str]
+    orphan_keys: List[str]
+
+
+class SettingsProviderInput(TypedDict, total=False):
+    name: str
+    type: str
+    baseURL: str
+    # Model ids (str) or model objects ({id, name, reasoning_*}).
+    models: List[Any]
+    max_tokens: Union[int, float, None]
+    timeout: Union[int, float, None]
+
+
+class SettingsRequest(TypedDict, total=False):
+    """Body of save_settings (validated by configuration/settings.py)."""
+
+    providers: List[SettingsProviderInput]
+    default_model: Optional[DefaultModelView]
+    timeout: Union[int, float, None]
+    chat_archive_after_days: Optional[int]
+    chat_delete_after_archived_days: Optional[int]
+    auto_title: bool
+    terms: List[str]
+    user: List[str]
+
+
+class SaveSettingsResult(TypedDict):
+    ok: bool
+    settings: SettingsView
+    # Providers whose saved key was deleted (type or baseURL changed).
+    keys_cleared: List[str]
+
+
+class SaveKeyRequest(TypedDict, total=False):
+    provider: str
+    key: str
+
+
+class KeyResult(TypedDict):
+    """save_key() and delete_key()."""
+
+    ok: bool
+    key: KeyStatus
+
+
+class ConnectionTestRequest(TypedDict, total=False):
+    provider: str
+    model: str
+
+
+class _ConnectionResultOptional(TypedDict, total=False):
+    # Present when ok is True.
+    message: str
+    # Present when ok is False.
+    error: ErrorPayload
+
+
+class ConnectionResult(_ConnectionResultOptional):
+    """test_connection(): {ok: true, message} or {ok: false, error}."""
+
+    ok: bool
+
+
+# ----------------------------------------------------------------------
+# Chats
+# ----------------------------------------------------------------------
+
+
+class ChatListItem(TypedDict):
+    """Chat summary (ChatStore.list): no code, map or names."""
+
+    id: str
+    title: str
+    title_auto: bool
+    profile: str
+    status: str
+    archived_at: Optional[str]
+    updated: str
+    n_turns: int
+    n_blocks: int
+
+
+class TokenCounts(TypedDict):
+    input: int
+    output: int
+
+
+class ChatTokens(TokenCounts):
+    """Total tokens of a chat; partial: some call had no data."""
+
+    partial: bool
+
+
+class TextSegment(TypedDict):
+    type: Literal["text"]
+    text: str
+
+
+class CodeSegment(TypedDict):
+    type: Literal["code"]
+    lang: str
+    name: str
+    code: str
+
+
+Segment = Union[TextSegment, CodeSegment]
+
+
+class _TurnViewOptional(TypedDict, total=False):
+    # Response turns only.
+    segments: List[Segment]
+    warnings: List[str]
+    model: str
+    # Response turns with valid token data only.
+    tokens: TokenCounts
+    # Response turns with reasoning that is not hidden only.
+    reasoning: str
+
+
+class TurnView(_TurnViewOptional):
+    """A turn: the real message or the restored response."""
+
+    n: int
+    role: Literal["message", "response"]
+    text: str
+    # "N new, N updated, N unchanged" for messages; "" for responses.
+    summary: str
+
+
+class BlockSummary(TypedDict):
+    block_id: str
+    filename_real: str
+    label: str
+    version: int
+    version_count: int
+    deleted: bool
+
+
+class ReviewReport(TypedDict):
+    """Review report (views.report_view)."""
+
+    kept: Dict[str, List[str]]
+    strings_total: int
+    strings_interpolated: int
+    new_in_prompt: List[str]
+    plain_words_matching: List[str]
+    declared_but_kept: List[str]
+    errors: List[str]
+    warnings: List[str]
+    counts: Dict[str, int]
+
+
+class ChatView(TypedDict):
+    """Full chat (views.chat_view): real texts and restored responses."""
+
+    id: str
+    title: str
+    title_auto: bool
+    profile: str
+    status: str
+    archived_at: Optional[str]
+    # None: the model's default level.
+    reasoning_effort: Optional[str]
+    goal: str
+    terms: List[str]
+    blocks: List[BlockSummary]
+    turns: List[TurnView]
+    tokens: Optional[ChatTokens]
+    last_review: Optional[ReviewReport]
+    # NEW_x -> places where it appears (file names or "mentioned in ...").
+    new_pending: Dict[str, List[str]]
+    # NEW_x -> real name given to it.
+    new_named: Dict[str, str]
+
+
+class ChatTitle(TypedDict):
+    """chat_title(): minimal view for the automatic title polling."""
+
+    id: str
+    title: str
+    title_auto: bool
+
+
+class BlockChange(TypedDict):
+    type: Literal["same", "added", "removed", "skip"]
+    text: str
+
+
+class BlockVersion(TypedDict):
+    n: int
+    turn: int
+    # Human message number (1, 2, ...); 0 if not found.
+    message: int
+    code: str
+    sent: str
+    # None for the first version.
+    changes: Optional[List[BlockChange]]
+
+
+class BlockView(TypedDict):
+    """block(): versions of one fragment of a chat."""
+
+    block_id: str
+    filename_real: str
+    label: str
+    deleted: bool
+    versions: List[BlockVersion]
+
+
+class OkResult(TypedDict):
+    ok: bool
+
+
+class ReasoningResult(TypedDict):
+    ok: bool
+    reasoning_effort: Optional[str]
+
+
+class _ResolveNewResultOptional(TypedDict, total=False):
+    # Present only when the request named the NEW_ (real_name given).
+    real_name: str
+
+
+class ResolveNewResult(_ResolveNewResultOptional):
+    ok: bool
+
+
+class ArchiveResult(TypedDict):
+    """archive() and unarchive()."""
+
+    ok: bool
+    status: str
+    archived_at: Optional[str]
+
+
+class MaintenanceResult(TypedDict):
+    """ChatStore.maintain(): ids archived and deleted."""
+
+    archived: List[str]
+    deleted: List[str]
+
+
+# ----------------------------------------------------------------------
+# Requests (bodies). Every key is optional: the service applies defaults.
+# ----------------------------------------------------------------------
+
+
+class FragmentInput(TypedDict, total=False):
+    filename: str
+    code: str
+    label: str
+    # "auto" by default.
+    mode: str
+
+
+class CreateChatRequest(TypedDict, total=False):
+    title: str
+    goal: str
+    terms: List[str]
+    profile: Optional[str]
+    reasoning_effort: Optional[str]
+
+
+class EditChatRequest(TypedDict, total=False):
+    title: str
+    goal: str
+
+
+class ReasoningRequest(TypedDict, total=False):
+    # low, medium or high; None, "" or "default": the model's default.
+    reasoning_effort: Optional[str]
+
+
+class TurnRequest(TypedDict, total=False):
+    """Body of preview and send."""
+
+    message: str
+    fragments: List[FragmentInput]
+    provider: str
+    model: str
+    # Send even with leaks detected.
+    force: bool
+
+
+class DraftTurnRequest(TurnRequest, total=False):
+    """Body of draft_preview and draft_send: the turn plus the chat
+    settings of the draft (title and goal are ignored)."""
+
+    terms: List[str]
+    profile: Optional[str]
+    reasoning_effort: Optional[str]
+
+
+class ResolveNewRequest(TypedDict, total=False):
+    name: str
+    # Given: name the NEW_ with its real name; absent: ignore it.
+    real_name: str
+
+
+# ----------------------------------------------------------------------
+# Preview and send
+# ----------------------------------------------------------------------
+
+
+class PromptMessage(TypedDict):
+    role: str
+    content: str
+
+
+class PreviewResult(TypedDict):
+    """preview() and draft_preview(): what would be sent."""
+
+    ok: bool
+    markdown: str
+    system: str
+    messages: List[PromptMessage]
+    report: ReviewReport
+    error: Optional[ErrorPayload]
+    blocking: bool
+
+
+class RestoredResponse(TypedDict):
+    """Restored AI response (response.restore_response)."""
+
+    segments: List[Segment]
+    text: str
+    # NEW_x -> times it appears.
+    new_names: Dict[str, int]
+    warnings: List[str]
+
+
+class SendResult(TypedDict):
+    """send() and draft_send(); also the "done" event payload."""
+
+    ok: bool
+    report: ReviewReport
+    error: Optional[ErrorPayload]
+    provider: str
+    model: str
+    response: Optional[RestoredResponse]
+    tokens: Optional[TokenCounts]
+    # Id of the chat when the send went well; None otherwise.
+    chat_id: Optional[str]
+
+
+# ----------------------------------------------------------------------
+# Live events
+# ----------------------------------------------------------------------
+
+
+class LiveEvent(str, enum.Enum):
+    """Kinds of the live send events. The callback receives the plain
+    string value (`LiveEvent.TEXT.value`), never the member."""
+
+    REASONING = "reasoning"
+    TEXT = "text"
+    DONE = "done"
+    ERROR = "error"
+
+
+# Progress kinds (restored deltas) emitted while the model answers.
+PROGRESS_EVENTS = (LiveEvent.REASONING, LiveEvent.TEXT)
+
+
+class LiveDelta(TypedDict, total=False):
+    """"reasoning" / "text": exactly one of the two keys."""
+
+    # Text added after what was already sent.
+    append: str
+    # Full restored text so far (replaces what was sent).
+    full: str
+
+
+class LiveDone(TypedDict):
+    result: SendResult
+
+
+class LiveError(TypedDict):
+    error: ErrorPayload
+
+
+LiveEventPayload = Union[LiveDelta, LiveDone, LiveError]
+
+# Per-chat lock (a threading.Lock): only one send at a time per chat.
+ChatLock = ContextManager[Any]
+
+# on_event(kind, data): kind is a LiveEvent value.
+EventCallback = Callable[[str, LiveEventPayload], None]
+
+
+# ----------------------------------------------------------------------
+# The API
+# ----------------------------------------------------------------------
+
+
+@runtime_checkable
+class CodeveilApi(Protocol):
+    """Operations of the application. Errors raise errors.AppError
+    subclasses (code, message, params, status)."""
+
+    # State helpers
+    def maintain(self, force: bool = False) -> Optional[MaintenanceResult]: ...
+
+    def lock(self, chat_id: str) -> ChatLock: ...
+
+    def preloaded_terms(self) -> List[str]: ...
+
+    def user_names(self) -> List[str]: ...
+
+    def key_configured(self, name: str) -> bool: ...
+
+    # Configuration and settings
+    def config_json(self) -> ConfigView: ...
+
+    def settings_view(self) -> SettingsView: ...
+
+    def save_settings(self, data: SettingsRequest) -> SaveSettingsResult: ...
+
+    def save_key(self, data: SaveKeyRequest) -> KeyResult: ...
+
+    def test_connection(self, data: ConnectionTestRequest) -> ConnectionResult: ...
+
+    def delete_key(self, name: str) -> KeyResult: ...
+
+    # Chats
+    def list_chats(self) -> List[ChatListItem]: ...
+
+    def load_chat(self, chat_id: str) -> ChatView: ...
+
+    def create_chat(self, data: CreateChatRequest) -> ChatView: ...
+
+    def delete_chat(self, chat_id: str) -> OkResult: ...
+
+    def chat_title(self, chat_id: str) -> ChatTitle: ...
+
+    def block(self, chat_id: str, block_id: str) -> BlockView: ...
+
+    # Draft chat
+    def draft_preview(self, data: DraftTurnRequest) -> PreviewResult: ...
+
+    def draft_send(self, data: DraftTurnRequest,
+                   on_event: Optional[EventCallback] = None) -> Optional[SendResult]: ...
+
+    # Chat actions
+    def edit_chat(self, chat_id: str, data: EditChatRequest) -> ChatView: ...
+
+    def set_reasoning(self, chat_id: str, data: ReasoningRequest) -> ReasoningResult: ...
+
+    def preview(self, chat_id: str, data: TurnRequest) -> PreviewResult: ...
+
+    def send(self, chat_id: str, data: TurnRequest,
+             on_event: Optional[EventCallback] = None) -> Optional[SendResult]: ...
+
+    def resolve_new(self, chat_id: str, data: ResolveNewRequest) -> ResolveNewResult: ...
+
+    def archive(self, chat_id: str) -> ArchiveResult: ...
+
+    def unarchive(self, chat_id: str) -> ArchiveResult: ...

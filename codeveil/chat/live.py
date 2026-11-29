@@ -26,11 +26,13 @@ import re
 import time
 
 from .response import restore_response
+from ..contract import PROGRESS_EVENTS
 from ..core.restore import restore_prose
 
 INTERVAL = 0.1
 _WORD_TAIL = re.compile(r"[A-Za-z0-9_]+\Z")
-KINDS = ("reasoning", "text")
+# Progress event kinds (contract.LiveEvent values): "reasoning", "text".
+KINDS = tuple(event.value for event in PROGRESS_EVENTS)
 
 
 def safe_prefix(text: str) -> str:

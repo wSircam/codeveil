@@ -28,6 +28,7 @@ import contextlib
 import threading
 import time
 from pathlib import Path
+from typing import List, Optional
 
 from . import languages
 from .configuration import settings, settings_key
@@ -42,6 +43,36 @@ from .chat.chats import (
     validate_id,
 )
 from .configuration.config import auto_title_enabled, maintenance_days
+from .contract import (
+    ArchiveResult,
+    BlockView,
+    ChatListItem,
+    ChatLock,
+    ChatTitle,
+    ChatView,
+    ConfigView,
+    ConnectionResult,
+    ConnectionTestRequest,
+    CreateChatRequest,
+    DraftTurnRequest,
+    EditChatRequest,
+    EventCallback,
+    KeyResult,
+    LiveEvent,
+    MaintenanceResult,
+    OkResult,
+    PreviewResult,
+    ReasoningRequest,
+    ReasoningResult,
+    ResolveNewRequest,
+    ResolveNewResult,
+    SaveKeyRequest,
+    SaveSettingsResult,
+    SendResult,
+    SettingsRequest,
+    SettingsView,
+    TurnRequest,
+)
 from .errors import AppError, ErrorCode, error_payload
 from .languages import profiles
 from .core.naming import name_new
@@ -69,6 +100,9 @@ class RequestError(AppError):
 class CodeveilService:
     """Application state and operations: configuration, chats and locks.
 
+    Implements contract.CodeveilApi (structurally: the typed contract
+    that every front end uses).
+
     `config` may be replaced as a whole at any time (settings.save does
     it); every operation reads the current one."""
 
@@ -87,7 +121,7 @@ class CodeveilService:
     # State helpers
     # ------------------------------------------------------------------
 
-    def maintain(self, force: bool = False) -> dict:
+    def maintain(self, force: bool = False) -> Optional[MaintenanceResult]:
         """Chat maintenance (archive and delete), at most once every
         MAINTENANCE_INTERVAL seconds unless force.
         Returns the result of ChatStore.maintain or None if it did not run."""
@@ -103,16 +137,16 @@ class CodeveilService:
             except (ChatError, OSError):
                 return None
 
-    def lock(self, chat_id: str):
+    def lock(self, chat_id: str) -> ChatLock:
         """Per-chat lock: only one send at a time on the same chat."""
         with self._global_lock:
             return self._locks.setdefault(chat_id, threading.Lock())
 
-    def preloaded_terms(self) -> list:
+    def preloaded_terms(self) -> List[str]:
         """Personal terms from CODEVEIL_HOME/terms.txt."""
         return _read_list(Path(self.home) / "terms.txt")
 
-    def user_names(self) -> list:
+    def user_names(self) -> List[str]:
         """Personal names from CODEVEIL_HOME/user.txt."""
         return _read_list(Path(self.home) / "user.txt")
 
@@ -126,7 +160,7 @@ class CodeveilService:
     # Configuration and settings
     # ------------------------------------------------------------------
 
-    def config_json(self) -> dict:
+    def config_json(self) -> ConfigView:
         """Configuration visible to the page, with the preloaded lists."""
         data = config_view(self.config)
         data["terms_txt"] = self.preloaded_terms()
@@ -139,27 +173,27 @@ class CodeveilService:
             provider["key_configured"] = self.key_configured(provider["name"])
         return data
 
-    def settings_view(self) -> dict:
+    def settings_view(self) -> SettingsView:
         """Editable settings: no keys and no internal paths."""
         return settings_key.view(self)
 
-    def save_settings(self, data: dict) -> dict:
+    def save_settings(self, data: SettingsRequest) -> SaveSettingsResult:
         """Validates and writes config.json and the lists; reloads config."""
         with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
             cleared = settings.save(self, data)
             return {"ok": True, "settings": self.settings_view(), "keys_cleared": cleared}
 
-    def save_key(self, data: dict) -> dict:
+    def save_key(self, data: SaveKeyRequest) -> KeyResult:
         """Writes the API key of a saved provider ({provider, key})."""
         with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
             return settings_key.save_key(self, data)
 
-    def test_connection(self, data: dict) -> dict:
+    def test_connection(self, data: ConnectionTestRequest) -> ConnectionResult:
         """Minimal call to a saved provider and model ({provider, model})."""
         with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
             return settings_key.check_connection(self, data)
 
-    def delete_key(self, name: str) -> dict:
+    def delete_key(self, name: str) -> KeyResult:
         """Deletes the saved API key file of a provider."""
         with _write_errors(ErrorCode.API_KEY_DELETE_FAILED, "could not delete the key file"):
             return settings_key.delete_key(self, name)
@@ -168,32 +202,32 @@ class CodeveilService:
     # Chats
     # ------------------------------------------------------------------
 
-    def list_chats(self) -> list:
+    def list_chats(self) -> List[ChatListItem]:
         """Chat summaries; runs the hourly maintenance first."""
         self.maintain()
         return self.store.list()
 
-    def load_chat(self, chat_id: str) -> dict:
+    def load_chat(self, chat_id: str) -> ChatView:
         """Full view of a chat (restored turns)."""
         return chat_view(self.store.load(validate_id(chat_id)), self.config)
 
-    def create_chat(self, data: dict) -> dict:
+    def create_chat(self, data: CreateChatRequest) -> ChatView:
         """Creates and saves a chat ({title?, goal?, terms?, profile?,
         reasoning_effort?})."""
         chat = self._new_chat(data)
         self.store.save(chat)
         return chat_view(chat, self.config)
 
-    def delete_chat(self, chat_id: str) -> dict:
+    def delete_chat(self, chat_id: str) -> OkResult:
         self.store.delete(validate_id(chat_id))
         return {"ok": True}
 
-    def chat_title(self, chat_id: str) -> dict:
+    def chat_title(self, chat_id: str) -> ChatTitle:
         """Minimal view for the automatic title polling."""
         chat = self.store.load(validate_id(chat_id))
         return {"id": chat.id, "title": chat.title, "title_auto": bool(chat.title_auto)}
 
-    def block(self, chat_id: str, block_id: str) -> dict:
+    def block(self, chat_id: str, block_id: str) -> BlockView:
         """Versions of one fragment of a chat."""
         chat = self.store.load(validate_id(chat_id))
         return block_view(chat, block_id)
@@ -202,11 +236,12 @@ class CodeveilService:
     # Draft chat (in memory until a send goes well)
     # ------------------------------------------------------------------
 
-    def draft_preview(self, data: dict) -> dict:
+    def draft_preview(self, data: DraftTurnRequest) -> PreviewResult:
         """Preview on a draft chat built from the body; never saved."""
         return self._preview(self._draft_chat(data), data)
 
-    def draft_send(self, data: dict, on_event=None) -> dict:
+    def draft_send(self, data: DraftTurnRequest,
+                   on_event: Optional[EventCallback] = None) -> Optional[SendResult]:
         """Send on a draft chat; it is saved only if the send goes well
         (send_turn_api saves at the end). If it fails, nothing is left on
         disk."""
@@ -218,7 +253,7 @@ class CodeveilService:
     # Chat actions
     # ------------------------------------------------------------------
 
-    def edit_chat(self, chat_id: str, data: dict) -> dict:
+    def edit_chat(self, chat_id: str, data: EditChatRequest) -> ChatView:
         """Name and goal. Changing the name by hand cancels the pending
         automatic title. Under the lock: it does not overwrite a send in
         progress or the automatic title (auto_title.py), which only
@@ -233,7 +268,7 @@ class CodeveilService:
             self.store.save(chat)
             return chat_view(chat, self.config)
 
-    def set_reasoning(self, chat_id: str, data: dict) -> dict:
+    def set_reasoning(self, chat_id: str, data: ReasoningRequest) -> ReasoningResult:
         """Reasoning level of the chat (composer picker): low, medium or
         high; null, "" or "default" go back to the model's default. It is
         a setting, not activity: `updated` does not move. Under the lock:
@@ -245,11 +280,12 @@ class CodeveilService:
             self.store.save(chat, touch=False)
             return {"ok": True, "reasoning_effort": chat.reasoning_effort}
 
-    def preview(self, chat_id: str, data: dict) -> dict:
+    def preview(self, chat_id: str, data: TurnRequest) -> PreviewResult:
         """What would be sent ({message, fragments}), without sending."""
         return self._preview(self._load_active(chat_id, "preview"), data)
 
-    def send(self, chat_id: str, data: dict, on_event=None) -> dict:
+    def send(self, chat_id: str, data: TurnRequest,
+             on_event: Optional[EventCallback] = None) -> Optional[SendResult]:
         """Sends a turn ({message, fragments, provider?, model?, force?}).
         A send takes a while: it is serialized per chat and the chat is
         reloaded under the lock."""
@@ -257,7 +293,7 @@ class CodeveilService:
             chat = self._load_active(chat_id, "send")
             return self._deliver(chat, data, "send", on_event)
 
-    def resolve_new(self, chat_id: str, data: dict) -> dict:
+    def resolve_new(self, chat_id: str, data: ResolveNewRequest) -> ResolveNewResult:
         """Without real_name: ignore the NEW_ (resolved_new). With
         real_name: name it with its real name in the chat map (naming.py).
         Naming a NEW_ changes the map: it waits for a send in progress so
@@ -276,7 +312,7 @@ class CodeveilService:
             self.store.save(chat)
             return {"ok": True}
 
-    def archive(self, chat_id: str) -> dict:
+    def archive(self, chat_id: str) -> ArchiveResult:
         """Archiving does not count as activity."""
         chat = self.store.load(validate_id(chat_id))
         if not chat.archived:
@@ -284,7 +320,7 @@ class CodeveilService:
             self.store.save(chat, touch=False)
         return _archive_view(chat)
 
-    def unarchive(self, chat_id: str) -> dict:
+    def unarchive(self, chat_id: str) -> ArchiveResult:
         """Unarchiving counts as activity (so maintenance does not archive
         it again right away)."""
         chat = self.store.load(validate_id(chat_id))
@@ -333,7 +369,7 @@ class CodeveilService:
         data.pop("goal", None)
         return self._new_chat(data)
 
-    def _preview(self, chat, data: dict) -> dict:
+    def _preview(self, chat, data: dict) -> PreviewResult:
         result = preview_turn_api(
             chat,
             str(data.get("message") or ""),
@@ -342,7 +378,8 @@ class CodeveilService:
         )
         return api_preview_view(result)
 
-    def _deliver(self, chat, data: dict, action: str, on_event) -> dict:
+    def _deliver(self, chat, data: dict, action: str,
+                 on_event: Optional[EventCallback]) -> Optional[SendResult]:
         """Send, plain or live. Live (on_event given): progress events
         while the model answers, then "done" with the send view. An error
         before the first event raises; after it, it is reported as an
@@ -362,17 +399,17 @@ class CodeveilService:
         except AppError as error:
             if not started:
                 raise
-            on_event("error", {"error": error.payload()})
+            on_event(LiveEvent.ERROR.value, {"error": error.payload()})
             return None
         except Exception:
             if not started:
                 raise
-            on_event("error", {
+            on_event(LiveEvent.ERROR.value, {
                 "error": error_payload(ErrorCode.INTERNAL_ERROR, "internal error"),
             })
             return None
         view = _send_view(chat, result)
-        on_event("done", {"result": view})
+        on_event(LiveEvent.DONE.value, {"result": view})
         return view
 
     def _send_api(self, chat, data: dict, action: str, on_progress=None):
@@ -432,7 +469,7 @@ def _fragments(data: dict) -> list:
     return fragments
 
 
-def _send_view(chat, result) -> dict:
+def _send_view(chat, result) -> SendResult:
     """Result of a send with the chat id if it went well (a freshly
     created draft needs it to open)."""
     view = api_result_view(result)
@@ -440,7 +477,7 @@ def _send_view(chat, result) -> dict:
     return view
 
 
-def _archive_view(chat) -> dict:
+def _archive_view(chat) -> ArchiveResult:
     return {"ok": True, "status": chat.status, "archived_at": chat.archived_at}
 
 
