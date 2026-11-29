@@ -68,7 +68,7 @@ def _file_name(info: list, prose: list) -> str:
     """File alias from the info string or from the previous File: X line.
 
     If it comes from the "File: X" line, that line is removed from the
-    prose (the page already shows the name in the block header).
+    prose (the UI already shows the name in the block header).
     """
     for word in info[1:] if info else []:
         word = word.strip("`\"'")
@@ -113,7 +113,7 @@ def _warnings_from(restored, warnings: list, where: str = "") -> None:
     """Adds the warnings of a RestoreResult as short texts.
 
     Only obfuscated or generic text: unknown aliases (as the model wrote
-    them), compound names with their suggestion (the page already shows
+    them), compound names with their suggestion (the UI already shows
     real names) and restore_code warnings.
     """
     prefix = (where + ": ") if where else ""

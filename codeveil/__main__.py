@@ -1,8 +1,8 @@
-"""Startup CLI: --version, --help, local server and check-allowlist.
+"""Startup CLI: --version, --help, the desktop app and check-allowlist.
 
-Without a subcommand (or with the server subcommand) it starts the local
-page. The rest of the subcommands (obfuscate, deobfuscate, demo) arrive
-in later stages.
+Without a subcommand (or with the desktop subcommand) it opens the
+desktop app, which needs the optional PySide6 dependency
+(pip install "codeveil[desktop]").
 """
 
 from __future__ import annotations
@@ -25,31 +25,11 @@ def build_parser() -> "argparse.ArgumentParser":
         action="version",
         version="codeveil " + VERSION,
     )
-    parser.add_argument(
-        "--port",
-        type=int,
-        default=None,
-        help="Server port (default 8765 or config.json).",
-    )
-    parser.add_argument(
-        "--no-open",
-        action="store_true",
-        help="Do not open the browser on start (for servers and CI); "
-        "the launch URL is still printed.",
-    )
-    parser.add_argument(
-        "--open",
-        action="store_true",
-        help=argparse.SUPPRESS,  # no-op: opening is the default now
-    )
     subparsers = parser.add_subparsers(dest="command")
     subparsers.add_parser(
-        "server",
-        help="Starts the local page (also the default mode).",
-    )
-    subparsers.add_parser(
         "desktop",
-        help="Starts the desktop app (needs: pip install \"codeveil[desktop]\").",
+        help="Starts the desktop app (also the default mode; needs: "
+        "pip install \"codeveil[desktop]\").",
     )
     subparsers.add_parser(
         "check-allowlist",
@@ -95,12 +75,8 @@ def main(argv=None) -> int:
     arguments = parser.parse_args(argv)
     if arguments.command == "check-allowlist":
         return _run_check_allowlist()
-    if arguments.command == "desktop":
+    if arguments.command in (None, "desktop"):
         return _run_desktop()
-    if arguments.command in (None, "server"):
-        from .web.server import launch_server
-
-        return launch_server(port=arguments.port, open_browser=not arguments.no_open)
     return 0
 
 

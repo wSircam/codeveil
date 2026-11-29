@@ -1,6 +1,6 @@
 """Automatic title of a new chat.
 
-On the first send of a chat with `title_auto` (the page draft), the send
+On the first send of a chat with `title_auto` (the UI draft), the send
 calls AutoTitle.start right before the main call. That launches, in a
 separate thread, another call to the same model, with the instruction
 of templates/title_api.md and ONLY the human message already obfuscated
@@ -136,7 +136,7 @@ class AutoTitle:
                 title_obf, usage, _ = call_full(target, key, system, messages)
             except ProviderError:
                 _log.info("automatic title: the call failed")
-            except Exception:  # never breaks the send or the server
+            except Exception:  # never breaks the send or the app
                 _log.info("automatic title: unexpected error")
         if not self._done.wait(SEND_WAIT) or not self._ok:
             return

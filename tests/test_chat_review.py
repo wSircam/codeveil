@@ -1,8 +1,6 @@
-"""Per-chat review (saved in the turn), chat-style timeline and the single
-"Edit" dialog."""
+"""Per-chat review: saved in the turn and exposed by the chat view."""
 
 import json
-import os
 import unittest
 
 from codeveil.chat.api import MAX_REVIEW_ITEMS, _saved_review
@@ -10,14 +8,6 @@ from codeveil.core.textproc import Report
 from codeveil.chat.views import chat_view
 
 from test_api import BaseApi
-
-WEB = os.path.join(os.path.dirname(__file__), "..", "codeveil", "web")
-
-
-def read_web(name):
-    with open(os.path.join(WEB, name), encoding="utf-8") as handle:
-        return handle.read()
-
 
 class TestSavedReview(BaseApi):
     def test_the_send_saves_the_review_and_the_view_exposes_it(self):
@@ -41,27 +31,6 @@ class TestSavedReview(BaseApi):
         view = _saved_review(report)
         self.assertEqual(len(view["warnings"]), MAX_REVIEW_ITEMS)
         self.assertEqual(len(view["kept"]["x"]), MAX_REVIEW_ITEMS)
-
-
-class TestChatPage(unittest.TestCase):
-    def test_a_single_edit(self):
-        chats = read_web("chats.js")
-        self.assertIn('text: t("chatList.edit")', chats)
-        self.assertNotIn("rename", chats.lower().replace("renamed", ""))
-        self.assertNotIn("editGoal", chats)
-
-    def test_review_per_chat(self):
-        panel, preview, core = read_web("panel.js"), read_web("preview.js"), read_web("core.js")
-        self.assertNotIn("state.review,", panel)
-        self.assertNotIn("state.review =", preview)
-        self.assertIn("reviews", core)
-        self.assertIn("last_review", panel)
-
-    def test_chat_style_timeline(self):
-        timeline, css = read_web("timeline.js"), read_web("style.css")
-        self.assertNotIn("Human message", timeline)
-        self.assertIn(".bubble", css)
-        self.assertGreaterEqual(css.count("--bubble-bg:"), 1)
 
 
 if __name__ == "__main__":

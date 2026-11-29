@@ -1,12 +1,12 @@
-"""Serialization for the page: JSON views of the configuration, the
+"""Serialization for the UI: JSON views of the configuration, the
 chats, the reports and the results of sending and previewing.
 
 The AI answers are restored with restore_prose when
 served; on disk they stay obfuscated. The chat list never includes code
 or code names.
 
-The JSON keys and the role/meta values are the HTTP and on-disk wire
-format shared with the page. Error fields ("error") are the error
+The JSON keys and the role/meta values are the service and on-disk
+format shared with the UI. Error fields ("error") are the error
 objects of errors.py ({code, message, params}) or null.
 """
 
@@ -24,7 +24,7 @@ from .turns import new_names_pending
 
 
 def config_view(config: dict) -> dict:
-    """Configuration visible to the page."""
+    """Configuration visible to the UI."""
     config = config or {}
     return {
         "teams": list(config.get("teams") or []),
@@ -35,7 +35,7 @@ def config_view(config: dict) -> dict:
 
 
 def _default_view(value):
-    """default_model -> {provider, model} for the page."""
+    """default_model -> {provider, model} for the UI."""
     if not isinstance(value, dict):
         return None
     return {"provider": value.get("provider"), "model": value.get("model")}
@@ -44,7 +44,7 @@ def _default_view(value):
 def _providers_view(providers) -> list:
     """Providers for the selector: only name, type and models.
 
-    Nothing else goes to the page (neither baseURL nor extra fields that
+    Nothing else goes to the UI (neither baseURL nor extra fields that
     someone put by mistake, such as a key).
     """
     result = []
@@ -134,7 +134,7 @@ def reasoning_hidden(config, meta) -> bool:
 
 
 def _turn_view(chat, turn, config=None) -> dict:
-    """A turn for the page: real message or restored response.
+    """A turn for the UI: real message or restored response.
 
     The response is split into text segments and code blocks, each one
     restored (response.py), with the restoration warnings (unknown
@@ -231,7 +231,7 @@ def _message_number(chat, turn_number: int) -> int:
 
 
 def _changes(previous: str, current: str, context: int = 3) -> list:
-    """Simple line diff (difflib) for the page: [{type, text}] with type
+    """Simple line diff (difflib) for the UI: [{type, text}] with type
     same | added | removed | skip ("N unchanged lines")."""
     old_lines = previous.split("\n")
     new_lines = current.split("\n")
@@ -259,7 +259,7 @@ def block_view(chat, block_id: str) -> dict:
     """Versions of a chat fragment: each with its restored code (real
     names), what was sent (obfuscated) and the line diff against the
     previous stored version. Requested on demand
-    (GET /api/chats/<id>/blocks/<block_id>) so as not to restore all the
+    (service.block) so as not to restore all the
     versions in every chat_view."""
     record = None
     for candidate in chat.blocks:

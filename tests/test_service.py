@@ -18,7 +18,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_api import KEY, REAL_NAMES, FakeProvider, config_for  # noqa: E402
-from test_api_server import INPUT_DOC  # noqa: E402
+from test_api import INPUT_DOC  # noqa: E402
 from test_live import SSEProvider, live_config  # noqa: E402
 
 from codeveil.errors import AppError, ErrorCode  # noqa: E402

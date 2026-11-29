@@ -23,7 +23,7 @@ from codeveil.chat.chats import BlockRecord, Chat, ChatError, ChatStore
 from codeveil.languages import profiles
 from codeveil.core.textproc import Options
 from codeveil.chat.views import chat_view
-from test_server import ServerBase  # noqa: E402
+from service_base import ServiceHome  # noqa: E402
 
 KOTLIN = Fragment("Payment.kt", "class Payment(val destination: String)")
 SWIFT = Fragment("Payment.swift", "struct Payment { let payee: String }")
@@ -168,71 +168,30 @@ class AllowlistPerProfile(unittest.TestCase):
             self.assertEqual(allowlist.languages, ("kotlin", "xml"))
 
 
-class Page(unittest.TestCase):
-    """The page takes the extensions from the chat profile (profiles.js)."""
-
-    def _read(self, name):
-        from codeveil.web.server import WEB_DIR
-
-        return (WEB_DIR / name).read_text(encoding="utf-8")
-
-    def test_profiles_js_served_and_loaded(self):
-        from codeveil.web.server import STATIC_FILES
-
-        self.assertIn("profiles.js", STATIC_FILES)
-        self.assertIn('<script src="/static/profiles.js"></script>', self._read("index.html"))
-
-    def test_extensions_of_the_profile_not_of_all_languages(self):
-        self.assertNotIn("config.languages", self._read("snippets.js"))
-        profiles_js = self._read("profiles.js")
-        self.assertIn("function supportedExtensions()", profiles_js)
-        self.assertIn("state.chat.profile", profiles_js)
-        self.assertIn("state.config.profiles", profiles_js)
-        self.assertIn("state.config.default_profile", profiles_js)
-        self.assertNotIn("innerHTML", profiles_js)
-
-    def test_draft_selector_and_header(self):
-        # No create dialog: the profile is chosen in the draft chat.
-        html = self._read("index.html")
-        for ident in ('id="draft-profile"', 'data-i18n="profile.draftNote"',
-                      'id="chat-profile"', 'id="profile-notice"'):
-            self.assertIn(ident, html)
-        self.assertNotIn('id="new-profile"', html)
-        self.assertIn('$("draft-profile")', self._read("profiles.js"))
-        self.assertIn("profile: chat.profile", self._read("chats.js"))
-
-
-class Server(ServerBase):
+class Service(ServiceHome):
     def test_config_exposes_profiles(self):
-        status, _, body = self.get("/api/config")
-        self.assertEqual(status, 200)
-        data = json.loads(body)
+        data = self.call(self.service.config_json)
         self.assertEqual(data["default_profile"], "android")
         self.assertEqual([p["id"] for p in data["profiles"]], ["android", "ios"])
         self.assertEqual(data["profiles"][1]["extensions"], [".swift"])
 
     def test_create_with_profile_and_edit_does_not_change_it(self):
-        status, _, body = self.post("/api/chats", {"title": "t", "goal": "g",
-                                                     "mode": "api", "profile": "ios"})
-        self.assertEqual(status, 200)
-        chat = json.loads(body)
+        chat = self.call(self.service.create_chat,
+                         {"title": "t", "goal": "g", "mode": "api", "profile": "ios"})
         self.assertEqual(chat["profile"], "ios")
-        status, _, body = self.post("/api/chats/%s/edit" % chat["id"],
-                                      {"title": "x", "goal": "y", "profile": "android"})
-        self.assertEqual(status, 200)
-        self.assertEqual(json.loads(body)["profile"], "ios")
+        view = self.call(self.service.edit_chat, chat["id"],
+                         {"title": "x", "goal": "y", "profile": "android"})
+        self.assertEqual(view["profile"], "ios")
         self.assertEqual(self.read_chat(chat["id"])["profile"], "ios")
-        _, _, listing = self.get("/api/chats")
-        self.assertEqual(json.loads(listing)[0]["profile"], "ios")
+        self.assertEqual(self.call(self.service.list_chats)[0]["profile"], "ios")
 
     def test_create_without_profile_is_android(self):
         self.assertEqual(self.create_chat()["profile"], "android")
 
     def test_create_with_invalid_profile(self):
-        status, _, body = self.post("/api/chats", {"title": "t", "mode": "api",
-                                                     "profile": "windows"})
-        self.assertEqual(status, 400)
-        self.assertEqual(json.loads(body)["error"]["code"], ErrorCode.INVALID_CHAT_PROFILE)
+        data = self.call(self.service.create_chat,
+                         {"title": "t", "mode": "api", "profile": "windows"}, expected=400)
+        self.assertEqual(data["error"]["code"], ErrorCode.INVALID_CHAT_PROFILE)
 
 
 if __name__ == "__main__":

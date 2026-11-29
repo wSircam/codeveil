@@ -1,12 +1,12 @@
 """Transport-agnostic application API.
 
-Every operation the page uses lives here, so that any front end (the
-HTTP server in server.py, the desktop app) gets the same behavior:
+Every operation the UI uses lives here, so that every front end (the
+desktop app, the tests) gets the same behavior:
 configuration, settings and API keys, chats, the draft chat, chat
 actions, titles and block versions. Methods take plain Python values
-and dicts (the shapes the HTTP bodies carry) and return plain dicts and
-lists (the JSON the HTTP API returns). Errors raise AppError subclasses
-with a stable code and the HTTP status the server answers with.
+and dicts and return plain dicts and lists (the shapes of
+contract.py). Errors raise AppError subclasses with a stable code and a
+status class (see errors.AppError).
 
 Per-chat locking and the read-only check of archived chats are done
 here. The service keeps no per-call state, so it can be called from
@@ -18,8 +18,7 @@ of writing a stream: the progress events of the provider ("reasoning",
 something fails after the first event, one "error" ({"error": <error
 object>}). A failure before the first event raises as usual.
 
-There is nothing about HTTP here: no headers, tokens, cookies or
-static files (server.py owns them).
+There is no transport here: the UI calls these methods in process.
 """
 
 from __future__ import annotations
@@ -40,9 +39,10 @@ from .chat.chats import (
     ChatStore,
     archived_error,
     chat_reasoning,
+    check_paths,
     validate_id,
 )
-from .configuration.config import auto_title_enabled, maintenance_days
+from .configuration.config import auto_title_enabled, default_home, load_config, maintenance_days
 from .contract import (
     ArchiveResult,
     BlockView,
@@ -161,7 +161,7 @@ class CodeveilService:
     # ------------------------------------------------------------------
 
     def config_json(self) -> ConfigView:
-        """Configuration visible to the page, with the preloaded lists."""
+        """Configuration visible to the UI, with the preloaded lists."""
         data = config_view(self.config)
         data["terms_txt"] = self.preloaded_terms()
         data["user_txt"] = self.user_names()
@@ -440,6 +440,20 @@ class CodeveilService:
             if title is not None:
                 title.finish(ok)
         return result
+
+
+def start_service(home=None) -> CodeveilService:
+    """Startup of a front end: reads CODEVEIL_HOME/config.json (home
+    defaults to CODEVEIL_HOME or ~/.codeveil), checks the location of
+    CODEVEIL_HOME (check_paths raises ChatError when it is the system
+    root, inside ai_root or inside a git repository) and runs the chat
+    maintenance once (archive and delete). Returns the service."""
+    home = Path(home) if home is not None else default_home()
+    config = load_config(home)
+    check_paths(home, config.get("ai_root"))
+    service = CodeveilService(home, config)
+    service.maintain(force=True)
+    return service
 
 
 @contextlib.contextmanager

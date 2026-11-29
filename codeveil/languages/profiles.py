@@ -12,7 +12,7 @@ when the chat is created and never changed afterwards. It decides:
 To add a profile: create its Profile here (or in another module) and
 call register() in _load(). The languages it names must be in the
 language registry (codeveil/languages). Nothing else needs touching:
-the server, the page and the validation read the registry.
+the service, the UI and the validation read the registry.
 """
 
 from __future__ import annotations
@@ -113,7 +113,7 @@ def for_chat(chat) -> Profile:
 
 
 def for_config() -> list:
-    """List for /api/config: [{id, name, extensions}]."""
+    """List for the configuration view: [{id, name, extensions}]."""
     return [
         {"id": profile.id, "name": profile.name, "extensions": profile.extensions()}
         for profile in _REGISTRY.values()

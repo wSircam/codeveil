@@ -7,7 +7,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCANNED_EXTENSIONS = {
-    ".py", ".md", ".txt", ".html", ".js", ".css", ".json", ".kt",
+    ".py", ".md", ".txt", ".html", ".js", ".css", ".json", ".kt", ".qml",
 }
 SKIPPED_DIR_NAMES = {"__pycache__", ".git", ".venv"}
 

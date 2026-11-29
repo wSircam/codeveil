@@ -9,8 +9,9 @@
   the chat is created (`Chat.profile`) and decides (a) which extensions a send accepts
   (`turns._validate_send`), (b) which base lists may be activated (`turns._build_allowlist`) and (c) the
   system message sent to the model.
-- `web/profiles.js`: reads `/api/config` (`profiles`, `default_profile`); `supportedExtensions()` feeds the
-  "Attach files" filter, the snippet dialog type selector and validation. The selector lists extensions in the
+- `codeveil/ui_logic/attachments.py`: reads the service configuration (`profiles`, `default_profile`);
+  `profile_extensions()` / `supported_extensions()` feed the "Attach files" filter, the snippet dialog type
+  selector and validation. The selector lists extensions in the
   profile's fixed order.
 - Limitations: Gradle Groovy (`.gradle`) and Java (`.java`) did not exist as languages, so such files were
   rejected. Also the Gradle DSL (`plugins`, `dependencies`, `implementation`, `compileSdk`...) was in no

@@ -1,9 +1,8 @@
 import QtQuick
 import QtQuick.Shapes
-import "Icons.js" as Icons
 import "../theme"
 
-// Vector icon drawn from an SVG path (see Icons.js).
+// Vector icon drawn from an SVG path (see theme/Icons.qml).
 Item {
     id: root
     property string name: "close"

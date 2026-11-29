@@ -31,7 +31,7 @@ exe = EXE(
     a.scripts,
     a.binaries,
     a.datas,
-    [("u", None, "OPTION")],  # unbuffered stdout: the launch URL shows up at once
+    [("u", None, "OPTION")],  # unbuffered stdout: messages show up at once
     name="codeveil",
     debug=False,
     bootloader_ignore_signals=False,

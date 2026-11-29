@@ -2,8 +2,8 @@ codeveil for macOS
 ==================
 
 1. Copy this folder's contents somewhere you like (for example your home folder).
-2. Double-click "Start codeveil.command". Terminal opens, codeveil starts and
-   your browser opens the page. Close the Terminal window (or press Ctrl+C) to stop it.
+2. Double-click "Start codeveil.command". Terminal opens and the codeveil window
+   appears. Close the window (or press Ctrl+C in Terminal) to stop it.
 
 First run (Gatekeeper)
 ----------------------

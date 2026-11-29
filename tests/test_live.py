@@ -2,19 +2,16 @@
 
 - SSE parser (provider_stream.SSEReader) and the openai and anthropic
   accumulators, with the bytes split at any point.
-- Incremental restoration (live.LiveStream): no alias reaches the page
+- Incremental restoration (live.LiveStream): no alias reaches the UI
   even if the stream is split at any character.
 - Reasoning request in the body (reasoning_effort / thinking).
-- /send?stream=1 endpoint with a fake SSE provider.
+- Live sends through the service (on_event) with a fake SSE provider.
 """
 
 from __future__ import annotations
 
-import http.client
 import json
 import os
-import shutil
-import subprocess
 import sys
 import unittest
 
@@ -23,7 +20,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_api import (  # noqa: E402
     CODE, KEY, REAL_NAMES, AI_RESPONSE, BaseApi, FakeProvider, config_for,
 )
-from test_api_server import INPUT_DOC, BaseServerApi  # noqa: E402
+from service_base import FakeProviderService  # noqa: E402
+from test_api import INPUT_DOC  # noqa: E402
 
 from codeveil.providers import client as prov  # noqa: E402
 from codeveil.chat.api import send_turn_api  # noqa: E402
@@ -35,8 +33,6 @@ from codeveil.providers.stream import (  # noqa: E402
 )
 from codeveil.chat.response import restore_response  # noqa: E402
 from codeveil.core.restore import WORD_RE, _alias_tables, restore_prose  # noqa: E402
-from codeveil.web.server import STATIC_FILES, WEB_DIR  # noqa: E402
-from i18n_dicts import node_prelude  # noqa: E402
 
 
 def sse_openai(content, reasoning="", usage=True, done=True, crlf=False):
@@ -319,7 +315,9 @@ def live_config(fake, display="live"):
     return config
 
 
-class BaseLiveServer(BaseServerApi):
+class BaseLiveService(FakeProviderService):
+    """Service over a fake SSE provider; live sends record their events."""
+
     def setUp(self):
         super().setUp()
         self.fake.close()
@@ -329,30 +327,27 @@ class BaseLiveServer(BaseServerApi):
         self.fake = fake
         self.addCleanup(fake.close)
         config = live_config(fake, display)
-        self.server.app.config = config
+        config["auto_title"] = False
+        self.service.config = config
 
     def chat(self):
-        return self.post("/api/chats", {"title": "t", "goal": "improve findPets", "terms": []})
+        return self.call(self.service.create_chat,
+                         {"title": "t", "goal": "improve findPets", "terms": []})
 
-    def live(self, chat_id, action="send", body=INPUT_DOC):
-        data = json.dumps(body).encode("utf-8")
-        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=20)
-        try:
-            connection.request("POST", "/api/chats/%s/%s?stream=1" % (chat_id, action), body=data,
-                               headers={"X-Token": self.server.app.token,
-                                        "Content-Type": "application/json"})
-            response = connection.getresponse()
-            content_type = response.getheader("Content-Type")
-            text = response.read().decode("utf-8")
-        finally:
-            connection.close()
-        self.responses += text
-        if "ndjson" not in content_type:
-            return response.status, json.loads(text)
-        return response.status, [json.loads(line) for line in text.splitlines() if line]
+    def live(self, chat_id, body=INPUT_DOC, expected=200):
+        """Events of a live send as dicts {"event": kind, ...data}, or the
+        error of a failure before the first event."""
+        events = []
+
+        def on_event(kind, data):
+            events.append(dict(data, event=kind))
+
+        result = self.call(self.service.send, chat_id, body, on_event, expected=expected)
+        self.responses += json.dumps(events)
+        return events if expected == 200 else result
 
 
-class TestLiveEndpoint(BaseLiveServer):
+class TestLiveSend(BaseLiveService):
     def view(self, events, kind):
         text = ""
         for event in events:
@@ -362,8 +357,7 @@ class TestLiveEndpoint(BaseLiveServer):
 
     def test_events_done_and_saving(self):
         chat = self.chat()
-        status, events = self.live(chat["id"])
-        self.assertEqual(status, 200)
+        events = self.live(chat["id"])
         self.assertEqual(events[-1]["event"], "done")
         self.assertTrue(events[-1]["result"]["ok"], events[-1])
         self.assertEqual(sum(1 for e in events if e["event"] == "done"), 1)
@@ -377,110 +371,54 @@ class TestLiveEndpoint(BaseLiveServer):
         self.assertTrue(body["stream"])
         for name in REAL_NAMES:
             self.assertNotIn(name, self.fake.received[0]["raw"])
-        view = self.get("/api/chats/" + chat["id"])
+        view = self.call(self.service.load_chat, chat["id"])
         self.assertEqual([t["role"] for t in view["turns"]], ["message", "response"])
         self.assertIn("PetRepository", view["turns"][1]["reasoning"])
         self.assertEqual(view["turns"][1]["tokens"], {"input": 11, "output": 7})
         self.assertNotIn(KEY, self.responses)
-        self.assertNotIn(KEY, self.output.getvalue())
+        self.assertNotIn(KEY, self.output)
 
     def test_mid_stream_error_does_not_change_the_chat(self):
         self.use(SSEProvider(error=True))
         chat = self.chat()
-        _, events = self.live(chat["id"])
-        done = events[-1]
+        done = self.live(chat["id"])[-1]
         self.assertEqual(done["event"], "done")
         self.assertFalse(done["result"]["ok"])
         self.assertEqual(done["result"]["error"]["code"], ErrorCode.PROVIDER_ERROR)
-        self.assertEqual(self.get("/api/chats/" + chat["id"])["turns"], [])
+        self.assertEqual(self.call(self.service.load_chat, chat["id"])["turns"], [])
 
     def test_cut_stream_does_not_save(self):
         self.use(SSEProvider(cut=300))
         chat = self.chat()
-        _, events = self.live(chat["id"])
+        events = self.live(chat["id"])
         self.assertFalse(events[-1]["result"]["ok"])
         self.assertEqual(events[-1]["result"]["error"]["code"], ErrorCode.PROVIDER_STREAM_CUT)
-        self.assertEqual(self.get("/api/chats/" + chat["id"])["turns"], [])
+        self.assertEqual(self.call(self.service.load_chat, chat["id"])["turns"], [])
 
     def test_final_model_does_not_use_streaming(self):
         self.use(SSEProvider(), display="final")
         chat = self.chat()
-        _, events = self.live(chat["id"])
+        events = self.live(chat["id"])
         self.assertEqual([e["event"] for e in events], ["done"])
         self.assertTrue(events[0]["result"]["ok"])
         self.assertNotIn("stream", self.fake.received[0]["body"])
 
-    def test_error_before_starting_is_json(self):
+    def test_error_before_starting_is_raised(self):
         chat = self.chat()
-        status, data = self.live(chat["id"], body={"message": "", "fragments": []})
-        self.assertEqual(status, 400)
+        data = self.live(chat["id"], body={"message": "", "fragments": []}, expected=400)
         self.assertEqual(data["error"]["code"], ErrorCode.EMPTY_SEND)
 
 
-class TestHiddenReasoning(BaseLiveServer):
+class TestHiddenReasoning(BaseLiveService):
     def test_stored_but_not_shown(self):
         self.use(SSEProvider(), display="final")
         chat = self.chat()
         self.live(chat["id"])
-        self.assertIn("reasoning", self.get("/api/chats/" + chat["id"])["turns"][1])
-        self.server.app.config["providers"][0]["models"][0]["reasoning_display"] = "hidden"
-        view = self.get("/api/chats/" + chat["id"])
+        self.assertIn("reasoning", self.call(self.service.load_chat, chat["id"])["turns"][1])
+        self.service.config["providers"][0]["models"][0]["reasoning_display"] = "hidden"
+        view = self.call(self.service.load_chat, chat["id"])
         self.assertNotIn("reasoning", view["turns"][1])
         self.assertEqual(view["turns"][1]["role"], "response")
-
-
-NODE = shutil.which("node")
-NODE_SCRIPT = r"""
-const fs = require("fs");
-const vm = require("vm");
-const ctx = {window: {}};
-vm.createContext(ctx);
-for (const path of process.argv.slice(1)) { vm.runInContext(fs.readFileSync(path, "utf8"), ctx); }
-const r = vm.runInContext(`(function () {
-  state.config = {providers: [{name: "p", models: [
-    {id: "a", reasoning_display: "live"}, {id: "b", reasoning_display: "final"}]}],
-    default_model: {provider: "p", model: "a"}};
-  return JSON.stringify({
-    lines: [splitLines(""), splitLines('{"a":1}\\n{"b"'), splitLines('x\\n\\ny\\n')],
-    events: [applyEvent("ab", {append: "c"}), applyEvent("ab", {full: "z"}), applyEvent("ab", {})],
-    live: [isLiveModel({provider: "p", model: "a"}), isLiveModel({provider: "p", model: "b"}),
-      isLiveModel({provider: null, model: null}), isLiveModel({provider: "q", model: "a"})]
-  });
-})()`, ctx);
-process.stdout.write(r);
-"""
-
-
-class TestLivePageFiles(unittest.TestCase):
-    def test_page_links_live_module(self):
-        self.assertIn("live.js", STATIC_FILES)
-        with open(os.path.join(str(WEB_DIR), "index.html"), encoding="utf-8") as handle:
-            html = handle.read()
-        self.assertLess(html.index("live.js"), html.index("preview.js"))
-
-    def test_page_reads_the_wire_event_names(self):
-        with open(os.path.join(str(WEB_DIR), "live.js"), encoding="utf-8") as handle:
-            js = handle.read()
-        for text in ('event.event === "done"', 'event.event === "error"',
-                     'event.event === "reasoning"', 'event.event === "text"',
-                     "event.result", "event.full", "event.append", "?stream=1"):
-            self.assertIn(text, js)
-
-
-@unittest.skipUnless(NODE, "node is not installed")
-class TestLivePage(unittest.TestCase):
-    def test_pure_functions(self):
-        paths = node_prelude() + [os.path.join(str(WEB_DIR), n) for n in ("core.js", "live.js")]
-        output = subprocess.run([NODE, "-e", NODE_SCRIPT] + paths, capture_output=True,
-                                text=True, timeout=30, check=True)
-        r = json.loads(output.stdout)
-        self.assertEqual(r["lines"], [
-            {"lines": [], "rest": ""},
-            {"lines": ['{"a":1}'], "rest": '{"b"'},
-            {"lines": ["x", "y"], "rest": ""},
-        ])
-        self.assertEqual(r["events"], ["abc", "z", "ab"])
-        self.assertEqual(r["live"], [True, False, True, False])
 
 
 if __name__ == "__main__":

@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import unittest
 
-from codeveil.i18n import Catalog, available_languages, load_language, web_locales_script
+from codeveil.i18n import Catalog, available_languages, load_language
 from codeveil.i18n.catalog import interpolate, plural_category
 
 
@@ -66,18 +65,6 @@ class TestPlaceholdersAndPlurals(unittest.TestCase):
     def test_count_not_a_number_uses_the_plain_key(self):
         catalog = Catalog("xx", "X", {"k": "v {count}", "k.other": "other"})
         self.assertEqual(catalog.t("k", {"count": "2"}), "v 2")
-
-
-class TestWebScript(unittest.TestCase):
-
-    def test_registers_every_language_with_json_payload(self):
-        script = web_locales_script()
-        lines = script.strip().splitlines()
-        self.assertEqual(len(lines), len(available_languages()))
-        first = lines[0]
-        self.assertTrue(first.startswith('registerLocale("en", '))
-        payload = json.loads(first[len('registerLocale("en", '):-2])
-        self.assertEqual(payload["messages"], load_language("en").messages)
 
 
 if __name__ == "__main__":

@@ -1,12 +1,10 @@
 """Typed contract of the application API (service.CodeveilService).
 
 `CodeveilApi` is the transport-agnostic API that every front end uses:
-the HTTP adapter (web/server.py) serializes its results to JSON, and an
-in-process desktop app can call it directly. The TypedDicts below
+the desktop app calls it in process. The TypedDicts below
 describe the plain dicts the API accepts and returns. They are derived
 from what the code builds (chat/views.py, chat/chats.py, service.py,
-configuration/settings_key.py, chat/live.py) and are the same shapes as
-the JSON of the HTTP API: nothing here changes the wire format.
+configuration/settings_key.py, chat/live.py): nothing here changes them.
 
 Typing notes (Python 3.9 floor, no typing_extensions): optional keys
 are declared in a `total=False` base class and the keys that are always
@@ -65,7 +63,7 @@ class ErrorPayload(_ErrorPayloadOptional):
 
 
 class ModelView(TypedDict):
-    """A model for the page (config.model_for_page)."""
+    """A model for the UI (config.model_for_page)."""
 
     id: str
     name: str
@@ -74,7 +72,7 @@ class ModelView(TypedDict):
 
 
 class DefaultModelView(TypedDict):
-    """default_model as the page sees it; the values come unchecked from
+    """default_model as the UI sees it; the values come unchecked from
     config.json."""
 
     provider: Optional[str]
@@ -102,7 +100,7 @@ class ProfileView(TypedDict):
 
 
 class ConfigView(TypedDict):
-    """config_json(): the configuration visible to the page."""
+    """config_json(): the configuration visible to the UI."""
 
     teams: List[Any]
     providers: List[ProviderView]

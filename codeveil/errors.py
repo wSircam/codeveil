@@ -1,11 +1,11 @@
-"""Stable error codes shared by the server and the web page.
+"""Stable error codes shared by the service and the UI.
 
-Every error that codeveil itself generates travels to the page as
+Every error that codeveil itself generates reaches the UI as
 
     {"error": {"code": "<snake_case code>", "message": "<English text>",
                "params": {...optional...}}}
 
-The page translates by `code` (and `params`) and falls back to
+The UI translates by `code` (and `params`) and falls back to
 `message`. Errors that come from the AI provider (an HTTP error answer)
 use the single code `provider_error` and carry the provider response
 body verbatim:
@@ -20,16 +20,8 @@ from __future__ import annotations
 
 
 class ErrorCode:
-    # HTTP layer
-    HOST_NOT_ALLOWED = "host_not_allowed"
-    INVALID_TOKEN = "invalid_token"
-    ROUTE_NOT_FOUND = "route_not_found"
-    METHOD_NOT_ALLOWED = "method_not_allowed"
-    INVALID_JSON = "invalid_json"
-    INVALID_BODY_LENGTH = "invalid_body_length"
-    BODY_TOO_LARGE = "body_too_large"
+    # Requests
     INTERNAL_ERROR = "internal_error"
-    RESOURCE_UNREADABLE = "resource_unreadable"
     INVALID_TERMS = "invalid_terms"
     INVALID_FRAGMENT = "invalid_fragment"
     INVALID_NAME = "invalid_name"
@@ -140,7 +132,9 @@ def error_payload(code: str, message: str, params: dict = None) -> dict:
 
 class AppError(Exception):
     """Base of the errors codeveil generates: code, English message,
-    optional params and the HTTP status used when it reaches the server.
+    optional params and a status class: 400 for invalid input (the
+    default), 404/409 for missing or conflicting state, 500 for failures
+    writing CODEVEIL_HOME.
 
     str(error) is the English message.
     """

@@ -44,6 +44,13 @@ REAL_NAMES = (
 )
 # Breed is only known as a code name from the second turn.
 REAL_NAMES_TURN_2 = REAL_NAMES + ("Breed", "pedigree")
+# A turn as the UI sends it to the service (fake provider of this module).
+INPUT_DOC = {
+    "message": MESSAGE,
+    "fragments": [{"filename": "PetRepository.kt", "label": "", "code": CODE, "mode": "auto"}],
+    "provider": "fake",
+    "model": "model-one",
+}
 AI_RESPONSE = (
     "Added the filter in `fn1` of Cls1 using NEW_age.\n\n"
     "File: Cls1.kt\n"

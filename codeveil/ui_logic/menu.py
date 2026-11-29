@@ -1,7 +1,7 @@
 """Side menu and panel view rules.
 
-Port of the pure parts of web/panel.js, chats.js, archived.js, title.js
-and timeline.js: which menu view to show, chat ordering, archived grouping,
+Pure rules of the side menu, the archived list, the title and the
+timeline: which menu view to show, chat ordering, archived grouping,
 the menu options of each chat state and the display texts. Chats are the
 dicts of the service (`id`, `title`, `title_auto`, `status`, `updated`,
 `archived_at`, `profile`, `draft`). Strings come back as `Msg`.
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from .messages import Msg, msg
 
 PANEL_WIDTH_MIN = 300
-NEW_CHAT_TITLE = "New chat"  # provisional title the server gives before the automatic one
+NEW_CHAT_TITLE = "New chat"  # provisional title the service gives before the automatic one
 
 
 def is_archived(chat) -> bool:

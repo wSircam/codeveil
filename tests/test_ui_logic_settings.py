@@ -4,6 +4,7 @@ settings_providers.js and settings_nav.js)."""
 import copy
 import unittest
 
+from codeveil.configuration import settings as service_settings
 from codeveil.ui_logic import settings as st
 from codeveil.ui_logic.messages import msg
 
@@ -304,3 +305,39 @@ class NavTests(unittest.TestCase):
                          {"width": 520, "height": 784})
         self.assertEqual(st.valid_settings_size({"width": 700.4, "height": 600.5}, 1000, 800),
                          {"width": 700, "height": 601})
+
+
+class ServiceAcceptsBodies(unittest.TestCase):
+    """The bodies built on the client side pass the service validation
+    (codeveil.configuration.settings.validate), with no key in them."""
+
+    def test_base_body(self):
+        body = st.body_from_confirmed(confirmed())
+        self.assertNotIn("key", str(body["providers"]))
+        self.assertNotIn("orphan_keys", body)
+        clean = service_settings.validate(body)
+        self.assertEqual(clean["default_model"], {"provider": "a", "model": "m1"})
+        self.assertEqual(clean["terms"], ["t1"])
+
+    def test_every_change(self):
+        changes = (
+            {"type": "provider", "original": None,
+             "data": {"name": "c", "type": "openai", "baseURL": "https://c.example/v1",
+                      "models": [{"id": "n1"}]}},
+            {"type": "provider", "original": "a",
+             "data": {"name": "z", "type": "openai", "baseURL": "https://z.example/v1",
+                      "max_tokens": "", "timeout": ""}},
+            {"type": "remove-provider", "name": "a"},
+            {"type": "remove-model", "provider": "a", "id": "m1"},
+            {"type": "remove-model", "provider": "a", "id": "m2"},
+            {"type": "model", "provider": "b", "original": None,
+             "model": {"id": "x2", "name": "", "reasoning_display": "live"}},
+            {"type": "model", "provider": "a", "original": "m1",
+             "model": {"id": "m1b", "reasoning_effort": "medium"}},
+            {"type": "field", "field": "timeout", "value": 30},
+        )
+        for change in changes:
+            plan = st.apply_settings_change(confirmed(), change)
+            self.assertIsNone(plan.error, change)
+            service_settings.validate(plan.body)
+

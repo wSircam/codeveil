@@ -22,6 +22,8 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
+from ..chat.chats import ChatError
+from ..service import start_service
 from .appstate import AppState
 from .bridge.chats import ChatsBridge
 from .bridge.composer import ComposerBridge
@@ -46,8 +48,10 @@ def system_language() -> str:
 class DesktopShell:
     """The engine plus every object registered for QML. Keeps them alive."""
 
-    def __init__(self, language: str = None):
+    def __init__(self, language: str = None, service=None):
         QGuiApplication.setApplicationName(APP_NAME)
+        # codeveil.service.CodeveilService the bridges call (None in tests).
+        self.service = service
         self.translator = Translator(language or system_language())
         self.app_state = AppState(self.translator)
         self.tasks = TaskRunner()
@@ -95,11 +99,17 @@ class DesktopShell:
 
 
 def run(argv=None) -> int:
-    """Starts the desktop app and returns the exit code."""
+    """Starts the desktop app and returns the exit code (1 when
+    CODEVEIL_HOME is in an unsafe place or the window cannot load)."""
+    try:
+        service = start_service()
+    except ChatError as error:
+        print("CODEVEIL_HOME error: %s" % error, file=sys.stderr)
+        return 1
     QQuickStyle.setStyle("Basic")  # no native look: every control is styled in QML
     app = QGuiApplication(list(argv) if argv is not None else sys.argv)
 
-    shell = DesktopShell()
+    shell = DesktopShell(service=service)
     if not shell.load():
         for message in shell.warnings:
             print(message, file=sys.stderr)

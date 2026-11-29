@@ -261,7 +261,7 @@ MAX_REVIEW_ITEMS = 200
 
 def _saved_review(report) -> dict:
     """Review report to store in the turn meta (the right panel shows it
-    per chat). Same dict the page already receives, with the lists capped;
+    per chat). Same dict the UI already receives, with the lists capped;
     only names that are already in the chat map and generic messages,
     nothing from the user text."""
     view = report_view(report)

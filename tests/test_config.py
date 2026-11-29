@@ -1,10 +1,8 @@
 """config.json keys: loading, defaults, maintenance days, provider
-resolution, view access and server startup."""
+resolution, view access and the service startup."""
 
 from __future__ import annotations
 
-import contextlib
-import io
 import json
 import os
 import tempfile
@@ -12,8 +10,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from codeveil.web import server
-from codeveil.chat.chats import ChatStore
+from codeveil.chat.chats import ChatError, ChatStore
+from codeveil.errors import ErrorCode
+from codeveil.service import start_service
 from codeveil.configuration.config import (
     load_config, maintenance_days, model_for_page, model_reasoning,
 )
@@ -21,7 +20,7 @@ from codeveil.providers.client import resolve
 
 SAMPLE = {
     "providers": [{
-        "name": "local", "type": "anthropic", "baseURL": "http://127.0.0.1:1",
+        "name": "local", "type": "anthropic", "baseURL": "http://localhost:1",
         "models": [{"id": "m1", "name": "One", "reasoning_display": "final",
                     "reasoning_effort": "default"}],
         "timeout": 7, "max_tokens": 99,
@@ -31,7 +30,6 @@ SAMPLE = {
     "chat_archive_after_days": 4,
     "chat_delete_after_archived_days": 40,
     "view_access": ["view_binding"],
-    "port": 9001,
     "ai_root": "ai",
     "teams": ["mmm"],
 }
@@ -76,7 +74,6 @@ class TestLoadConfig(_Home):
 
     def test_old_spanish_keys_are_ignored(self):
         config = self.load({"puerto": 1, "dias": 9, "proveedores": [{"nombre": "x"}]})  # allow-spanish: old keys must be ignored
-        self.assertEqual(config["port"], 8765)
         self.assertEqual(config["chat_archive_after_days"], 7)
         self.assertEqual(config["providers"], [])
         for key in ("puerto", "dias", "proveedores"):
@@ -84,13 +81,12 @@ class TestLoadConfig(_Home):
 
     def test_defaults(self):
         config = self.load({})
-        self.assertEqual(config["port"], 8765)
         self.assertEqual(config["chat_archive_after_days"], 7)
         self.assertEqual(config["chat_delete_after_archived_days"], 30)
         self.assertEqual(config["timeout"], 120)
         self.assertEqual(config["providers"], [])
         for key in ("default_mode", "workspace_root", "cli_instructions_filename",
-                    "ignore_files"):
+                    "ignore_files", "port"):
             self.assertNotIn(key, config)
         self.assertIsNone(config["view_access"])
 
@@ -106,7 +102,7 @@ class TestLoadConfig(_Home):
     def test_malformed_file_gives_defaults(self):
         with open(os.path.join(self.home, "config.json"), "w", encoding="utf-8") as handle:
             handle.write("{not json")
-        self.assertEqual(load_config(Path(self.home))["port"], 8765)
+        self.assertEqual(load_config(Path(self.home)), load_config(Path(self.home, "none")))
 
 
 class TestViewAccess(_Home):
@@ -124,73 +120,40 @@ class TestViewAccess(_Home):
 
 
 class TestStartup(_Home):
-    """launch_server reads port and the maintenance days and runs the
-    maintenance at startup."""
+    """start_service reads the config and the maintenance days, checks the
+    location of CODEVEIL_HOME and runs the maintenance at startup."""
 
-    def launch(self, data):
+    def start(self, data):
         self.write(dict(data))
-        cases = {}
-
-        def create(home, config, port):
-            cases["port"] = port
-            raise OSError("busy")
+        days = []
 
         def maintain(_store, archive, delete):
-            cases["days"] = (archive, delete)
+            days.append((archive, delete))
             return {"archived": [], "deleted": []}
 
-        with mock.patch.dict(os.environ, {"CODEVEIL_HOME": self.home}), \
-                mock.patch.object(server, "create_server", create), \
-                mock.patch.object(ChatStore, "maintain", maintain), \
-                contextlib.redirect_stdout(io.StringIO()) as output:
-            code = server.launch_server()
-        self.assertEqual(code, 1, output.getvalue())
-        return cases
+        with mock.patch.object(ChatStore, "maintain", maintain):
+            service = start_service(self.home)
+        return service, days
 
     def test_keys(self):
-        cases = self.launch({"port": 9123, "chat_archive_after_days": 11,
-                             "chat_delete_after_archived_days": 22})
-        self.assertEqual(cases, {"port": 9123, "days": (11, 22)})
+        service, days = self.start({"chat_archive_after_days": 11,
+                                    "chat_delete_after_archived_days": 22, "timeout": 9})
+        self.assertEqual(days, [(11, 22)])
+        self.assertEqual(service.config["timeout"], 9)
+        self.assertEqual(service.home, self.home)
 
     def test_defaults(self):
-        self.assertEqual(self.launch({}), {"port": 8765, "days": (7, 30)})
+        self.assertEqual(self.start({})[1], [(7, 30)])
 
-
-class TestLaunchOpensBrowser(_Home):
-    """launch_server opens the printed launch URL unless told not to."""
-
-    URL = "http://127.0.0.1:1/?t=secret"
-
-    def launch(self, opener, **kwargs):
+    def test_home_from_the_environment(self):
         self.write({})
+        with mock.patch.dict(os.environ, {"CODEVEIL_HOME": self.home}),                 mock.patch.object(ChatStore, "maintain", lambda *a: None):
+            self.assertEqual(start_service().home, self.home)
 
-        class FakeServer:
-            def launch_url(self):
-                return TestLaunchOpensBrowser.URL
-
-            def serve_forever(self):
-                raise KeyboardInterrupt
-
-            def server_close(self):
-                pass
-
-        with mock.patch.dict(os.environ, {"CODEVEIL_HOME": self.home}),                 mock.patch.object(server, "create_server", lambda *a: FakeServer()),                 mock.patch.object(ChatStore, "maintain", lambda *a: None),                 mock.patch("webbrowser.open", opener),                 contextlib.redirect_stdout(io.StringIO()) as output:
-            code = server.launch_server(**kwargs)
-        self.assertEqual(code, 0)
-        self.assertIn(self.URL, output.getvalue())
-
-    def test_opens_by_default(self):
-        opener = mock.Mock(return_value=True)
-        self.launch(opener)
-        opener.assert_called_once_with(self.URL)
-
-    def test_no_open(self):
-        opener = mock.Mock()
-        self.launch(opener, open_browser=False)
-        opener.assert_not_called()
-
-    def test_open_failure_is_ignored(self):
-        self.launch(mock.Mock(side_effect=RuntimeError("no browser")))
+    def test_unsafe_home_is_rejected(self):
+        with self.assertRaises(ChatError) as caught:
+            self.start({"ai_root": os.path.dirname(self.home)})
+        self.assertEqual(caught.exception.code, ErrorCode.PATHS_HOME_INSIDE_AI_ROOT)
 
 
 class TestReasoningConfig(unittest.TestCase):

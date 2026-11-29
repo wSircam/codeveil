@@ -1,7 +1,7 @@
 """Composer, draft chat, preview and live-event rules (small pure helpers).
 
-Port of the pure parts of web/chats.js (draft chat, reasoning picker),
-preview.js, live.js, blocks.js and title.js, so a second UI does not copy
+Pure rules of the draft chat, the reasoning picker, the preview, live
+events, block versions and the automatic title, so a UI does not copy
 them. Strings come back as `Msg`.
 """
 
@@ -15,13 +15,13 @@ REASONING_LEVELS = ("default", "low", "medium", "high")
 
 
 # ---------------------------------------------------------------------------
-# Draft chat and reasoning (chats.js)
+# Draft chat and reasoning
 # ---------------------------------------------------------------------------
 
 def draft_chat(config=None) -> dict:
     """A draft chat shaped like a chat view, id "new", provisional title,
     default profile and personal terms preloaded. It does not exist on
-    disk: the server creates it on the first send that goes well
+    disk: the service creates it on the first send that goes well
     (draftChat)."""
     config = config or {}
     return {
@@ -44,7 +44,7 @@ def draft_chat(config=None) -> dict:
 
 
 def draft_data(chat) -> dict:
-    """What the server needs to build the draft: profile, terms and the
+    """What the service needs to build the draft: profile, terms and the
     reasoning level chosen in the composer; empty in a created chat
     (draftData)."""
     if not chat or not chat.get("draft"):
@@ -55,7 +55,7 @@ def draft_data(chat) -> dict:
 
 def model_value(provider, model_id) -> str:
     """Selector value of a model: provider and id joined by NUL (the format
-    the web selector used); see split_model_value."""
+    the model selector uses); see split_model_value."""
     return "%s\x00%s" % (provider, model_id)
 
 
@@ -143,7 +143,7 @@ def reasoning_option_text(level: str, model_level: str) -> Msg:
 
 
 # ---------------------------------------------------------------------------
-# Sending and preview (preview.js)
+# Sending and preview
 # ---------------------------------------------------------------------------
 
 def restored_text(current, sent) -> str:
@@ -224,7 +224,7 @@ def search_terms(text, terms_text) -> list:
 
 
 # ---------------------------------------------------------------------------
-# Live streaming events (live.js)
+# Live streaming events
 # ---------------------------------------------------------------------------
 
 def split_lines(buffer: str) -> dict:
@@ -251,7 +251,7 @@ def parse_event(line: str):
 
 
 # ---------------------------------------------------------------------------
-# Block versions (blocks.js)
+# Block versions
 # ---------------------------------------------------------------------------
 
 def version_label(version) -> Msg | str:
@@ -264,7 +264,7 @@ def version_label(version) -> Msg | str:
 def view_lines(version, view: str) -> list:
     """Lines to show in a block view (code, sent or changes):
     [{kind, text}]. In "changes" the +/- prefix goes in the text so color
-    is not the only cue; a "skip" line keeps its server text in
+    is not the only cue; a "skip" line keeps its service text in
     `server_text` (the UI translates it)."""
     if not version:
         return []
@@ -288,15 +288,15 @@ def view_lines(version, view: str) -> list:
 
 def view_text(version, view: str) -> str:
     """Text of the current view for "Copy" (viewText); a skip line is
-    copied with its raw server text."""
+    copied with its raw service text."""
     return "\n".join(line["text"] + line.get("server_text", "") for line in view_lines(version, view))
 
 
 # ---------------------------------------------------------------------------
-# Automatic title (title.js)
+# Automatic title
 # ---------------------------------------------------------------------------
 
 def auto_title_on(config) -> bool:
-    """False when "Name new chats automatically" is off: the server then
+    """False when "Name new chats automatically" is off: the service then
     asks for no title, so there is nothing to wait for (autoTitleOn)."""
     return not config or config.get("auto_title") is not False

@@ -20,7 +20,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_api import (  # noqa: E402
     AI_RESPONSE, CODE, MESSAGE, REAL_NAMES, BaseApi, FakeProvider, config_for,
 )
-from test_api_server import INPUT_DOC, BaseServerApi  # noqa: E402
+from service_base import FakeProviderService  # noqa: E402
+from test_api import INPUT_DOC  # noqa: E402
 
 from codeveil.chat import auto_title as title_module  # noqa: E402
 from codeveil.chat.api import send_turn_api  # noqa: E402
@@ -225,19 +226,21 @@ class TestClean(unittest.TestCase):
         self.assertLessEqual(len(clean_title("x" * 200)), MAX_TITLE)
 
 
-class TestTitleServer(BaseServerApi):
-    """The draft sent by the page gets its title."""
+class TestTitleService(FakeProviderService):
+    """The draft sent by the UI gets its title."""
+
+    auto_title = True
 
     def wait_for_title(self, chat_id):
         for _ in range(100):
-            data = self.get("/api/chats/%s/title" % chat_id)
+            data = self.call(self.service.chat_title, chat_id)
             if not data["title_auto"]:
                 return data
             time.sleep(0.05)
         self.fail("the title did not arrive")
 
     def test_draft_gets_a_title(self):
-        data = self.post("/api/chats/new/send", dict(INPUT_DOC))
+        data = self.call(self.service.draft_send, dict(INPUT_DOC))
         self.assertTrue(data["ok"], data)
         title = self.wait_for_title(data["chat_id"])
         # The fake provider also answers AI_RESPONSE to the title request:
@@ -245,54 +248,48 @@ class TestTitleServer(BaseServerApi):
         expected = clean_title(AI_RESPONSE.split("\n")[0].replace("fn1", "findPets")
                                .replace("Cls1", "PetRepository"))
         self.assertEqual(title["title"], expected)
-        chat = self.get("/api/chats/" + data["chat_id"])
+        chat = self.call(self.service.load_chat, data["chat_id"])
         self.assertEqual(chat["title"], title["title"])
         self.assertFalse(chat["title_auto"])
         for name in REAL_NAMES:
             self.assertNotIn(name, self.fake.received[0]["raw"] + self.fake.received[1]["raw"])
 
     def test_edit_turns_off_the_automatic_title(self):
-        chat = self.post("/api/chats", {"mode": "api"})
+        chat = self.call(self.service.create_chat, {"mode": "api"})
         self.assertEqual((chat["title"], chat["title_auto"]), ("New chat", True))
         # Saving without changing the name (only the goal) does not turn it off.
-        chat = self.post("/api/chats/%s/edit" % chat["id"], {"title": "New chat", "goal": "g"})
+        chat = self.call(self.service.edit_chat, chat["id"], {"title": "New chat", "goal": "g"})
         self.assertTrue(chat["title_auto"])
-        chat = self.post("/api/chats/%s/edit" % chat["id"], {"title": "Mine", "goal": "g"})
+        chat = self.call(self.service.edit_chat, chat["id"], {"title": "Mine", "goal": "g"})
         self.assertFalse(chat["title_auto"])
         # With a manual title, the first send does not request a title.
-        self.post("/api/chats/%s/send" % chat["id"], dict(INPUT_DOC))
+        self.call(self.service.send, chat["id"], dict(INPUT_DOC))
         self.assertEqual(len(self.fake.received), 1)
-        self.assertEqual(self.get("/api/chats/%s/title" % chat["id"])["title"], "Mine")
+        self.assertEqual(self.call(self.service.chat_title, chat["id"])["title"], "Mine")
 
 
-class TestTitleSettingOff(BaseServerApi):
+class TestTitleSettingOff(FakeProviderService):
     """With auto_title off the first send makes no title request."""
 
+    auto_title = True  # on by default; the test that turns it off says so
+
     def test_no_title_request_and_manual_rename_works(self):
-        app = self.server.app
-        app.config = dict(app.config, auto_title=False)
-        data = self.post("/api/chats/new/send", dict(INPUT_DOC))
+        self.service.config = dict(self.service.config, auto_title=False)
+        data = self.call(self.service.draft_send, dict(INPUT_DOC))
         self.assertTrue(data["ok"], data)
         time.sleep(0.3)
         self.assertEqual(len(self.fake.received), 1)
         self.assertFalse(any(is_title(r["body"]) for r in self.fake.received))
-        chat = self.get("/api/chats/" + data["chat_id"])
+        chat = self.call(self.service.load_chat, data["chat_id"])
         self.assertEqual((chat["title"], chat["title_auto"]), ("New chat", True))
-        renamed = self.post("/api/chats/%s/edit" % chat["id"], {"title": "Mine", "goal": ""})
+        renamed = self.call(self.service.edit_chat, chat["id"], {"title": "Mine", "goal": ""})
         self.assertEqual((renamed["title"], renamed["title_auto"]), ("Mine", False))
 
-    def test_page_does_not_wait_for_a_title_when_off(self):
-        from codeveil.web.server import WEB_DIR
-        with open(os.path.join(str(WEB_DIR), "title.js"), encoding="utf-8") as handle:
-            js = handle.read()
-        self.assertIn("!autoTitleOn()", js)
-        self.assertIn("state.config.auto_title !== false", js)
-
     def test_on_by_default(self):
-        self.assertTrue(self.get("/api/config")["auto_title"])
-        data = self.post("/api/chats/new/send", dict(INPUT_DOC))
+        self.assertTrue(self.call(self.service.config_json)["auto_title"])
+        data = self.call(self.service.draft_send, dict(INPUT_DOC))
         for _ in range(100):
-            if not self.get("/api/chats/%s/title" % data["chat_id"])["title_auto"]:
+            if not self.call(self.service.chat_title, data["chat_id"])["title_auto"]:
                 break
             time.sleep(0.05)
         self.assertEqual(len(self.fake.received), 2)

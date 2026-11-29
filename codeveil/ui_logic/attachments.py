@@ -1,7 +1,7 @@
 """Attachments: accepted files, limits, line ranges, snippets and images.
 
-Port of web/attachments.js, ranges.js, snippets.js, images.js and the
-extension helpers of profiles.js. Fragments are plain dicts with the
+Rules for attaching files, ranges, snippets and images, and the
+extension helpers of the profiles. Fragments are plain dicts with the
 service payload keys: filename, label, code, mode and, for snippets
 attached from a file, full / from / to (whole text kept in memory and the
 chosen 1-based inclusive line range). Only `filename` (base name), `label`,
@@ -37,7 +37,7 @@ _SEPARATORS = re.compile(r"[\\/]")
 
 
 # ---------------------------------------------------------------------------
-# Text helpers (ranges.js)
+# Text helpers
 # ---------------------------------------------------------------------------
 
 def normalize_newlines(text: str) -> str:
@@ -104,7 +104,7 @@ def line_segment(full: str, start, end) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Profile extensions (profiles.js)
+# Profile extensions
 # ---------------------------------------------------------------------------
 
 def profile_extensions(profile_id=None) -> list:
@@ -220,8 +220,8 @@ def apply_range(fragment, result: RangeResult) -> None:
 
 
 def fragment_named(fragments, name, except_fragment=None):
-    """Fragment of the send with that file name, case-insensitive. Like the
-    web, the last match wins (fragmentNamed)."""
+    """Fragment of the send with that file name, case-insensitive. The last
+    match wins (fragmentNamed)."""
     found = None
     for fragment in fragments:
         if fragment is not except_fragment and fragment["filename"].lower() == name.lower():
@@ -270,7 +270,7 @@ def save_fragment(fragments, name, code, default_extension, extensions,
 
 
 # ---------------------------------------------------------------------------
-# Selecting files (attachments.js)
+# Selecting files
 # ---------------------------------------------------------------------------
 
 @dataclass
@@ -389,7 +389,7 @@ def process_files(entries, extensions, read_text=None) -> Selection:
                                    max=ATTACHMENT_LIMITS["max_candidates"]))
     rows = [build_row(e, (lambda e=e: read_text(e)) if read_text else None)
             for e in result["candidates"]]
-    # The web used localeCompare; lowercase ordering is the same for ASCII names.
+    # Case-insensitive name order (the same as localeCompare for ASCII names).
     rows.sort(key=lambda row: (row.name.lower(), row.location))
     compute_notices(rows)
     summary = msg("attach.summary", total=len(entries), list=exts, supported=len(rows),
@@ -432,7 +432,7 @@ class Evaluation:
 def evaluate_selection(rows, fragments, extensions) -> Evaluation:
     """Checks names and caps of the current selection (evaluateSelection).
     Sizes are file bytes for the rows and characters for the snippets
-    already pending, as in the web."""
+    already pending."""
     checked = [row for row in rows if row.checked]
     used = {}
     for row in checked:
@@ -471,7 +471,7 @@ def add_selected(rows, fragments, extensions):
 
 
 # ---------------------------------------------------------------------------
-# Images (images.js)
+# Images
 # ---------------------------------------------------------------------------
 
 def is_image(mime_type) -> bool:

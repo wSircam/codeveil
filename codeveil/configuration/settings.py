@@ -1,11 +1,11 @@
-"""Settings editable from the page.
+"""Settings editable from the UI.
 
-Validates and saves in CODEVEIL_HOME/config.json ONLY the keys the page
+Validates and saves in CODEVEIL_HOME/config.json ONLY the keys the UI
 can change (providers, default_model, timeout, chat_archive_after_days,
 chat_delete_after_archived_days, auto_title) and the personal lists terms.txt and
-user.txt. Everything else in config.json (ai_root, port,
-view_access, unknown keys) is kept as is: the page cannot move folders
-or change the port. The page API uses the same key names as config.json.
+user.txt. Everything else in config.json (ai_root, view_access,
+unknown keys) is kept as is: the UI cannot move folders. The UI uses
+the same key names as config.json.
 Writes are atomic, with 0o600 permissions when the system allows it.
 
 The API key NEVER goes through here: it lives in api_key_<name>.txt and
@@ -48,7 +48,7 @@ LOCK = threading.Lock()
 
 
 class SettingsError(AppError):
-    """Invalid or unsavable setting: error code, message, params and HTTP status."""
+    """Invalid or unsavable setting: error code, message, params and status class."""
 
 
 def _text(value, field: str, required: bool = True, max_length: int = MAX_TEXT) -> str:
@@ -243,7 +243,7 @@ def _lines(value, field: str) -> list:
 
 
 def validate(data: dict) -> dict:
-    """Clean settings from the page JSON; SettingsError if it is not valid."""
+    """Clean settings from the UI request; SettingsError if it is not valid."""
     if not isinstance(data, dict):
         raise SettingsError(ErrorCode.INVALID_SETTINGS, "invalid settings")
     providers = _providers(data.get("providers"))

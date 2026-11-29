@@ -6,7 +6,7 @@ import io
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 from codeveil import __main__ as cli
@@ -189,27 +189,22 @@ class TestCliCheckAllowlist(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("check-allowlist: OK", output)
 
-    def test_cli_without_arguments_starts_server(self):
-        # Without a subcommand the CLI starts the local server. The
-        # delegation is verified without actually starting the server.
-        with mock.patch("codeveil.web.server.launch_server", return_value=0) as patched:
-            code, _ = _run_cli([])
-        self.assertEqual(code, 0)
-        patched.assert_called_once_with(port=None, open_browser=True)
+    def test_cli_without_arguments_opens_the_desktop_app(self):
+        # Without a subcommand the CLI opens the desktop app (the same as
+        # the desktop subcommand). Verified without starting Qt.
+        for argv in ([], ["desktop"]):
+            with mock.patch.object(cli, "_run_desktop", return_value=0) as patched:
+                code, _ = _run_cli(argv)
+            self.assertEqual(code, 0)
+            patched.assert_called_once_with()
 
-    def test_cli_no_open_disables_browser(self):
-        with mock.patch("codeveil.web.server.launch_server", return_value=0) as patched:
-            _run_cli(["--no-open", "--port", "8783"])
-        patched.assert_called_once_with(port=8783, open_browser=False)
-
-    def test_cli_open_alias_is_a_noop(self):
-        with mock.patch("codeveil.web.server.launch_server", return_value=0) as patched:
-            _run_cli(["--open"])
-        patched.assert_called_once_with(port=None, open_browser=True)
-
-    def test_open_flag_hidden_from_help(self):
-        self.assertNotIn("--open ", cli.build_parser().format_help())
-        self.assertIn("--no-open", cli.build_parser().format_help())
+    def test_server_flags_and_subcommand_are_gone(self):
+        help_text = cli.build_parser().format_help()
+        for gone in ("--port", "--no-open", "--open", "server"):
+            self.assertNotIn(gone, help_text)
+        for argv in (["server"], ["--no-open"], ["--port", "8783"]):
+            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                cli.main(argv)
 
     def test_cli_version(self):
         buffer = io.StringIO()

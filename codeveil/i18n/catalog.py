@@ -83,15 +83,3 @@ def load_language(code: str = DEFAULT_LANGUAGE) -> Catalog:
     data = _read(path)
     return Catalog(code, data["name"] or code, data["messages"], english["messages"])
 
-
-def web_locales_script() -> str:
-    """JavaScript that registers every language in the web runtime
-    (web/i18n/i18n.js), generated from the JSON files."""
-    lines = []
-    for language in available_languages():
-        data = _read(I18N_DIR / (language["code"] + ".json"))
-        lines.append("registerLocale(%s, %s);" % (
-            json.dumps(language["code"]),
-            json.dumps({"name": data["name"], "messages": data["messages"]}, ensure_ascii=True),
-        ))
-    return "\n".join(lines) + "\n"
