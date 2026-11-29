@@ -1,25 +1,1002 @@
-"""Message composer and sending."""
+"""Message composer and sending.
+
+Owns what is being written for the open chat: the message text, the
+snippet chips (files, ranges, pasted code) and the images (never sent),
+the draft profile, the model and reasoning selectors, the tokens button,
+the review (preview) and the send, plain or live.
+
+Rules come from codeveil.ui_logic (attachments, compose, tokens,
+startup); nothing is re-derived here. Every service call and every file
+read runs on the task runner (worker threads); results come back on the
+GUI thread. Only the base name and the code of each snippet are sent
+(`fragments_payload`): paths never leave this module.
+
+Texts for QML are Msg dicts: {"key", "params"} plus an optional
+"verbatim" text appended after the translated key (provider errors are
+shown verbatim, only their label is translated). A param may itself be
+such a dict (translate the inner one first).
+"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import Property, QObject
+import mimetypes
+import os
+from typing import Optional
 
-from ..models.attachments import AttachmentsModel
+from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtGui import QGuiApplication
+
+from ...errors import ErrorCode
+from ...i18n import load_language
+from ...i18n.catalog import PLACEHOLDER_RE, interpolate
+from ...ui_logic import attachments as att
+from ...ui_logic import compose
+from ...ui_logic import startup as startup_rules
+from ...ui_logic import tokens as token_rules
+from ...ui_logic.messages import Msg, msg
+from ..models.attachments import AttachmentsModel, SelectionModel
+
+_ENGLISH = None
+
+
+def _english():
+    """The English catalog: it decides whether an error code has a
+    message whose placeholders the params fill (every language has the
+    same keys and placeholders, test_i18n.py)."""
+    global _ENGLISH
+    if _ENGLISH is None:
+        _ENGLISH = load_language("en")
+    return _ENGLISH
+
+
+def msg_dict(message) -> Optional[dict]:
+    """A Msg (or None) as a plain dict for QML."""
+    return message.as_dict() if isinstance(message, Msg) else message
+
+
+def error_display(error) -> Optional[dict]:
+    """Display dict of an error object ({code, message, params?, status?}).
+
+    A provider error keeps its message VERBATIM after a translated label.
+    Any other code uses errors.<code> when its placeholders can be
+    filled, else the service's own (English) message.
+    """
+    if not error:
+        return None
+    code = str(error.get("code") or "")
+    message = str(error.get("message") or "")
+    params = dict(error.get("params") or {})
+    if code == ErrorCode.PROVIDER_ERROR:
+        status = error.get("status", params.get("status"))
+        if status is None:
+            return {"key": "error.providerNoStatus", "params": {}, "verbatim": message}
+        return {"key": "error.provider", "params": {"status": status}, "verbatim": message}
+    key = "errors." + code
+    english = _english()
+    if code and english.has(key):
+        text = interpolate(english.messages[key], params)
+        if not PLACEHOLDER_RE.search(text):
+            return {"key": key, "params": params}
+    if message:
+        return {"key": "", "params": {}, "verbatim": message}
+    return {"key": "error.unknown", "params": {}}
+
+
+def local_path(value) -> str:
+    """Local file path of a QUrl, a "file:" URL string or a plain path."""
+    if isinstance(value, QUrl):
+        return value.toLocalFile()
+    text = str(value or "")
+    if text.startswith("file:"):
+        return QUrl(text).toLocalFile()
+    return text
+
+
+def scan_files(paths) -> list:
+    """FileEntry list for files chosen one by one (no relative path)."""
+    entries = []
+    for path in paths:
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            size = 0
+        entries.append(att.FileEntry(name=os.path.basename(path), size=size, path=path))
+    return entries
+
+
+def scan_folder(root) -> list:
+    """FileEntry list for every file below a chosen folder, with a
+    relative path "folder/sub/File.kt" that starts with the folder name
+    (like the browser's webkitRelativePath). Files inside ignored folders
+    are only counted (no stat); symbolic links to folders are not
+    followed."""
+    root = os.path.abspath(root)
+    top = os.path.basename(root.rstrip("\\/")) or root
+    entries = []
+    for current, folders, files in os.walk(root):
+        folders.sort()
+        relative = os.path.relpath(current, root)
+        parts = [top] + ([] if relative == "." else relative.replace("\\", "/").split("/"))
+        ignored = any(part.lower() in att.IGNORED_FOLDERS for part in parts[1:])
+        for name in sorted(files):
+            path = os.path.join(current, name)
+            size = 0
+            if not ignored:
+                try:
+                    size = os.path.getsize(path)
+                except OSError:
+                    size = 0
+            entries.append(att.FileEntry(
+                name=name, relative_path="/".join(parts + [name]), size=size, path=path))
+    return entries
 
 
 class ComposerBridge(QObject):
-    """Message composer and sending.
+    """Message composer and sending. Exposed to QML as `composer`."""
 
-Will expose: the attachments model (property attachments), model and
-reasoning selectors, token usage, preview and send slots and the live
-streaming signals. Owned by the composer work package."""
+    # Derived state (selectors, buttons, tokens, error...) changed.
+    stateChanged = Signal()
+    textChanged = Signal()
+    # The bridge replaced the text (send cleared it, a failed send put it back).
+    textReplaced = Signal(str)
+    # The selection dialog data changed / is ready to be shown.
+    selectionChanged = Signal()
+    selectionReady = Signal()
 
     def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
         # BridgeContext: service, tasks, app_state, events (None in shell tests).
         self.ctx = ctx
         self._attachments = AttachmentsModel(self)
+        self._selection = SelectionModel(self)
+        self._config = None
+        self._chat = compose.draft_chat({})
+        self._draft_token = 0
+        self._chat_key = self._key_of(self._chat)
+        self._load_request = 0
+        self._text = ""
+        self._fragments = []
+        self._images = []
+        self._model_value = ""
+        self._error = None
+        self._notice = None
+        self._sending = set()
+        self._reviewing = False
+        self._reviewed = None
+        self._last_send = None
+        self._rows = []
+        self._selection_meta = None
+        self._evaluation = None
+        self._scanning = False
+        if ctx is not None:
+            app_state = ctx.app_state
+            events = ctx.events
+            app_state.openChatIdChanged.connect(self._on_open_chat_changed)
+            events.chatOpened.connect(self._on_chat_opened)
+            events.chatChanged.connect(self._on_chat_changed)
+            events.settingsChanged.connect(self._reload_config)
+            events.reviewRequested.connect(self.review)
+            if ctx.service is not None:
+                self._reload_config()
+                self._open(app_state.openChatId, fresh=True)
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+
+    @property
+    def _service(self):
+        return self.ctx.service if self.ctx is not None else None
+
+    def _key_of(self, chat) -> str:
+        if chat.get("draft"):
+            return "draft:%d" % self._draft_token
+        return "chat:" + str(chat.get("id"))
+
+    def _chat_id(self, chat=None) -> str:
+        """Id for the service and the events: "" for the draft."""
+        chat = chat if chat is not None else self._chat
+        return "" if chat.get("draft") else str(chat.get("id") or "")
+
+    def _chosen(self) -> Optional[dict]:
+        if not self._model_value:
+            return None
+        return compose.split_model_value(self._model_value)
+
+    def _diagnosis(self):
+        return startup_rules.startup_diagnosis(self._config, self._chosen())
+
+    def _blocked(self) -> bool:
+        return startup_rules.startup_blocked(self._chat, self._diagnosis())
+
+    def _archived(self) -> bool:
+        return self._chat.get("status") == "archived"
+
+    def _busy(self) -> bool:
+        return self._chat_key in self._sending
+
+    def _has_models(self) -> bool:
+        return bool((self._config or {}).get("providers"))
+
+    def _profiles(self) -> list:
+        return list((self._config or {}).get("profiles") or [])
+
+    def _profile(self, profile_id):
+        for profile in self._profiles():
+            if profile.get("id") == profile_id:
+                return profile
+        return None
+
+    def _profile_name(self, profile_id) -> str:
+        profile = self._profile(profile_id)
+        return profile.get("name") if profile else str(profile_id or "")
+
+    def _extensions(self) -> list:
+        """Extensions the open chat profile accepts, most used first."""
+        fallback = (self._config or {}).get("default_profile")
+        profile_id = self._chat.get("profile") or fallback
+        profile = self._profile(profile_id) or self._profile(fallback)
+        if profile is not None:
+            exts = list(profile.get("extensions") or [])
+        else:
+            exts = att.profile_extensions(profile_id)
+        return att.supported_extensions(exts, self._chat.get("blocks"), self._fragments)
+
+    def _set_error(self, value) -> None:
+        self._error = value
+        self.stateChanged.emit()
+
+    def _set_error_msg(self, message: Optional[Msg]) -> None:
+        self._set_error(msg_dict(message))
+
+    def _refresh_chips(self) -> None:
+        self._attachments.reset_items(self._fragments, self._images)
+        self.stateChanged.emit()
+
+    def _replace_text(self, text: str) -> None:
+        if text != self._text:
+            self._text = text
+            self.textChanged.emit()
+        self.textReplaced.emit(text)
+
+    # ------------------------------------------------------------------
+    # Config and the open chat
+    # ------------------------------------------------------------------
+
+    @Slot()
+    def _reload_config(self) -> None:
+        service = self._service
+        if service is None:
+            return
+        self.ctx.tasks.run(service.config_json, self._config_loaded, self._set_error_from)
+
+    def _config_loaded(self, config) -> None:
+        first = self._config is None
+        self._config = config or {}
+        options = [o["value"] for o in compose.model_options(self._config)]
+        if self._model_value not in options:
+            self._model_value = compose.default_model_value(self._config) or (options[0] if options else "")
+        if first and self._chat.get("draft"):
+            # The draft built before the config arrived gets its defaults.
+            self._new_draft()
+        self._fit_fragments()
+        self._refresh_chips()
+
+    def _new_draft(self) -> None:
+        self._draft_token += 1
+        self._chat = compose.draft_chat(self._config)
+        self._chat_key = self._key_of(self._chat)
+
+    def _open(self, chat_id: str, fresh: bool = False) -> None:
+        """Shows the chat `chat_id` ("" = a new draft)."""
+        self._load_request += 1
+        if not chat_id:
+            if fresh or not self._chat.get("draft"):
+                self._new_draft()
+            self._fit_fragments()
+            self.stateChanged.emit()
+            return
+        request = self._load_request
+        service = self._service
+        if service is None:
+            return
+
+        def loaded(view):
+            if request != self._load_request:
+                return
+            self._show_chat(view)
+
+        def failed(error):
+            if request == self._load_request:
+                self._set_error_from(error)
+
+        self.ctx.tasks.run(lambda: service.load_chat(chat_id), loaded, failed)
+
+    def _show_chat(self, view) -> None:
+        self._chat = dict(view)
+        self._chat_key = self._key_of(self._chat)
+        self._fit_fragments()
+        self._refresh_chips()
+
+    @Slot()
+    def _on_open_chat_changed(self) -> None:
+        self._open(self.ctx.app_state.openChatId, fresh=True)
+
+    @Slot(str)
+    def _on_chat_opened(self, chat_id: str) -> None:
+        # "New chat" while a draft is already open still starts a new one.
+        if chat_id == self.ctx.app_state.openChatId:
+            self._open(chat_id, fresh=True)
+
+    @Slot(str)
+    def _on_chat_changed(self, chat_id: str) -> None:
+        if chat_id and chat_id == self.ctx.app_state.openChatId:
+            self._open(chat_id)
+
+    def _fit_fragments(self) -> None:
+        """Pending snippets the chat profile does not accept are dropped,
+        with a notice (fitFragmentsToProfile)."""
+        kept, removed = att.fit_fragments_to_profile(self._fragments, self._extensions())
+        self._fragments = kept
+        if removed:
+            self._notice = msg_dict(msg("profile.snippetsRemoved",
+                                        profile=self._profile_name(self._chat.get("profile")),
+                                        names=", ".join(removed)))
+        else:
+            self._notice = None
+
+    # ------------------------------------------------------------------
+    # Properties for QML
+    # ------------------------------------------------------------------
 
     @Property(QObject, constant=True)
     def attachments(self):
         return self._attachments
+
+    @Property(QObject, constant=True)
+    def selection(self):
+        return self._selection
+
+    def _get_text(self) -> str:
+        return self._text
+
+    def _set_text(self, value: str) -> None:
+        value = str(value or "")
+        if value != self._text:
+            self._text = value
+            self.textChanged.emit()
+
+    text = Property(str, _get_text, _set_text, notify=textChanged)
+
+    @Property(bool, notify=stateChanged)
+    def ready(self) -> bool:
+        return self._config is not None
+
+    @Property(bool, notify=stateChanged)
+    def isDraft(self) -> bool:
+        return bool(self._chat.get("draft"))
+
+    @Property(bool, notify=stateChanged)
+    def archived(self) -> bool:
+        return self._archived()
+
+    @Property(bool, notify=stateChanged)
+    def blocked(self) -> bool:
+        return self._blocked()
+
+    @Property(bool, notify=stateChanged)
+    def busy(self) -> bool:
+        return self._busy()
+
+    @Property(bool, notify=stateChanged)
+    def reviewing(self) -> bool:
+        return self._reviewing
+
+    @Property(bool, notify=stateChanged)
+    def inputEnabled(self) -> bool:
+        """The message field and the attach menu."""
+        return self.ready and not self._archived() and not self._blocked()
+
+    @Property(bool, notify=stateChanged)
+    def canSend(self) -> bool:
+        """Review and Send buttons (send_buttons_enabled)."""
+        return self.ready and not self._reviewing and startup_rules.send_buttons_enabled(
+            self._chat, self._busy(), self._blocked())
+
+    @Property(str, notify=stateChanged)
+    def placeholderKey(self) -> str:
+        return startup_rules.compose_placeholder_key(self._blocked(), self._chat)
+
+    @Property("QVariantList", notify=stateChanged)
+    def profiles(self) -> list:
+        return [{"id": p.get("id"), "name": p.get("name")} for p in self._profiles()]
+
+    @Property(int, notify=stateChanged)
+    def profileIndex(self) -> int:
+        ids = [p.get("id") for p in self._profiles()]
+        profile = self._chat.get("profile")
+        return ids.index(profile) if profile in ids else -1
+
+    @Property("QStringList", notify=stateChanged)
+    def extensions(self) -> list:
+        return self._extensions()
+
+    @Property("QVariantList", notify=stateChanged)
+    def modelOptions(self) -> list:
+        """[{value, label}]; empty without providers (QML shows model.none)."""
+        return compose.model_options(self._config)
+
+    @Property(str, notify=stateChanged)
+    def chosenProvider(self) -> str:
+        """Provider of the model selector ("" without models); the startup
+        bridge is told about it (startup.setChosenProvider) from QML."""
+        chosen = self._chosen()
+        return (chosen or {}).get("provider") or ""
+
+    @Property(int, notify=stateChanged)
+    def modelIndex(self) -> int:
+        values = [o["value"] for o in compose.model_options(self._config)]
+        return values.index(self._model_value) if self._model_value in values else -1
+
+    @Property("QVariantList", notify=stateChanged)
+    def reasoningOptions(self) -> list:
+        """Msg dicts of the picker options ("Default (high)", Low, ...)."""
+        level = compose.model_default_level(self._config, self._chosen())
+        return [msg_dict(compose.reasoning_option_text(value, level))
+                for value in compose.REASONING_LEVELS]
+
+    @Property(int, notify=stateChanged)
+    def reasoningIndex(self) -> int:
+        return compose.REASONING_LEVELS.index(compose.chat_reasoning_value(self._chat))
+
+    @Property(bool, notify=stateChanged)
+    def reasoningEnabled(self) -> bool:
+        return self._has_models() and not self._archived()
+
+    @Property("QVariantMap", notify=stateChanged)
+    def tokens(self) -> dict:
+        state = token_rules.tokens_button(self._chat)
+        return {"enabled": state["enabled"], "summary": state["summary"],
+                "title": msg_dict(state["title"]),
+                "partialSuffix": msg_dict(state["partial_suffix"])}
+
+    @Property("QVariantMap", notify=stateChanged)
+    def tokensPopover(self) -> dict:
+        data = token_rules.tokens_popover(self._chat)
+        if data is None:
+            return {}
+        return {"input": data["input"], "output": data["output"], "total": data["total"],
+                "partial": data["partial"], "partialNote": msg_dict(data["partial_note"])}
+
+    @Property("QVariant", notify=stateChanged)
+    def error(self):
+        return self._error
+
+    @Property("QVariant", notify=stateChanged)
+    def notice(self):
+        return self._notice
+
+    @Property(bool, notify=stateChanged)
+    def scanning(self) -> bool:
+        return self._scanning
+
+    # ------------------------------------------------------------------
+    # Selectors
+    # ------------------------------------------------------------------
+
+    @Slot(int)
+    def setDraftProfile(self, index: int) -> None:
+        profiles = self._profiles()
+        if not self._chat.get("draft") or not 0 <= index < len(profiles):
+            return
+        self._chat["profile"] = profiles[index].get("id")
+        self._fit_fragments()
+        self._refresh_chips()
+
+    @Slot(int)
+    def setModel(self, index: int) -> None:
+        options = compose.model_options(self._config)
+        if 0 <= index < len(options):
+            self._model_value = options[index]["value"]
+            self.stateChanged.emit()
+
+    @Slot(int)
+    def setReasoning(self, index: int) -> None:
+        """Kept on the chat: the draft keeps it in memory and sends it
+        with its first message; a created chat saves it right away and
+        gets the previous level back if saving fails."""
+        if not 0 <= index < len(compose.REASONING_LEVELS) or self._archived():
+            return
+        value = compose.REASONING_LEVELS[index]
+        level = None if value == "default" else value
+        chat = self._chat
+        previous = chat.get("reasoning_effort") or None
+        if level == previous:
+            return
+        chat["reasoning_effort"] = level
+        self.stateChanged.emit()
+        if chat.get("draft") or self._service is None:
+            return
+        chat_id = chat["id"]
+        service = self._service
+
+        def saved(result):
+            if self._chat.get("id") == chat_id:
+                self._chat["reasoning_effort"] = result.get("reasoning_effort") or None
+                self.stateChanged.emit()
+
+        def failed(error):
+            if self._chat.get("id") == chat_id:
+                self._chat["reasoning_effort"] = previous
+            self._set_error_from(error)
+
+        self.ctx.tasks.run(
+            lambda: service.set_reasoning(chat_id, {"reasoning_effort": level}), saved, failed)
+
+    # ------------------------------------------------------------------
+    # Snippets (SnippetDialog)
+    # ------------------------------------------------------------------
+
+    @Slot(int, result="QVariantMap")
+    def snippetInfo(self, index: int) -> dict:
+        """Data to open the snippet dialog; index -1 is a new snippet."""
+        fragment = self._fragments[index] if 0 <= index < len(self._fragments) else None
+        extensions = self._extensions()
+        current = att.extension_of(fragment.get("filename")) if fragment else ""
+        info = {
+            "isNew": fragment is None,
+            "name": (fragment or {}).get("filename") or "",
+            "code": (fragment or {}).get("code") or "",
+            "types": extensions,
+            "typeIndex": extensions.index(current) if current in extensions else 0,
+            "attachment": False,
+            "from": "",
+            "to": "",
+            "note": None,
+        }
+        if fragment is not None and att.is_attachment(fragment):
+            total = att.count_lines(fragment["full"])
+            info.update({
+                "attachment": True,
+                "from": "" if fragment.get("from") is None else str(fragment["from"]),
+                "to": "" if fragment.get("to") is None else str(fragment["to"]),
+                "note": msg_dict(msg("range.note", total=total)),
+            })
+        return info
+
+    @Slot(int, str, str, result="QVariantMap")
+    def snippetSegment(self, index: int, from_text: str, to_text: str) -> dict:
+        """Segment shown while the range fields change: {code} or {error}."""
+        if not 0 <= index < len(self._fragments) or not att.is_attachment(self._fragments[index]):
+            return {}
+        fragment = self._fragments[index]
+        result = att.parse_range(from_text, to_text, att.count_lines(fragment["full"]))
+        if result.error:
+            return {"error": msg_dict(result.error)}
+        return {"code": att.line_segment(fragment["full"], result.start, result.end)}
+
+    @Slot(int, str, str, str, str, str, result="QVariantMap")
+    def saveSnippet(self, index: int, name: str, default_extension: str, code: str,
+                    from_text: str = "", to_text: str = "") -> dict:
+        """Creates (index -1) or edits a snippet. {} when saved, else
+        {"error": Msg dict}."""
+        editing = self._fragments[index] if 0 <= index < len(self._fragments) else None
+        error = att.save_fragment(self._fragments, name, code, default_extension,
+                                  self._extensions(), editing, from_text, to_text)
+        if error is not None:
+            return {"error": msg_dict(error)}
+        self._refresh_chips()
+        return {}
+
+    @Slot(int)
+    def removeAttachment(self, index: int) -> None:
+        """Removes a chip (snippets first, then images)."""
+        if 0 <= index < len(self._fragments):
+            del self._fragments[index]
+        elif 0 <= index - len(self._fragments) < len(self._images):
+            del self._images[index - len(self._fragments)]
+            if not self._images and self._error == msg_dict(att.image_notice()):
+                self._error = None
+        else:
+            return
+        self._refresh_chips()
+
+    # ------------------------------------------------------------------
+    # Files and folders (AttachmentsDialog)
+    # ------------------------------------------------------------------
+
+    @Slot("QVariantList")
+    def attachFiles(self, urls) -> None:
+        paths = [local_path(u) for u in urls or []]
+        self._scan(lambda: scan_files(paths))
+
+    @Slot("QVariant")
+    def attachFolder(self, url) -> None:
+        root = local_path(url)
+        if root:
+            self._scan(lambda: scan_folder(root))
+
+    def _scan(self, list_entries) -> None:
+        """Lists and reads the chosen files on a worker (process_files),
+        then opens the selection dialog."""
+        if self.ctx is None or self._scanning:
+            return
+        self._error = None
+        self._scanning = True
+        self.stateChanged.emit()
+        extensions = self._extensions()
+
+        def work():
+            return att.process_files(list_entries(), extensions)
+
+        def done(selection):
+            self._scanning = False
+            if selection.error is not None:
+                self._set_error_msg(selection.error)
+                return
+            if not selection.rows:
+                self.stateChanged.emit()
+                return
+            self._rows = selection.rows
+            self._selection_meta = selection
+            self._selection.reset_rows(self._rows, {})
+            self._evaluate()
+            self.stateChanged.emit()
+            self.selectionReady.emit()
+
+        def failed(error):
+            self._scanning = False
+            self._set_error_from(error)
+
+        self.ctx.tasks.run(work, done, failed)
+
+    def _evaluate(self):
+        evaluation = att.evaluate_selection(self._rows, self._fragments, self._extensions())
+        self._evaluation = evaluation
+        self._selection.refresh(self._rows, evaluation.row_errors)
+        self.selectionChanged.emit()
+        return evaluation
+
+    @Property("QVariant", notify=selectionChanged)
+    def selectionSummary(self):
+        meta = self._selection_meta
+        return msg_dict(meta.summary) if meta is not None else None
+
+    @Property(bool, notify=selectionChanged)
+    def selectionWithLocation(self) -> bool:
+        meta = self._selection_meta
+        return bool(meta and meta.with_location)
+
+    @Property("QVariant", notify=selectionChanged)
+    def selectionStatus(self):
+        if not self._rows or self._evaluation is None:
+            return None
+        return msg_dict(self._evaluation.status)
+
+    @Property("QVariant", notify=selectionChanged)
+    def selectionBlocker(self):
+        if not self._rows or self._evaluation is None:
+            return None
+        return msg_dict(self._evaluation.blocker)
+
+    @Property(bool, notify=selectionChanged)
+    def selectionCanAdd(self) -> bool:
+        return bool(self._rows) and self._evaluation is not None and self._evaluation.can_add
+
+    @Slot(int, bool)
+    def setRowChecked(self, index: int, checked: bool) -> None:
+        if 0 <= index < len(self._rows) and self._rows[index].blocker is None:
+            self._rows[index].checked = bool(checked)
+            self._evaluate()
+
+    @Slot(int, str)
+    def setRowName(self, index: int, name: str) -> None:
+        if 0 <= index < len(self._rows):
+            self._rows[index].name = str(name)
+            self._evaluate()
+
+    @Slot(bool)
+    def checkAll(self, checked: bool) -> None:
+        for row in self._rows:
+            if row.blocker is None:
+                row.checked = bool(checked)
+        self._evaluate()
+
+    @Slot(result=bool)
+    def addSelection(self) -> bool:
+        """Turns the checked rows into snippet chips (addSelected). False
+        while the selection is not valid."""
+        added = att.add_selected(self._rows, self._fragments, self._extensions())
+        if added is None:
+            self._evaluate()
+            return False
+        self._fragments.extend(added)
+        self.cancelSelection()
+        self._refresh_chips()
+        return True
+
+    @Slot()
+    def cancelSelection(self) -> None:
+        """Drops the rows (and the file texts they hold)."""
+        self._rows = []
+        self._selection_meta = None
+        self._selection.reset_rows([], {})
+        self.selectionChanged.emit()
+
+    # ------------------------------------------------------------------
+    # Images (never sent)
+    # ------------------------------------------------------------------
+
+    def _add_image(self, name, mime_type, size):
+        error = att.check_image(len(self._images), size)
+        if error is None:
+            self._images.append({"name": att.image_name(name, mime_type, len(self._images)),
+                                 "bytes": size})
+        return error
+
+    def _images_added(self, errors) -> None:
+        self._refresh_chips()
+        if errors:
+            self._set_error_msg(errors[0])
+        elif self._images:
+            self._set_error_msg(att.image_notice())
+
+    @Slot("QVariantList")
+    def attachImages(self, urls) -> None:
+        errors = []
+        for url in urls or []:
+            path = local_path(url)
+            mime_type = mimetypes.guess_type(path)[0] or ""
+            if not att.is_image(mime_type):
+                continue
+            try:
+                size = os.path.getsize(path)
+            except OSError:
+                continue
+            error = self._add_image(os.path.basename(path), mime_type, size)
+            if error is not None:
+                errors.append(error)
+        self._images_added(errors)
+
+    @Slot(result=bool)
+    def pasteImage(self) -> bool:
+        """Ctrl+V with an image in the clipboard adds an image chip. False
+        when the clipboard holds no image (the field pastes text)."""
+        clipboard = QGuiApplication.clipboard()
+        data = clipboard.mimeData() if clipboard is not None else None
+        if data is None or not data.hasImage() or not self.inputEnabled:
+            return False
+        image = clipboard.image()
+        if image.isNull():
+            return False
+        error = self._add_image("", "image/png", int(image.sizeInBytes()))
+        self._images_added([error] if error is not None else [])
+        return True
+
+    # ------------------------------------------------------------------
+    # Review and send
+    # ------------------------------------------------------------------
+
+    def _set_error_from(self, error) -> None:
+        self._set_error(error_display(error))
+
+    def _can_write(self) -> bool:
+        """Checks done before Review or Send; False with the reason shown."""
+        if self._config is None or self._service is None:
+            return False
+        if self._archived():
+            self._set_error_msg(msg("chat.archivedUnarchiveFirst"))
+            return False
+        if self._blocked():
+            return False
+        notice = att.has_something_to_send(self._text, self._fragments, self._images)
+        if notice is not None:
+            self._set_error_msg(notice)
+            return False
+        return True
+
+    def _snapshot(self) -> dict:
+        """What a send carries: the message and the snippet payload (base
+        name, label, code, mode only), for the open chat."""
+        chosen = self._chosen() or {"provider": None, "model": None}
+        chat = self._chat
+        return {
+            "key": self._chat_key,
+            "chat_id": self._chat_id(chat),
+            "draft": compose.draft_data(chat),
+            "message": self._text,
+            "fragments": att.fragments_payload(self._fragments),
+            "provider": chosen["provider"],
+            "model": chosen["model"],
+        }
+
+    @staticmethod
+    def _body(snapshot: dict, force: bool = False) -> dict:
+        body = {
+            "message": snapshot["message"],
+            "fragments": [dict(f) for f in snapshot["fragments"]],
+            "provider": snapshot["provider"],
+            "model": snapshot["model"],
+        }
+        if force:
+            body["force"] = True
+        body.update(snapshot["draft"])
+        return body
+
+    @Slot()
+    def review(self) -> None:
+        """Preview of what would be sent (Ctrl+Enter, eye button). The
+        result goes to the right panel through events.previewReady."""
+        if self._reviewing or not self.canSend:
+            return
+        self._error = None
+        if not self._can_write():
+            self.stateChanged.emit()
+            return
+        snapshot = self._snapshot()
+        body = self._body(snapshot)
+        service = self._service
+        chat_id = snapshot["chat_id"]
+        if chat_id:
+            work = lambda: service.preview(chat_id, body)  # noqa: E731
+        else:
+            work = lambda: service.draft_preview(body)  # noqa: E731
+        self._reviewing = True
+        self.stateChanged.emit()
+
+        def done(result):
+            self._reviewing = False
+            self._reviewed = snapshot
+            self.stateChanged.emit()
+            self.ctx.events.previewReady.emit(result)
+            self.ctx.app_state.setPanelOpen(True)
+
+        def failed(error):
+            self._reviewing = False
+            self._set_error_from(error)
+
+        self.ctx.tasks.run(work, done, failed)
+
+    @Slot()
+    def send(self) -> None:
+        """Direct send (round button, Enter): no preview."""
+        if not self.canSend:
+            return
+        self._error = None
+        if not self._can_write():
+            self.stateChanged.emit()
+            return
+        self._start_send(self._snapshot(), False)
+
+    @Slot(bool, str)
+    def sendReviewed(self, risk_accepted: bool, terms: str = "") -> None:
+        """Sends the payload of the last review (right panel). risk_accepted
+        forces the send despite detected leaks. `terms` is the panel's
+        search list: it only searches the preview locally and is never
+        sent."""
+        snapshot = self._reviewed
+        if snapshot is None:
+            return
+        self._start_send(snapshot, bool(risk_accepted))
+
+    def _start_send(self, snapshot: dict, force: bool) -> None:
+        key = snapshot["key"]
+        if key in self._sending or self._service is None:
+            return
+        if not self._has_models():
+            self._set_error_msg(msg("send.noModels"))
+            return
+        chat_id = snapshot["chat_id"]
+        body = self._body(snapshot, force)
+        service = self._service
+        live = compose.is_live_model(self._config, {"provider": snapshot["provider"],
+                                                    "model": snapshot["model"]})
+        self._sending.add(key)
+        self._reviewed = None
+        self._error = None
+        self._clear_box(snapshot)
+        events = self.ctx.events
+        events.sendStarted.emit(chat_id)
+        events.sendStartedWithText.emit(
+            chat_id, snapshot["message"], [f.get("filename") or "" for f in snapshot["fragments"]])
+        self.stateChanged.emit()
+        live_error = []
+
+        if chat_id:
+            def work(on_event=None):
+                return service.send(chat_id, body, on_event)
+        else:
+            def work(on_event=None):
+                return service.draft_send(body, on_event)
+
+        def on_event(kind, data):
+            if kind == "error":
+                live_error.append((data or {}).get("error"))
+            events.liveEvent.emit(chat_id, kind, data or {})
+
+        def done(result):
+            self._sending.discard(key)
+            if result is None:
+                error = live_error[-1] if live_error else None
+                shown = error_display(error) if error else msg_dict(msg("live.cut"))
+                if error is None:
+                    error = {"code": ErrorCode.PROVIDER_STREAM_CUT,
+                             "message": "the live response ended without a result"}
+                result = {"ok": False, "report": None, "error": error, "provider": "",
+                          "model": "", "response": None, "tokens": None, "chat_id": None}
+                self._send_failed(snapshot, shown)
+            elif result.get("ok"):
+                self._send_ok(snapshot, result)
+            else:
+                self._send_rejected(snapshot, result, force)
+            events.sendFinished.emit(chat_id, result)
+            self.stateChanged.emit()
+
+        def failed(error):
+            self._sending.discard(key)
+            self._send_failed(snapshot, error_display(error))
+            events.sendFinished.emit(chat_id, {"ok": False, "report": None, "error": error,
+                                               "provider": "", "model": "", "response": None,
+                                               "tokens": None, "chat_id": None})
+            self.stateChanged.emit()
+
+        self.ctx.tasks.run(work, done, failed, on_event if live else None)
+
+    def _clear_box(self, snapshot: dict) -> None:
+        """When sending, the message is already in the timeline: the box
+        and the snippets are free. A backup is kept to restore them. A
+        reviewed send whose chat is no longer open leaves the box alone."""
+        snapshot["cleared"] = snapshot["key"] == self._chat_key
+        snapshot["snippets_backup"] = []
+        if not snapshot["cleared"]:
+            return
+        snapshot["snippets_backup"] = self._fragments
+        self._fragments = []
+        if self._text == snapshot["message"]:
+            self._replace_text("")
+        self._last_send = snapshot
+        self._refresh_chips()
+
+    def _restore(self, snapshot: dict) -> None:
+        """The message and the snippets of a send that did not go out come
+        back to the box: nothing is lost."""
+        if not snapshot.get("cleared"):
+            return
+        self._replace_text(compose.restored_text(self._text, snapshot["message"]))
+        backup = snapshot.pop("snippets_backup", None) or []
+        if backup:
+            self._fragments = backup + self._fragments
+            self._fit_fragments()
+        self._last_send = None
+        self._refresh_chips()
+
+    def _send_failed(self, snapshot: dict, error) -> None:
+        self._restore(snapshot)
+        self._set_error(error)
+
+    def _send_rejected(self, snapshot: dict, result: dict, force: bool) -> None:
+        """The service did not send (leaks, round-trip, provider error)."""
+        report = result.get("report") or {}
+        error = error_display(result.get("error"))
+        if report.get("errors") and not force:
+            reason = error or msg_dict(msg("send.leaksDetected"))
+            self._send_failed(snapshot, {"key": "send.leaks", "params": {"error": reason}})
+        else:
+            self._send_failed(snapshot, error or msg_dict(msg("send.notSent")))
+
+    def _send_ok(self, snapshot: dict, result: dict) -> None:
+        self._last_send = None
+        events = self.ctx.events
+        app_state = self.ctx.app_state
+        chat_id = snapshot["chat_id"]
+        if not chat_id:
+            new_id = result.get("chat_id") or ""
+            still_open = bool(new_id) and self._chat_key == snapshot["key"]
+            if still_open:
+                app_state.setOpenChatId(new_id)
+            events.chatsChanged.emit()
+            if still_open:
+                events.chatOpened.emit(new_id)
+            return
+        events.chatsChanged.emit()
+        events.chatChanged.emit(chat_id)

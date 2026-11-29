@@ -1,93 +1,319 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import "../theme"
 import "../components"
+import "../composer"
+import "../composer/msg.js" as Msg
+import "dialogs"
 
-// Rounded message box with its toolbar. Placeholder: no behavior yet.
-// Owned by the composer work package (attachments, selectors, sending).
+// Draft profile row, the rounded message box (chips, field, toolbar) and the
+// notice and error lines under it. All state lives in the `composer` bridge.
 Item {
     id: root
-    implicitHeight: box.height + 28
+    implicitHeight: column.implicitHeight + 16
 
-    Rectangle {
-        id: box
+    function openSnippet(index) { snippetDialog.openFor(index) }
+
+    // The startup diagnosis follows the provider of the chosen model.
+    readonly property string chosenProvider: composer.chosenProvider
+    function tellStartup() {
+        if (typeof startup.setChosenProvider === "function")
+            startup.setChosenProvider(root.chosenProvider)
+    }
+    onChosenProviderChanged: tellStartup()
+    Component.onCompleted: tellStartup()
+
+    Connections {
+        target: composer
+        function onTextReplaced(text) {
+            if (field.text !== text) field.text = text
+        }
+        function onSelectionReady() { attachmentsDialog.open() }
+    }
+
+    ColumnLayout {
+        id: column
         x: (parent.width - width) / 2
         y: 8
         width: Math.min(920, parent.width - 48)
-        height: inner.implicitHeight + 24
-        radius: 16
-        color: Theme.panel
-        border.width: field.activeFocus ? 2 : 1
-        border.color: field.activeFocus ? Theme.accent : Theme.border
-        Behavior on border.color { ColorAnimation { duration: 120 } }
+        spacing: 6
 
-        ColumnLayout {
-            id: inner
-            x: 14
-            y: 12
-            width: parent.width - 28
+        // Draft only: the profile becomes fixed when the first send creates the chat.
+        RowLayout {
+            Layout.fillWidth: true
+            visible: composer.isDraft && composer.profiles.length > 0
             spacing: 8
-
-            TextArea {
-                id: field
-                Layout.fillWidth: true
-                Layout.preferredHeight: 44
-                placeholderText: I18n.tr("desktop.composer.placeholder")
-                placeholderTextColor: Theme.subtle
-                wrapMode: TextArea.Wrap
-                padding: 0
-                leftPadding: 2
-                font.family: Theme.mono
-                font.pixelSize: 13
-                color: Theme.text
-                selectionColor: Theme.accent
-                selectedTextColor: Theme.textOnAccent
-                selectByMouse: true
-                background: null
+            Text {
+                text: I18n.tr("profile.label")
+                font.family: Theme.sans
+                font.pixelSize: Theme.fontSmall
+                font.weight: Font.Medium
+                color: Theme.subtle
             }
-
-            RowLayout {
+            AppCombo {
+                compact: true
+                implicitWidth: 230
+                model: composer.profiles.map(p => p.name)
+                currentIndex: composer.profileIndex
+                enabled: composer.inputEnabled
+                onActivated: (index) => composer.setDraftProfile(index)
+                Accessible.name: I18n.tr("profile.label")
+            }
+            Text {
                 Layout.fillWidth: true
-                spacing: 4
+                text: I18n.tr("profile.draftNote")
+                elide: Text.ElideRight
+                font.family: Theme.sans
+                font.pixelSize: Theme.fontSmall
+                color: Theme.subtle
+            }
+        }
 
-                IconButton {
-                    iconName: "plus"
-                    tip: I18n.tr("desktop.composer.attach")
-                }
+        Rectangle {
+            id: box
+            Layout.fillWidth: true
+            Layout.preferredHeight: inner.implicitHeight + 24
+            radius: 16
+            color: Theme.panel
+            opacity: composer.archived ? 0.6 : 1
+            border.width: field.activeFocus ? 2 : 1
+            border.color: field.activeFocus ? Theme.accent : Theme.border
+            Behavior on border.color { ColorAnimation { duration: 120 } }
 
-                AppCombo {
-                    compact: true
-                    implicitWidth: 130
-                    model: [I18n.tr("desktop.composer.model")]
-                }
+            ColumnLayout {
+                id: inner
+                x: 14
+                y: 12
+                width: parent.width - 28
+                spacing: 8
 
-                AppCombo {
-                    compact: true
-                    implicitWidth: 120
-                    model: [I18n.tr("desktop.composer.reasoning")]
-                }
-
-                Item { Layout.fillWidth: true }
-
-                Rectangle {
-                    implicitWidth: 32
-                    implicitHeight: 32
-                    radius: 16
-                    color: Theme.accent
-                    opacity: 0.5
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "arrowUp"
-                        size: 16
-                        color: Theme.textOnAccent
+                // Attachment chips
+                Flow {
+                    Layout.fillWidth: true
+                    visible: composer.attachments.count > 0
+                    spacing: 6
+                    Repeater {
+                        model: composer.attachments
+                        delegate: AttachmentChip {
+                            removable: composer.inputEnabled
+                            onOpenRequested: if (composer.inputEnabled) root.openSnippet(index)
+                            onRemoveRequested: composer.removeAttachment(index)
+                        }
                     }
-                    ToolTip.visible: sendHover.hovered
-                    ToolTip.text: I18n.tr("desktop.composer.send")
-                    ToolTip.delay: 600
-                    HoverHandler { id: sendHover }
+                }
+
+                // Message field
+                Flickable {
+                    id: fieldFlick
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.max(44, Math.min(field.implicitHeight, 200))
+                    contentWidth: width
+                    contentHeight: field.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: AppScrollBar {}
+
+                    TextArea {
+                        id: field
+                        width: fieldFlick.width
+                        enabled: composer.inputEnabled
+                        onTextChanged: composer.text = text
+                        placeholderText: I18n.tr(composer.placeholderKey)
+                        placeholderTextColor: Theme.subtle
+                        wrapMode: TextArea.Wrap
+                        padding: 0
+                        leftPadding: 2
+                        font.family: Theme.mono
+                        font.pixelSize: 13
+                        color: Theme.text
+                        selectionColor: Theme.accent
+                        selectedTextColor: Theme.textOnAccent
+                        selectByMouse: true
+                        background: null
+                        Accessible.name: I18n.tr("compose.message")
+                        onCursorRectangleChanged: {
+                            const r = cursorRectangle
+                            if (r.y < fieldFlick.contentY) fieldFlick.contentY = r.y
+                            else if (r.y + r.height > fieldFlick.contentY + fieldFlick.height)
+                                fieldFlick.contentY = r.y + r.height - fieldFlick.height
+                        }
+                        // Enter sends, Shift+Enter is a new line, Ctrl+Enter reviews.
+                        // Ctrl+V with an image in the clipboard adds an image chip.
+                        Keys.onPressed: (event) => {
+                            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                if (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) {
+                                    composer.review()
+                                    event.accepted = true
+                                } else if (!(event.modifiers & Qt.ShiftModifier)) {
+                                    composer.send()
+                                    event.accepted = true
+                                }
+                            } else if (event.matches(StandardKey.Paste)) {
+                                if (composer.pasteImage()) event.accepted = true
+                            }
+                        }
+                    }
+                }
+
+                // Toolbar
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    IconButton {
+                        id: plusButton
+                        iconName: "plus"
+                        tip: I18n.tr("attach.title")
+                        Accessible.name: I18n.tr("attach.label")
+                        enabled: composer.inputEnabled && !composer.scanning
+                        opacity: enabled ? 1 : 0.5
+                        onClicked: plusMenu.popup(plusButton, 0, -plusMenu.implicitHeight - 4)
+                        AppMenu {
+                            id: plusMenu
+                            AppMenuItem {
+                                text: I18n.tr("attach.files")
+                                onTriggered: filesDialog.open()
+                            }
+                            AppMenuItem {
+                                text: I18n.tr("attach.folder")
+                                onTriggered: folderDialog.open()
+                            }
+                            AppMenuItem {
+                                text: I18n.tr("attach.snippet")
+                                onTriggered: root.openSnippet(-1)
+                            }
+                            AppMenuItem {
+                                text: I18n.tr("attach.image")
+                                onTriggered: imagesDialog.open()
+                            }
+                        }
+                    }
+
+                    AppCombo {
+                        compact: true
+                        implicitWidth: 170
+                        model: composer.modelOptions.length > 0
+                               ? composer.modelOptions.map(o => o.label)
+                               : [I18n.tr("model.none")]
+                        currentIndex: composer.modelOptions.length > 0 ? composer.modelIndex : 0
+                        enabled: composer.modelOptions.length > 0
+                        onActivated: (index) => composer.setModel(index)
+                        Accessible.name: I18n.tr("model.label")
+                        ToolTip.visible: hovered && !popup.visible
+                        ToolTip.text: I18n.tr("model.label")
+                        ToolTip.delay: 600
+                    }
+
+                    AppCombo {
+                        compact: true
+                        implicitWidth: 140
+                        model: composer.reasoningOptions.map(m => Msg.tr(m))
+                        currentIndex: composer.reasoningIndex
+                        enabled: composer.reasoningEnabled
+                        onActivated: (index) => composer.setReasoning(index)
+                        Accessible.name: I18n.tr("reasoning.label")
+                        ToolTip.visible: hovered && !popup.visible
+                        ToolTip.text: I18n.tr("reasoning.title")
+                        ToolTip.delay: 600
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    TokensButton {}
+
+                    IconButton {
+                        iconName: "eye"
+                        tip: I18n.tr("compose.reviewTitle")
+                        Accessible.name: I18n.tr("compose.review")
+                        enabled: composer.canSend
+                        opacity: enabled ? 1 : 0.5
+                        onClicked: composer.review()
+                    }
+
+                    // Round accent send button (direct send, no preview)
+                    AbstractButton {
+                        id: sendButton
+                        implicitWidth: 34
+                        implicitHeight: 34
+                        enabled: composer.canSend
+                        hoverEnabled: true
+                        focusPolicy: Qt.TabFocus
+                        onClicked: composer.send()
+                        Accessible.name: I18n.tr("compose.send")
+                        background: Rectangle {
+                            radius: width / 2
+                            color: sendButton.hovered && sendButton.enabled ? Theme.accentHover : Theme.accent
+                            opacity: sendButton.enabled ? 1 : 0.4
+                            Behavior on color { ColorAnimation { duration: 90 } }
+                        }
+                        contentItem: Item {
+                            Icon {
+                                anchors.centerIn: parent
+                                name: "arrowUp"
+                                size: 16
+                                color: Theme.textOnAccent
+                            }
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: I18n.tr("compose.sendTitle")
+                        ToolTip.delay: 600
+                    }
                 }
             }
         }
+
+        // Reading files, or snippets dropped because of the chat profile.
+        Text {
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: composer.scanning ? I18n.tr("desktop.composer.reading") : Msg.tr(composer.notice)
+            wrapMode: Text.Wrap
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontSmall
+            color: Theme.subtle
+            Accessible.role: Accessible.StaticText
+        }
+
+        // Send and attach errors (provider errors verbatim after their label).
+        Text {
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: Msg.tr(composer.error)
+            wrapMode: Text.Wrap
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontSmall
+            color: Theme.error
+            Accessible.role: Accessible.AlertMessage
+        }
     }
+
+    FileDialog {
+        id: filesDialog
+        title: I18n.tr("attach.dialogTitle")
+        fileMode: FileDialog.OpenFiles
+        nameFilters: [
+            I18n.tr("desktop.composer.supportedFiles", { list: composer.extensions.join(", ") })
+                + " (" + composer.extensions.map(e => "*" + e).join(" ") + ")"
+        ]
+        onAccepted: composer.attachFiles(selectedFiles)
+    }
+
+    FolderDialog {
+        id: folderDialog
+        title: I18n.tr("desktop.composer.chooseFolder")
+        onAccepted: composer.attachFolder(selectedFolder)
+    }
+
+    FileDialog {
+        id: imagesDialog
+        title: I18n.tr("desktop.composer.chooseImages")
+        fileMode: FileDialog.OpenFiles
+        nameFilters: [I18n.tr("desktop.composer.imageFiles") + " (*.png *.jpg *.jpeg *.gif *.webp *.bmp)"]
+        onAccepted: composer.attachImages(selectedFiles)
+    }
+
+    SnippetDialog { id: snippetDialog }
+    AttachmentsDialog { id: attachmentsDialog }
 }
