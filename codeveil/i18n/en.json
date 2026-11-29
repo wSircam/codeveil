@@ -504,6 +504,18 @@
     "desktop.settings.placeholder": "Settings will be available here soon.",
     "desktop.empty.title": "Set up a provider to start",
     "desktop.empty.body": "Add a provider and an API key in Settings to start chatting.",
-    "desktop.empty.button": "Open Settings"
+    "desktop.empty.button": "Open Settings",
+    "desktop.menu.file": "File",
+    "desktop.menu.newChat": "New chat",
+    "desktop.menu.settings": "Settings",
+    "desktop.menu.quit": "Quit",
+    "desktop.menu.view": "View",
+    "desktop.menu.toggleSideMenu": "Toggle side menu",
+    "desktop.menu.togglePanel": "Toggle panel",
+    "desktop.menu.theme": "Theme",
+    "desktop.menu.help": "Help",
+    "desktop.menu.about": "About codeveil",
+    "desktop.menu.aboutTitle": "About codeveil",
+    "desktop.menu.aboutBody": "codeveil {version}\nObfuscates code so it can be shared with an AI."
   }
 }

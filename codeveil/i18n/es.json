@@ -504,6 +504,18 @@
     "desktop.settings.placeholder": "Los ajustes estar\u00e1n disponibles aqu\u00ed pronto.",
     "desktop.empty.title": "Configura un proveedor para empezar",
     "desktop.empty.body": "A\u00f1ade un proveedor y una clave de API en Ajustes para empezar a chatear.",
-    "desktop.empty.button": "Abrir Ajustes"
+    "desktop.empty.button": "Abrir Ajustes",
+    "desktop.menu.file": "Archivo",
+    "desktop.menu.newChat": "Nuevo chat",
+    "desktop.menu.settings": "Ajustes",
+    "desktop.menu.quit": "Salir",
+    "desktop.menu.view": "Ver",
+    "desktop.menu.toggleSideMenu": "Mostrar u ocultar el men\u00fa lateral",
+    "desktop.menu.togglePanel": "Mostrar u ocultar el panel",
+    "desktop.menu.theme": "Tema",
+    "desktop.menu.help": "Ayuda",
+    "desktop.menu.about": "Acerca de codeveil",
+    "desktop.menu.aboutTitle": "Acerca de codeveil",
+    "desktop.menu.aboutBody": "codeveil {version}\nOfusca c\u00f3digo para poder compartirlo con una IA."
   }
 }

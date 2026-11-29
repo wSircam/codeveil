@@ -30,7 +30,8 @@ from .bridge.composer import ComposerBridge
 from .bridge.context import AppEvents, BridgeContext
 from .bridge.review import ReviewBridge
 from .bridge.settings import SettingsBridge
-from .bridge.startup import StartupBridge
+from .bridge.startup import (
+    StartupBridge, make_settings, restore_app_state, restore_window, save_state)
 from .bridge.tasks import TaskRunner
 from .bridge.timeline import TimelineBridge
 from .i18n import DEFAULT_LANGUAGE, Translator, available_languages
@@ -114,12 +115,16 @@ def run(argv=None) -> int:
     app = QGuiApplication(list(argv) if argv is not None else sys.argv)
 
     shell = DesktopShell(service=service)
+    remembered = make_settings(APP_NAME)
+    restore_app_state(remembered, shell.app_state)
     if not shell.load():
         for message in shell.warnings:
             print(message, file=sys.stderr)
         return 1
     shell.app_state.darkChanged.connect(shell.apply_title_bar)
     QTimer.singleShot(0, shell.apply_title_bar)
+    restore_window(remembered, shell.window)
+    app.aboutToQuit.connect(lambda: save_state(remembered, shell.window, shell.app_state))
 
     code = app.exec()
     shell.close()
