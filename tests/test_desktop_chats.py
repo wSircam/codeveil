@@ -230,6 +230,18 @@ class TestChatsBridge(BridgeCase, ServiceHome):
         self.bridge.archivedExpanded = True
         self.assertTrue(self.bridge.archivedExpanded)
 
+    def test_section_flags_are_kept_for_the_session(self):
+        self.assertTrue(self.bridge.uiFlag("context.fragments", True))
+        self.bridge.setUiFlag("context.fragments", False)
+        self.assertFalse(self.bridge.uiFlag("context.fragments", True))
+
+    def test_archive_asks_to_focus_the_moved_chat_then_its_neighbour(self):
+        requested = []
+        self.bridge.focusChatRequested.connect(requested.append)
+        self.bridge.archiveChat(self.first)
+        self.settle(lambda: self.bridge.archivedCount == 1 and requested)
+        self.assertEqual(requested[0][0], self.first)
+
     def test_delete_opens_a_new_draft_and_notifies(self):
         self.bridge.openChat(self.first)
         self.settle(lambda: self.bridge.current.get("chatId") == self.first)

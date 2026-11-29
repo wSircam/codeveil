@@ -28,7 +28,20 @@ Rectangle {
     implicitHeight: 48
     radius: Theme.radius
     color: selected ? Theme.accentSoft : (hover.hovered ? Theme.sunken : "transparent")
-    Behavior on color { ColorAnimation { duration: 90 } }
+    Behavior on color { ColorAnimation { duration: Theme.fastMs } }
+    border.width: activeFocus ? 2 : 0
+    border.color: Theme.focusRing
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: root.displayTitle + ", " + root.timeText
+    Accessible.selectable: true
+    Accessible.selected: root.selected
+    Accessible.onPressAction: chats.openChat(root.chatId)
+    Keys.onReturnPressed: chats.openChat(root.chatId)
+    Keys.onEnterPressed: chats.openChat(root.chatId)
+    Keys.onSpacePressed: chats.openChat(root.chatId)
+    Keys.onMenuPressed: actionsMenu.popup(moreButton.x + moreButton.width - actionsMenu.implicitWidth,
+                                           moreButton.y + moreButton.height + 2)
 
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: chats.openChat(root.chatId) }
@@ -65,6 +78,8 @@ Rectangle {
         Item { Layout.fillHeight: true }
     }
 
+    function focusRow() { forceActiveFocus() }
+
     // "..." button: shown on hover, with the keyboard focus or while its menu is open.
     IconButton {
         id: moreButton
@@ -74,7 +89,7 @@ Rectangle {
         iconName: "more"
         tip: I18n.tr("menu.chatActions")
         opacity: hover.hovered || activeFocus || actionsMenu.visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 90 } }
+        Behavior on opacity { NumberAnimation { duration: Theme.fastMs } }
         Accessible.name: I18n.tr("menu.chatActionsFor", { name: root.displayTitle })
         onClicked: actionsMenu.popup(x + width - actionsMenu.implicitWidth, y + height + 2)
     }

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 
-from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from ...ui_logic import compose as compose_rules
@@ -123,6 +123,9 @@ class ChatsBridge(QObject):
     currentChanged = Signal()
     menuViewChanged = Signal()
     archivedExpandedChanged = Signal()
+    # After archive, unarchive or delete: chat ids that may take the keyboard focus,
+    # best first (the moved chat in its new place, then its old neighbours).
+    focusChatRequested = Signal("QVariantList")
     # An action failed: (action name, {code, message, params}).
     actionFailed = Signal(str, "QVariant")
     # An action finished well: action name ("edit", "archive", "unarchive", "delete", "resolveNew").
@@ -146,6 +149,8 @@ class ChatsBridge(QObject):
         self._requested_view = "list"
         self._menu_view = "list"
         self._archived_expanded = False  # remembered for the session only
+        self._ui_flags: dict = {}  # open/closed state of collapsible sections (session)
+        self._focus_hint: list = []
         self._list_token = 0
         self._load_token = 0
 
@@ -211,7 +216,29 @@ class ChatsBridge(QObject):
         self.ctx.tasks.run(fn, on_ok, on_error)
 
     def _fail(self, action: str):
-        return lambda error: self.actionFailed.emit(action, error)
+        def failed(error):
+            self._focus_hint = []
+            self.actionFailed.emit(action, error)
+        return failed
+
+    def _neighbours(self, chat_id: str) -> list:
+        """Ids of the rows after and before a chat in the list that holds it."""
+        for model in (self._model, self._archived_model):
+            ids = [model.data(model.index(row, 0), int(Qt.ItemDataRole.UserRole) + 1)
+                   for row in range(model.rowCount())]
+            if chat_id in ids:
+                at = ids.index(chat_id)
+                return ids[at + 1:at + 2] + ids[max(0, at - 1):at][::-1]
+        return []
+
+    @Slot(str, bool, result=bool)
+    def uiFlag(self, key: str, default: bool) -> bool:
+        """Open state of a collapsible section, remembered for the session."""
+        return self._ui_flags.get(key, bool(default))
+
+    @Slot(str, bool)
+    def setUiFlag(self, key: str, value: bool) -> None:
+        self._ui_flags[key] = bool(value)
 
     def _set_menu_view(self) -> None:
         chat = self._current if not self._current.get("isDraft") else {"draft": True}
@@ -256,6 +283,9 @@ class ChatsBridge(QObject):
         self._archived_model.set_rows(archived)
         self._empty_key = empty
         self.listChanged.emit()
+        if self._focus_hint:
+            hint, self._focus_hint = self._focus_hint, []
+            self.focusChatRequested.emit(hint)
         if profiles_changed and self._view is not None:
             self._set_current(self._view)
 
@@ -415,6 +445,7 @@ class ChatsBridge(QObject):
             return
         service = self.ctx.service
         action = "archive" if archive else "unarchive"
+        self._focus_hint = [chat_id] + self._neighbours(chat_id)
         call = service.archive if archive else service.unarchive
         self._run(lambda: call(chat_id), self._after_edit(action, chat_id), self._fail(action))
 
@@ -439,6 +470,7 @@ class ChatsBridge(QObject):
         if not chat_id or self.ctx is None or self.ctx.service is None:
             return
         service = self.ctx.service
+        self._focus_hint = self._neighbours(chat_id)
 
         def done(_result):
             self.actionDone.emit("delete")

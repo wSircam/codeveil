@@ -14,6 +14,40 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: AppScrollBar {}
 
+    // Keyboard focus after archive, unarchive or delete: the first of the
+    // requested chats that still has a row (the moved chat, then its neighbours).
+    function focusFirstOf(ids) {
+        for (const id of ids) {
+            for (const repeater of [activeRows, archivedRows]) {
+                for (let i = 0; i < repeater.count; i++) {
+                    const row = repeater.itemAt(i)
+                    if (row && row.chatId === id) {
+                        row.forceActiveFocus()
+                        root.ensureVisible(row)
+                        return
+                    }
+                }
+            }
+        }
+    }
+    function ensureVisible(item) {
+        const y = item.mapToItem(contentItem, 0, 0).y
+        if (y < contentY) contentY = y
+        else if (y + item.height > contentY + height) contentY = y + item.height - height
+    }
+
+    Connections {
+        target: chats
+        function onFocusChatRequested(ids) { focusTimer.ids = ids; focusTimer.restart() }
+    }
+    // Waits for the repeaters to rebuild and the closing dialog to hand back its focus.
+    Timer {
+        id: focusTimer
+        property var ids: []
+        interval: 80
+        onTriggered: root.focusFirstOf(ids)
+    }
+
     ColumnLayout {
         id: column
         x: 8
@@ -32,6 +66,7 @@ Flickable {
         }
 
         Repeater {
+            id: activeRows
             model: chats.model
             delegate: ChatRow {
                 Layout.fillWidth: true
@@ -46,6 +81,23 @@ Flickable {
             Layout.topMargin: 8
             visible: chats.archivedCount > 0
             implicitHeight: 28
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: I18n.tr("desktop.sideMenu.archived", { count: chats.archivedCount })
+            Accessible.checkable: true
+            Accessible.checked: chats.archivedExpanded
+            Accessible.onPressAction: chats.archivedExpanded = !chats.archivedExpanded
+            Keys.onReturnPressed: chats.archivedExpanded = !chats.archivedExpanded
+            Keys.onEnterPressed: chats.archivedExpanded = !chats.archivedExpanded
+            Keys.onSpacePressed: chats.archivedExpanded = !chats.archivedExpanded
+            Rectangle {
+                anchors.fill: parent
+                radius: Theme.radius
+                color: "transparent"
+                border.width: 2
+                border.color: Theme.focusRing
+                visible: parent.activeFocus
+            }
             Row {
                 anchors.verticalCenter: parent.verticalCenter
                 x: 4
@@ -81,6 +133,7 @@ Flickable {
         }
 
         Repeater {
+            id: archivedRows
             model: chats.archivedExpanded ? chats.archivedModel : null
             delegate: ChatRow {
                 Layout.fillWidth: true

@@ -60,6 +60,7 @@ ColumnLayout {
             Layout.fillWidth: true
             implicitHeight: 28
             placeholderText: I18n.tr("context.realNamePlaceholder")
+            Accessible.name: root.name + ": " + I18n.tr("context.realNamePlaceholder")
             enabled: !root.busy
             onAccepted: root.save()
         }

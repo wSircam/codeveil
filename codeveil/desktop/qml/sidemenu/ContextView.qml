@@ -30,6 +30,13 @@ Flickable {
             implicitHeight: 30
             radius: Theme.radius
             color: backHover.hovered ? Theme.sunken : "transparent"
+            border.width: activeFocus ? 2 : 0
+            border.color: Theme.focusRing
+            activeFocusOnTab: true
+            Keys.onReturnPressed: chats.showList()
+            Keys.onEnterPressed: chats.showList()
+            Keys.onSpacePressed: chats.showList()
+            Accessible.onPressAction: chats.showList()
             HoverHandler { id: backHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: chats.showList() }
             Accessible.role: Accessible.Button
@@ -78,6 +85,7 @@ Flickable {
         Section {
             Layout.fillWidth: true
             title: I18n.tr("context.newPending")
+            stateKey: "context.newPending"
             Text {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
@@ -114,6 +122,7 @@ Flickable {
         Section {
             Layout.fillWidth: true
             title: I18n.tr("context.fragments")
+            stateKey: "context.fragments"
             Text {
                 Layout.fillWidth: true
                 visible: !root.chat.blocks || root.chat.blocks.length === 0
@@ -131,9 +140,19 @@ Flickable {
                     implicitHeight: 28
                     radius: Theme.radius
                     color: fragHover.hovered ? Theme.sunken : "transparent"
+                    border.width: activeFocus ? 2 : 0
+                    border.color: Theme.focusRing
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: frag.modelData.name + " v" + frag.modelData.version
+                    Accessible.description: I18n.tr("context.fragmentTitle")
+                    Accessible.onPressAction: root.fragmentClicked(frag.modelData.blockId, frag.modelData.name)
+                    Keys.onReturnPressed: root.fragmentClicked(frag.modelData.blockId, frag.modelData.name)
+                    Keys.onEnterPressed: root.fragmentClicked(frag.modelData.blockId, frag.modelData.name)
+                    Keys.onSpacePressed: root.fragmentClicked(frag.modelData.blockId, frag.modelData.name)
                     HoverHandler { id: fragHover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: root.fragmentClicked(frag.modelData.blockId, frag.modelData.name) }
-                    ToolTip.visible: fragHover.hovered
+                    ToolTip.visible: fragHover.hovered || frag.activeFocus
                     ToolTip.text: I18n.tr("context.fragmentTitle")
                     ToolTip.delay: 600
                     RowLayout {

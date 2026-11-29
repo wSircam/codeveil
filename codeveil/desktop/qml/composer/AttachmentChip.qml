@@ -26,7 +26,16 @@ Rectangle {
     width: chipRow.implicitWidth + 14
     radius: 6
     color: openArea.hovered && chip.kind !== "image" ? Theme.border : Theme.sunken
-    Behavior on color { ColorAnimation { duration: 90 } }
+    border.width: activeFocus ? 2 : 0
+    border.color: Theme.focusRing
+    Behavior on color { ColorAnimation { duration: Theme.fastMs } }
+
+    // Images cannot be opened: no tab stop on them (the remove button still is one).
+    activeFocusOnTab: chip.kind !== "image"
+    Keys.onReturnPressed: if (chip.kind !== "image") chip.openRequested()
+    Keys.onEnterPressed: if (chip.kind !== "image") chip.openRequested()
+    Keys.onSpacePressed: if (chip.kind !== "image") chip.openRequested()
+    Accessible.onPressAction: if (chip.kind !== "image") chip.openRequested()
 
     Accessible.role: Accessible.Button
     Accessible.name: chip.name + " " + chip.detailText

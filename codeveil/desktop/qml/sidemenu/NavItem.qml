@@ -18,14 +18,21 @@ Rectangle {
     radius: Theme.radius
     color: accent ? (hover.hovered ? Theme.accentHover : Theme.accent)
                   : (hover.hovered ? Theme.sunken : "transparent")
-    Behavior on color { ColorAnimation { duration: 90 } }
+    Behavior on color { ColorAnimation { duration: Theme.fastMs } }
+    border.width: activeFocus ? 2 : 0
+    border.color: Theme.focusRing
+    activeFocusOnTab: true
+    Keys.onReturnPressed: root.clicked()
+    Keys.onEnterPressed: root.clicked()
+    Keys.onSpacePressed: root.clicked()
+    Accessible.onPressAction: root.clicked()
 
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: root.clicked() }
     Accessible.role: Accessible.Button
     Accessible.name: root.text !== "" ? root.text : root.tip
 
-    ToolTip.visible: hover.hovered && !root.expanded && root.tip !== ""
+    ToolTip.visible: (hover.hovered || root.activeFocus) && !root.expanded && root.tip !== ""
     ToolTip.text: root.tip
     ToolTip.delay: 400
 
