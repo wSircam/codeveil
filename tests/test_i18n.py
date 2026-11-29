@@ -1,5 +1,5 @@
-"""UI translations (web/i18n/): dictionaries, keys used by the page and
-error codes. Pure Python: the dictionaries are parsed with
+"""UI translations (codeveil/i18n/*.json): dictionaries, keys used by the page
+and error codes. Pure Python: the dictionaries are read with
 tests/i18n_dicts.py, no node needed."""
 
 from __future__ import annotations
@@ -12,13 +12,14 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from i18n_dicts import (  # noqa: E402
-    PLURAL_SUFFIXES, has_key, load_locale, locale_codes, parse_locale, placeholders,
+    PLURAL_SUFFIXES, has_key, load_locale, locale_codes, placeholders,
 )
 
 from codeveil.configuration.config import REASONING_DISPLAY, REASONING_EFFORT  # noqa: E402
 from codeveil.errors import ALL_CODES  # noqa: E402
 from codeveil.providers.client import TYPES  # noqa: E402
-from codeveil.web.server import LOCALE_FILES, STATIC_FILES, WEB_DIR  # noqa: E402
+from codeveil.i18n import I18N_DIR, web_locales_script
+from codeveil.web.server import LOCALES_ROUTE, STATIC_FILES, WEB_DIR  # noqa: E402
 
 
 def read_web(name: str) -> str:
@@ -27,10 +28,10 @@ def read_web(name: str) -> str:
 
 
 def page_js_files() -> list:
-    """Every page script except the dictionaries."""
+    """Every page script (the dictionaries are JSON, not scripts)."""
     return sorted(
         name for name in STATIC_FILES
-        if name.endswith(".js") and name not in LOCALE_FILES
+        if name.endswith(".js")
     )
 
 
@@ -45,15 +46,7 @@ def literal_t_keys() -> dict:
 
 class TestDictionaryFormat(unittest.TestCase):
 
-    def test_parser_reads_a_minimal_file(self):
-        parsed = parse_locale(
-            'registerLocale("xx", {\n  name: "X\\u00e9",\n'
-            '  messages: {\n    "a.b": "c {d}"\n  }\n});\n')
-        self.assertEqual(parsed["code"], "xx")
-        self.assertEqual(parsed["name"], "X\u00e9")
-        self.assertEqual(parsed["messages"], {"a.b": "c {d}"})
-
-    def test_every_published_dictionary_parses_with_its_code(self):
+    def test_every_dictionary_loads_with_its_code(self):
         self.assertEqual(locale_codes()[0], "en")
         for code in locale_codes():
             locale = load_locale(code)
@@ -169,16 +162,17 @@ class TestPageWiring(unittest.TestCase):
     def test_scripts_load_i18n_first(self):
         html = read_web("index.html")
         order = [html.index('src="/static/%s"' % name)
-                 for name in ("i18n/i18n.js",) + LOCALE_FILES + ("core.js", "app.js")]
+                 for name in ("i18n/i18n.js", LOCALES_ROUTE, "core.js", "app.js")]
         self.assertEqual(order, sorted(order))
 
-    def test_every_dictionary_is_published_and_loaded(self):
-        html = read_web("index.html")
-        for name in LOCALE_FILES:
-            self.assertIn(name, STATIC_FILES)
-            self.assertIn('<script src="/static/%s"></script>' % name, html)
-        self.assertEqual(sorted(os.listdir(os.path.join(str(WEB_DIR), "i18n"))),
-                         sorted(["i18n.js"] + [os.path.basename(n) for n in LOCALE_FILES]))
+    def test_dictionaries_live_outside_the_web_folder(self):
+        self.assertEqual(sorted(os.listdir(os.path.join(str(WEB_DIR), "i18n"))), ["i18n.js"])
+        self.assertTrue(os.path.isfile(os.path.join(str(I18N_DIR), "en.json")))
+
+    def test_every_dictionary_is_registered_by_the_generated_script(self):
+        script = web_locales_script()
+        for code in locale_codes():
+            self.assertIn('registerLocale("%s", ' % code, script)
 
     def test_default_language_is_english(self):
         i18n = read_web("i18n/i18n.js")
@@ -191,7 +185,7 @@ class TestPageWiring(unittest.TestCase):
         self.assertIn("setLocale(selector.value)", read_web("settings.js"))
 
 
-# Distinctive Spanish words; none may appear outside the Spanish dictionary.
+# Distinctive Spanish words; none may appear in the web files (the Spanish dictionary is JSON elsewhere).
 SPANISH_WORDS = re.compile(
     r"\b(que|para|los|las|del|una|esta|sin|desde|hasta|nuevo|nueva|guardar|borrar|"
     r"quitar|enviar|revisar|ajustes|mensaje|archivo|carpeta|proveedor|modelo|"
@@ -207,8 +201,6 @@ class TestEnglishOnlyOutsideSpanish(unittest.TestCase):
         for root, _, files in os.walk(str(WEB_DIR)):
             for name in files:
                 path = os.path.join(root, name)
-                if os.path.relpath(path, str(WEB_DIR)).replace("\\", "/") == "i18n/es.js":
-                    continue
                 with open(path, encoding="utf-8") as handle:
                     for number, line in enumerate(handle, 1):
                         match = SPANISH_WORDS.search(line)

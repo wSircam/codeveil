@@ -18,4 +18,4 @@ codeveil = "codeveil.__main__:main"
 include = ["codeveil*"]
 
 [tool.setuptools.package-data]
-codeveil = ["web/**", "templates/**", "data/**"]
+codeveil = ["web/**", "i18n/*.json", "templates/**", "data/**"]

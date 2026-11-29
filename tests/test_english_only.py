@@ -1,6 +1,6 @@
 """Guard: the whole repository must stay in English.
 
-The only Spanish allowed is the Spanish UI dictionary (web/i18n/es.js).
+The only Spanish allowed is the Spanish UI dictionary (i18n/es.json).
 A line may opt out with the marker "allow-spanish" (used by tests that
 deliberately feed old Spanish values to prove they are rejected).
 """
@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKIP_DIRS = {".git", ".claude", "__pycache__", ".pytest_cache", ".venv", "screenshots"}
 SKIP_FILES = {
     "LICENSE",
-    os.path.join("codeveil", "web", "i18n", "es.js"),
+    os.path.join("codeveil", "i18n", "es.json"),
     os.path.join("tests", "test_english_only.py"),
     os.path.join("tests", "test_i18n.py"),
 }

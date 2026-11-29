@@ -14,14 +14,14 @@ import shutil
 import subprocess
 import unittest
 
-from codeveil.web.server import LOCALE_FILES, STATIC_FILES, WEB_DIR
+from codeveil.web.server import STATIC_FILES, WEB_DIR
 
 from i18n_dicts import node_prelude
 from test_server import ServerBase
 
 NEW_FILES = ("ranges.js", "attachments.js")
 PAGE_JS = tuple(sorted(n for n in STATIC_FILES if n.endswith(".js")))
-SCRIPT_JS = tuple(n for n in PAGE_JS if n not in LOCALE_FILES)
+SCRIPT_JS = PAGE_JS
 
 
 def read_web(name: str) -> str:

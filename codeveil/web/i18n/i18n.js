@@ -2,7 +2,8 @@
 
 /* UI translations (vanilla JS, no build step).
 
-   Each language is one file in web/i18n/ that calls
+   Each language is a JSON file in codeveil/i18n/; the server generates one
+   script (/static/i18n/locales.js) that calls
      registerLocale("<code>", { name: "<native name>", messages: { ... } });
    where `messages` is a flat JSON object of "namespace.key": "text".
    English ("en") is the reference dictionary and the fallback for any

@@ -128,29 +128,24 @@ Other keys: `timeout` (seconds, default 120), `port` (default 8765),
 The web UI ships in English (default) and Spanish. It picks the language saved
 in Settings > Appearance, then the browser language, then English.
 
-Each language is one dictionary file in `codeveil/web/i18n/`:
+Each language is one JSON file in `codeveil/i18n/`, shared by every front end:
 
-```js
-registerLocale("fr", {
-  name: "Francais",
-  messages: {
+```json
+{
+  "name": "Francais",
+  "messages": {
     "chat.new": "Nouveau chat",
     "timeline.snippets.one": "{count} snippet",
     "timeline.snippets.other": "{count} snippets"
   }
-});
+}
 ```
 
-To add a language:
-
-1. Copy `codeveil/web/i18n/en.js` to `codeveil/web/i18n/<code>.js`, change the
-   code and `name`, and translate every value. Keep the keys and the `{name}`
-   placeholders as they are; plural forms use the `.one` / `.other` suffixes.
-   `messages` must stay strict JSON (double quotes, no trailing commas) and the
-   file must be ASCII (write other characters as `\uXXXX` escapes).
-2. Add `"i18n/<code>.js"` to `LOCALE_FILES` in `codeveil/web/server.py`.
-3. Add `<script src="/static/i18n/<code>.js"></script>` to
-   `codeveil/web/index.html`, next to the other dictionaries.
+To add a language, copy `codeveil/i18n/en.json` to `codeveil/i18n/<code>.json`,
+change the `name` and translate every value. Keep the keys and the `{name}`
+placeholders as they are; plural forms use the `.one` / `.other` suffixes. The
+file must be ASCII (write other characters as `\uXXXX` escapes). The server
+picks the new file up by itself: no other file needs to change.
 
 `python -m pytest tests/test_i18n.py` checks that every dictionary has the same
 keys and placeholders as English and a message for every server error code

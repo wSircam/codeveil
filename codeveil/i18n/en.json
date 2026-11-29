@@ -1,11 +1,6 @@
-"use strict";
-
-/* English dictionary: the reference and fallback for every other language.
-   `messages` must stay a strict JSON object (double quotes, no trailing
-   commas): tests/test_i18n.py parses it. */
-registerLocale("en", {
-  name: "English",
-  messages: {
+{
+  "name": "English",
+  "messages": {
     "common.cancel": "Cancel",
     "common.close": "Close",
     "common.closeWithoutSaving": "Close without saving",
@@ -20,17 +15,14 @@ registerLocale("en", {
     "common.remove": "Remove",
     "common.save": "Save",
     "common.understandRisk": "I understand the risk",
-
     "topbar.menuLabel": "Show or hide the chat menu",
     "topbar.panel": "Panel",
     "topbar.panelLabel": "Show or hide the preview panel",
     "topbar.settings": "Settings",
     "topbar.settingsTitle": "Providers, API keys, default model and personal lists",
-
     "sideMenu.label": "Side menu",
     "sideMenu.listLabel": "Chat list",
     "sideMenu.chats": "Chats",
-
     "chat.new": "New chat",
     "chat.untitled": "(untitled)",
     "chat.unarchive": "Unarchive",
@@ -40,22 +32,18 @@ registerLocale("en", {
     "chat.titleLabel": "Chat title",
     "chat.status.active": "active",
     "chat.status.archived": "archived",
-
     "chatList.empty": "(no chats)",
     "chatList.noActive": "(no active chats)",
     "chatList.edit": "Edit",
     "chatList.archive": "Archive",
     "chatList.delete": "Delete",
     "chatList.archivedLine": "archived {date}",
-
     "archived.summary.one": "Archived ({count})",
     "archived.summary.other": "Archived ({count})",
     "archived.note": "Read-only. They are deleted after some time archived (Settings).",
     "archived.listLabel": "Archived chats",
-
     "menu.chatActions": "Chat actions",
     "menu.chatActionsFor": "Actions of the chat {name}",
-
     "context.back": "\u2190 Chats",
     "context.backLabel": "Back to the chat list",
     "context.newPending": "NEW_ names to rename",
@@ -68,20 +56,16 @@ registerLocale("en", {
     "context.fragments": "Chat fragments",
     "context.fragmentTitle": "See what was sent of this fragment",
     "context.chooseChat": "(choose a chat)",
-
     "profile.label": "Profile",
     "profile.draftNote": "The chat is created when the first message is sent; the profile is fixed from then on.",
     "profile.badgeTitle": "Profile: {name}",
     "profile.fixedTitle": "Fixed chat profile: {name}",
     "profile.snippetsRemoved": "This chat is {profile}: the snippets {names} were removed.",
-
     "editDialog.title": "Edit chat",
     "editDialog.name": "Title",
     "editDialog.goal": "Goal (optional)",
-
     "deleteDialog.title": "Delete chat",
     "deleteDialog.text": "The chat {name} will be deleted. This cannot be undone.",
-
     "compose.conversationLabel": "Conversation",
     "compose.message": "Message",
     "compose.review": "Review and send",
@@ -91,10 +75,8 @@ registerLocale("en", {
     "compose.placeholderDraft": "Type your question or attach files... (Ctrl+Enter: Review)",
     "compose.placeholderBlocked": "Set up a provider in Settings to write",
     "compose.placeholderChat": "Type what you will tell the AI (Ctrl+Enter: Review)",
-
     "model.label": "Model",
     "model.none": "(no models configured)",
-
     "reasoning.label": "Reasoning level",
     "reasoning.title": "Reasoning level for this chat (Default uses the model's level from Settings)",
     "reasoning.default": "Default",
@@ -102,7 +84,6 @@ registerLocale("en", {
     "reasoning.low": "Low",
     "reasoning.medium": "Medium",
     "reasoning.high": "High",
-
     "tokens.title": "Token usage",
     "tokens.inline": "input {input} \u00b7 output {output}",
     "tokens.chatTitle": "Chat tokens: {tokens}",
@@ -114,7 +95,6 @@ registerLocale("en", {
     "tokens.total": "Total",
     "tokens.partialNote.one": "(partial: {count} response without data)",
     "tokens.partialNote.other": "(partial: {count} responses without data)",
-
     "timeline.empty": "No messages yet. Write below and send it; to see the obfuscated text first, click the eye button next to Send (or press Ctrl+Enter).",
     "timeline.draftEmpty": "New chat. Write below: Review shows the obfuscated text and the chat is created when the first message is sent.",
     "timeline.archivedEmpty": "Archived chat without messages.",
@@ -131,12 +111,10 @@ registerLocale("en", {
     "timeline.editTitle": "Removes this bubble and returns the message and the snippets to the box",
     "timeline.restoreWarnings.one": "{count} restoration warning",
     "timeline.restoreWarnings.other": "{count} restoration warnings",
-
     "live.inProgress": "Response in progress",
     "live.reasoning": "Reasoning...",
     "live.answering": "answering...",
     "live.cut": "the connection was cut before finishing; open the chat again to see whether the response was saved before retrying",
-
     "snippet.newTitle": "New snippet",
     "snippet.editTitle": "Edit snippet",
     "snippet.add": "Add snippet",
@@ -147,7 +125,6 @@ registerLocale("en", {
     "snippet.onlyExtensions": "Only {list} files are accepted.",
     "snippet.duplicateName": "There is another snippet with that name: use another name or remove one.",
     "snippet.removeLabel": "Remove the snippet {name}",
-
     "range.from": "Lines from",
     "range.to": "Lines to",
     "range.integers": "The lines must be whole numbers from 1.",
@@ -155,7 +132,6 @@ registerLocale("en", {
     "range.lines.one": "{count} line",
     "range.lines.other": "{count} lines",
     "range.note": "The file has {total} lines. Leave empty to send it whole; only the chosen range travels. The code below is the segment that will be sent (read-only).",
-
     "attach.folder": "Folder...",
     "attach.files": "Files...",
     "attach.snippet": "Snippet (paste code)",
@@ -195,21 +171,17 @@ registerLocale("en", {
     "attach.tooManySnippets": "Too many snippets: the maximum is {max}. Uncheck files.",
     "attach.tooMuchText": "Too much text: the maximum is {size}. Uncheck files.",
     "attach.fixNames": "Fix the names marked in red.",
-
     "images.notSent": "Images do not travel to the model yet (they cannot be obfuscated): remove the images to send.",
     "images.max": "Maximum {max} images.",
     "images.tooLarge": "The image exceeds {size}.",
     "images.removeLabel": "Remove the image {name}",
-
     "send.nothing": "Write a message or add a snippet.",
     "send.noModels": "There are no models configured: add a provider, a model and its API key in Settings.",
     "send.leaks": "{error}. Press Review to see the report and decide whether to send anyway.",
     "send.leaksDetected": "leaks detected",
     "send.notSent": "not sent",
-
     "panel.label": "Preview and review",
     "panel.resize": "Resize panel",
-
     "preview.title": "Send preview",
     "preview.note": "Final text that will be sent to the AI, already obfuscated. Check it before sending.",
     "preview.finalText": "Final text that goes to the AI",
@@ -225,7 +197,6 @@ registerLocale("en", {
     "preview.chars": "{chars} chars",
     "preview.match": "{term} in: {context}",
     "preview.noMatches": "no matches",
-
     "review.lastSendTitle": "Review of the last send",
     "review.noSend": "(no send yet)",
     "review.aliases": "Aliases created: {list}",
@@ -235,9 +206,6 @@ registerLocale("en", {
     "review.declaredKept": "Declared and kept",
     "review.warnings": "Warnings",
     "review.kept": "Names left unobfuscated",
-
-
-
     "block.versionMessage": "v{n} - message {message}",
     "block.versionsLabel": "Sent versions",
     "block.viewLegend": "What to show",
@@ -249,7 +217,6 @@ registerLocale("en", {
     "block.sentNote": "Obfuscated text exactly as it travelled to the AI.",
     "block.changesNote": "Changes from the previous version (+ added, - removed).",
     "block.firstVersionNote": "First saved version (the last 5 are kept).",
-
     "startup.noProvidersTitle": "Set up a provider to start",
     "startup.noProvidersDetail": "Add a provider, a model and its API key in Settings.",
     "startup.noProvidersButton": "Set up provider",
@@ -264,7 +231,6 @@ registerLocale("en", {
     "startup.step2": "Review before sending (eye button next to Send, or Ctrl+Enter) shows the already obfuscated text before it leaves your computer.",
     "startup.step3": "Send (the round arrow button) sends the message; the chat is created at that moment.",
     "startup.ready": "Ready: you can write now.",
-
     "settings.closeLabel": "Close settings",
     "settings.sectionsLabel": "Settings sections",
     "settings.providers.title": "Providers and models",
@@ -321,7 +287,6 @@ registerLocale("en", {
     "settings.numberInvalid": "It must be a number from {min} to {max}.",
     "settings.integerRequired": "It must be a whole number from {min} to {max}.",
     "settings.outOfRange": "Out of range ({min} to {max}).",
-
     "settings.provider.none": "There are no providers yet: add one to be able to send.",
     "settings.provider.new": "New provider",
     "settings.provider.cardLabel": "Provider {name}",
@@ -353,7 +318,6 @@ registerLocale("en", {
     "settings.provider.keyConfigured": "key configured",
     "settings.provider.keyEnv": "key in an environment variable",
     "settings.provider.noKey": "no key",
-
     "settings.model.title": "Models",
     "settings.model.add": "+ Add model",
     "settings.model.new": "New model",
@@ -385,7 +349,6 @@ registerLocale("en", {
     "settings.model.summaryEffort": "requests {effort} reasoning",
     "settings.model.idRequired": "Type the model id.",
     "settings.model.duplicateId": "That id is already in this provider.",
-
     "settings.key.title": "API key",
     "settings.key.paste": "Paste a new API key",
     "settings.key.save": "Save key",
@@ -404,12 +367,10 @@ registerLocale("en", {
     "settings.key.envHint": ". You can also use the environment variable {variable}.",
     "settings.key.placeholderFile": "******** (saved; paste another one to replace it)",
     "settings.key.placeholderEnv": "******** (in an environment variable)",
-
     "settings.test.model": "Model to test",
     "settings.test.button": "Test connection",
     "settings.test.testing": "Testing...",
     "settings.test.ok": "OK: connection works with {provider} / {model}",
-
     "labels.provider": "provider {name}",
     "labels.global_timeout": "global timeout",
     "labels.days_to_archive": "days to archive",
@@ -423,7 +384,6 @@ registerLocale("en", {
     "labels.timeout": "timeout",
     "labels.file_name": "file name",
     "labels.label": "label",
-
     "server.leakName": "leak: original name in the output",
     "server.leakNameAlias": "leak: original name in the output (alias: {alias})",
     "server.leakTerm": "leak: sensitive term in the output",
@@ -442,12 +402,10 @@ registerLocale("en", {
     "server.unchangedLines.other": "{count} unchanged lines",
     "server.mentionedIn": "mentioned in response {number}",
     "server.mentionedInMany": "mentioned in responses {list} and {last}",
-
     "error.http": "error {status}",
     "error.unknown": "unknown error",
     "error.provider": "Provider error (HTTP {status}):",
     "error.providerNoStatus": "Provider error:",
-
     "errors.host_not_allowed": "Host not allowed.",
     "errors.invalid_token": "Invalid session token: reload the page.",
     "errors.route_not_found": "Route not found.",
@@ -542,4 +500,4 @@ registerLocale("en", {
     "errors.provider_stream_cut": "The provider response was cut off before finishing.",
     "errors.provider_error": "Provider error."
   }
-});
+}

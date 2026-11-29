@@ -1,61 +1,41 @@
-"""Reader for the UI dictionaries (codeveil/web/i18n/<code>.js), no node needed.
-
-Each dictionary file has the shape
-
-    registerLocale("<code>", {
-      name: "<native name>",
-      messages: { ...strict JSON object... }
-    });
-
-so the messages are read with a regex and json.loads.
-"""
+"""Reader for the UI dictionaries (codeveil/i18n/<code>.json), no node needed."""
 
 from __future__ import annotations
 
 import json
+import os
 import re
+import tempfile
 from pathlib import Path
 
-from codeveil.web.server import LOCALE_FILES, WEB_DIR
+from codeveil.i18n import I18N_DIR, available_languages
+from codeveil.web.server import WEB_DIR
 
-I18N_DIR = Path(WEB_DIR) / "i18n"
-LOCALE_RE = re.compile(
-    r'registerLocale\(\s*"(?P<code>[A-Za-z-]+)"\s*,\s*\{\s*'
-    r'name:\s*"(?P<name>(?:[^"\\]|\\.)*)"\s*,\s*'
-    r'messages:\s*(?P<messages>\{.*\})\s*\}\s*\)\s*;',
-    re.S,
-)
 PLACEHOLDER_RE = re.compile(r"\{([A-Za-z0-9_]+)\}")
 PLURAL_SUFFIXES = (".zero", ".one", ".two", ".few", ".many", ".other")
 
 
-def parse_locale(text: str) -> dict:
-    """{"code", "name", "messages"} of a dictionary file's text."""
-    match = LOCALE_RE.search(text)
-    if match is None:
-        raise ValueError("not a registerLocale(...) dictionary")
-    return {
-        "code": match.group("code"),
-        "name": json.loads('"%s"' % match.group("name")),
-        "messages": json.loads(match.group("messages")),
-    }
-
-
 def load_locale(code: str) -> dict:
-    """Parsed dictionary of web/i18n/<code>.js."""
-    path = I18N_DIR / ("%s.js" % code)
-    return parse_locale(path.read_text(encoding="utf-8"))
+    """{"code", "name", "messages"} of i18n/<code>.json."""
+    data = json.loads((Path(I18N_DIR) / ("%s.json" % code)).read_text(encoding="utf-8"))
+    return {"code": code, "name": data["name"], "messages": data["messages"]}
 
 
 def locale_codes() -> list:
-    """Codes of the dictionaries the server publishes (STATIC_FILES)."""
-    return [Path(name).stem for name in LOCALE_FILES]
+    """Codes of the available languages, English first."""
+    return [item["code"] for item in available_languages()]
 
 
 def node_prelude() -> list:
-    """Paths to load before a page script in a node test: i18n.js and the
-    English dictionary (t() then answers in English)."""
-    return [str(I18N_DIR / "i18n.js"), str(I18N_DIR / "en.js")]
+    """Paths to load before a page script in a node test: i18n.js and a
+    script registering the English dictionary (t() then answers in English)."""
+    path = os.path.join(tempfile.gettempdir(), "codeveil_test_locale_en.js")
+    english = load_locale("en")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("registerLocale(%s, %s);" % (
+            json.dumps("en"),
+            json.dumps({"name": english["name"], "messages": english["messages"]})))
+    return [str(Path(WEB_DIR) / "i18n" / "i18n.js"), path]
 
 
 def placeholders(text: str) -> set:

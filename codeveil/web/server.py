@@ -35,6 +35,7 @@ from urllib.parse import parse_qs, urlparse
 from ..chat.chats import CHAT_ID_RE, ChatError, ChatStore, check_paths
 from ..configuration.config import DEFAULT_PORT, default_home, load_config, maintenance_days
 from ..errors import AppError, ErrorCode, error_payload
+from ..i18n import web_locales_script
 # MAINTENANCE_INTERVAL is re-exported for the tests and older imports.
 from ..service import MAINTENANCE_INTERVAL, CodeveilService  # noqa: F401
 
@@ -62,10 +63,10 @@ BLOCK_RE = re.compile(r"^/api/chats/([^/]+)/blocks/(b[0-9]{1,6})$")
 # sending creates it only if the send goes well.
 DRAFT_RE = re.compile(r"^/api/chats/new/(preview|send)$")
 JS_TYPE = "text/javascript; charset=utf-8"
-# UI languages: one dictionary per file in web/i18n/ (see README,
-# "Translating the UI"). Adding a language = adding its file here and its
-# <script> tag in index.html.
-LOCALE_FILES = ("i18n/en.js", "i18n/es.js")
+# UI languages: one JSON file per language in codeveil/i18n/ (see README,
+# "Translating the UI"). The page loads them all through one generated
+# script, so adding a language needs only its JSON file.
+LOCALES_ROUTE = "i18n/locales.js"
 STATIC_FILES = {
     "theme.js": JS_TYPE,
     "theme_ui.js": JS_TYPE,
@@ -93,7 +94,6 @@ STATIC_FILES = {
     "settings_providers.js": JS_TYPE,
     "style.css": "text/css; charset=utf-8",
 }
-STATIC_FILES.update({name: JS_TYPE for name in LOCALE_FILES})
 ACTIONS = (
     "preview",
     "send",
@@ -364,6 +364,8 @@ class RequestHandler(BaseHTTPRequestHandler):
             return self._page(url.query)
         if path.startswith("/static/"):
             name = path[len("/static/"):]
+            if name == LOCALES_ROUTE:
+                return self._respond(200, web_locales_script().encode("utf-8"), JS_TYPE)
             if name not in STATIC_FILES:
                 return self._not_found()
             text = (WEB_DIR / name).read_text(encoding="utf-8")

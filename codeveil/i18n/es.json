@@ -1,10 +1,6 @@
-"use strict";
-
-/* Spanish dictionary. Same keys as en.js (tests/test_i18n.py checks it).
-   `messages` must stay a strict JSON object. */
-registerLocale("es", {
-  name: "Espa\u00f1ol",
-  messages: {
+{
+  "name": "Espa\u00f1ol",
+  "messages": {
     "common.cancel": "Cancelar",
     "common.close": "Cerrar",
     "common.closeWithoutSaving": "Cerrar sin guardar",
@@ -19,17 +15,14 @@ registerLocale("es", {
     "common.remove": "Quitar",
     "common.save": "Guardar",
     "common.understandRisk": "Entiendo el riesgo",
-
     "topbar.menuLabel": "Mostrar u ocultar el menu de chats",
     "topbar.panel": "Panel",
     "topbar.panelLabel": "Mostrar u ocultar el panel de vista previa",
     "topbar.settings": "Ajustes",
     "topbar.settingsTitle": "Proveedores, API keys, modelo por defecto y listas personales",
-
     "sideMenu.label": "Menu lateral",
     "sideMenu.listLabel": "Lista de chats",
     "sideMenu.chats": "Chats",
-
     "chat.new": "Nuevo chat",
     "chat.untitled": "(sin titulo)",
     "chat.unarchive": "Desarchivar",
@@ -39,22 +32,18 @@ registerLocale("es", {
     "chat.titleLabel": "Titulo del chat",
     "chat.status.active": "activo",
     "chat.status.archived": "archivado",
-
     "chatList.empty": "(sin chats)",
     "chatList.noActive": "(sin chats activos)",
     "chatList.edit": "Editar",
     "chatList.archive": "Archivar",
     "chatList.delete": "Borrar",
     "chatList.archivedLine": "archivado {date}",
-
     "archived.summary.one": "Archivados ({count})",
     "archived.summary.other": "Archivados ({count})",
     "archived.note": "Solo lectura. Se borran solos tras un tiempo archivados (Ajustes).",
     "archived.listLabel": "Chats archivados",
-
     "menu.chatActions": "Acciones del chat",
     "menu.chatActionsFor": "Acciones del chat {name}",
-
     "context.back": "\u2190 Chats",
     "context.backLabel": "Volver a la lista de chats",
     "context.newPending": "NEW_ pendientes de renombrar",
@@ -67,20 +56,16 @@ registerLocale("es", {
     "context.fragments": "Fragmentos del chat",
     "context.fragmentTitle": "Ver lo que se mando de este fragmento",
     "context.chooseChat": "(elige un chat)",
-
     "profile.label": "Perfil",
     "profile.draftNote": "El chat se crea al enviar el primer mensaje; el perfil queda fijo desde ahi.",
     "profile.badgeTitle": "Perfil: {name}",
     "profile.fixedTitle": "Perfil fijo del chat: {name}",
     "profile.snippetsRemoved": "Este chat es {profile}: se quitaron los snippets {names}.",
-
     "editDialog.title": "Editar chat",
     "editDialog.name": "Titulo",
     "editDialog.goal": "Objetivo (opcional)",
-
     "deleteDialog.title": "Borrar chat",
     "deleteDialog.text": "Se borrara el chat {name}. Esta accion no se puede deshacer.",
-
     "compose.conversationLabel": "Conversacion",
     "compose.message": "Mensaje",
     "compose.review": "Revisar y enviar",
@@ -90,10 +75,8 @@ registerLocale("es", {
     "compose.placeholderDraft": "Escribe tu pregunta o adjunta archivos... (Ctrl+Enter: Revisar)",
     "compose.placeholderBlocked": "Configura un proveedor en Ajustes para escribir",
     "compose.placeholderChat": "Escribe lo que le diras a la IA (Ctrl+Enter: Revisar)",
-
     "model.label": "Modelo",
     "model.none": "(sin modelos configurados)",
-
     "reasoning.label": "Nivel de razonamiento",
     "reasoning.title": "Nivel de razonamiento de este chat (Defecto usa el nivel del modelo en Ajustes)",
     "reasoning.default": "Defecto",
@@ -101,7 +84,6 @@ registerLocale("es", {
     "reasoning.low": "Bajo",
     "reasoning.medium": "Medio",
     "reasoning.high": "Alto",
-
     "tokens.title": "Consumo de tokens",
     "tokens.inline": "entrada {input} \u00b7 salida {output}",
     "tokens.chatTitle": "Tokens del chat: {tokens}",
@@ -113,7 +95,6 @@ registerLocale("es", {
     "tokens.total": "Total",
     "tokens.partialNote.one": "(parcial: {count} respuesta sin dato)",
     "tokens.partialNote.other": "(parcial: {count} respuestas sin dato)",
-
     "timeline.empty": "Todavia no hay mensajes. Escribe abajo y envialo; para ver antes el texto ofuscado, pulsa el boton del ojo junto a Enviar (o Ctrl+Enter).",
     "timeline.draftEmpty": "Chat nuevo. Escribe abajo: Revisar muestra el texto ofuscado y el chat se crea al enviar el primer mensaje.",
     "timeline.archivedEmpty": "Chat archivado sin mensajes.",
@@ -130,12 +111,10 @@ registerLocale("es", {
     "timeline.editTitle": "Quita esta burbuja y devuelve el mensaje y los snippets al cuadro",
     "timeline.restoreWarnings.one": "{count} aviso de restauracion",
     "timeline.restoreWarnings.other": "{count} avisos de restauracion",
-
     "live.inProgress": "Respuesta en curso",
     "live.reasoning": "Razonando...",
     "live.answering": "respondiendo...",
     "live.cut": "se corto la conexion antes de terminar; abre el chat de nuevo para ver si la respuesta se guardo antes de reintentar",
-
     "snippet.newTitle": "Nuevo snippet",
     "snippet.editTitle": "Editar snippet",
     "snippet.add": "Agregar snippet",
@@ -146,7 +125,6 @@ registerLocale("es", {
     "snippet.onlyExtensions": "Solo se admiten archivos {list}.",
     "snippet.duplicateName": "Ya hay otro snippet con ese nombre: usa otro nombre o quita uno.",
     "snippet.removeLabel": "Quitar el snippet {name}",
-
     "range.from": "Lineas desde",
     "range.to": "Lineas hasta",
     "range.integers": "Las lineas deben ser numeros enteros desde 1.",
@@ -154,7 +132,6 @@ registerLocale("es", {
     "range.lines.one": "{count} linea",
     "range.lines.other": "{count} lineas",
     "range.note": "El archivo tiene {total} lineas. Deja vacio para enviarlo completo; solo viaja el rango elegido. El codigo de abajo es el segmento que se enviara (solo lectura).",
-
     "attach.folder": "Carpeta...",
     "attach.files": "Archivos...",
     "attach.snippet": "Snippet (pegar codigo)",
@@ -194,21 +171,17 @@ registerLocale("es", {
     "attach.tooManySnippets": "Demasiados snippets: el maximo es {max}. Desmarca archivos.",
     "attach.tooMuchText": "Demasiado texto: el maximo es {size}. Desmarca archivos.",
     "attach.fixNames": "Corrige los nombres marcados en rojo.",
-
     "images.notSent": "Las imagenes todavia no viajan al modelo (no se pueden ofuscar): quita las imagenes para enviar.",
     "images.max": "Maximo {max} imagenes.",
     "images.tooLarge": "La imagen supera {size}.",
     "images.removeLabel": "Quitar la imagen {name}",
-
     "send.nothing": "Escribe un mensaje o agrega un snippet.",
     "send.noModels": "No hay modelos configurados: agrega un proveedor, un modelo y su API key en Ajustes.",
     "send.leaks": "{error}. Pulsa Revisar para ver el reporte y decidir si enviar igual.",
     "send.leaksDetected": "fugas detectadas",
     "send.notSent": "no se envio",
-
     "panel.label": "Vista previa y revision",
     "panel.resize": "Cambiar el ancho del panel",
-
     "preview.title": "Vista previa del envio",
     "preview.note": "Texto final que se le mandara a la IA, ya ofuscado. Revisalo antes de enviar.",
     "preview.finalText": "Texto final que va a la IA",
@@ -224,7 +197,6 @@ registerLocale("es", {
     "preview.chars": "{chars} car.",
     "preview.match": "{term} en: {context}",
     "preview.noMatches": "sin coincidencias",
-
     "review.lastSendTitle": "Revision del ultimo envio",
     "review.noSend": "(sin envio todavia)",
     "review.aliases": "Alias creados: {list}",
@@ -234,9 +206,6 @@ registerLocale("es", {
     "review.declaredKept": "Declarados y conservados",
     "review.warnings": "Advertencias",
     "review.kept": "Nombres dejados sin ofuscar",
-
-
-
     "block.versionMessage": "v{n} - mensaje {message}",
     "block.versionsLabel": "Versiones enviadas",
     "block.viewLegend": "Que mostrar",
@@ -248,7 +217,6 @@ registerLocale("es", {
     "block.sentNote": "Texto ofuscado tal como viajo a la IA.",
     "block.changesNote": "Cambios contra la version anterior (+ agregada, - quitada).",
     "block.firstVersionNote": "Primera version guardada (se conservan las ultimas 5).",
-
     "startup.noProvidersTitle": "Configura un proveedor para empezar",
     "startup.noProvidersDetail": "Agrega un proveedor, un modelo y su API key en Ajustes.",
     "startup.noProvidersButton": "Configurar proveedor",
@@ -263,7 +231,6 @@ registerLocale("es", {
     "startup.step2": "Revisar antes de enviar (boton del ojo junto a Enviar, o Ctrl+Enter) muestra el texto ya ofuscado antes de que salga de tu equipo.",
     "startup.step3": "Enviar (el boton redondo con la flecha) manda el mensaje; el chat se crea en ese momento.",
     "startup.ready": "Listo: ya puedes escribir.",
-
     "settings.closeLabel": "Cerrar ajustes",
     "settings.sectionsLabel": "Secciones de ajustes",
     "settings.providers.title": "Proveedores y modelos",
@@ -320,7 +287,6 @@ registerLocale("es", {
     "settings.numberInvalid": "Debe ser un numero de {min} a {max}.",
     "settings.integerRequired": "Debe ser un numero entero de {min} a {max}.",
     "settings.outOfRange": "Fuera de rango (de {min} a {max}).",
-
     "settings.provider.none": "Todavia no hay proveedores: agrega uno para poder enviar.",
     "settings.provider.new": "Proveedor nuevo",
     "settings.provider.cardLabel": "Proveedor {name}",
@@ -352,7 +318,6 @@ registerLocale("es", {
     "settings.provider.keyConfigured": "key configurada",
     "settings.provider.keyEnv": "key en variable de entorno",
     "settings.provider.noKey": "sin key",
-
     "settings.model.title": "Modelos",
     "settings.model.add": "+ Agregar modelo",
     "settings.model.new": "Modelo nuevo",
@@ -384,7 +349,6 @@ registerLocale("es", {
     "settings.model.summaryEffort": "pide razonamiento {effort}",
     "settings.model.idRequired": "Escribe el id del modelo.",
     "settings.model.duplicateId": "Ese id ya esta en este proveedor.",
-
     "settings.key.title": "API key",
     "settings.key.paste": "Pegar nueva API key",
     "settings.key.save": "Guardar key",
@@ -403,12 +367,10 @@ registerLocale("es", {
     "settings.key.envHint": ". Tambien puedes usar la variable de entorno {variable}.",
     "settings.key.placeholderFile": "******** (guardada; pega otra para reemplazarla)",
     "settings.key.placeholderEnv": "******** (en variable de entorno)",
-
     "settings.test.model": "Modelo para probar",
     "settings.test.button": "Probar conexion",
     "settings.test.testing": "Probando...",
     "settings.test.ok": "OK: la conexion funciona con {provider} / {model}",
-
     "labels.provider": "proveedor {name}",
     "labels.global_timeout": "timeout global",
     "labels.days_to_archive": "dias para archivar",
@@ -422,7 +384,6 @@ registerLocale("es", {
     "labels.timeout": "timeout",
     "labels.file_name": "nombre de archivo",
     "labels.label": "etiqueta",
-
     "server.leakName": "fuga: nombre original en la salida",
     "server.leakNameAlias": "fuga: nombre original en la salida (alias: {alias})",
     "server.leakTerm": "fuga: termino sensible en la salida",
@@ -441,12 +402,10 @@ registerLocale("es", {
     "server.unchangedLines.other": "{count} lineas sin cambios",
     "server.mentionedIn": "mencionado en la respuesta {number}",
     "server.mentionedInMany": "mencionado en las respuestas {list} y {last}",
-
     "error.http": "error {status}",
     "error.unknown": "error desconocido",
     "error.provider": "Error del proveedor (HTTP {status}):",
     "error.providerNoStatus": "Error del proveedor:",
-
     "errors.host_not_allowed": "Host no permitido.",
     "errors.invalid_token": "Token de sesion invalido: recarga la pagina.",
     "errors.route_not_found": "Ruta no encontrada.",
@@ -541,4 +500,4 @@ registerLocale("es", {
     "errors.provider_stream_cut": "La respuesta del proveedor se corto antes de terminar.",
     "errors.provider_error": "Error del proveedor."
   }
-});
+}
