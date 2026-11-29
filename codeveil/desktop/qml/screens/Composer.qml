@@ -32,6 +32,23 @@ Item {
         function onSelectionReady() { attachmentsDialog.open() }
     }
 
+    // A chat or a draft was opened: type right away.
+    Connections {
+        target: events
+        function onChatOpened() { Qt.callLater(() => { if (field.enabled) field.forceActiveFocus() }) }
+    }
+
+    // Ctrl+V with an image in the clipboard works from anywhere in the composer
+    // (the field handles its own focus first; keys bubble up to this item).
+    Keys.onPressed: (event) => {
+        if (event.matches(StandardKey.Paste) && composer.pasteImage()) event.accepted = true
+    }
+
+    function announce(message) {
+        if (message !== "" && typeof Accessible.announce === "function")
+            Accessible.announce(message, Accessible.Polite)
+    }
+
     ColumnLayout {
         id: column
         x: (parent.width - width) / 2
@@ -273,6 +290,8 @@ Item {
             font.pixelSize: Theme.fontSmall
             color: Theme.subtle
             Accessible.role: Accessible.StaticText
+            Accessible.name: text
+            onTextChanged: (value) => root.announce(value)
         }
 
         // Send and attach errors (provider errors verbatim after their label).
@@ -285,6 +304,8 @@ Item {
             font.pixelSize: Theme.fontSmall
             color: Theme.error
             Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+            onTextChanged: (value) => root.announce(value)
         }
 
         // Usage warning, always visible under the box.
