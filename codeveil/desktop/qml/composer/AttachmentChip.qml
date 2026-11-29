@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import "../theme"
 import "../components"
-import "msg.js" as Msg
 
 // One chip of the composer: a snippet, an attached file (with its line
 // range) or an image. A click opens the snippet dialog; x removes it.

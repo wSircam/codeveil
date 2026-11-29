@@ -3,7 +3,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../../theme"
 import "../../components"
-import "../../composer/msg.js" as Msg
 
 // Create or edit a snippet: file name, type, code and, for a snippet attached
 // from a file, the line range (only the chosen segment travels).

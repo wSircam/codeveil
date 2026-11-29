@@ -3,7 +3,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../theme"
 import "../components"
-import "msg.js" as Msg
 
 // Token usage of the open chat: compact "input / output" figure and a
 // popover with the conversation total. Dimmed and disabled without data.

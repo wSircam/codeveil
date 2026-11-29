@@ -3,7 +3,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../../theme"
 import "../../components"
-import "../../composer/msg.js" as Msg
 
 // Files found after "Files..." or "Folder...": choose which become snippets
 // and the name each one travels with (base name only, never the path).

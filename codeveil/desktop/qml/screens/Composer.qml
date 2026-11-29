@@ -5,7 +5,6 @@ import QtQuick.Dialogs
 import "../theme"
 import "../components"
 import "../composer"
-import "../composer/msg.js" as Msg
 import "dialogs"
 
 // Draft profile row, the rounded message box (chips, field, toolbar) and the
