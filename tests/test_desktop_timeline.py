@@ -193,6 +193,29 @@ class TestTimelineBridge(BridgeCase):
         self.assertEqual(row["status"], "failed")
         self.assertEqual(row["error"]["verbatim"], "rate limited")
 
+    def test_dismissing_a_failed_send_removes_its_bubble(self):
+        self.events.sendStartedWithText.emit("", "hello", [])
+        self.events.sendFinished.emit("", {"ok": False, "error": {"code": "x", "message": "m"}})
+        self.assertEqual(self.bridge.model.rows[0]["status"], "failed")
+        self.events.failedSendDismissed.emit("other")
+        self.assertEqual(self.kinds(), ["pending"])
+        self.events.failedSendDismissed.emit("")
+        self.assertEqual(self.kinds(), [])
+
+    def test_a_running_send_is_not_removed_by_a_dismissal(self):
+        self.events.sendStartedWithText.emit("", "hello", [])
+        self.events.failedSendDismissed.emit("")
+        self.assertEqual(self.kinds(), ["pending"])
+
+    def test_retry_turns_the_failed_bubble_into_a_sending_one(self):
+        self.events.sendStartedWithText.emit("", "hello", ["A.kt"])
+        self.events.sendFinished.emit("", {"ok": False, "error": {"code": "x", "message": "m"}})
+        self.events.sendStarted.emit("")
+        self.events.sendStartedWithText.emit("", "hello", ["A.kt"])
+        self.assertEqual(self.kinds(), ["pending"])
+        row = self.bridge.model.rows[0]
+        self.assertEqual((row["status"], row["error"]), ("sending", {}))
+
     def test_draft_send_switches_to_the_saved_chat(self):
         self.events.sendStartedWithText.emit("", "hello", [])
         chat_id = self.sent_chat()

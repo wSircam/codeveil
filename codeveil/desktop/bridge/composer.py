@@ -31,6 +31,7 @@ from ...i18n import load_language
 from ...i18n.catalog import PLACEHOLDER_RE, interpolate
 from ...ui_logic import attachments as att
 from ...ui_logic import compose
+from ...ui_logic import failed_send
 from ...ui_logic import startup as startup_rules
 from ...ui_logic import tokens as token_rules
 from ...ui_logic.messages import Msg, msg
@@ -164,6 +165,8 @@ class ComposerBridge(QObject):
         self._reviewing = False
         self._reviewed = None
         self._last_send = None
+        # chat key -> what Retry / Edit need from the last failed send.
+        self._failed = {}
         self._rows = []
         self._selection_meta = None
         self._evaluation = None
@@ -885,7 +888,9 @@ class ComposerBridge(QObject):
             return
         self._start_send(snapshot, bool(risk_accepted))
 
-    def _start_send(self, snapshot: dict, force: bool) -> None:
+    def _start_send(self, snapshot: dict, force: bool, taken_back=None) -> None:
+        """`taken_back`: for a Retry, the snippets that were already taken
+        out of the box (the box is not cleared again)."""
         key = snapshot["key"]
         if key in self._sending or self._service is None:
             return
@@ -897,10 +902,17 @@ class ComposerBridge(QObject):
         service = self._service
         live = compose.is_live_model(self._config, {"provider": snapshot["provider"],
                                                     "model": snapshot["model"]})
+        snapshot["force"] = force
+        self._failed.pop(key, None)
         self._sending.add(key)
         self._reviewed = None
         self._error = None
-        self._clear_box(snapshot)
+        if taken_back is None:
+            self._clear_box(snapshot)
+        else:
+            snapshot["cleared"] = True
+            snapshot["snippets_backup"] = taken_back
+            self._last_send = snapshot
         events = self.ctx.events
         events.sendStarted.emit(chat_id)
         events.sendStartedWithText.emit(
@@ -948,6 +960,51 @@ class ComposerBridge(QObject):
 
         self.ctx.tasks.run(work, done, failed, on_event if live else None)
 
+    @Slot()
+    def retryFailed(self) -> None:
+        """Retry of a failed send bubble: the same message, snippets and
+        model go out again (live streaming included). What the failed send
+        put back in the box is taken out first, so nothing is sent twice."""
+        key = self._chat_key
+        record = self._failed.get(key)
+        if record is None or key in self._sending or self._service is None:
+            return
+        if self._archived():
+            self._set_error_msg(msg("chat.archivedUnarchiveFirst"))
+            return
+        if self._blocked():
+            return
+        if not self._has_models():
+            self._set_error_msg(msg("send.noModels"))
+            return
+        del self._failed[key]
+        snapshot = failed_send.resend_snapshot(record)
+        taken = []
+        if record["snapshot"].get("cleared"):
+            text = failed_send.strip_sent_text(self._text, snapshot["message"])
+            if text != self._text:
+                self._replace_text(text)
+            taken = [f for f in self._fragments if any(f is b for b in record["backup"])]
+            self._fragments = failed_send.without_items(self._fragments, taken)
+            self._refresh_chips()
+        self._start_send(snapshot, record["force"], taken_back=taken)
+
+    @Slot()
+    def editFailed(self) -> None:
+        """Edit of a failed send bubble: the bubble goes away and the message
+        and the snippets are in the box again (kept if already there)."""
+        record = self._failed.pop(self._chat_key, None)
+        if record is not None:
+            message = record["snapshot"]["message"]
+            if not failed_send.has_sent_text(self._text, message):
+                self._replace_text(compose.restored_text(self._text, message))
+            back = failed_send.missing_items(self._fragments, record["backup"])
+            if back:
+                self._fragments = back + self._fragments
+                self._fit_fragments()
+                self._refresh_chips()
+        self.ctx.events.failedSendDismissed.emit(self._chat_id())
+
     def _clear_box(self, snapshot: dict) -> None:
         """When sending, the message is already in the timeline: the box
         and the snippets are free. A backup is kept to restore them. A
@@ -977,6 +1034,12 @@ class ComposerBridge(QObject):
         self._refresh_chips()
 
     def _send_failed(self, snapshot: dict, error) -> None:
+        # Retry / Edit work from this record; the box got the content back.
+        self._failed[snapshot["key"]] = {
+            "snapshot": snapshot,
+            "force": bool(snapshot.get("force")),
+            "backup": list(snapshot.get("snippets_backup") or []),
+        }
         self._restore(snapshot)
         self._set_error(error)
 

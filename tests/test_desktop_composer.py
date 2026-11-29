@@ -370,6 +370,81 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertIn("internal detail", bridge.error["verbatim"])
         self.assertTrue(bridge.canSend)
 
+    def fail_one_send(self, with_snippet=True):
+        """A failed send in an open chat; returns the bridge and the chat."""
+        self.fake.mode = "500"
+        bridge = self.make_bridge()
+        chat = self.open_chat()
+        if with_snippet:
+            bridge.saveSnippet(-1, "PetRepository", ".kt", CODE, "", "")
+        bridge.text = MESSAGE
+        bridge.send()
+        self.wait_finished()
+        self.assertEqual(bridge.text, MESSAGE)
+        return bridge, chat
+
+    def test_retry_sends_the_same_message_and_snippets_without_duplicating_the_box(self):
+        bridge, chat = self.fail_one_send()
+        self.fake.mode = "ok"
+        replaced = []
+        bridge.textReplaced.connect(replaced.append)
+        bridge.retryFailed()
+        # The restored copy left the box; the send started again.
+        self.assertEqual(bridge.text, "")
+        self.assertEqual(bridge.attachments.items(), [])
+        self.assertEqual(len(self.recorder.named("sendStarted")), 2)
+        started = self.recorder.named("sendStartedWithText")[-1]
+        self.assertEqual((started[0], started[1], list(started[2])),
+                         (chat["id"], MESSAGE, ["PetRepository.kt"]))
+        self.wait_finished(2)
+        self.assertTrue(self.recorder.named("sendFinished")[-1][1]["ok"])
+        # The provider got the same request twice (same message, snippet, model).
+        self.assertEqual(len(self.fake.received), 2)
+        self.assertEqual(self.fake.received[0]["raw"], self.fake.received[1]["raw"])
+        # A second Retry has nothing to resend.
+        bridge.retryFailed()
+        self.assertEqual(len(self.recorder.named("sendStarted")), 2)
+
+    def test_retry_keeps_what_was_written_after_the_failure(self):
+        bridge, _chat = self.fail_one_send(with_snippet=False)
+        bridge.text = MESSAGE + "\n\nsomething new"
+        self.fake.mode = "ok"
+        bridge.retryFailed()
+        self.assertEqual(bridge.text, "something new")
+        self.wait_finished(2)
+
+    def test_retry_failing_again_leaves_a_new_failed_record(self):
+        bridge, _chat = self.fail_one_send()
+        bridge.retryFailed()
+        self.wait_finished(2)
+        self.assertEqual(bridge.text, MESSAGE)
+        self.assertEqual(len(bridge.attachments.items()), 1)
+        self.fake.mode = "ok"
+        bridge.retryFailed()
+        self.wait_finished(3)
+        self.assertTrue(self.recorder.named("sendFinished")[-1][1]["ok"])
+
+    def test_edit_dismisses_the_bubble_and_keeps_one_copy_in_the_box(self):
+        bridge, chat = self.fail_one_send()
+        dismissed = []
+        self.events.failedSendDismissed.connect(dismissed.append)
+        bridge.editFailed()
+        self.assertEqual(dismissed, [chat["id"]])
+        self.assertEqual(bridge.text, MESSAGE)
+        self.assertEqual(len(bridge.attachments.items()), 1)
+        # Nothing left to retry.
+        bridge.retryFailed()
+        self.assertEqual(len(self.recorder.named("sendStarted")), 1)
+
+    def test_edit_puts_the_message_and_snippets_back_when_the_box_was_emptied(self):
+        bridge, _chat = self.fail_one_send()
+        bridge.text = ""
+        bridge.removeAttachment(0)
+        self.assertEqual(bridge.attachments.items(), [])
+        bridge.editFailed()
+        self.assertEqual(bridge.text, MESSAGE)
+        self.assertEqual([c["name"] for c in bridge.attachments.items()], ["PetRepository.kt"])
+
     def test_one_send_at_a_time_per_chat(self):
         self.fake.delay = 0.4
         bridge = self.make_bridge()

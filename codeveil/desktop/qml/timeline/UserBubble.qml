@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import "../theme"
 import "../components"
@@ -13,6 +14,10 @@ Item {
     // "" for a saved message; "sending" | "answering" | "failed" while sending.
     property string status: ""
     property var error: ({})
+
+    // Buttons of a failed send.
+    signal retryClicked()
+    signal editClicked()
 
     implicitHeight: col.implicitHeight
 
@@ -148,6 +153,26 @@ Item {
             visible: root.status === "failed"
             prefixKey: "timeline.notSent"
             error: root.error
+        }
+
+        Row {
+            Layout.alignment: Qt.AlignRight
+            visible: root.status === "failed"
+            spacing: 8
+
+            AccentButton {
+                outlined: true
+                text: I18n.tr("timeline.retry")
+                onClicked: root.retryClicked()
+            }
+            AccentButton {
+                outlined: true
+                text: I18n.tr("timeline.edit")
+                onClicked: root.editClicked()
+                ToolTip.visible: hovered
+                ToolTip.text: I18n.tr("timeline.editTitle")
+                ToolTip.delay: 500
+            }
         }
     }
 }
