@@ -14,12 +14,23 @@ Item {
     // "" for a saved message; "sending" | "answering" | "failed" while sending.
     property string status: ""
     property var error: ({})
+    // false when Retry cannot help (send rejected for leaks): only Edit.
+    readonly property bool retryable: !root.error || root.error.retryable !== false
 
     // Buttons of a failed send.
     signal retryClicked()
     signal editClicked()
 
     implicitHeight: col.implicitHeight
+
+    // A failed send moves the keyboard focus to its first visible button.
+    function focusFirstButton() {
+        if (root.status !== "failed")
+            return
+        const button = root.retryable ? retryButton : editButton
+        button.forceActiveFocus(Qt.TabFocusReason)
+    }
+    onStatusChanged: if (status === "failed") Qt.callLater(root.focusFirstButton)
 
     // Natural width of the chips on one line (bubble sizing).
     readonly property real chipsWidth: {
@@ -161,11 +172,17 @@ Item {
             spacing: 8
 
             AccentButton {
+                id: retryButton
+                objectName: "retryButton"
+                // A send rejected for leaks would be rejected again: only Edit.
+                visible: root.retryable
                 outlined: true
                 text: I18n.tr("timeline.retry")
                 onClicked: root.retryClicked()
             }
             AccentButton {
+                id: editButton
+                objectName: "editButton"
                 outlined: true
                 text: I18n.tr("timeline.edit")
                 onClicked: root.editClicked()

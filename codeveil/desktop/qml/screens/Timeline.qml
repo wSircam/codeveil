@@ -30,13 +30,23 @@ Item {
                 y: 8
                 width: root.contentW
                 spacing: 12
-                Text {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    text: I18n.tr("chat.archivedUnarchiveFirst")
-                    wrapMode: Text.Wrap
-                    font.family: Theme.sans
-                    font.pixelSize: Theme.fontBody
-                    color: Theme.subtle
+                    spacing: 4
+                    Text {
+                        Layout.fillWidth: true
+                        text: I18n.tr("chat.archivedUnarchiveFirst")
+                        wrapMode: Text.Wrap
+                        font.family: Theme.sans
+                        font.pixelSize: Theme.fontBody
+                        color: Theme.subtle
+                    }
+                    // Unarchive failed: shown here, the chat still has its turns.
+                    ErrorLabel {
+                        objectName: "unarchiveError"
+                        Layout.fillWidth: true
+                        error: timeline.unarchiveError
+                    }
                 }
                 AccentButton {
                     outlined: true

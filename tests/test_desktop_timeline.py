@@ -47,9 +47,19 @@ class TestPureHelpers(unittest.TestCase):
         self.assertEqual(view["key"], "error.provider")
         self.assertEqual(view["params"], {"status": 429})
         self.assertEqual(view["verbatim"], "quota <b>exceeded</b>")
+        self.assertTrue(view["retryable"])
         other = error_view({"code": "chat_archived", "message": "archived", "params": {}})
-        self.assertEqual((other["key"], other["fallback"], other["verbatim"]),
-                         ("errors.chat_archived", "archived", ""))
+        self.assertEqual(other, {"key": "errors.chat_archived", "params": {},
+                                 "retryable": True})
+        unknown = error_view({"code": "nope", "message": "service text"}, retryable=False)
+        self.assertEqual((unknown["key"], unknown["verbatim"], unknown["retryable"]),
+                         ("", "service text", False))
+        self.assertEqual(error_view(None)["key"], "error.unknown")
+
+    def test_auto_title_is_followed_for_about_90_seconds(self):
+        self.assertEqual(timeline_module.TITLE_ATTEMPTS, 60)
+        self.assertGreaterEqual(
+            timeline_module.TITLE_ATTEMPTS * timeline_module.TITLE_INTERVAL_MS, 90000)
 
     def test_response_parts_split_code_and_never_pass_raw_html(self):
         turn = {"segments": [
@@ -233,6 +243,39 @@ class TestTimelineBridge(BridgeCase):
         self.bridge.unarchive()
         self.assertTrue(spin_until(lambda: not self.bridge.archived and changed))
 
+    def test_failed_unarchive_shows_its_error_and_keeps_the_turns(self):
+        from codeveil.errors import AppError, ErrorCode
+
+        chat_id = self.sent_chat()
+        self.call(self.service.archive, chat_id)
+        self.open(chat_id)
+        self.assertEqual(self.bridge.unarchiveError, {})
+
+        def refuse(_chat_id):
+            raise AppError(ErrorCode.CHAT_NOT_FOUND, "the chat does not exist")
+
+        self.service.unarchive = refuse
+        self.bridge.unarchive()
+        self.assertTrue(spin_until(lambda: self.bridge.unarchiveError != {}))
+        self.assertEqual(self.bridge.unarchiveError["key"], "errors.chat_not_found")
+        self.assertEqual(self.bridge.loadError, {})
+        self.assertTrue(self.bridge.archived)
+        self.assertEqual(self.kinds(), ["message", "response"])
+        # Opening another chat clears it.
+        self.events.chatOpened.emit("")
+        self.assertEqual(self.bridge.unarchiveError, {})
+
+    def test_send_rejected_for_leaks_is_not_retryable(self):
+        self.events.sendStartedWithText.emit("", "hello", [])
+        self.events.sendFinished.emit("", {"ok": False, "retryable": False, "error": {
+            "code": "leaks_detected", "message": "leaks detected"}})
+        error = self.bridge.model.rows[0]["error"]
+        self.assertFalse(error["retryable"])
+        self.assertEqual(error["key"], "errors.leaks_detected")
+        self.events.sendStartedWithText.emit("", "hello", [])
+        self.events.sendFinished.emit("", {"ok": False, "error": {"code": "x", "message": "m"}})
+        self.assertTrue(self.bridge.model.rows[0]["error"]["retryable"])
+
     def test_expanded_state_is_kept_per_chat_and_turn(self):
         self.bridge.setExpanded("reasoning/2", True)
         self.assertTrue(self.bridge.isExpanded("reasoning/2"))
@@ -300,6 +343,69 @@ class TestTimelineQml(BridgeCase):
             qInstallMessageHandler(previous)
         messages = [m for m in messages if not m.startswith("QFontDatabase")]
         self.assertEqual(messages, [])
+
+    def test_failed_bubble_buttons_and_unarchive_error(self):
+        from codeveil.desktop.app import DesktopShell
+        from codeveil.errors import AppError, ErrorCode
+
+        chat_id = self.sent_chat()
+        shell = DesktopShell("es", service=self.service)
+        self.addCleanup(shell.close)
+        self.assertTrue(shell.load(), shell.warnings)
+        window = shell.window
+        window.show()
+        window.requestActivate()
+        shell.events.chatOpened.emit(chat_id)
+        bridge = shell.bridges["timeline"]
+        self.assertTrue(spin_until(lambda: bridge.model.count == 2))
+
+        def item(name, parent=None):
+            # Delegates are visual children only: walk childItems().
+            parent = parent or window.contentItem()
+            for child in parent.childItems():
+                if child.objectName() == name:
+                    return child
+                found = item(name, child)
+                if found is not None:
+                    return found
+            return None
+
+        def focused():
+            focus = window.activeFocusItem()
+            return focus.objectName() if focus is not None else ""
+
+        # Rejected for leaks: no Retry, the focus goes to Edit.
+        shell.events.sendStartedWithText.emit(chat_id, "more", [])
+        shell.events.sendFinished.emit(chat_id, {"ok": False, "retryable": False, "error": {
+            "code": "leaks_detected", "message": "leaks detected"}})
+        self.assertTrue(spin_until(lambda: focused() == "editButton"))
+        retry = [child for child in window.activeFocusItem().parentItem().childItems()
+                 if child.objectName() == "retryButton"]
+        self.assertFalse(retry[0].property("visible"))
+        # Any other failure: Retry is shown and focused first.
+        shell.events.sendStartedWithText.emit(chat_id, "more", [])
+        shell.events.sendFinished.emit(chat_id, {"ok": False, "error": {
+            "code": "provider_error", "message": "rate limited", "status": 429}})
+        self.assertTrue(spin_until(lambda: focused() == "retryButton"))
+        self.assertTrue(window.activeFocusItem().property("visible"))
+
+        # A failed unarchive is shown next to the archived notice (translated).
+        self.call(self.service.archive, chat_id)
+        shell.events.chatOpened.emit("")
+        shell.events.chatOpened.emit(chat_id)
+        self.assertTrue(spin_until(lambda: bridge.archived and bridge.model.count == 2))
+
+        def refuse(_chat_id):
+            raise AppError(ErrorCode.CHAT_NOT_FOUND, "the chat does not exist")
+
+        self.service.unarchive = refuse
+        bridge.unarchive()
+        label = item("unarchiveError")
+        self.assertIsNotNone(label)
+        self.assertTrue(spin_until(lambda: label.property("text") != ""))
+        self.assertEqual(label.property("text"), shell.translator.catalog.t("errors.chat_not_found"))
+        self.assertTrue(label.property("visible"))
+        self.assertEqual(shell.warnings, [])
 
 
 if __name__ == "__main__":
