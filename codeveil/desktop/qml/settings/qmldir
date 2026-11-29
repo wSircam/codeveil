@@ -1,0 +1,2 @@
+singleton SettingsText 1.0 SettingsText.qml
+singleton SettingsUi 1.0 SettingsUi.qml
