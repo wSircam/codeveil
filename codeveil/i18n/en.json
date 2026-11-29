@@ -389,6 +389,7 @@
     "labels.timeout": "timeout",
     "labels.file_name": "file name",
     "labels.label": "label",
+    "labels.join": "{first}, {rest}",
     "server.leakName": "leak: original name in the output",
     "server.leakNameAlias": "leak: original name in the output (alias: {alias})",
     "server.leakTerm": "leak: sensitive term in the output",

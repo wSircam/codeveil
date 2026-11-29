@@ -7,8 +7,8 @@ live response while a send runs, follows the automatic title after the first
 send and unarchives an archived chat.
 
 QML reads: ``model``, ``chatId``, ``loading``, ``draft``, ``archived``,
-``emptyKey``, ``loadError``, ``titleText`` / ``titleKey`` / ``titleTyping``
-(the title with the typewriter effect, for the top bar) and ``animations``.
+``emptyKey``, ``loadError``, ``unarchiveError``, ``titleText`` / ``titleKey`` /
+``titleTyping`` (the title with the typewriter effect, for the top bar) and ``animations``.
 Slots: ``unarchive()``, ``copyText(text)``, ``safeHref(url)``,
 ``isExpanded(key)`` / ``setExpanded(key, open)``.
 """
@@ -22,11 +22,12 @@ from PySide6.QtGui import QGuiApplication
 
 from ...rendering.markdown import blocks_from_segments, parse_markdown, safe_href, to_rich_text
 from ...ui_logic import compose, menu
+from ...ui_logic.errors import error_display
 from ...ui_logic.server_texts import match_server_text
 from ..models.timeline import TimelineModel
 
 TITLE_INTERVAL_MS = 1500
-TITLE_ATTEMPTS = 20  # about 30 s
+TITLE_ATTEMPTS = 60  # about 90 s
 TYPING_STEP_MS = 35
 
 # ---------------------------------------------------------------------------
@@ -41,23 +42,14 @@ def server_text(text) -> dict:
     return {"key": found[0], "params": found[1]}
 
 
-def error_view(error) -> dict:
-    """What QML needs to show an error: a dictionary key with params, the
-    service's English message as fallback and, for provider errors, the
-    provider message verbatim (never translated)."""
-    error = error if isinstance(error, dict) else {}
-    code = str(error.get("code") or "")
-    message = str(error.get("message") or "")
-    params = dict(error.get("params") or {})
-    if code == "provider_error":
-        status = error.get("status", params.get("status"))
-        if status is None:
-            return {"key": "error.providerNoStatus", "params": {}, "fallback": "",
-                    "verbatim": message}
-        return {"key": "error.provider", "params": {"status": status}, "fallback": "",
-                "verbatim": message}
-    return {"key": "errors." + code if code else "error.unknown", "params": params,
-            "fallback": message, "verbatim": ""}
+def error_view(error, retryable: bool = True) -> dict:
+    """What QML needs to show an error: the display message of
+    ``ui_logic.errors.error_display`` ({"key", "params", "verbatim"?},
+    translated by Msg.tr; provider messages stay verbatim) plus
+    "retryable" (False hides Retry on a failed send bubble)."""
+    view = dict(error_display(error) or {"key": "error.unknown", "params": {}})
+    view["retryable"] = bool(retryable)
+    return view
 
 
 def response_parts(turn) -> list:
@@ -167,6 +159,7 @@ class TimelineBridge(QObject):
         self._chat = None
         self._loading = False
         self._load_error = {}
+        self._unarchive_error = {}
         self._load_seq = 0
         self._turn_rows: list = []
         self._sending = False
@@ -227,6 +220,12 @@ class TimelineBridge(QObject):
     def loadError(self):
         return self._load_error
 
+    @Property("QVariant", notify=stateChanged)
+    def unarchiveError(self):
+        """Error of the last Unarchive ({} when none): shown next to the
+        archived notice."""
+        return self._unarchive_error
+
     @Property(str, notify=titleChanged)
     def titleText(self) -> str:
         return self._title_text
@@ -255,6 +254,7 @@ class TimelineBridge(QObject):
         self._chat = None
         self._turn_rows = []
         self._load_error = {}
+        self._unarchive_error = {}
         self._sending = False
         self._model.clear()
         self.chatIdChanged.emit()
@@ -292,12 +292,21 @@ class TimelineBridge(QObject):
         if not chat_id or service is None:
             return
 
+        if self._unarchive_error:
+            self._unarchive_error = {}
+            self.stateChanged.emit()
+
         def done(_result):
             self.ctx.events.chatsChanged.emit()
             self.ctx.events.chatChanged.emit(chat_id)
 
-        self.ctx.tasks.run(lambda: service.unarchive(chat_id), done,
-                           lambda error: self._load_failed(self._load_seq, error))
+        def failed(error):
+            if chat_id != self._chat_id:
+                return
+            self._unarchive_error = error_view(error)
+            self.stateChanged.emit()
+
+        self.ctx.tasks.run(lambda: service.unarchive(chat_id), done, failed)
 
     @Slot(str)
     def copyText(self, text: str) -> None:
@@ -419,7 +428,8 @@ class TimelineBridge(QObject):
         if self._model.index_of("pending") < 0:
             self._show_pending("", [])
             self._sending = False
-        self._model.update("pending", status="failed", error=error_view(error))
+        retryable = result.get("retryable", True) is not False
+        self._model.update("pending", status="failed", error=error_view(error, retryable))
 
     # -- title -----------------------------------------------------------------------
     def _apply_title(self, chat) -> None:

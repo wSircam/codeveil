@@ -26,7 +26,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from ... import VERSION
 from ...i18n import available_languages, load_language
-from ...i18n.catalog import PLACEHOLDER_RE
+from ...ui_logic.errors import display_text, error_display, error_text
 from ...ui_logic.messages import Msg
 from ...ui_logic.settings import (
     LOOSE_FIELDS,
@@ -69,34 +69,9 @@ def license_name() -> str:
 
 
 def msg_text(catalog, message) -> str:
-    """Translates a Msg dict ({"key", "params"}); a param that is itself a
-    Msg dict is translated first."""
-    params = {}
-    for name, value in (message.get("params") or {}).items():
-        if isinstance(value, dict) and "key" in value:
-            value = msg_text(catalog, value)
-        params[name] = value
-    return catalog.t(message["key"], params)
-
-
-def error_text(catalog, error) -> str:
-    """Text of a service error object. An error from the AI provider keeps
-    its message VERBATIM after a translated label; any other code uses
-    errors.<code> from the dictionary, or the service message."""
-    code = error.get("code")
-    message = str(error.get("message") or "")
-    params = dict(error.get("params") or {})
-    if code == "provider_error":
-        status = error.get("status", params.get("status"))
-        label = catalog.t("error.providerNoStatus") if status is None else \
-            catalog.t("error.provider", {"status": status})
-        return label + " " + message
-    key = "errors.%s" % code if code else ""
-    if key:
-        text = catalog.t(key, params)
-        if text != key and not PLACEHOLDER_RE.search(text):
-            return text
-    return message or catalog.t("error.unknown")
+    """Translates a Msg dict ({"key", "params", "verbatim"?}); a param that
+    is itself a Msg dict is translated first."""
+    return display_text(catalog, message)
 
 
 def text_of(catalog, value) -> str:
@@ -104,7 +79,7 @@ def text_of(catalog, value) -> str:
     if value is None:
         return ""
     if isinstance(value, dict):
-        if "key" in value:
+        if "key" in value or "verbatim" in value:
             return msg_text(catalog, value)
         if "code" in value or "message" in value:
             return error_text(catalog, value)
@@ -287,6 +262,16 @@ class SettingsBridge(QObject):
     def text(self, value) -> str:
         """Translated text of a plain string, a Msg dict or an error object."""
         return text_of(self._catalog(), _plain(value))
+
+    @Slot("QVariant", result="QVariant")
+    def errorDisplay(self, error):
+        """Display message ({"key", "params", "verbatim"?}) of a service
+        error object, for Msg.tr in QML (ErrorText); a display message or a
+        plain string is returned as is, nothing gives null."""
+        error = _plain(error)
+        if isinstance(error, dict) and ("key" in error or "verbatim" in error):
+            return error
+        return error_display(error)
 
     @Slot(str, str, result="QVariantMap")
     def daysNoteParams(self, archive: str, delete: str) -> dict:

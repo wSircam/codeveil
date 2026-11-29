@@ -112,6 +112,15 @@ class TestTexts(unittest.TestCase):
                  "params": {"field": "global timeout", "min": 1, "max": 3600}}
         self.assertEqual(error_text(self.en, error), "global timeout: out of range (1 to 3600).")
         self.assertNotEqual(error_text(self.es, error), error_text(self.en, error))
+        # The field label is translated too (labels.*).
+        self.assertEqual(error_text(self.es, error), self.es.t("errors.setting_out_of_range", {
+            "field": self.es.t("labels.global_timeout"), "min": 1, "max": 3600}))
+
+    def test_display_messages_with_verbatim_text(self):
+        self.assertEqual(text_of(self.es, {"key": "", "params": {}, "verbatim": "raw"}), "raw")
+        self.assertEqual(text_of(self.en, {"key": "error.provider", "params": {"status": 500},
+                                           "verbatim": "body"}),
+                         "Provider error (HTTP 500): body")
 
     def test_unknown_code_or_missing_param_falls_back_to_the_service_message(self):
         self.assertEqual(error_text(self.en, {"code": "no_such_code", "message": "plain"}), "plain")
@@ -610,6 +619,16 @@ class TestBridgeConnection(BridgeCase, FakeProviderService):
         spanish = self.bridge.text(result["message"])
         self.assertNotEqual(spanish, text)
         self.assertTrue(spanish.endswith('{"error": {"message": "invalid key ' + KEY + '"}}'))
+
+    def test_error_display_slot_for_error_text(self):
+        shown = self.bridge.errorDisplay({"code": "setting_empty", "message": "x",
+                                          "params": {"field": "sensitive terms"}})
+        self.assertEqual(shown, {"key": "errors.setting_empty", "params": {
+            "field": {"key": "labels.sensitive_terms", "params": {}}}})
+        already = {"key": "send.notSent", "params": {}}
+        self.assertEqual(self.bridge.errorDisplay(already), already)
+        self.assertEqual(self.bridge.errorDisplay({"code": "provider_error", "message": "raw",
+                                                   "status": 429})["verbatim"], "raw")
 
     def test_unsaved_provider_gives_a_translated_error(self):
         result = self.run_op("t", self.bridge.testConnection, "nothing", "m")

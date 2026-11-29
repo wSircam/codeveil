@@ -369,6 +369,7 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertEqual(bridge.error["params"], {"status": 500})
         self.assertIn("internal detail", bridge.error["verbatim"])
         self.assertTrue(bridge.canSend)
+        self.assertIs(result["retryable"], True)
 
     def fail_one_send(self, with_snippet=True):
         """A failed send in an open chat; returns the bridge and the chat."""
@@ -496,6 +497,11 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertEqual(bridge.attachments.count, 1)
         self.assertEqual(bridge.error, {"key": "send.leaks", "params": {
             "error": {"key": "errors.leaks_detected", "params": {}}}})
+        # Retry would be rejected again: the bubble offers only Edit.
+        self.assertIs(result["retryable"], False)
+        bridge.retryFailed()
+        self.assertEqual(len(self.recorder.named("sendStarted")), 1)
+        self.assertEqual(bridge.text, leaky)
         # Accepting the risk after a review forces it.
         bridge.review()
         self.assertTrue(spin_until(lambda: self.recorder.named("previewReady")))

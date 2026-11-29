@@ -389,6 +389,7 @@
     "labels.timeout": "timeout",
     "labels.file_name": "nombre de archivo",
     "labels.label": "etiqueta",
+    "labels.join": "{first}, {rest}",
     "server.leakName": "fuga: nombre original en la salida",
     "server.leakNameAlias": "fuga: nombre original en la salida (alias: {alias})",
     "server.leakTerm": "fuga: termino sensible en la salida",

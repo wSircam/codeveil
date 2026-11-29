@@ -27,60 +27,18 @@ from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from ...errors import ErrorCode
-from ...i18n import load_language
-from ...i18n.catalog import PLACEHOLDER_RE, interpolate
 from ...ui_logic import attachments as att
 from ...ui_logic import compose
 from ...ui_logic import failed_send
+from ...ui_logic.errors import error_display, is_retryable
 from ...ui_logic import startup as startup_rules
 from ...ui_logic import tokens as token_rules
 from ...ui_logic.messages import Msg, msg
 from ..models.attachments import AttachmentsModel, SelectionModel
 
-_ENGLISH = None
-
-
-def _english():
-    """The English catalog: it decides whether an error code has a
-    message whose placeholders the params fill (every language has the
-    same keys and placeholders, test_i18n.py)."""
-    global _ENGLISH
-    if _ENGLISH is None:
-        _ENGLISH = load_language("en")
-    return _ENGLISH
-
-
 def msg_dict(message) -> Optional[dict]:
     """A Msg (or None) as a plain dict for QML."""
     return message.as_dict() if isinstance(message, Msg) else message
-
-
-def error_display(error) -> Optional[dict]:
-    """Display dict of an error object ({code, message, params?, status?}).
-
-    A provider error keeps its message VERBATIM after a translated label.
-    Any other code uses errors.<code> when its placeholders can be
-    filled, else the service's own (English) message.
-    """
-    if not error:
-        return None
-    code = str(error.get("code") or "")
-    message = str(error.get("message") or "")
-    params = dict(error.get("params") or {})
-    if code == ErrorCode.PROVIDER_ERROR:
-        status = error.get("status", params.get("status"))
-        if status is None:
-            return {"key": "error.providerNoStatus", "params": {}, "verbatim": message}
-        return {"key": "error.provider", "params": {"status": status}, "verbatim": message}
-    key = "errors." + code
-    english = _english()
-    if code and english.has(key):
-        text = interpolate(english.messages[key], params)
-        if not PLACEHOLDER_RE.search(text):
-            return {"key": key, "params": params}
-    if message:
-        return {"key": "", "params": {}, "verbatim": message}
-    return {"key": "error.unknown", "params": {}}
 
 
 def local_path(value) -> str:
@@ -946,7 +904,9 @@ class ComposerBridge(QObject):
             elif result.get("ok"):
                 self._send_ok(snapshot, result)
             else:
-                self._send_rejected(snapshot, result, force)
+                retryable = self._send_rejected(snapshot, result, force)
+                # The failed bubble (timeline) offers Retry only when it can help.
+                result = dict(result, retryable=retryable)
             events.sendFinished.emit(chat_id, result)
             self.stateChanged.emit()
 
@@ -968,6 +928,8 @@ class ComposerBridge(QObject):
         key = self._chat_key
         record = self._failed.get(key)
         if record is None or key in self._sending or self._service is None:
+            return
+        if not record.get("retryable", True):
             return
         if self._archived():
             self._set_error_msg(msg("chat.archivedUnarchiveFirst"))
@@ -1033,25 +995,31 @@ class ComposerBridge(QObject):
         self._last_send = None
         self._refresh_chips()
 
-    def _send_failed(self, snapshot: dict, error) -> None:
+    def _send_failed(self, snapshot: dict, error, retryable: bool = True) -> None:
         # Retry / Edit work from this record; the box got the content back.
         self._failed[snapshot["key"]] = {
             "snapshot": snapshot,
             "force": bool(snapshot.get("force")),
             "backup": list(snapshot.get("snippets_backup") or []),
+            "retryable": bool(retryable),
         }
         self._restore(snapshot)
         self._set_error(error)
 
-    def _send_rejected(self, snapshot: dict, result: dict, force: bool) -> None:
-        """The service did not send (leaks, round-trip, provider error)."""
+    def _send_rejected(self, snapshot: dict, result: dict, force: bool) -> bool:
+        """The service did not send (leaks, round-trip, provider error).
+        Returns whether Retry can help: a send rejected for leaks would be
+        rejected again, only Edit is offered then."""
         report = result.get("report") or {}
         error = error_display(result.get("error"))
-        if report.get("errors") and not force:
+        retryable = is_retryable(report, force)
+        if not retryable:
             reason = error or msg_dict(msg("send.leaksDetected"))
-            self._send_failed(snapshot, {"key": "send.leaks", "params": {"error": reason}})
+            self._send_failed(snapshot, {"key": "send.leaks", "params": {"error": reason}},
+                              retryable=False)
         else:
             self._send_failed(snapshot, error or msg_dict(msg("send.notSent")))
+        return retryable
 
     def _send_ok(self, snapshot: dict, result: dict) -> None:
         self._last_send = None
