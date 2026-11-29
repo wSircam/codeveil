@@ -29,13 +29,6 @@ Rectangle {
         editing = false
         if (save) chats.rename(titleField.text)
     }
-    function runMenu(id) {
-        if (id === "edit") editDialog.show()
-        else if (id === "archive") chats.archive()
-        else if (id === "unarchive") chats.unarchive()
-        else if (id === "delete") deleteDialog.show()
-    }
-
     Connections {
         target: chats
         function onActionFailed(action, err) {
@@ -142,16 +135,13 @@ Rectangle {
             iconName: "more"
             tip: I18n.tr("menu.chatActions")
             onClicked: moreMenu.popup(width - moreMenu.implicitWidth, height + 2)
-            AppMenu {
+            ChatActionsMenu {
                 id: moreMenu
-                Repeater {
-                    model: root.chat.menuItems || []
-                    delegate: AppMenuItem {
-                        required property var modelData
-                        text: I18n.tr(modelData.labelKey)
-                        onTriggered: root.runMenu(modelData.id)
-                    }
-                }
+                chatId: root.chat.chatId || ""
+                chatTitle: root.chat.isNew ? "" : (root.chat.title || "")
+                archived: !!root.chat.isArchived
+                onEditRequested: (id) => editDialog.show(id)
+                onDeleteRequested: (id, title) => deleteDialog.show(id, title)
             }
         }
     }

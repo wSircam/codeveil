@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../theme"
 import "../components"
+import "../screens/dialogs"
 
 // List view of the side menu: active chats and the collapsible archived section.
 Flickable {
@@ -32,7 +33,11 @@ Flickable {
 
         Repeater {
             model: chats.model
-            delegate: ChatRow { Layout.fillWidth: true }
+            delegate: ChatRow {
+                Layout.fillWidth: true
+                onEditRequested: (id) => editDialog.show(id)
+                onDeleteRequested: (id, title) => deleteDialog.show(id, title)
+            }
         }
 
         // Archived section (open/closed state is remembered for the session).
@@ -77,7 +82,14 @@ Flickable {
 
         Repeater {
             model: chats.archivedExpanded ? chats.archivedModel : null
-            delegate: ChatRow { Layout.fillWidth: true }
+            delegate: ChatRow {
+                Layout.fillWidth: true
+                onEditRequested: (id) => editDialog.show(id)
+                onDeleteRequested: (id, title) => deleteDialog.show(id, title)
+            }
         }
     }
+
+    EditChatDialog { id: editDialog }
+    DeleteChatDialog { id: deleteDialog }
 }

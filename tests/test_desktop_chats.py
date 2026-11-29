@@ -243,6 +243,56 @@ class TestChatsBridge(BridgeCase, ServiceHome):
         self.assertNotIn(self.first + ".json", self.chats_on_disk())
         self.settle(lambda: self.bridge.model.rowCount() == 1)
 
+    def test_menu_items_follow_the_archived_state(self):
+        self.assertEqual([i["id"] for i in self.bridge.menuItemsFor(False)],
+                         ["edit", "archive", "delete"])
+        self.assertEqual([i["id"] for i in self.bridge.menuItemsFor(True)],
+                         ["edit", "unarchive", "delete"])
+
+    def test_actions_on_another_chat_do_not_open_it(self):
+        self.bridge.openChat(self.first)
+        self.settle(lambda: self.bridge.current.get("chatId") == self.first)
+        self.opened.clear()
+        self.bridge.editChat(self.second, "Renamed second", "its goal")
+        self.settle(lambda: "edit" in self.done)
+        self.assertEqual(self.read_chat(self.second)["title"], "Renamed second")
+        self.assertEqual(self.read_chat(self.second)["goal"], "its goal")
+        self.bridge.archiveChat(self.second)
+        self.settle(lambda: self.bridge.archivedCount == 1)
+        self.assertEqual(self.read_chat(self.second)["status"], "archived")
+        self.bridge.unarchiveChat(self.second)
+        self.settle(lambda: self.bridge.archivedCount == 0)
+        self.assertEqual(self.app_state.openChatId, self.first)
+        self.assertEqual(self.bridge.current["chatId"], self.first)
+        self.assertEqual(self.opened, [])
+
+    def test_load_details_reports_title_and_goal(self):
+        loaded = []
+        self.bridge.detailsLoaded.connect(loaded.append)
+        self.bridge.editChat(self.second, "Second", "the goal")
+        self.settle(lambda: "edit" in self.done)
+        self.bridge.loadDetails(self.second)
+        self.settle(lambda: bool(loaded))
+        self.assertEqual(loaded[0]["chatId"], self.second)
+        self.assertEqual(loaded[0]["title"], "Second")
+        self.assertEqual(loaded[0]["goal"], "the goal")
+        self.assertEqual(self.app_state.openChatId, "")
+
+    def test_deleting_another_chat_keeps_the_open_one(self):
+        self.bridge.openChat(self.first)
+        self.settle(lambda: self.bridge.current.get("chatId") == self.first)
+        self.opened.clear()
+        self.settle(lambda: self.bridge.model.rowCount() == 2)
+        self.wait_idle()  # no list read may hold the file while it is deleted (Windows)
+        text = self.bridge.deleteTextFor("Second")
+        self.assertEqual(text["params"]["name"], "Second")
+        self.bridge.deleteChatById(self.second)
+        self.settle(lambda: self.deleted == [self.second])
+        self.assertNotIn(self.second + ".json", self.chats_on_disk())
+        self.assertEqual(self.app_state.openChatId, self.first)
+        self.assertEqual(self.opened, [])
+        self.settle(lambda: self.bridge.model.rowCount() == 1)
+
     def test_resolve_new_reports_the_service_error(self):
         self.bridge.openChat(self.first)
         self.settle(lambda: self.bridge.current.get("chatId") == self.first)
