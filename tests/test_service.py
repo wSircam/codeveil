@@ -321,7 +321,7 @@ class TestSettings(BaseService):
         self.assertEqual(error.payload()["code"], ErrorCode.INVALID_PROVIDERS_LIST)
 
     def test_write_failure_is_500(self):
-        with mock.patch("codeveil.settings.save", side_effect=OSError("disk")):
+        with mock.patch("codeveil.configuration.settings.save", side_effect=OSError("disk")):
             self.assertAppError(ErrorCode.SETTINGS_WRITE_FAILED, 500,
                                 self.service.save_settings, {})
 

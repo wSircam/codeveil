@@ -17,8 +17,8 @@ from __future__ import annotations
 import re
 
 from ..android.code import restore_table
-from ..lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_STRING
-from ..restore import (
+from ..core.lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_STRING
+from ..core.restore import (
     INCOMPLETE_COMMENTS,
     NEW_PREFIX,
     WORD_RE,

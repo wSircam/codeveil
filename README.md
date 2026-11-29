@@ -148,7 +148,7 @@ To add a language:
    placeholders as they are; plural forms use the `.one` / `.other` suffixes.
    `messages` must stay strict JSON (double quotes, no trailing commas) and the
    file must be ASCII (write other characters as `\uXXXX` escapes).
-2. Add `"i18n/<code>.js"` to `LOCALE_FILES` in `codeveil/server.py`.
+2. Add `"i18n/<code>.js"` to `LOCALE_FILES` in `codeveil/web/server.py`.
 3. Add `<script src="/static/i18n/<code>.js"></script>` to
    `codeveil/web/index.html`, next to the other dictionaries.
 

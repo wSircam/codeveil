@@ -16,7 +16,7 @@ import json
 import re
 from pathlib import Path
 
-from codeveil.server import LOCALE_FILES, WEB_DIR
+from codeveil.web.server import LOCALE_FILES, WEB_DIR
 
 I18N_DIR = Path(WEB_DIR) / "i18n"
 LOCALE_RE = re.compile(

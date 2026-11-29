@@ -26,7 +26,7 @@ import re
 import time
 
 from .response import restore_response
-from .restore import restore_prose
+from ..core.restore import restore_prose
 
 INTERVAL = 0.1
 _WORD_TAIL = re.compile(r"[A-Za-z0-9_]+\Z")

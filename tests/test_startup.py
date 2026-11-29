@@ -10,7 +10,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from codeveil.server import STATIC_FILES, WEB_DIR
+from codeveil.web.server import STATIC_FILES, WEB_DIR
 
 from i18n_dicts import node_prelude
 from test_settings import BaseSettings, provider_payload, settings_payload

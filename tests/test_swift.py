@@ -8,7 +8,7 @@ from pathlib import Path
 
 from codeveil.languages.swift_lexer import tokenize
 from codeveil.languages.swift_symbols import scan_symbols
-from codeveil.lexer import (
+from codeveil.core.lexer import (
     TOKEN_COMMENT,
     TOKEN_IDENT,
     TOKEN_NUMBER,

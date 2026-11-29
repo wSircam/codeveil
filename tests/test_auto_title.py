@@ -22,12 +22,12 @@ from test_api import (  # noqa: E402
 )
 from test_api_server import INPUT_DOC, BaseServerApi  # noqa: E402
 
-from codeveil import auto_title as title_module  # noqa: E402
-from codeveil.api import send_turn_api  # noqa: E402
+from codeveil.chat import auto_title as title_module  # noqa: E402
+from codeveil.chat.api import send_turn_api  # noqa: E402
 from codeveil.errors import ErrorCode  # noqa: E402
-from codeveil.turns import Fragment  # noqa: E402
-from codeveil.auto_title import MAX_TITLE, AutoTitle, clean_title  # noqa: E402
-from codeveil.views import chat_view  # noqa: E402
+from codeveil.chat.turns import Fragment  # noqa: E402
+from codeveil.chat.auto_title import MAX_TITLE, AutoTitle, clean_title  # noqa: E402
+from codeveil.chat.views import chat_view  # noqa: E402
 
 TITLE_START = "Write a short title"
 
@@ -282,7 +282,7 @@ class TestTitleSettingOff(BaseServerApi):
         self.assertEqual((renamed["title"], renamed["title_auto"]), ("Mine", False))
 
     def test_page_does_not_wait_for_a_title_when_off(self):
-        from codeveil.server import WEB_DIR
+        from codeveil.web.server import WEB_DIR
         with open(os.path.join(str(WEB_DIR), "title.js"), encoding="utf-8") as handle:
             js = handle.read()
         self.assertIn("!autoTitleOn()", js)

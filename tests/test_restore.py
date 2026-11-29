@@ -6,11 +6,11 @@ from __future__ import annotations
 
 import unittest
 
-from codeveil.lexer import tokenize
-from codeveil.mapping import Mapping
-from codeveil.obfuscate import Block, InputDoc, obfuscate
-from codeveil.restore import restore_code, restore_filename, restore_prose
-from codeveil.textproc import Options
+from codeveil.core.lexer import tokenize
+from codeveil.core.mapping import Mapping
+from codeveil.core.obfuscate import Block, InputDoc, obfuscate
+from codeveil.core.restore import restore_code, restore_filename, restore_prose
+from codeveil.core.textproc import Options
 
 IGNORED_TOKENS = ("WS", "COMMENT")
 

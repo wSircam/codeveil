@@ -17,11 +17,11 @@ from unittest import mock
 from codeveil import languages
 from codeveil.android import view_access
 from codeveil.android.view_access import view_binding as vb
-from codeveil.mapping import Mapping
-from codeveil.obfuscate import Block, InputDoc, obfuscate
-from codeveil.report import check_roundtrip
-from codeveil.restore import restore_code, restore_prose
-from codeveil.textproc import Options
+from codeveil.core.mapping import Mapping
+from codeveil.core.obfuscate import Block, InputDoc, obfuscate
+from codeveil.core.report import check_roundtrip
+from codeveil.core.restore import restore_code, restore_prose
+from codeveil.core.textproc import Options
 
 ANDROID_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "android")
 KOTLIN = languages.by_id("kotlin")

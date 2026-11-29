@@ -11,14 +11,14 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from codeveil.chats import (
+from codeveil.chat.chats import (
     ARCHIVED_MESSAGE,
     TIME_FORMAT,
     Chat,
     ChatStore,
 )
 from codeveil.errors import ErrorCode
-from codeveil.server import MAINTENANCE_INTERVAL, STATIC_FILES, WEB_DIR
+from codeveil.web.server import MAINTENANCE_INTERVAL, STATIC_FILES, WEB_DIR
 
 from test_chats import build_chat
 from test_server import INPUT_DOC, ServerBase

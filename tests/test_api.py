@@ -17,15 +17,15 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
-from codeveil import provider as prov
-from codeveil.api import preview_turn_api, send_turn_api
+from codeveil.providers import client as prov
+from codeveil.chat.api import preview_turn_api, send_turn_api
 from codeveil.errors import ErrorCode
-from codeveil.turns import Fragment
+from codeveil.chat.turns import Fragment
 from codeveil.languages import profiles
-from codeveil.chats import ChatError, ChatStore
-from codeveil.response import restore_response, split_segments
-from codeveil.template import SYSTEM_API_FALLBACK, load_api_system
-from codeveil.views import chat_view
+from codeveil.chat.chats import ChatError, ChatStore
+from codeveil.chat.response import restore_response, split_segments
+from codeveil.chat.template import SYSTEM_API_FALLBACK, load_api_system
+from codeveil.chat.views import chat_view
 
 KEY = "sk-fake-0123456789abcdef"
 CODE = (
@@ -318,7 +318,7 @@ class TestErrors(BaseApi):
 
     def test_round_trip_cannot_be_forced(self):
         fake = self.provider()
-        with mock.patch("codeveil.api.check_roundtrip", return_value="round trip failed"):
+        with mock.patch("codeveil.chat.api.check_roundtrip", return_value="round trip failed"):
             with self.assertRaises(ChatError) as caught:
                 send_turn_api(self.chat, MESSAGE, [Fragment("PetRepository.kt", CODE)],
                               None, config_for(fake), self.home, force=True)
@@ -404,7 +404,7 @@ class TestApiSystem(unittest.TestCase):
         SYSTEM_API_FALLBACK.encode("ascii")
 
     def test_fallback_filled_per_profile(self):
-        with mock.patch("codeveil.template._read_file", return_value=None):
+        with mock.patch("codeveil.chat.template._read_file", return_value=None):
             android = load_api_system(profiles.ANDROID)
             ios = load_api_system(profiles.IOS)
         self.assertIn("kotlin, java, groovy or xml", android)
@@ -445,8 +445,8 @@ class TestResponse(unittest.TestCase):
         """The restored text field matches exactly."""
         from test_obfuscate import build_doc
 
-        from codeveil.obfuscate import obfuscate
-        from codeveil.textproc import Options
+        from codeveil.core.obfuscate import obfuscate
+        from codeveil.core.textproc import Options
 
         mapping = obfuscate(build_doc(), Options()).mapping
         response = (
@@ -500,7 +500,7 @@ class TestResponse(unittest.TestCase):
                          {"kotlin"})
 
     def test_restore_without_map(self):
-        from codeveil.mapping import Mapping
+        from codeveil.core.mapping import Mapping
 
         restored = restore_response("use NEW_x\n```\nval NEW_y = 2\n```", Mapping())
         self.assertEqual(restored["new_names"], {"NEW_x": 1, "NEW_y": 1})

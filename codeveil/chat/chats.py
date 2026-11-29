@@ -21,9 +21,9 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 
-from .config import REASONING_EFFORT
-from .errors import AppError, ErrorCode
-from .mapping import Mapping
+from ..configuration.config import REASONING_EFFORT
+from ..errors import AppError, ErrorCode
+from ..core.mapping import Mapping
 
 CHAT_ID_RE = r"^\d{8}-\d{6}-[0-9a-f]{4}$"
 CHAT_VERSION = 1
@@ -368,7 +368,7 @@ class ChatStore:
         profile: id in the profile registry (None: the default); an
         unknown one is a ChatError.
         """
-        from .languages import profiles
+        from ..languages import profiles
 
         chosen = profiles.default() if profile is None else profiles.by_id(profile)
         if chosen is None:

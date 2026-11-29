@@ -30,10 +30,10 @@ import threading
 
 from .turns import _scan_written_text
 from .chats import ChatError
-from .provider import ProviderError, call_full
-from .restore import restore_prose
+from ..providers.client import ProviderError, call_full
+from ..core.restore import restore_prose
 from .template import load_api_title
-from .textproc import Report
+from ..core.textproc import Report
 
 MAX_TITLE = 60
 MAX_TITLE_TOKENS = 64

@@ -17,10 +17,10 @@ import re
 
 from . import settings
 from .settings import SettingsError
-from .chats import atomic_write_text
-from .errors import ErrorCode, error_payload
+from ..chat.chats import atomic_write_text
+from ..errors import ErrorCode, error_payload
 from .config import auto_title_enabled, model_for_page
-from .provider import (
+from ..providers.client import (
     read_env_key,
     NAME_RE,
     ProviderError,

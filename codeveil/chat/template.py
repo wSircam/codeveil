@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 
-TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
+TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
 
 # Fallback of the API mode system message (templates/system_api.md),
 # with the same gaps as the template (filled in according to the profile).
@@ -51,7 +51,7 @@ def _fill(text: str, replacements: dict) -> str:
 def load_api_system(profile=None) -> str:
     """API mode system message (templates/system_api.md) with the gaps
     filled in according to the chat profile (None: the default)."""
-    from .languages import profiles
+    from ..languages import profiles
 
     profile = profile or profiles.default()
     text = _read_file("system_api.md")

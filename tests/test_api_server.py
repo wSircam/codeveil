@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_api import CODE, KEY, MESSAGE, REAL_NAMES, FakeProvider, config_for  # noqa: E402
 
 from codeveil.errors import ErrorCode  # noqa: E402
-from codeveil.server import create_server  # noqa: E402
+from codeveil.web.server import create_server  # noqa: E402
 
 INPUT_DOC = {
     "message": MESSAGE,

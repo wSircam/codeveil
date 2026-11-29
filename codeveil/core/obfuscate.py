@@ -19,9 +19,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from . import languages
+from .. import languages
 from .allowlist import Allowlist
-from .android import code as android_code
+from ..android import code as android_code
 from .lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_STRING
 from .mapping import Mapping
 from .report import scan_leaks

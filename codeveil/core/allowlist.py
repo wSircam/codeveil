@@ -18,7 +18,7 @@ import copy
 import os
 import re
 
-from . import languages
+from .. import languages
 
 NEW_NAME_RE = re.compile(r"^NEW_[A-Za-z0-9_]+$")
 
@@ -91,7 +91,7 @@ class Allowlist:
         active_languages=(),
     ) -> "Allowlist":
         """Load data/base/<language>, data/teams and home/user.txt."""
-        data_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+        data_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
         base = {}
         prefixes = {}
         for language in languages.all_languages():

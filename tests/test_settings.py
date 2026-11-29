@@ -15,7 +15,7 @@ import unittest
 from unittest import mock
 
 from codeveil.errors import ErrorCode
-from codeveil.server import STATIC_FILES, WEB_DIR
+from codeveil.web.server import STATIC_FILES, WEB_DIR
 
 from test_api import KEY, FakeProvider
 from test_server import ServerBase
@@ -167,7 +167,7 @@ class TestSaveSettings(BaseSettings):
     def test_view_and_days(self):
         with open(os.path.join(self.home, "config.json"), "w", encoding="utf-8") as handle:
             json.dump({"chat_archive_after_days": 12}, handle)
-        from codeveil.config import load_config
+        from codeveil.configuration.config import load_config
         from pathlib import Path
 
         self.server.app.config = load_config(Path(self.home))

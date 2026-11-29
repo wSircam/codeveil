@@ -29,10 +29,11 @@ import threading
 import time
 from pathlib import Path
 
-from . import languages, settings, settings_key
-from .api import preview_turn_api, send_turn_api
-from .auto_title import AutoTitle
-from .chats import (
+from . import languages
+from .configuration import settings, settings_key
+from .chat.api import preview_turn_api, send_turn_api
+from .chat.auto_title import AutoTitle
+from .chat.chats import (
     NEW_CHAT_TITLE,
     ChatError,
     ChatStore,
@@ -40,14 +41,14 @@ from .chats import (
     chat_reasoning,
     validate_id,
 )
-from .config import auto_title_enabled, maintenance_days
+from .configuration.config import auto_title_enabled, maintenance_days
 from .errors import AppError, ErrorCode, error_payload
 from .languages import profiles
-from .naming import name_new
-from .settings import SettingsError
-from .textproc import Options
-from .turns import Fragment
-from .views import (
+from .core.naming import name_new
+from .configuration.settings import SettingsError
+from .core.textproc import Options
+from .chat.turns import Fragment
+from .chat.views import (
     api_preview_view,
     api_result_view,
     block_view,

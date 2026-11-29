@@ -19,8 +19,8 @@ the rules are simple heuristics:
 
 from __future__ import annotations
 
-from ..lexer import TOKEN_IDENT, TOKEN_PUNCT
-from ..symbols import (
+from ..core.lexer import TOKEN_IDENT, TOKEN_PUNCT
+from ..core.symbols import (
     KIND_CLS,
     KIND_CONST,
     KIND_FN,

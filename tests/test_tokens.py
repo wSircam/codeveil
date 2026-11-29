@@ -8,10 +8,10 @@ import unittest
 
 from types import SimpleNamespace
 
-from codeveil.chats import Turn
-from codeveil.provider import extract_usage
-from codeveil.server import WEB_DIR
-from codeveil.views import api_result_view, chat_view, chat_tokens
+from codeveil.chat.chats import Turn
+from codeveil.providers.client import extract_usage
+from codeveil.web.server import WEB_DIR
+from codeveil.chat.views import api_result_view, chat_view, chat_tokens
 
 from i18n_dicts import node_prelude
 from test_api import BaseApi

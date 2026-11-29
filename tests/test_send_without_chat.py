@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import unittest
 
-from codeveil.server import WEB_DIR
+from codeveil.web.server import WEB_DIR
 
 NODE = shutil.which("node")
 

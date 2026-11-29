@@ -32,13 +32,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .chats import CHAT_ID_RE, ChatError, ChatStore, check_paths
-from .config import DEFAULT_PORT, default_home, load_config, maintenance_days
-from .errors import AppError, ErrorCode, error_payload
+from ..chat.chats import CHAT_ID_RE, ChatError, ChatStore, check_paths
+from ..configuration.config import DEFAULT_PORT, default_home, load_config, maintenance_days
+from ..errors import AppError, ErrorCode, error_payload
 # MAINTENANCE_INTERVAL is re-exported for the tests and older imports.
-from .service import MAINTENANCE_INTERVAL, CodeveilService  # noqa: F401
+from ..service import MAINTENANCE_INTERVAL, CodeveilService  # noqa: F401
 
-WEB_DIR = Path(__file__).resolve().parent / "web"
+WEB_DIR = Path(__file__).resolve().parent
 MAX_BODY = 5 * 1024 * 1024
 # A body that is too large is read and discarded up to this cap before
 # answering 413, so that the client receives the answer and not a reset.

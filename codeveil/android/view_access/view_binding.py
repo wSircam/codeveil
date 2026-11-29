@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import re
 
-from ...lexer import TOKEN_IDENT
+from ...core.lexer import TOKEN_IDENT
 from . import ViewAccess
 
 SUFFIX = "Binding"

@@ -5,8 +5,8 @@ from __future__ import annotations
 import os
 import unittest
 
-from codeveil.lexer import tokenize
-from codeveil.symbols import merge_symbols, scan_symbols
+from codeveil.core.lexer import tokenize
+from codeveil.core.symbols import merge_symbols, scan_symbols
 
 
 def _fixture_path(name: str) -> str:

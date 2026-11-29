@@ -28,8 +28,8 @@ import urllib.request
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
-from .config import model_reasoning
-from .errors import AppError, ErrorCode, provider_error_payload
+from ..configuration.config import model_reasoning
+from ..errors import AppError, ErrorCode, provider_error_payload
 
 DEFAULT_TIMEOUT = 120
 DEFAULT_MAX_TOKENS = 4096

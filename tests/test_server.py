@@ -17,7 +17,7 @@ import threading
 import unittest
 
 from codeveil.errors import ErrorCode
-from codeveil.server import CSP, WEB_DIR, create_server
+from codeveil.web.server import CSP, WEB_DIR, create_server
 
 GOLDEN_PROMPT = (
     "`searchBooks` in BookRepository calls `BookApi.search`. "
@@ -347,7 +347,7 @@ class TestExclusiveBind(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "POSIX keeps SO_REUSEADDR")
     def test_posix_keeps_reuse_address(self):
-        from codeveil.server import CodeveilServer
+        from codeveil.web.server import CodeveilServer
 
         self.assertTrue(CodeveilServer.allow_reuse_address)
 

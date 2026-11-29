@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import unittest
 
-from codeveil.server import LOCALE_FILES, STATIC_FILES, WEB_DIR
+from codeveil.web.server import LOCALE_FILES, STATIC_FILES, WEB_DIR
 
 from i18n_dicts import node_prelude
 from test_server import ServerBase

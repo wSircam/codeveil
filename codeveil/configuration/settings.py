@@ -18,8 +18,8 @@ import json
 import os
 import threading
 
-from .chats import atomic_write_text
-from .errors import AppError, ErrorCode
+from ..chat.chats import atomic_write_text
+from ..errors import AppError, ErrorCode
 from .config import (
     DEFAULT_ARCHIVE_DAYS,
     DEFAULT_DELETE_DAYS,
@@ -29,7 +29,7 @@ from .config import (
     REASONING_DISPLAY,
     REASONING_EFFORT,
 )
-from .provider import NAME_RE, TYPES, ProviderError, _base_url
+from ..providers.client import NAME_RE, TYPES, ProviderError, _base_url
 
 EDITABLE = (
     "providers",

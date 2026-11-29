@@ -15,15 +15,15 @@ import unittest
 from unittest import mock
 
 from codeveil import languages
-from codeveil.api import preview_turn_api
-from codeveil.turns import Fragment
-from codeveil.chats import ChatStore, Turn
-from codeveil.mapping import Mapping
-from codeveil.obfuscate import Block, InputDoc, obfuscate
-from codeveil.report import check_roundtrip, network_findings
-from codeveil.response import new_in_responses, restore_response
-from codeveil.restore import restore_code, restore_filename
-from codeveil.textproc import Options
+from codeveil.chat.api import preview_turn_api
+from codeveil.chat.turns import Fragment
+from codeveil.chat.chats import ChatStore, Turn
+from codeveil.core.mapping import Mapping
+from codeveil.core.obfuscate import Block, InputDoc, obfuscate
+from codeveil.core.report import check_roundtrip, network_findings
+from codeveil.chat.response import new_in_responses, restore_response
+from codeveil.core.restore import restore_code, restore_filename
+from codeveil.core.textproc import Options
 
 ANDROID_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "android")
 XML = languages.by_id("xml")

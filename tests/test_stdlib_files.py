@@ -5,10 +5,10 @@ from __future__ import annotations
 import re
 import unittest
 
-from codeveil.mapping import Mapping
-from codeveil.obfuscate import Block, InputDoc, obfuscate
-from codeveil.restore import restore_filename
-from codeveil.textproc import Options
+from codeveil.core.mapping import Mapping
+from codeveil.core.obfuscate import Block, InputDoc, obfuscate
+from codeveil.core.restore import restore_filename
+from codeveil.core.textproc import Options
 
 CODE = """package com.game.unwitnessed.engine
 import kotlinx.coroutines.*
@@ -66,7 +66,7 @@ class TestKeptStdlib(unittest.TestCase):
         self.assertNotIn("LanternManager", self.res.doc.prompt)
 
     def test_stdlib_batch_in_the_allowlist(self):
-        from codeveil.allowlist import Allowlist
+        from codeveil.core.allowlist import Allowlist
 
         allow = Allowlist.load_default()
         for name in ("addAll", "removeAll", "clear", "isFinite", "isInfinite",

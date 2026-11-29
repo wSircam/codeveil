@@ -9,9 +9,9 @@ from __future__ import annotations
 import json
 import unittest
 
-from codeveil.turns import Fragment
-from codeveil.response import restore_response
-from codeveil.views import chat_view
+from codeveil.chat.turns import Fragment
+from codeveil.chat.response import restore_response
+from codeveil.chat.views import chat_view
 
 from test_api import KEY, BaseApi
 
@@ -71,7 +71,7 @@ class TestRestorationWarnings(BaseApi):
         self.assertEqual(chat_view(self.chat)["turns"][1]["warnings"], [])
 
     def test_restore_without_map_does_not_fail(self):
-        from codeveil.mapping import Mapping
+        from codeveil.core.mapping import Mapping
 
         restored = restore_response("use Cls3 and STR_9\n```\nval y = \"STR_9\"\n```", Mapping())
         self.assertIn("unknown alias: Cls3", restored["warnings"])
@@ -122,7 +122,7 @@ class TestPendingNew(BaseApi):
                          {"NEW_validate": ["PetRepository.kt"]})
 
     def test_mention(self):
-        from codeveil.response import mention
+        from codeveil.chat.response import mention
 
         self.assertEqual(mention([3]), "mentioned in response 3")
         self.assertEqual(mention([1, 2, 4]), "mentioned in responses 1, 2 and 4")

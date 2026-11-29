@@ -24,12 +24,12 @@ from test_api_server import INPUT_DOC, BaseServerApi  # noqa: E402
 from test_auto_title import is_title  # noqa: E402
 from test_ui_structure import HTML, between, css_block, function_body, read_web  # noqa: E402
 
-from codeveil.api import send_turn_api  # noqa: E402
-from codeveil.chats import Chat, ChatError, chat_reasoning  # noqa: E402
-from codeveil.config import REASONING_EFFORT  # noqa: E402
+from codeveil.chat.api import send_turn_api  # noqa: E402
+from codeveil.chat.chats import Chat, ChatError, chat_reasoning  # noqa: E402
+from codeveil.configuration.config import REASONING_EFFORT  # noqa: E402
 from codeveil.errors import ErrorCode  # noqa: E402
-from codeveil.turns import Fragment  # noqa: E402
-from codeveil.views import chat_view  # noqa: E402
+from codeveil.chat.turns import Fragment  # noqa: E402
+from codeveil.chat.views import chat_view  # noqa: E402
 from i18n_dicts import load_locale, locale_codes  # noqa: E402
 
 

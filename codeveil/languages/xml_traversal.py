@@ -8,7 +8,7 @@ comments stay the same.
 
 from __future__ import annotations
 
-from ..lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_PUNCT, TOKEN_STRING, TOKEN_WS
+from ..core.lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_PUNCT, TOKEN_STRING, TOKEN_WS
 from . import xml_rules as rules
 from .xml_lexer import TOKEN_CDATA, TOKEN_TEXT
 

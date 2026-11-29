@@ -11,10 +11,10 @@ from __future__ import annotations
 import sys
 import time
 
-from codeveil.obfuscate import Block, InputDoc, obfuscate
-from codeveil.report import check_roundtrip
-from codeveil.restore import restore_code
-from codeveil.textproc import Options
+from codeveil.core.obfuscate import Block, InputDoc, obfuscate
+from codeveil.core.report import check_roundtrip
+from codeveil.core.restore import restore_code
+from codeveil.core.textproc import Options
 
 from .corpus import generate
 
@@ -59,9 +59,9 @@ def _measure_api(corpus) -> float:
     """Time of preview_turn_api with the whole corpus (the Review flow)."""
     import tempfile
 
-    from codeveil.api import preview_turn_api
-    from codeveil.chats import ChatStore
-    from codeveil.turns import Fragment
+    from codeveil.chat.api import preview_turn_api
+    from codeveil.chat.chats import ChatStore
+    from codeveil.chat.turns import Fragment
 
     with tempfile.TemporaryDirectory() as home:
         chat = ChatStore(home).create("bench", "review findPet", [])

@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import re
 
-from ..lexer import tokenize
-from ..symbols import scan_symbols
+from ..core.lexer import tokenize
+from ..core.symbols import scan_symbols
 from . import Language
 
 JAVA = Language(

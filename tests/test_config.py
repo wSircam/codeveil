@@ -12,12 +12,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from codeveil import server
-from codeveil.chats import ChatStore
-from codeveil.config import (
+from codeveil.web import server
+from codeveil.chat.chats import ChatStore
+from codeveil.configuration.config import (
     load_config, maintenance_days, model_for_page, model_reasoning,
 )
-from codeveil.provider import resolve
+from codeveil.providers.client import resolve
 
 SAMPLE = {
     "providers": [{

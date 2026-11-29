@@ -93,7 +93,7 @@ def _configured_names():
     """`view_access` list from config.json (None: all).
     Re-read
     only if the file changes."""
-    from ...config import default_home, load_config
+    from ...configuration.config import default_home, load_config
 
     path = default_home() / "config.json"
     try:

@@ -6,7 +6,7 @@ import random
 import unittest
 from pathlib import Path
 
-from codeveil.lexer import (
+from codeveil.core.lexer import (
     TOKEN_CHAR,
     TOKEN_COMMENT,
     TOKEN_IDENT,

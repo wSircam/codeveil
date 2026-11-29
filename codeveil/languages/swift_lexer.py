@@ -24,7 +24,7 @@ It never raises.
 
 from __future__ import annotations
 
-from ..lexer import (
+from ..core.lexer import (
     BINARY_DIGITS,
     HEX_DIGITS,
     TOKEN_COMMENT,

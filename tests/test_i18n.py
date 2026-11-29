@@ -15,10 +15,10 @@ from i18n_dicts import (  # noqa: E402
     PLURAL_SUFFIXES, has_key, load_locale, locale_codes, parse_locale, placeholders,
 )
 
-from codeveil.config import REASONING_DISPLAY, REASONING_EFFORT  # noqa: E402
+from codeveil.configuration.config import REASONING_DISPLAY, REASONING_EFFORT  # noqa: E402
 from codeveil.errors import ALL_CODES  # noqa: E402
-from codeveil.provider import TYPES  # noqa: E402
-from codeveil.server import LOCALE_FILES, STATIC_FILES, WEB_DIR  # noqa: E402
+from codeveil.providers.client import TYPES  # noqa: E402
+from codeveil.web.server import LOCALE_FILES, STATIC_FILES, WEB_DIR  # noqa: E402
 
 
 def read_web(name: str) -> str:

@@ -11,7 +11,7 @@ import argparse
 import sys
 
 from . import VERSION
-from .checks import check_allowlist
+from .core.checks import check_allowlist
 
 
 def build_parser() -> "argparse.ArgumentParser":
@@ -76,7 +76,7 @@ def main(argv=None) -> int:
     if arguments.command == "check-allowlist":
         return _run_check_allowlist()
     if arguments.command in (None, "server"):
-        from .server import launch_server
+        from .web.server import launch_server
 
         return launch_server(port=arguments.port, open_browser=not arguments.no_open)
     return 0

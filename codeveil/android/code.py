@@ -11,7 +11,7 @@ the views are accessed. android.R.* and the R of an allowed library
 
 from __future__ import annotations
 
-from ..lexer import TOKEN_IDENT, TOKEN_PUNCT
+from ..core.lexer import TOKEN_IDENT, TOKEN_PUNCT
 from . import data, resources, view_access
 
 

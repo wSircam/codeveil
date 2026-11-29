@@ -25,8 +25,8 @@ from __future__ import annotations
 import json
 import socket
 
-from .errors import ErrorCode
-from .provider import (
+from ..errors import ErrorCode
+from .client import (
     MAX_RESPONSE_BYTES,
     ProviderError,
     _network_error,

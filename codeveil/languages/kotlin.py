@@ -1,7 +1,7 @@
 """Kotlin definition: the first instance of the per-language format.
 
-The lexer (codeveil/lexer.py) and the classification
-(codeveil/symbols.py) are the original ones; here only the data that
+The lexer (codeveil/core/lexer.py) and the classification
+(codeveil/core/symbols.py) are the original ones; here only the data that
 used to be hardcoded in the code and in data/base is declared.
 """
 
@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import re
 
-from ..lexer import tokenize
-from ..symbols import scan_symbols
+from ..core.lexer import tokenize
+from ..core.symbols import scan_symbols
 from . import Language
 
 KOTLIN = Language(

@@ -12,8 +12,8 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
-from .android import resources as _resources
-from .android.resource_map import ResourceMap
+from ..android import resources as _resources
+from ..android.resource_map import ResourceMap
 
 MAP_VERSION = 1
 
@@ -202,7 +202,7 @@ class Mapping:
         alias = self.resources.find(name)
         if alias is not None:
             return alias
-        from .android import view_access
+        from ..android import view_access
 
         return view_access.prose_alias(self, name)
 

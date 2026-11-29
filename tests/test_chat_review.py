@@ -5,9 +5,9 @@ import json
 import os
 import unittest
 
-from codeveil.api import MAX_REVIEW_ITEMS, _saved_review
-from codeveil.textproc import Report
-from codeveil.views import chat_view
+from codeveil.chat.api import MAX_REVIEW_ITEMS, _saved_review
+from codeveil.core.textproc import Report
+from codeveil.chat.views import chat_view
 
 from test_api import BaseApi
 

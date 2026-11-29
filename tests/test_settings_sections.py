@@ -13,7 +13,7 @@ import subprocess
 import unittest
 from html.parser import HTMLParser
 
-from codeveil.server import STATIC_FILES, WEB_DIR
+from codeveil.web.server import STATIC_FILES, WEB_DIR
 
 from i18n_dicts import node_prelude
 

@@ -11,18 +11,18 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from .errors import ErrorCode
+from ..errors import ErrorCode
 from .chats import (
     archived_error,
     STATUS_ACTIVE,
     ChatError,
     normalize_text,
 )
-from . import languages
-from .languages import profiles
-from .lexer import TOKEN_IDENT, tokenize
-from .report import MSG_NAME, MSG_TERM, NEW_WORD_RE, network_findings
-from .textproc import Options, _shape_kind
+from .. import languages
+from ..languages import profiles
+from ..core.lexer import TOKEN_IDENT, tokenize
+from ..core.report import MSG_NAME, MSG_TERM, NEW_WORD_RE, network_findings
+from ..core.textproc import Options, _shape_kind
 
 WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 WORDS_RUN_RE = re.compile(r"\w+")
@@ -94,7 +94,7 @@ def _build_allowlist(chat, options: Options, fragments=()):
     (attributes and styles), which would leave names such as `title` or
     `destination` unobfuscated in the code. With none, Kotlin remains.
     """
-    from .allowlist import Allowlist
+    from ..core.allowlist import Allowlist
 
     profile = profiles.for_chat(chat)
     names = [r.filename_real for r in chat.blocks if not r.deleted]

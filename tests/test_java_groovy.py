@@ -9,12 +9,12 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from codeveil import languages
-from codeveil.checks import check_allowlist
+from codeveil.core.checks import check_allowlist
 from codeveil.languages import profiles
 from codeveil.languages.groovy import tokenize
-from codeveil.obfuscate import Block, InputDoc, obfuscate
-from codeveil.restore import restore_code
-from codeveil.textproc import Options
+from codeveil.core.obfuscate import Block, InputDoc, obfuscate
+from codeveil.core.restore import restore_code
+from codeveil.core.textproc import Options
 
 FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "android")
 

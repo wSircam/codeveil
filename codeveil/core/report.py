@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 
-from . import languages
+from .. import languages
 from .lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_WS
 from .restore import restore_code
 from .statements import is_statement, keeps_verbatim, route_parts, statement_end

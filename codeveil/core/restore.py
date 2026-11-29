@@ -16,9 +16,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from . import languages
-from .android import view_access
-from .android.code import restore_table
+from .. import languages
+from ..android import view_access
+from ..android.code import restore_table
 from .lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_STRING
 from .mapping import Mapping, _alias_parse
 

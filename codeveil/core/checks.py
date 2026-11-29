@@ -22,7 +22,7 @@ def _data_dir(data_dir):
     """Resolve the data directory (default: data/ of the package)."""
     if data_dir is not None:
         return data_dir
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 
 
 def _list_files(data_dir):

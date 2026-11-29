@@ -22,14 +22,14 @@ import re
 import tempfile
 
 from codeveil import languages
-from codeveil.api import preview_turn_api
-from codeveil.chats import ChatStore
-from codeveil.turns import Fragment
-from codeveil.mapping import Mapping
-from codeveil.obfuscate import Block, InputDoc, obfuscate
-from codeveil.report import check_roundtrip
-from codeveil.restore import restore_code, restore_filename, restore_prose
-from codeveil.textproc import Options, Report, transform_prose
+from codeveil.chat.api import preview_turn_api
+from codeveil.chat.chats import ChatStore
+from codeveil.chat.turns import Fragment
+from codeveil.core.mapping import Mapping
+from codeveil.core.obfuscate import Block, InputDoc, obfuscate
+from codeveil.core.report import check_roundtrip
+from codeveil.core.restore import restore_code, restore_filename, restore_prose
+from codeveil.core.textproc import Options, Report, transform_prose
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "..", "tests", "fixtures")
@@ -232,7 +232,7 @@ def _process_doc(acc, label, doc, rng, mapping=None):
 
 def _prose(rng, mapping, doc):
     """transform_prose directly with the default allowlist."""
-    from codeveil.allowlist import Allowlist
+    from codeveil.core.allowlist import Allowlist
 
     allowlist = Allowlist.load_default(terms=tuple(doc.terms))
     report = Report()

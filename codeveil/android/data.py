@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import os
 
-from ..allowlist import _read_names
+from ..core.allowlist import _read_names
 from . import resources
 
 _FOLDER = os.path.join(

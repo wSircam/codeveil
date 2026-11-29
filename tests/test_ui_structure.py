@@ -5,7 +5,7 @@ import os
 import re
 import unittest
 
-from codeveil.server import WEB_DIR
+from codeveil.web.server import WEB_DIR
 
 
 def read_web(name):

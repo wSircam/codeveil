@@ -14,8 +14,8 @@ alias of the resource (res_layout_2.xml), the same one as R.layout.
 from __future__ import annotations
 
 from ..android.resources import STANDARD_FILES
-from ..obfuscate import SENTINEL, _clean_sentinels
-from ..textproc import transform_prose
+from ..core.obfuscate import SENTINEL, _clean_sentinels
+from ..core.textproc import transform_prose
 from . import xml_traversal
 from .xml_rules import IDENT_RE
 

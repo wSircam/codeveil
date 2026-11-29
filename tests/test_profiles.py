@@ -16,13 +16,13 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from codeveil.api import preview_turn_api
+from codeveil.chat.api import preview_turn_api
 from codeveil.errors import ErrorCode
-from codeveil.turns import Fragment, _build_allowlist
-from codeveil.chats import BlockRecord, Chat, ChatError, ChatStore
+from codeveil.chat.turns import Fragment, _build_allowlist
+from codeveil.chat.chats import BlockRecord, Chat, ChatError, ChatStore
 from codeveil.languages import profiles
-from codeveil.textproc import Options
-from codeveil.views import chat_view
+from codeveil.core.textproc import Options
+from codeveil.chat.views import chat_view
 from test_server import ServerBase  # noqa: E402
 
 KOTLIN = Fragment("Payment.kt", "class Payment(val destination: String)")
@@ -172,12 +172,12 @@ class Page(unittest.TestCase):
     """The page takes the extensions from the chat profile (profiles.js)."""
 
     def _read(self, name):
-        from codeveil.server import WEB_DIR
+        from codeveil.web.server import WEB_DIR
 
         return (WEB_DIR / name).read_text(encoding="utf-8")
 
     def test_profiles_js_served_and_loaded(self):
-        from codeveil.server import STATIC_FILES
+        from codeveil.web.server import STATIC_FILES
 
         self.assertIn("profiles.js", STATIC_FILES)
         self.assertIn('<script src="/static/profiles.js"></script>', self._read("index.html"))

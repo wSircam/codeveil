@@ -17,8 +17,8 @@ import subprocess
 import unittest
 from html.parser import HTMLParser
 
-from codeveil import settings
-from codeveil.server import WEB_DIR
+from codeveil.configuration import settings
+from codeveil.web.server import WEB_DIR
 
 from i18n_dicts import node_prelude
 

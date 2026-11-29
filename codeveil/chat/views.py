@@ -14,12 +14,12 @@ from __future__ import annotations
 
 import difflib
 
-from . import languages
+from .. import languages
 from .chats import ChatError
-from .config import auto_title_enabled, find_model, model_for_page, model_reasoning
-from .errors import ErrorCode
+from ..configuration.config import auto_title_enabled, find_model, model_for_page, model_reasoning
+from ..errors import ErrorCode
 from .response import new_in_responses, restore_response
-from .restore import restore_code, restore_prose
+from ..core.restore import restore_code, restore_prose
 from .turns import new_names_pending
 
 

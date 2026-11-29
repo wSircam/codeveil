@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import re
 
-from . import languages
-from .report import NEW_WORD_RE
-from .restore import restore_code, restore_filename, restore_prose
+from .. import languages
+from ..core.report import NEW_WORD_RE
+from ..core.restore import restore_code, restore_filename, restore_prose
 
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 # A line that only says "File: X" (with optional bold or backticks).

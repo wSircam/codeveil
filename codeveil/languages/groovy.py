@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import re
 
-from .. import lexer as _kotlin
-from ..symbols import scan_symbols
+from ..core import lexer as _kotlin
+from ..core.symbols import scan_symbols
 from . import Language
 
 

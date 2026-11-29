@@ -2,9 +2,9 @@
 
 import unittest
 
-from codeveil import api
-from codeveil.provider import _reasoning, _split_think
-from codeveil.views import chat_view
+from codeveil.chat import api
+from codeveil.providers.client import _reasoning, _split_think
+from codeveil.chat.views import chat_view
 
 from test_api import BaseApi
 

@@ -25,17 +25,17 @@ from test_api import (  # noqa: E402
 )
 from test_api_server import INPUT_DOC, BaseServerApi  # noqa: E402
 
-from codeveil import provider as prov  # noqa: E402
-from codeveil.api import send_turn_api  # noqa: E402
+from codeveil.providers import client as prov  # noqa: E402
+from codeveil.chat.api import send_turn_api  # noqa: E402
 from codeveil.errors import ErrorCode  # noqa: E402
-from codeveil.turns import Fragment  # noqa: E402
-from codeveil.live import LiveStream, safe_prefix  # noqa: E402
-from codeveil.provider_stream import (  # noqa: E402
+from codeveil.chat.turns import Fragment  # noqa: E402
+from codeveil.chat.live import LiveStream, safe_prefix  # noqa: E402
+from codeveil.providers.stream import (  # noqa: E402
     SSEReader, close_result, state_for, call_live,
 )
-from codeveil.response import restore_response  # noqa: E402
-from codeveil.restore import WORD_RE, _alias_tables, restore_prose  # noqa: E402
-from codeveil.server import STATIC_FILES, WEB_DIR  # noqa: E402
+from codeveil.chat.response import restore_response  # noqa: E402
+from codeveil.core.restore import WORD_RE, _alias_tables, restore_prose  # noqa: E402
+from codeveil.web.server import STATIC_FILES, WEB_DIR  # noqa: E402
 from i18n_dicts import node_prelude  # noqa: E402
 
 

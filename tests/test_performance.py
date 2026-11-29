@@ -16,18 +16,18 @@ import types
 import time
 import unittest
 
-from codeveil import report as report_mod
-from codeveil.mapping import Mapping
-from codeveil.obfuscate import Block, InputDoc, obfuscate
-from codeveil.report import check_roundtrip, original_names, scan_leaks
-from codeveil.restore import (
+from codeveil.core import report as report_mod
+from codeveil.core.mapping import Mapping
+from codeveil.core.obfuscate import Block, InputDoc, obfuscate
+from codeveil.core.report import check_roundtrip, original_names, scan_leaks
+from codeveil.core.restore import (
     _alias_tables,
     _by_lower,
     _embedded_alias,
     restore_code,
     restore_prose,
 )
-from codeveil.textproc import Options, Report
+from codeveil.core.textproc import Options, Report
 
 
 def embedded_original(name: str, by_lower: dict):
@@ -342,7 +342,7 @@ class TestScanLeaksWithTokens(unittest.TestCase):
 
     def test_with_and_without_tokens(self):
         from codeveil import languages
-        from codeveil.allowlist import Allowlist
+        from codeveil.core.allowlist import Allowlist
 
         doc = InputDoc(
             prompt="review findPet",
@@ -377,7 +377,7 @@ class TestFolderScan(unittest.TestCase):
     """_scan_written_text: original name as a whole word = leak."""
 
     def scan(self, text, names=("findPet", "Breed")):
-        from codeveil.turns import _scan_written_text
+        from codeveil.chat.turns import _scan_written_text
 
         mapping = alias_map()
         for name in names:

@@ -13,7 +13,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from codeveil.chats import (
+from codeveil.chat.chats import (
     Chat,
     ChatError,
     ChatStore,
@@ -21,7 +21,7 @@ from codeveil.chats import (
     check_paths,
 )
 from codeveil.errors import ErrorCode
-from codeveil.mapping import Mapping
+from codeveil.core.mapping import Mapping
 
 
 def build_chat() -> Chat:
@@ -40,7 +40,7 @@ def build_chat() -> Chat:
         terms=["Marca Registrada"],
         mapping=mapping,
     )
-    from codeveil.chats import BlockRecord, Turn
+    from codeveil.chat.chats import BlockRecord, Turn
 
     record = BlockRecord(
         block_id="b1",

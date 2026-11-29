@@ -30,9 +30,9 @@ from .turns import (
     _scan_written_text,
     _validate_send,
 )
-from . import languages
-from .languages import profiles
-from .errors import LEAKS_ERROR, ErrorCode
+from .. import languages
+from ..languages import profiles
+from ..errors import LEAKS_ERROR, ErrorCode
 from .chats import (
     BlockRecord,
     ChatError,
@@ -40,15 +40,15 @@ from .chats import (
     normalize_text,
     now_iso,
 )
-from .obfuscate import Block, InputDoc, obfuscate
+from ..core.obfuscate import Block, InputDoc, obfuscate
 from .live import LiveStream
-from .provider import ProviderError, call_full, read_api_key, resolve
-from .provider_stream import call_live
-from .report import check_roundtrip
+from ..providers.client import ProviderError, call_full, read_api_key, resolve
+from ..providers.stream import call_live
+from ..core.report import check_roundtrip
 from .response import restore_response
 from .template import load_api_system
 from .views import report_view
-from .textproc import Options, Report, transform_prose
+from ..core.textproc import Options, Report, transform_prose
 
 NO_MESSAGE = "(no new message; review the files)"
 BACKTICKS_RE = re.compile(r"`{3,}")

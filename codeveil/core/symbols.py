@@ -8,7 +8,7 @@ nothing, so the rules are simple heuristics.
 
 from __future__ import annotations
 
-from codeveil.lexer import TOKEN_IDENT, TOKEN_PUNCT
+from codeveil.core.lexer import TOKEN_IDENT, TOKEN_PUNCT
 
 # Priorities: the higher wins; on a tie the first seen stays.
 PRIORITY_DECL = 4

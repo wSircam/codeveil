@@ -11,16 +11,16 @@ import tempfile
 import unittest
 
 from codeveil import languages
-from codeveil.allowlist import Allowlist
-from codeveil.api import preview_turn_api
-from codeveil.turns import Fragment
-from codeveil.chats import ChatError, ChatStore
-from codeveil.checks import check_allowlist
-from codeveil.obfuscate import Block, InputDoc, obfuscate
-from codeveil.report import check_roundtrip
-from codeveil.response import restore_response
-from codeveil.server import create_server
-from codeveil.textproc import Options
+from codeveil.core.allowlist import Allowlist
+from codeveil.chat.api import preview_turn_api
+from codeveil.chat.turns import Fragment
+from codeveil.chat.chats import ChatError, ChatStore
+from codeveil.core.checks import check_allowlist
+from codeveil.core.obfuscate import Block, InputDoc, obfuscate
+from codeveil.core.report import check_roundtrip
+from codeveil.chat.response import restore_response
+from codeveil.web.server import create_server
+from codeveil.core.textproc import Options
 
 FIXTURES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 # Names declared in Swift (types, functions, properties and cases).

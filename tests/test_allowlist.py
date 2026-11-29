@@ -6,7 +6,7 @@ import os
 import tempfile
 import unittest
 
-from codeveil.allowlist import Allowlist
+from codeveil.core.allowlist import Allowlist
 
 
 def _repo_data_dir() -> str:
