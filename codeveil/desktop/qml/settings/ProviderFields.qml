@@ -1,0 +1,116 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "../theme"
+import "../components"
+
+// Name, type, baseURL (with help that depends on the type), max_tokens and
+// timeout of a provider.
+ColumnLayout {
+    id: root
+    property var info: ({})       // provider data; the fields start from it
+    property bool saved: false    // a saved provider (renaming keeps its key under the old name)
+    property string invalidField: ""
+    readonly property var types: ["openai", "anthropic"]
+
+    spacing: 8
+    Layout.fillWidth: true
+
+    // (Re)fills the fields from `info`.
+    function load() {
+        nameF.text = info.name || ""
+        typeBox.currentIndex = info.type === "anthropic" ? 1 : 0
+        urlF.text = info.baseUrl || ""
+        maxF.text = info.maxTokens || ""
+        timeoutF.text = info.timeout || ""
+        invalidField = ""
+    }
+    function read() {
+        return {
+            name: nameF.text.trim(),
+            type: types[typeBox.currentIndex],
+            baseURL: urlF.text.trim(),
+            max_tokens: maxF.text.trim(),
+            timeout: timeoutF.text.trim()
+        }
+    }
+    // True when something differs from `info`.
+    function dirty() {
+        const data = read()
+        return data.name !== (info.name || "")
+            || data.type !== (info.type === "anthropic" ? "anthropic" : "openai")
+            || data.baseURL !== (info.baseUrl || "")
+            || data.max_tokens !== (info.maxTokens || "")
+            || data.timeout !== (info.timeout || "")
+    }
+    function focusField(id) {
+        if (id === "st-type") typeBox.forceActiveFocus()
+        else if (id === "st-url") urlF.input.forceActiveFocus()
+        else if (id === "st-max-tokens") maxF.input.forceActiveFocus()
+        else if (id === "st-provider-timeout") timeoutF.input.forceActiveFocus()
+        else nameF.input.forceActiveFocus()
+        if (id) invalidField = id
+    }
+    Component.onCompleted: load()
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 10
+        LabeledField {
+            id: nameF
+            objectName: "prov-name"
+            label: I18n.tr("settings.provider.name")
+            invalid: root.invalidField === "st-name"
+            onEdited: root.invalidField = ""
+        }
+        ColumnLayout {
+            Layout.preferredWidth: 150
+            Layout.alignment: Qt.AlignTop
+            spacing: 4
+            FieldLabel { text: I18n.tr("settings.provider.type") }
+            AppCombo {
+                id: typeBox
+                objectName: "prov-type"
+                Layout.fillWidth: true
+                Accessible.name: I18n.tr("settings.provider.type")
+                model: root.types
+            }
+        }
+    }
+    Note {
+        visible: root.saved && root.info.keyStatus === "file" && nameF.text.trim() !== root.info.name
+        text: I18n.tr("settings.provider.renameNote")
+    }
+    LabeledField {
+        id: urlF
+        objectName: "prov-url"
+        label: "baseURL"
+        mono: true
+        invalid: root.invalidField === "st-url"
+        onEdited: root.invalidField = ""
+    }
+    Note {
+        text: I18n.tr("settings.provider.help." + root.types[typeBox.currentIndex])
+              + I18n.tr("settings.provider.httpsHelp")
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 10
+        LabeledField {
+            id: maxF
+            objectName: "prov-max"
+            label: I18n.tr("settings.provider.maxTokens")
+            validator: RegularExpressionValidator { regularExpression: /[0-9]*/ }
+            invalid: root.invalidField === "st-max-tokens"
+            onEdited: root.invalidField = ""
+        }
+        LabeledField {
+            id: timeoutF
+            objectName: "prov-timeout"
+            label: I18n.tr("settings.provider.timeout")
+            validator: RegularExpressionValidator { regularExpression: /[0-9]*\.?[0-9]*/ }
+            invalid: root.invalidField === "st-provider-timeout"
+            onEdited: root.invalidField = ""
+        }
+    }
+}
