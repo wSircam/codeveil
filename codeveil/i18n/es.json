@@ -498,7 +498,6 @@
     "desktop.sideMenu.time.minutes": "hace {n} min",
     "desktop.sideMenu.time.hours": "hace {n} h",
     "desktop.sideMenu.time.days": "hace {n} d",
-    "desktop.timeline.placeholder": "Tu conversaci\u00f3n aparecer\u00e1 aqu\u00ed.",
     "desktop.composer.placeholder": "Mensaje...",
     "desktop.composer.attach": "Adjuntar",
     "desktop.composer.model": "Modelo",

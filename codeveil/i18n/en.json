@@ -498,7 +498,6 @@
     "desktop.sideMenu.time.minutes": "{n} min ago",
     "desktop.sideMenu.time.hours": "{n} h ago",
     "desktop.sideMenu.time.days": "{n} d ago",
-    "desktop.timeline.placeholder": "Your conversation will appear here.",
     "desktop.composer.placeholder": "Message...",
     "desktop.composer.attach": "Attach",
     "desktop.composer.model": "Model",
