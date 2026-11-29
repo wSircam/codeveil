@@ -10,6 +10,8 @@ SCANNED_EXTENSIONS = {
     ".py", ".md", ".txt", ".html", ".js", ".css", ".json", ".kt", ".qml",
 }
 SKIPPED_DIR_NAMES = {"__pycache__", ".git", ".venv"}
+# Spanish system instructions template: natural text with accents.
+SKIPPED_FILES = {Path("codeveil/templates/system_api.es.md")}
 
 
 class TestAscii(unittest.TestCase):
@@ -24,6 +26,8 @@ class TestAscii(unittest.TestCase):
             if file_path.suffix not in SCANNED_EXTENSIONS:
                 continue
             relative = file_path.relative_to(REPO_ROOT)
+            if relative in SKIPPED_FILES:
+                continue
             if any(part in SKIPPED_DIR_NAMES for part in relative.parts):
                 continue
             data = file_path.read_bytes()

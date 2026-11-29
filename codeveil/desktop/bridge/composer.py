@@ -823,6 +823,12 @@ class ComposerBridge(QObject):
         body.update(snapshot["draft"])
         return body
 
+    def _with_language(self, body: dict) -> dict:
+        """The system instructions follow the UI language."""
+        if self.ctx is not None and self.ctx.app_state is not None:
+            body["language"] = self.ctx.app_state.language
+        return body
+
     @Slot()
     def review(self) -> None:
         """Preview of what would be sent (Ctrl+Enter, eye button). The
@@ -834,7 +840,7 @@ class ComposerBridge(QObject):
             self.stateChanged.emit()
             return
         snapshot = self._snapshot()
-        body = self._body(snapshot)
+        body = self._with_language(self._body(snapshot))
         service = self._service
         chat_id = snapshot["chat_id"]
         if chat_id:
@@ -887,7 +893,7 @@ class ComposerBridge(QObject):
             self._set_error_msg(msg("send.noModels"))
             return
         chat_id = snapshot["chat_id"]
-        body = self._body(snapshot, force)
+        body = self._with_language(self._body(snapshot, force))
         service = self._service
         live = compose.is_live_model(self._config, {"provider": snapshot["provider"],
                                                     "model": snapshot["model"]})

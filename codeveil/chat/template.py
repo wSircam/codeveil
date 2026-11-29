@@ -7,6 +7,7 @@ file is missing. All the texts are ASCII.
 from __future__ import annotations
 
 import os
+import re
 
 TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates")
 
@@ -48,15 +49,64 @@ def _fill(text: str, replacements: dict) -> str:
     return text
 
 
-def load_api_system(profile=None) -> str:
-    """API mode system message (templates/system_api.md) with the gaps
-    filled in according to the chat profile (None: the default)."""
+DEFAULT_LANGUAGE = "en"
+PLACEHOLDER = re.compile(r"\{\{[A-Z]+\}\}")
+
+
+def normalize_language(language) -> str:
+    """The language code if it has a safe shape, else English."""
+    code = str(language or "").strip().lower()
+    return code if re.fullmatch(r"[a-z]{2,8}(-[a-z0-9]{2,8})?", code) else DEFAULT_LANGUAGE
+
+
+def default_system_text(language=None) -> str:
+    """Default system message template of a language (English when it
+    has no template of its own), with the {{X}} gaps still in it."""
+    code = normalize_language(language)
+    text = None
+    if code != DEFAULT_LANGUAGE:
+        text = _read_file("system_api.%s.md" % code)
+    if text is None or not text.strip():
+        text = _read_file("system_api.md")
+    if text is None or not text.strip():
+        text = SYSTEM_API_FALLBACK
+    return text.replace("\r\n", "\n")
+
+
+def custom_system_path(home, language) -> str:
+    return os.path.join(str(home), "system_api.%s.md" % normalize_language(language))
+
+
+def custom_system_text(home, language):
+    """The user's override of a language in CODEVEIL_HOME; None if there
+    is none (or it is empty)."""
+    if not home:
+        return None
+    try:
+        with open(custom_system_path(home, language), "r", encoding="utf-8") as handle:
+            text = handle.read().replace("\r\n", "\n")
+    except OSError:
+        return None
+    return text if text.strip() else None
+
+
+def missing_placeholders(language, text) -> list:
+    """Gaps of the default template that `text` does not have."""
+    wanted = PLACEHOLDER.findall(default_system_text(language))
+    found = set(PLACEHOLDER.findall(text or ""))
+    return [item for item in dict.fromkeys(wanted) if item not in found]
+
+
+def load_api_system(profile=None, language=None, home=None) -> str:
+    """API mode system message (templates/system_api.md, or its
+    translation, or the override in `home`) with the gaps filled in
+    according to the chat profile (None: the default)."""
     from ..languages import profiles
 
     profile = profile or profiles.default()
-    text = _read_file("system_api.md")
-    if text is None or not text.strip():
-        text = SYSTEM_API_FALLBACK
+    text = custom_system_text(home, language)
+    if text is None:
+        text = default_system_text(language)
     extra = "".join(line + "\n" for line in profile.system_extra)
     text = _fill(text.replace("\r\n", "\n"), {
         "LANGUAGES": profile.system_languages,

@@ -323,6 +323,16 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertIn("Cls1", self.fake.received[0]["raw"])
         self.assertNotIn("(edited)", self.fake.received[0]["raw"])
 
+    def test_review_uses_the_ui_language_for_the_system_instructions(self):
+        bridge = self.make_bridge()
+        self.app_state.language = "es"
+        bridge.saveSnippet(-1, "PetRepository", ".kt", CODE, "", "")
+        bridge.text = MESSAGE
+        bridge.review()
+        self.assertTrue(spin_until(lambda: self.recorder.named("previewReady")))
+        preview = self.recorder.named("previewReady")[0][0]
+        self.assertIn("Eres un asistente", preview["system"])
+
     def test_ctrl_enter_from_elsewhere_reviews(self):
         bridge = self.make_bridge()
         bridge.text = MESSAGE

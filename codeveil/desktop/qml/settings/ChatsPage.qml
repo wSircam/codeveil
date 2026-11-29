@@ -64,4 +64,6 @@ SettingsPage {
         FieldIndicator { fieldId: "st-autotitle" }
     }
     Note { text: I18n.tr("settings.chats.autoTitleNote") }
+
+    InstructionsSection {}
 }
