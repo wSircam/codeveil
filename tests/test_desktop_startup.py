@@ -154,7 +154,7 @@ class TestWindowState(unittest.TestCase):
 
 class TestShellQml(unittest.TestCase):
 
-    def test_menu_bar_loads_without_warnings(self):
+    def test_shell_loads_without_menu_bar_or_warnings(self):
         gui_app()
         from codeveil.desktop.app import DesktopShell
 
@@ -172,7 +172,7 @@ class TestShellQml(unittest.TestCase):
             qInstallMessageHandler(previous)
         messages = [m for m in messages if not m.startswith("QFontDatabase")]
         self.assertTrue(loaded, shell.warnings)
-        self.assertIsNotNone(menu_bar)
+        self.assertIsNone(menu_bar)
         self.assertEqual(shell.warnings, [])
         self.assertEqual(messages, [])
 

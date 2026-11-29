@@ -17,7 +17,6 @@ ApplicationWindow {
     minimumHeight: 600
     visible: true
     color: Theme.bg
-    menuBar: AppMenuBar {}
 
     font.family: Theme.sans
     font.pixelSize: Theme.fontBody
@@ -42,16 +41,12 @@ ApplicationWindow {
         anchors.fill: parent
         spacing: 0
 
-        // Side menu (collapsible)
-        Item {
+        // Side column: 56 px icon rail, or the full menu when open.
+        SideMenu {
             Layout.fillHeight: true
-            Layout.preferredWidth: appState.sideMenuOpen ? 264 : 0
+            Layout.preferredWidth: appState.sideMenuOpen ? 264 : 56
             clip: true
             Behavior on Layout.preferredWidth { NumberAnimation { duration: Theme.animMs; easing.type: Easing.OutCubic } }
-            SideMenu {
-                width: 264
-                height: parent.height
-            }
         }
 
         // Center column

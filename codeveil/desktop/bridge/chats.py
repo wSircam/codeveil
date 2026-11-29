@@ -23,8 +23,6 @@ from ...ui_logic import compose as compose_rules
 from ...ui_logic import menu as menu_rules
 from ..models.chat_list import ChatListModel
 
-TITLE_INTERVAL_MS = 1500
-TITLE_ATTEMPTS = 60
 TIME_REFRESH_MS = 60_000
 
 _MENTIONED_ONE = re.compile(r"^mentioned in response (\d+)$")
@@ -143,7 +141,6 @@ class ChatsBridge(QObject):
         self._archived_expanded = False  # remembered for the session only
         self._list_token = 0
         self._load_token = 0
-        self._title_polls: set = set()
 
         self._clock = QTimer(self)
         self._clock.setInterval(TIME_REFRESH_MS)
@@ -254,9 +251,6 @@ class ChatsBridge(QObject):
         self.listChanged.emit()
         if profiles_changed and self._view is not None:
             self._set_current(self._view)
-        for chat in chats:
-            if chat.get("title_auto") and chat.get("title") == menu_rules.NEW_CHAT_TITLE:
-                self._follow_title(chat.get("id"))
 
     def _tick(self) -> None:
         self._model.refresh_times()
@@ -280,8 +274,6 @@ class ChatsBridge(QObject):
         def done(view):
             if token == self._load_token and view["id"] == self._open_id:
                 self._set_current(view)
-                if view.get("title_auto") and view.get("title") == menu_rules.NEW_CHAT_TITLE:
-                    self._follow_title(view["id"])
 
         def failed(error):
             if token == self._load_token:
@@ -300,8 +292,6 @@ class ChatsBridge(QObject):
             self._open_draft()
 
     def _on_send_finished(self, chat_id: str, _result) -> None:
-        if chat_id:
-            self._follow_title(chat_id)
         self.refresh()
         if chat_id and chat_id == self._open_id:
             self._load_current()
@@ -339,38 +329,6 @@ class ChatsBridge(QObject):
     def showContext(self) -> None:
         self._requested_view = "context"
         self._set_menu_view()
-
-    # -- automatic title ---------------------------------------------------------------
-    def _auto_title_on(self) -> bool:
-        service = self.ctx.service if self.ctx is not None else None
-        return compose_rules.auto_title_on(getattr(service, "config", None))
-
-    def _follow_title(self, chat_id) -> None:
-        """Polls the automatic title of a chat (once per chat at a time)."""
-        if not chat_id or chat_id in self._title_polls or not self._auto_title_on():
-            return
-        if self.ctx is None or self.ctx.service is None:
-            return
-        self._title_polls.add(chat_id)
-        QTimer.singleShot(TITLE_INTERVAL_MS, lambda: self._poll_title(chat_id, 1))
-
-    def _poll_title(self, chat_id: str, attempt: int) -> None:
-        service = self.ctx.service
-
-        def done(data):
-            if data.get("title_auto") and attempt < TITLE_ATTEMPTS:
-                QTimer.singleShot(TITLE_INTERVAL_MS, lambda: self._poll_title(chat_id, attempt + 1))
-                return
-            self._title_polls.discard(chat_id)
-            if not data.get("title_auto"):
-                self.refresh()
-                if chat_id == self._open_id:
-                    self._load_current()
-
-        def failed(_error):
-            self._title_polls.discard(chat_id)
-
-        self._run(lambda: service.chat_title(chat_id), done, failed)
 
     # -- actions on the open chat -------------------------------------------------------
     def _after_edit(self, action: str, chat_id: str):

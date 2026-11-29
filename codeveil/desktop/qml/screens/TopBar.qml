@@ -19,7 +19,7 @@ Rectangle {
 
     function startRename() {
         if (!chat.titleEditable) return
-        titleField.text = chat.isNew ? "" : chat.title
+        titleField.text = chat.isNew ? "" : (timeline.titleText || chat.title)
         editing = true
         titleField.forceActiveFocus()
         titleField.selectAll()
@@ -76,7 +76,8 @@ Rectangle {
                 visible: !root.editing
                 anchors.verticalCenter: parent.verticalCenter
                 width: Math.min(implicitWidth, parent.width)
-                text: root.chat.isNew ? I18n.tr("chat.new") : (root.chat.title || "")
+                text: timeline.titleKey !== "" ? I18n.tr(timeline.titleKey)
+                      : timeline.titleText + (timeline.titleTyping ? "\u258f" : "")
                 elide: Text.ElideRight
                 font.family: Theme.sans
                 font.pixelSize: 15
