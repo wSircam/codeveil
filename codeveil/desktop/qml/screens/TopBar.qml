@@ -56,32 +56,77 @@ Rectangle {
         IconButton {
             iconName: "menu"
             tip: I18n.tr("topbar.menuLabel")
+            Accessible.name: I18n.tr("topbar.menuLabel")
             onClicked: appState.toggleSideMenu()
         }
 
-        // Title: click to rename (only a created, active chat).
+        // Title: click to rename (only a created, active chat); the goal of the
+        // chat goes under it as a subtle secondary line.
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            Text {
-                id: titleText
+            readonly property bool showGoal: root.hasChat && root.chat.goal !== "" && !root.editing
+
+            Item {
+                id: titleBox
                 visible: !root.editing
+                anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.min(implicitWidth, parent.width)
-                text: timeline.titleKey !== "" ? I18n.tr(timeline.titleKey)
-                      : timeline.titleText + (timeline.titleTyping ? "\u258f" : "")
-                elide: Text.ElideRight
-                font.family: Theme.sans
-                font.pixelSize: 15
-                font.weight: Font.DemiBold
-                color: Theme.text
-                Accessible.name: I18n.tr("chat.titleLabel")
+                anchors.verticalCenterOffset: parent.showGoal ? -7 : 0
+                width: Math.min(titleText.implicitWidth, parent.width)
+                height: titleText.implicitHeight
+                activeFocusOnTab: root.chat.titleEditable
+                Accessible.role: Accessible.Button
+                Accessible.name: I18n.tr("chat.renameTitle")
+                Accessible.description: titleText.text
+                Accessible.onPressAction: root.startRename()
+                Keys.onReturnPressed: root.startRename()
+                Keys.onEnterPressed: root.startRename()
+                Keys.onSpacePressed: root.startRename()
+
+                Text {
+                    id: titleText
+                    width: parent.width
+                    text: timeline.titleKey !== "" ? I18n.tr(timeline.titleKey)
+                          : timeline.titleText + (timeline.titleTyping ? "\u258f" : "")
+                    elide: Text.ElideRight
+                    font.family: Theme.sans
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
+                    color: Theme.text
+                }
+                Rectangle {
+                    visible: titleBox.activeFocus
+                    anchors.fill: parent
+                    anchors.margins: -3
+                    radius: Theme.radius
+                    color: "transparent"
+                    border.color: Theme.accent
+                    border.width: 2
+                }
                 HoverHandler { id: titleHover; enabled: root.chat.titleEditable; cursorShape: Qt.PointingHandCursor }
                 TapHandler { enabled: root.chat.titleEditable; onTapped: root.startRename() }
                 ToolTip.visible: titleHover.hovered && root.chat.titleEditable
                 ToolTip.text: I18n.tr("chat.renameTitle")
                 ToolTip.delay: 600
+            }
+            Text {
+                id: goalText
+                visible: parent.showGoal
+                anchors.left: parent.left
+                anchors.top: titleBox.bottom
+                anchors.topMargin: 1
+                width: parent.width
+                text: root.chat.goal
+                elide: Text.ElideRight
+                font.family: Theme.sans
+                font.pixelSize: 11
+                color: Theme.subtle
+                HoverHandler { id: goalHover }
+                ToolTip.visible: goalHover.hovered && goalText.truncated
+                ToolTip.text: root.chat.goal
+                ToolTip.delay: 500
             }
             AppField {
                 id: titleField
@@ -96,10 +141,19 @@ Rectangle {
             }
         }
 
-        Badge { visible: root.chat.profile !== undefined && root.chat.profile !== ""; text: root.chat.profile || "" }
+        Badge {
+            id: profileBadge
+            visible: root.chat.profile !== undefined && root.chat.profile !== ""
+            text: root.chat.profile || ""
+            HoverHandler { id: badgeHover }
+            ToolTip.visible: badgeHover.hovered && root.chat.profileName !== ""
+            ToolTip.text: I18n.tr("profile.fixedTitle", {name: root.chat.profileName})
+            ToolTip.delay: 500
+        }
 
         // Panel toggle
         Rectangle {
+            id: panelToggle
             implicitWidth: panelRow.implicitWidth + 20
             implicitHeight: 30
             radius: Theme.radius
@@ -107,6 +161,17 @@ Rectangle {
             Behavior on color { ColorAnimation { duration: 90 } }
             HoverHandler { id: panelHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: appState.togglePanel() }
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: I18n.tr("topbar.panelLabel")
+            Accessible.checkable: true
+            Accessible.checked: appState.panelOpen
+            Accessible.onPressAction: appState.togglePanel()
+            Keys.onReturnPressed: appState.togglePanel()
+            Keys.onEnterPressed: appState.togglePanel()
+            Keys.onSpacePressed: appState.togglePanel()
+            border.color: activeFocus ? Theme.accent : "transparent"
+            border.width: 2
             ToolTip.visible: panelHover.hovered
             ToolTip.text: I18n.tr("topbar.panelLabel")
             ToolTip.delay: 500
@@ -134,6 +199,7 @@ Rectangle {
             visible: root.hasChat && root.chat.menuItems.length > 0
             iconName: "more"
             tip: I18n.tr("menu.chatActions")
+            Accessible.name: I18n.tr("menu.chatActions")
             onClicked: moreMenu.popup(width - moreMenu.implicitWidth, height + 2)
             ChatActionsMenu {
                 id: moreMenu
