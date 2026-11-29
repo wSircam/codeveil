@@ -1,7 +1,6 @@
 """Guard: the whole repository must stay in English.
 
-The only Spanish allowed is the Spanish UI dictionary (i18n/es.json) and the
-Spanish system instructions template (templates/system_api.es.md).
+The only Spanish allowed is the Spanish UI dictionary (i18n/es.json).
 A line may opt out with the marker "allow-spanish" (used by tests that
 deliberately feed old Spanish values to prove they are rejected).
 """
@@ -16,8 +15,6 @@ SKIP_DIRS = {".git", ".claude", "__pycache__", ".pytest_cache", ".venv", "screen
 SKIP_FILES = {
     "LICENSE",
     os.path.join("codeveil", "i18n", "es.json"),
-    # Spanish default of the system instructions (UI-language content).
-    os.path.join("codeveil", "templates", "system_api.es.md"),
     os.path.join("tests", "test_english_only.py"),
     os.path.join("tests", "test_i18n.py"),
 }

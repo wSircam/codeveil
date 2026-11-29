@@ -3,7 +3,7 @@
 The tool builds the obfuscated conversation and sends it itself to the
 configured model (provider.py).
 
-Conversation: a fixed system message (templates/system_api.md) and the
+Conversation: a fixed system message (the prompt.systemApi i18n message) and the
 previous turns of the chat as user/assistant messages. The human
 messages are re-obfuscated with the current map (transform_prose) on
 every send; code travels already obfuscated. The new turn carries the

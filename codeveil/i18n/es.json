@@ -264,6 +264,11 @@
     "settings.privacy.termsNote": "terms.txt: se precargan en cada chat nuevo y en el buscador de la vista previa. Se guarda solo mientras escribes.",
     "settings.privacy.user": "Nombres personales que no se ofuscan (uno por linea)",
     "settings.privacy.userNote": "user.txt: tu allowlist personal; estos nombres viajan sin ofuscar. Se guarda solo mientras escribes.",
+    "settings.about.title": "Acerca de",
+    "settings.about.repository": "Repositorio oficial",
+    "settings.about.license": "Licencia",
+    "settings.about.privacyTitle": "Promesa de privacidad",
+    "settings.about.privacy": "Tu c\u00f3digo se ofusca en este equipo antes de enviar nada. Solo el texto ofuscado viaja al proveedor de IA que elijas; tus nombres originales, el mapeo y las rutas de tus archivos nunca salen de este equipo.",
     "settings.discard.label": "Tarjeta sin guardar",
     "settings.discard.text": "Tienes {what} sin guardar.",
     "settings.discard.model": "un modelo",
@@ -524,6 +529,7 @@
     "desktop.menu.aboutBody": "codeveil {version}\nOfusca c\u00f3digo para poder compartirlo con una IA.",
     "desktop.footer.note": "El c\u00f3digo se ofusca en este equipo antes de enviarse. Revisa lo que se env\u00eda antes de enviarlo; la IA aun puede cometer errores.",
     "desktop.footer.whatIsSent": "Qu\u00e9 se env\u00eda",
-    "desktop.guide.title": "\u00bfQu\u00e9 quieres compartir de forma segura hoy?"
+    "desktop.guide.title": "\u00bfQu\u00e9 quieres compartir de forma segura hoy?",
+    "prompt.systemApi": "Eres un asistente de programaci\u00f3n que trabaja con c\u00f3digo ofuscado. Este chat trata sobre {{LANGUAGES}}.\n\nReglas:\n- Los nombres de clases, funciones, propiedades, constantes, paquetes, archivos, cadenas y terminos se reemplazaron por alias como Cls1, fn1, prop1, CONST_1, pkg1, File1, STR_1 o TERM_1. Tr\u00e1talos como nombres normales.\n{{EXTRA}}- No cambies, traduzcas, dividas ni inventes alias: usa exactamente los que aparecen. Las cadenas entre comillas aparecen como \"STR_1\"; d\u00e9jalas as\u00ed.\n- Todo nombre nuevo que crees (clase, funci\u00f3n, propiedad, constante, archivo, id o recurso) debe empezar con NEW_, por ejemplo {{EXAMPLE}}.\n- Responde en markdown simple. Pon todo el c\u00f3digo en bloques delimitados con tres acentos graves, indicando el lenguaje correcto del bloque ({{TAGS}}). Si el bloque corresponde a un archivo, escribe en la l\u00ednea anterior: File: <nombre alias>, por ejemplo File: Cls1{{EXTENSION}}.\n- Si te falta informaci\u00f3n, p\u00eddela en la respuesta en lugar de adivinarla."
   }
 }

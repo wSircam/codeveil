@@ -2,6 +2,7 @@
 language, a user override in CODEVEIL_HOME and the language of the
 request."""
 
+import json
 import os
 import sys
 import unittest
@@ -54,7 +55,8 @@ class TestSystemInstructions(FakeProviderService):
         text = "Custom header for {{LANGUAGES}}. {{EXTRA}}{{EXAMPLE}} {{TAGS}} {{EXTENSION}}"
         result = self.call(self.service.save_system_instructions, "es", text)
         self.assertEqual(result, {"ok": True, "missing": []})
-        self.assertTrue(os.path.isfile(os.path.join(self.home, "system_api.es.md")))
+        with open(os.path.join(self.home, "config.json"), encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle)["system_instructions"], {"es": text})
         view = self.service.system_instructions_view()
         self.assertEqual(view["es"]["custom"], text)
         self.assertEqual(view["es"]["active"], text)
@@ -62,7 +64,8 @@ class TestSystemInstructions(FakeProviderService):
         self.assertTrue(self.preview_system("es").startswith("Custom header for"))
         self.assertIn("You are a programming assistant", self.preview_system("en"))
         self.call(self.service.reset_system_instructions, "es")
-        self.assertFalse(os.path.exists(os.path.join(self.home, "system_api.es.md")))
+        with open(os.path.join(self.home, "config.json"), encoding="utf-8") as handle:
+            self.assertNotIn("system_instructions", json.load(handle))
         self.assertIn("Eres un asistente", self.preview_system("es"))
 
     def test_missing_placeholders_warn_but_do_not_block(self):

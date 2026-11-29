@@ -20,9 +20,11 @@ from __future__ import annotations
 
 import json
 from collections import deque
+from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
+from ... import VERSION
 from ...i18n import available_languages, load_language
 from ...i18n.catalog import PLACEHOLDER_RE
 from ...ui_logic.messages import Msg
@@ -51,6 +53,19 @@ from ..models.providers import ProvidersModel
 FIELDS_BY_ID = {definition["id"]: definition for definition in LOOSE_FIELDS}
 DEFAULT_SIZE = {"width": 900, "height": 640}
 _NUL = "\x00"
+REPOSITORY_URL = "https://github.com/wSircam/codeveil"
+
+
+def license_name() -> str:
+    """Name of the license: the first line of the LICENSE file of the
+    project ("MIT License"); "MIT" when the file is not next to the package."""
+    path = Path(__file__).resolve().parents[3] / "LICENSE"
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            first = handle.readline().strip()
+    except OSError:
+        first = ""
+    return first or "MIT"
 
 
 def msg_text(catalog, message) -> str:
@@ -234,6 +249,18 @@ class SettingsBridge(QObject):
         return list(self._view.get("orphan_keys") or [])
 
     # -- constants for the UI ---------------------------------------------------
+    @Property(str, constant=True)
+    def appVersion(self):
+        return VERSION
+
+    @Property(str, constant=True)
+    def repositoryUrl(self):
+        return REPOSITORY_URL
+
+    @Property(str, constant=True)
+    def licenseName(self):
+        return license_name()
+
     @Property("QVariantList", constant=True)
     def sections(self):
         return list(SETTINGS_SECTIONS)

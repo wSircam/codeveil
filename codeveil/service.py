@@ -34,12 +34,11 @@ from .configuration import settings, settings_key
 from .chat.api import preview_turn_api, send_turn_api
 from .chat.auto_title import AutoTitle
 from .chat.template import (
-    custom_system_path, custom_system_text, default_system_text, missing_placeholders,
+    custom_system_text, default_system_text, missing_placeholders,
 )
 from .i18n import available_languages
 from .chat.chats import (
     NEW_CHAT_TITLE,
-    atomic_write_text,
     ChatError,
     ChatStore,
     archived_error,
@@ -196,7 +195,7 @@ class CodeveilService:
 
     def system_instructions_view(self) -> SystemInstructionsView:
         """Per UI language: the default template, the user's override (or
-        None) and the active text. The overrides live in CODEVEIL_HOME."""
+        None) and the active text. The overrides live in config.json."""
         out = {}
         for entry in available_languages():
             code = entry["code"]
@@ -225,15 +224,14 @@ class CodeveilService:
         if not text.strip():
             return self.reset_system_instructions(code)
         with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
-            atomic_write_text(custom_system_path(self.home, code), text)
+            settings.save_system_instruction(self, code, text)
         return {"ok": True, "missing": missing_placeholders(code, text)}
 
     def reset_system_instructions(self, language: str) -> SystemInstructionsSaved:
         """Removes the override: the default template is used again."""
         code = self._instructions_language(language)
         with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
-            with contextlib.suppress(FileNotFoundError):
-                Path(custom_system_path(self.home, code)).unlink()
+            settings.save_system_instruction(self, code, None)
         return {"ok": True, "missing": []}
 
     def save_key(self, data: SaveKeyRequest) -> KeyResult:

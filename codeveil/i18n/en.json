@@ -264,6 +264,11 @@
     "settings.privacy.termsNote": "terms.txt: preloaded in every new chat and in the preview finder. Saved while you type.",
     "settings.privacy.user": "Personal names that are not obfuscated (one per line)",
     "settings.privacy.userNote": "user.txt: your personal allowlist; these names travel unobfuscated. Saved while you type.",
+    "settings.about.title": "About",
+    "settings.about.repository": "Official repository",
+    "settings.about.license": "License",
+    "settings.about.privacyTitle": "Privacy promise",
+    "settings.about.privacy": "Your code is obfuscated on this computer before anything is sent. Only the obfuscated text travels to the AI provider you choose; your original names, the mapping and your file paths never leave this computer.",
     "settings.discard.label": "Unsaved card",
     "settings.discard.text": "You have {what} unsaved.",
     "settings.discard.model": "a model",
@@ -524,6 +529,7 @@
     "desktop.menu.aboutBody": "codeveil {version}\nObfuscates code so it can be shared with an AI.",
     "desktop.footer.note": "Code is obfuscated on this computer before it is sent. Review what is sent before sending; the AI can still make mistakes.",
     "desktop.footer.whatIsSent": "What is sent",
-    "desktop.guide.title": "What do you want to share safely today?"
+    "desktop.guide.title": "What do you want to share safely today?",
+    "prompt.systemApi": "You are a programming assistant that works with obfuscated code. This chat is about {{LANGUAGES}}.\n\nRules:\n- The names of classes, functions, properties, constants, packages, files, strings and terms were replaced by aliases such as Cls1, fn1, prop1, CONST_1, pkg1, File1, STR_1 or TERM_1. Treat them as normal names.\n{{EXTRA}}- Do not change, translate, split or invent aliases: use exactly the ones that appear. Strings between quotes appear as \"STR_1\"; leave them that way.\n- Every new name you create (class, function, property, constant, file, id or resource) must start with NEW_, for example {{EXAMPLE}}.\n- Answer in plain markdown. Put all code in fenced blocks with three backticks, indicating the correct language of the block ({{TAGS}}). If the block corresponds to a file, write on the previous line: File: <alias name>, for example File: Cls1{{EXTENSION}}.\n- If you are missing information, ask for it in the answer instead of guessing it."
   }
 }

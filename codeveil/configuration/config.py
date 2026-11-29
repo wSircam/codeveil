@@ -100,6 +100,8 @@ def load_config(home: Path | None = None) -> Dict[str, Any]:
         # Active view-access plugins (list of names, for example
         # ["view_binding"]); None: all the registered ones.
         "view_access": None,
+        # User overrides of the system instructions: {language code: text}.
+        "system_instructions": {},
     }
     config_home = home if home is not None else default_home()
     config_file = config_home / "config.json"

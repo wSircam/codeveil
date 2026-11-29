@@ -57,6 +57,11 @@ class Catalog:
             return self.messages[key]
         return self.fallback.get(key)
 
+    def raw(self, key: str) -> Optional[str]:
+        """Text of `key` exactly as stored (no plural form, no placeholder
+        filling); None if neither the language nor English has it."""
+        return self._lookup(key)
+
     def t(self, key: str, params: Optional[dict] = None) -> str:
         """Text of `key` with placeholders filled in. With params["count"]
         the plural form "<key>.<category>" is used ("<key>.other" as
