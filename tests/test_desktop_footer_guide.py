@@ -39,7 +39,6 @@ class TestFooterGuideQml(FakeProviderService if HAVE_QT else unittest.TestCase):
         keep = []
         previous = qInstallMessageHandler(lambda mode, ctx, text: messages.append(text))
         try:
-            mark = 0
             for language in ("en", "es"):
                 shell = DesktopShell(language, service=service)
                 keep.append(shell)
@@ -50,12 +49,10 @@ class TestFooterGuideQml(FakeProviderService if HAVE_QT else unittest.TestCase):
                     self.assertIsNotNone(guide, language)
                 else:
                     self.assertIsNone(guide, language)
-                live = messages[mark:]  # teardown noise after close() is not checked
                 shell.close()
                 self.assertEqual(shell.warnings, [], language)
-                self.assertEqual([m for m in live if not m.startswith("QFontDatabase")], [])
+                self.assertEqual([m for m in messages if not m.startswith("QFontDatabase")], [])
                 spin_until(lambda: False, 300)
-                mark = len(messages)
         finally:
             qInstallMessageHandler(previous)
 

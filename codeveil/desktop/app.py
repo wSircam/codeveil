@@ -17,7 +17,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QLocale, QTimer, QUrl
+from PySide6.QtCore import QCoreApplication, QEvent, QLocale, QTimer, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -88,6 +88,8 @@ class DesktopShell:
 
     @property
     def window(self):
+        if self.engine is None:
+            return None
         roots = self.engine.rootObjects()
         return roots[0] if roots else None
 
@@ -99,8 +101,20 @@ class DesktopShell:
 
     def close(self) -> None:
         """Destroys QML first so no binding sees a dead bridge object."""
+        if self.engine is None:
+            return
         self.tasks.wait_for_done(2000)
-        self.engine = None
+        engine, self.engine = self.engine, None
+        for root in engine.rootObjects():
+            root.deleteLater()
+        engine.deleteLater()
+        # Run the deferred deletes now: QML items die while the bridges and
+        # app state they bind to are still alive.
+        for _ in range(3):
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            QCoreApplication.processEvents()
+        del engine
+        self.bridges.clear()
 
 
 def run(argv=None) -> int:
@@ -124,8 +138,15 @@ def run(argv=None) -> int:
     shell.app_state.darkChanged.connect(shell.apply_title_bar)
     QTimer.singleShot(0, shell.apply_title_bar)
     restore_window(remembered, shell.window)
-    app.aboutToQuit.connect(lambda: save_state(remembered, shell.window, shell.app_state))
 
+    def finish() -> None:
+        # Save the window first, then tear down the QML tree while the
+        # bridges are still alive.
+        if shell.window is not None:
+            save_state(remembered, shell.window, shell.app_state)
+        shell.close()
+
+    app.aboutToQuit.connect(finish)
     code = app.exec()
     shell.close()
     return code
