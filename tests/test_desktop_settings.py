@@ -874,3 +874,26 @@ class TestDialogQml(QmlCase, FakeProviderService):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestInstructionsBlock(QmlCase, FakeProviderService):
+    """The system instructions block of the Chats section."""
+
+    def test_block_shows_saves_warns_and_resets(self):
+        self.open_window("es")
+        self.open_settings(2)
+        self.assertTrue(self.wait_for("return find('instructions-text') !== null"))
+        # The language selector starts on the UI language.
+        self.assertTrue(self.wait_for("return get('instructions-text', 'text').indexOf('Eres un asistente') === 0"))
+        self.js("return setText('instructions-text', 'Only {{LANGUAGES}} here')")
+        self.assertEqual(self.js("return click('instructions-save')"), "ok")
+        self.assertTrue(spin_until(lambda: any(tag == "instructions" for tag, _r in self.results)))
+        self.assertEqual(self.results[-1][1]["missing"],
+                         ["{{EXTRA}}", "{{EXAMPLE}}", "{{TAGS}}", "{{EXTENSION}}"])
+        self.assertEqual(self.service.system_instructions_view()["es"]["custom"], "Only {{LANGUAGES}} here")
+        self.assertTrue(self.wait_for("return find('instructions-missing') !== null"))
+        self.assertEqual(self.js("return click('instructions-reset')"), "ok")
+        self.assertTrue(spin_until(
+            lambda: self.service.system_instructions_view()["es"]["custom"] is None))
+        self.assertTrue(self.wait_for("return get('instructions-text', 'text').indexOf('Eres un asistente') === 0"))
+        self.assertQuiet()

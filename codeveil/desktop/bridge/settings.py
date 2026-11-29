@@ -119,6 +119,8 @@ class SettingsBridge(QObject):
     done = Signal(str, "QVariant")
     # (field id, kind, message): kind is saving, ok, error or clear.
     fieldStatus = Signal(str, str, "QVariant")
+    # The system instructions (per language) were read or changed.
+    instructionsChanged = Signal()
 
     def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
@@ -135,6 +137,7 @@ class SettingsBridge(QObject):
         self._last_sent = {}
         self._invalid = set()
         self._catalogs = {}
+        self._instructions = {}
         if ctx is not None and ctx.app_state is not None:
             ctx.app_state.settingsOpenChanged.connect(self._on_open_changed)
 
@@ -301,6 +304,7 @@ class SettingsBridge(QObject):
         self._loading = True
         self.loadingChanged.emit()
         self.ctx.tasks.run(service.settings_view, self._on_loaded, self._on_load_failed)
+        self.loadInstructions()
 
     def _on_loaded(self, view) -> None:
         self._loading = False
@@ -316,6 +320,59 @@ class SettingsBridge(QObject):
         self._loading = False
         self.loadingChanged.emit()
         self.loadFailed.emit(error)
+
+    # -- system instructions (the header sent to the model) -----------------------
+    @Slot(str, result=str)
+    def instructionText(self, language: str) -> str:
+        """The text in force for a language: the user's own or the default."""
+        return (self._instructions.get(language) or {}).get("active") or ""
+
+    @Slot(str, result=bool)
+    def instructionIsCustom(self, language: str) -> bool:
+        return (self._instructions.get(language) or {}).get("custom") is not None
+
+    @Slot(str, result="QStringList")
+    def instructionMissing(self, language: str) -> list:
+        """Placeholders of the default that the saved custom text lacks."""
+        return list((self._instructions.get(language) or {}).get("missing") or [])
+
+    @Slot()
+    def loadInstructions(self) -> None:
+        service = self._service()
+        if service is None:
+            return
+        self.ctx.tasks.run(service.system_instructions_view, self._on_instructions)
+
+    def _on_instructions(self, view) -> None:
+        self._instructions = view
+        self.instructionsChanged.emit()
+
+    @Slot(str, str)
+    def saveInstructions(self, language: str, text: str) -> None:
+        """Saves the override of a language (blank text resets it)."""
+        service = self._service()
+        if service is not None:
+            self._instructions_op(language, lambda: service.save_system_instructions(language, text))
+
+    @Slot(str)
+    def resetInstructions(self, language: str) -> None:
+        service = self._service()
+        if service is not None:
+            self._instructions_op(language, lambda: service.reset_system_instructions(language))
+
+    def _instructions_op(self, language, call) -> None:
+        def ok(result):
+            self._instructions_done(language, dict(result))
+
+        def failed(error):
+            self.done.emit("instructions", {"ok": False, "language": language, "error": error})
+
+        self.ctx.tasks.run(call, ok, failed)
+
+    def _instructions_done(self, language, result) -> None:
+        self.loadInstructions()
+        self.done.emit("instructions", {"ok": True, "language": language,
+                                        "missing": list(result.get("missing") or [])})
 
     def _apply(self, view) -> None:
         self._view = view

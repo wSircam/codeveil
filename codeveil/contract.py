@@ -134,6 +134,24 @@ class SettingsProviderView(TypedDict):
     key: KeyStatus
 
 
+class SystemInstructionsEntry(TypedDict):
+    """One language of system_instructions_view()."""
+
+    default: str
+    custom: Optional[str]
+    active: str
+    # Placeholders of the default that the custom text lacks.
+    missing: List[str]
+
+
+SystemInstructionsView = Dict[str, SystemInstructionsEntry]
+
+
+class SystemInstructionsSaved(TypedDict):
+    ok: bool
+    missing: List[str]
+
+
 class SettingsView(TypedDict):
     """settings_view(): editable settings, without keys or paths. The
     numeric values come from config.json as they are (Any)."""
@@ -428,6 +446,8 @@ class TurnRequest(TypedDict, total=False):
     model: str
     # Send even with leaks detected.
     force: bool
+    # UI language of the system instructions (default and unknown: English).
+    language: str
 
 
 class DraftTurnRequest(TurnRequest, total=False):
@@ -563,6 +583,12 @@ class CodeveilApi(Protocol):
     def settings_view(self) -> SettingsView: ...
 
     def save_settings(self, data: SettingsRequest) -> SaveSettingsResult: ...
+
+    def system_instructions_view(self) -> SystemInstructionsView: ...
+
+    def save_system_instructions(self, language: str, text: str) -> SystemInstructionsSaved: ...
+
+    def reset_system_instructions(self, language: str) -> SystemInstructionsSaved: ...
 
     def save_key(self, data: SaveKeyRequest) -> KeyResult: ...
 

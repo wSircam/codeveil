@@ -33,8 +33,13 @@ from . import languages
 from .configuration import settings, settings_key
 from .chat.api import preview_turn_api, send_turn_api
 from .chat.auto_title import AutoTitle
+from .chat.template import (
+    custom_system_path, custom_system_text, default_system_text, missing_placeholders,
+)
+from .i18n import available_languages
 from .chat.chats import (
     NEW_CHAT_TITLE,
+    atomic_write_text,
     ChatError,
     ChatStore,
     archived_error,
@@ -71,6 +76,8 @@ from .contract import (
     SendResult,
     SettingsRequest,
     SettingsView,
+    SystemInstructionsSaved,
+    SystemInstructionsView,
     TurnRequest,
 )
 from .errors import AppError, ErrorCode, error_payload
@@ -182,6 +189,52 @@ class CodeveilService:
         with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
             cleared = settings.save(self, data)
             return {"ok": True, "settings": self.settings_view(), "keys_cleared": cleared}
+
+    # ------------------------------------------------------------------
+    # System instructions (the "header" sent to the model)
+    # ------------------------------------------------------------------
+
+    def system_instructions_view(self) -> SystemInstructionsView:
+        """Per UI language: the default template, the user's override (or
+        None) and the active text. The overrides live in CODEVEIL_HOME."""
+        out = {}
+        for entry in available_languages():
+            code = entry["code"]
+            default = default_system_text(code)
+            custom = custom_system_text(self.home, code)
+            out[code] = {
+                "default": default,
+                "custom": custom,
+                "active": custom if custom is not None else default,
+                "missing": missing_placeholders(code, custom) if custom is not None else [],
+            }
+        return out
+
+    def _instructions_language(self, language: str) -> str:
+        code = str(language or "")
+        if code not in {entry["code"] for entry in available_languages()}:
+            raise RequestError(ErrorCode.INVALID_SETTINGS, "unknown language")
+        return code
+
+    def save_system_instructions(self, language: str, text: str) -> SystemInstructionsSaved:
+        """Saves the override of a language. Blank text removes it. Never
+        blocks: it returns the placeholders of the default that the text
+        lacks."""
+        code = self._instructions_language(language)
+        text = str(text or "")
+        if not text.strip():
+            return self.reset_system_instructions(code)
+        with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
+            atomic_write_text(custom_system_path(self.home, code), text)
+        return {"ok": True, "missing": missing_placeholders(code, text)}
+
+    def reset_system_instructions(self, language: str) -> SystemInstructionsSaved:
+        """Removes the override: the default template is used again."""
+        code = self._instructions_language(language)
+        with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
+            with contextlib.suppress(FileNotFoundError):
+                Path(custom_system_path(self.home, code)).unlink()
+        return {"ok": True, "missing": []}
 
     def save_key(self, data: SaveKeyRequest) -> KeyResult:
         """Writes the API key of a saved provider ({provider, key})."""
@@ -375,6 +428,8 @@ class CodeveilService:
             str(data.get("message") or ""),
             _fragments(data),
             Options(),
+            language=str(data.get("language") or "") or None,
+            home=self.home,
         )
         return api_preview_view(result)
 
@@ -434,6 +489,7 @@ class CodeveilService:
                 store=self.store,
                 on_progress=on_progress,
                 title=title,
+                language=str(data.get("language") or "") or None,
             )
             ok = result.ok
         finally:
