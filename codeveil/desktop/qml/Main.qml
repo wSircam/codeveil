@@ -17,6 +17,7 @@ ApplicationWindow {
     minimumHeight: 600
     visible: true
     color: Theme.bg
+    menuBar: AppMenuBar {}
 
     font.family: Theme.sans
     font.pixelSize: Theme.fontBody

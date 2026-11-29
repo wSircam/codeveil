@@ -1,0 +1,3 @@
+singleton ShellCommands 1.0 ShellCommands.qml
+ShellActions 1.0 ShellActions.qml
+AppMenuBar 1.0 AppMenuBar.qml
