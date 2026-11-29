@@ -13,8 +13,10 @@ class ReviewBridge(QObject):
     right panel work package.
     """
 
-    def __init__(self, parent=None):
+    def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
+        # BridgeContext: service, tasks, app_state, events (None in shell tests).
+        self.ctx = ctx
 
     @Property(bool, constant=True)
     def hasPreview(self) -> bool:

@@ -15,8 +15,10 @@ class StartupBridge(QObject):
 
     needsSetupChanged = Signal()
 
-    def __init__(self, parent=None):
+    def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
+        # BridgeContext: service, tasks, app_state, events (None in shell tests).
+        self.ctx = ctx
         self._needs_setup = False
 
     @Property(bool, notify=needsSetupChanged)

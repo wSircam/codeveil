@@ -27,6 +27,7 @@ from ..service import start_service
 from .appstate import AppState
 from .bridge.chats import ChatsBridge
 from .bridge.composer import ComposerBridge
+from .bridge.context import AppEvents, BridgeContext
 from .bridge.review import ReviewBridge
 from .bridge.settings import SettingsBridge
 from .bridge.startup import StartupBridge
@@ -55,13 +56,15 @@ class DesktopShell:
         self.translator = Translator(language or system_language())
         self.app_state = AppState(self.translator)
         self.tasks = TaskRunner()
+        self.events = AppEvents()
+        ctx = BridgeContext(service, self.tasks, self.app_state, self.events)
         self.bridges = {
-            "chats": ChatsBridge(),
-            "timeline": TimelineBridge(),
-            "composer": ComposerBridge(),
-            "review": ReviewBridge(),
-            "settings": SettingsBridge(),
-            "startup": StartupBridge(),
+            "chats": ChatsBridge(ctx),
+            "timeline": TimelineBridge(ctx),
+            "composer": ComposerBridge(ctx),
+            "review": ReviewBridge(ctx),
+            "settings": SettingsBridge(ctx),
+            "startup": StartupBridge(ctx),
         }
         self.warnings = []
         self.engine = QQmlApplicationEngine()
@@ -70,6 +73,7 @@ class DesktopShell:
         context = self.engine.rootContext()
         context.setContextProperty("appState", self.app_state)
         context.setContextProperty("i18n", self.translator)
+        context.setContextProperty("events", self.events)
         for name, bridge in self.bridges.items():
             context.setContextProperty(name, bridge)
 
