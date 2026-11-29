@@ -8,7 +8,16 @@ Item {
     property string title: ""
     property bool open: true
     property bool mono: false
+    // Non-empty: the open state is remembered for the session (chats.uiFlag).
+    property string stateKey: ""
     default property alias content: body.data
+
+    Component.onCompleted: {
+        if (stateKey !== "") open = chats.uiFlag(stateKey, open)
+    }
+    onOpenChanged: {
+        if (stateKey !== "") chats.setUiFlag(stateKey, open)
+    }
 
     implicitHeight: header.height + wrap.height
     implicitWidth: 200
@@ -17,7 +26,28 @@ Item {
         id: header
         width: parent.width
         height: 28
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: root.title
+        Accessible.checkable: true
+        Accessible.checked: root.open
+        Accessible.onPressAction: root.open = !root.open
+        Keys.onSpacePressed: root.open = !root.open
+        Keys.onReturnPressed: root.open = !root.open
+        Keys.onEnterPressed: root.open = !root.open
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.rightMargin: parent.width - row.width - 4
+            anchors.leftMargin: -2
+            radius: Theme.radius
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.focusRing
+            visible: header.activeFocus
+        }
         Row {
+            id: row
             anchors.verticalCenter: parent.verticalCenter
             spacing: 6
             Icon {

@@ -116,8 +116,17 @@ Popup {
                     height: 26
                     radius: Theme.radius
                     color: on ? Theme.accentSoft : (vhover.hovered ? Theme.sunken : "transparent")
-                    border.width: 1
-                    border.color: on ? Theme.accent : Theme.border
+                    border.width: activeFocus ? 2 : 1
+                    border.color: activeFocus ? Theme.focusRing : (on ? Theme.accent : Theme.border)
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: dlg.versionLabel(vbtn.modelData)
+                    Accessible.checkable: true
+                    Accessible.checked: vbtn.on
+                    Accessible.onPressAction: dlg.index = vbtn.index
+                    Keys.onReturnPressed: dlg.index = vbtn.index
+                    Keys.onEnterPressed: dlg.index = vbtn.index
+                    Keys.onSpacePressed: dlg.index = vbtn.index
                     HoverHandler { id: vhover; cursorShape: Qt.PointingHandCursor }
                     TapHandler { onTapped: dlg.index = vbtn.index }
                     Text {
@@ -138,7 +147,7 @@ Popup {
             visible: dlg.current !== null
             options: [
                 { value: "code", label: I18n.tr("block.viewCode") },
-                { value: "changes", label: I18n.tr("block.viewChanges") },
+                { value: "changes", label: I18n.tr("block.viewChanges"), enabled: dlg.hasChanges },
                 { value: "sent", label: I18n.tr("block.viewSent") }
             ]
             current: dlg.effectiveView

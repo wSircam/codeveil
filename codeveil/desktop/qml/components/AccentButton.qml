@@ -18,10 +18,10 @@ Button {
         color: root.outlined
                ? (root.down ? Theme.border : (root.hovered ? Theme.sunken : "transparent"))
                : (root.down || root.hovered ? Theme.accentHover : Theme.accent)
-        border.width: root.outlined ? 1 : 0
-        border.color: Theme.border
+        border.width: root.visualFocus ? 2 : (root.outlined ? 1 : 0)
+        border.color: root.visualFocus ? Theme.focusRing : Theme.border
         opacity: root.enabled ? 1 : 0.5
-        Behavior on color { ColorAnimation { duration: 90 } }
+        Behavior on color { ColorAnimation { duration: Theme.fastMs } }
     }
     contentItem: Row {
         id: row

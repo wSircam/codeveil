@@ -23,7 +23,12 @@ QtObject {
     readonly property int radiusLarge: 14
     readonly property int fontBody: 13
     readonly property int fontSmall: 12
-    readonly property int animMs: 160
+    // Animation lengths: 0 when the OS asks for reduced motion (timeline.animations is false).
+    readonly property bool motion: timeline.animations
+    readonly property int animMs: motion ? 160 : 0
+    readonly property int fastMs: motion ? 90 : 0
+    // Keyboard focus ring.
+    readonly property color focusRing: dark ? "#7cb7ff" : "#1a5fb4"
 
     readonly property string sans: Qt.platform.os === "windows" ? "Segoe UI" : "Sans Serif"
     readonly property string mono: Qt.platform.os === "windows" ? "Consolas" : "Monospace"

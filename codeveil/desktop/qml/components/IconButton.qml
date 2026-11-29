@@ -13,11 +13,14 @@ AbstractButton {
     implicitHeight: 30
     hoverEnabled: true
     focusPolicy: Qt.TabFocus
+    Accessible.name: tip
 
     background: Rectangle {
         radius: Theme.radius
         color: root.down ? Theme.border : (root.hovered || root.active ? Theme.sunken : "transparent")
-        Behavior on color { ColorAnimation { duration: 90 } }
+        border.width: root.visualFocus ? 2 : 0
+        border.color: Theme.focusRing
+        Behavior on color { ColorAnimation { duration: Theme.fastMs } }
     }
     contentItem: Item {
         Icon {
