@@ -40,6 +40,8 @@ class AppEvents(QObject):
     sendFinished = Signal(str, "QVariant")
     # A live event during a send: (chat id, kind, payload dict).
     liveEvent = Signal(str, str, "QVariant")
+    # The user dropped the bubble of a failed send (Edit): chat id or "".
+    failedSendDismissed = Signal(str)
 
 
 @dataclass

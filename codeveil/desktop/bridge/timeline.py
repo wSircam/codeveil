@@ -15,7 +15,6 @@ Slots: ``unarchive()``, ``copyText(text)``, ``safeHref(url)``,
 
 from __future__ import annotations
 
-import re
 import sys
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
@@ -23,38 +22,12 @@ from PySide6.QtGui import QGuiApplication
 
 from ...rendering.markdown import blocks_from_segments, parse_markdown, safe_href, to_rich_text
 from ...ui_logic import compose, menu
+from ...ui_logic.server_texts import match_server_text
 from ..models.timeline import TimelineModel
 
 TITLE_INTERVAL_MS = 1500
 TITLE_ATTEMPTS = 20  # about 30 s
 TYPING_STEP_MS = 35
-
-# Fixed English texts the service puts in views (port of the web serverText).
-SERVER_TEXTS = (
-    (r"^leak: original name in the output \(alias: (.+)\)$", "server.leakNameAlias", ("alias",)),
-    (r"^leak: original name in the output$", "server.leakName", ()),
-    (r"^leak: sensitive term in the output$", "server.leakTerm", ()),
-    (r"^leak: URL in the output$", "server.leakUrl", ()),
-    (r"^leak: email in the output$", "server.leakEmail", ()),
-    (r"^leak: IP address in the output$", "server.leakIp", ()),
-    (r"^leak: host name in the output$", "server.leakHost", ()),
-    (r"^round-trip error: first differing token at position (\d+) \(type (.+)\)$",
-     "server.roundtrip", ("position", "type")),
-    (r"^warning: sequence of 8 or more digits$", "server.warnDigits", ()),
-    (r"^warning: new names in the prompt \(new_in_prompt\)$", "server.warnNewInPrompt", ()),
-    (r"^warning: plain words that match identifiers \(plain_words_matching\)$",
-     "server.warnPlainWords", ()),
-    (r"^warning: declared names kept by the allowlist \(declared_but_kept\)$",
-     "server.warnDeclaredKept", ()),
-    (r"^warning: strings with interpolation replaced whole$", "server.warnInterpolation", ()),
-    (r"^(\d+) new, (\d+) updated, (\d+) unchanged$", "server.sendSummary",
-     ("new", "updated", "unchanged")),
-    (r"^(\d+) unchanged lines$", "server.unchangedLines", ("count",)),
-    (r"^mentioned in response (\d+)$", "server.mentionedIn", ("number",)),
-    (r"^mentioned in responses (.+) and (\d+)$", "server.mentionedInMany", ("list", "last")),
-)
-_SERVER_TEXTS = tuple((re.compile(pattern), key, names) for pattern, key, names in SERVER_TEXTS)
-
 
 # ---------------------------------------------------------------------------
 # Pure helpers (no Qt objects)
@@ -62,16 +35,10 @@ _SERVER_TEXTS = tuple((re.compile(pattern), key, names) for pattern, key, names 
 
 def server_text(text) -> dict:
     """{"key", "params"} for a known fixed service text, else {"text"}."""
-    value = "" if text is None else str(text)
-    for pattern, key, names in _SERVER_TEXTS:
-        match = pattern.match(value)
-        if match:
-            params = {}
-            for position, name in enumerate(names):
-                raw = match.group(position + 1)
-                params[name] = int(raw) if raw.isdigit() else raw
-            return {"key": key, "params": params}
-    return {"text": value}
+    found = match_server_text(text)
+    if found is None:
+        return {"text": "" if text is None else str(text)}
+    return {"key": found[0], "params": found[1]}
 
 
 def error_view(error) -> dict:
@@ -224,6 +191,7 @@ class TimelineBridge(QObject):
             events.sendStartedWithText.connect(self._on_send_started_with_text)
             events.liveEvent.connect(self._on_live_event)
             events.sendFinished.connect(self._on_send_finished)
+            events.failedSendDismissed.connect(self._on_failed_dismissed)
         app_state = getattr(ctx, "app_state", None)
         if app_state is not None and app_state.openChatId:
             QTimer.singleShot(0, lambda: self.openChat(app_state.openChatId))
@@ -394,7 +362,8 @@ class TimelineBridge(QObject):
         self._sending = True
         self._model.remove("live")
         row = {"key": "pending", "kind": "pending", "text": text or "",
-               "fragments": [str(name) for name in fragments or []], "status": "sending"}
+               "fragments": [str(name) for name in fragments or []], "status": "sending",
+               "error": {}}
         if not self._model.update("pending", **row):
             self._model.append(row)
         self.stateChanged.emit()
@@ -406,6 +375,13 @@ class TimelineBridge(QObject):
     def _on_send_started_with_text(self, chat_id: str, text: str, fragments) -> None:
         if self._matches(chat_id):
             self._show_pending(text, fragments)
+
+    def _on_failed_dismissed(self, chat_id: str) -> None:
+        position = self._model.index_of("pending")
+        if (self._matches(chat_id) and position >= 0
+                and self._model.rows[position].get("status") == "failed"):
+            self._model.remove("pending")
+            self.stateChanged.emit()
 
     def _on_live_event(self, chat_id: str, kind: str, data) -> None:
         if not self._matches(chat_id) or kind not in ("reasoning", "text"):

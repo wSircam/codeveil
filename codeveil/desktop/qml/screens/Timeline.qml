@@ -123,6 +123,8 @@ Item {
                                 summary: row.summary
                                 status: row.status
                                 error: row.error
+                                onRetryClicked: composer.retryFailed()
+                                onEditClicked: composer.editFailed()
                             }
                         }
                         Component {

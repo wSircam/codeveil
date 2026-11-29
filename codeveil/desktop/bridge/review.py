@@ -2,51 +2,23 @@
 
 from __future__ import annotations
 
-import re
 from typing import Any, Optional
 
 from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from ...ui_logic import compose, menu
-
-# Fixed English texts the core puts in reports (web SERVER_TEXTS): each one maps
-# to a translation key and the names of its regex groups, in order.
-_SERVER_TEXTS = [
-    (re.compile(r"^leak: original name in the output \(alias: (.+)\)$"), "server.leakNameAlias", ["alias"]),
-    (re.compile(r"^leak: original name in the output$"), "server.leakName", []),
-    (re.compile(r"^leak: sensitive term in the output$"), "server.leakTerm", []),
-    (re.compile(r"^leak: URL in the output$"), "server.leakUrl", []),
-    (re.compile(r"^leak: email in the output$"), "server.leakEmail", []),
-    (re.compile(r"^leak: IP address in the output$"), "server.leakIp", []),
-    (re.compile(r"^leak: host name in the output$"), "server.leakHost", []),
-    (re.compile(r"^round-trip error: first differing token at position (\d+) \(type (.+)\)$"),
-     "server.roundtrip", ["position", "type"]),
-    (re.compile(r"^warning: sequence of 8 or more digits$"), "server.warnDigits", []),
-    (re.compile(r"^warning: new names in the prompt \(new_in_prompt\)$"), "server.warnNewInPrompt", []),
-    (re.compile(r"^warning: plain words that match identifiers \(plain_words_matching\)$"),
-     "server.warnPlainWords", []),
-    (re.compile(r"^warning: declared names kept by the allowlist \(declared_but_kept\)$"),
-     "server.warnDeclaredKept", []),
-    (re.compile(r"^warning: strings with interpolation replaced whole$"), "server.warnInterpolation", []),
-]
-
+from ...ui_logic.server_texts import match_server_text
 
 def server_text(text: Any) -> dict:
     """A report text as {text, key, params}: when the text is a known fixed
     server text, `key`/`params` say how to translate it; otherwise `key` is
     empty and `text` is shown as is (serverText)."""
     value = "" if text is None else str(text)
-    for pattern, key, names in _SERVER_TEXTS:
-        match = pattern.match(value)
-        if not match:
-            continue
-        params = {}
-        for index, name in enumerate(names):
-            raw = match.group(index + 1)
-            params[name] = int(raw) if raw.isdigit() else raw
-        return {"text": value, "key": key, "params": params}
-    return {"text": value, "key": "", "params": {}}
+    found = match_server_text(value)
+    if found is None:
+        return {"text": value, "key": "", "params": {}}
+    return {"text": value, "key": found[0], "params": found[1]}
 
 
 def _list_section(title_key: str, items, translate=False) -> Optional[dict]:
