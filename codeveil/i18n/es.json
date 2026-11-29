@@ -521,6 +521,9 @@
     "desktop.menu.help": "Ayuda",
     "desktop.menu.about": "Acerca de codeveil",
     "desktop.menu.aboutTitle": "Acerca de codeveil",
-    "desktop.menu.aboutBody": "codeveil {version}\nOfusca c\u00f3digo para poder compartirlo con una IA."
+    "desktop.menu.aboutBody": "codeveil {version}\nOfusca c\u00f3digo para poder compartirlo con una IA.",
+    "desktop.footer.note": "El c\u00f3digo se ofusca en este equipo antes de enviarse. Revisa lo que se env\u00eda antes de enviarlo; la IA aun puede cometer errores.",
+    "desktop.footer.whatIsSent": "Qu\u00e9 se env\u00eda",
+    "desktop.guide.title": "\u00bfQu\u00e9 quieres compartir de forma segura hoy?"
   }
 }

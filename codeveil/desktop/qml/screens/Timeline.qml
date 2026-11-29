@@ -151,11 +151,22 @@ Item {
         }
     }
 
+    // Empty new chat that is ready to write: the welcome guide.
+    readonly property bool showGuide: timeline.draft && root.model.count === 0
+        && !timeline.loading && !startup.needsSetup
+    StartGuide {
+        objectName: "startGuide"
+        anchors.centerIn: parent
+        width: Math.min(760, root.width - 48)
+        visible: root.showGuide
+        steps: startup.guideSteps
+    }
+
     // Empty, loading and error states (no turns to show).
     ColumnLayout {
         anchors.centerIn: parent
         width: Math.min(560, root.width - 48)
-        visible: root.model.count === 0
+        visible: root.model.count === 0 && !showGuide
         spacing: 8
 
         Text {
