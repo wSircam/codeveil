@@ -494,7 +494,6 @@
 
     "desktop.sideMenu.empty": "No chats yet",
     "desktop.sideMenu.archived": "Archived ({count})",
-    "desktop.timeline.placeholder": "Your conversation will appear here.",
     "desktop.composer.placeholder": "Message...",
     "desktop.composer.attach": "Attach",
     "desktop.composer.model": "Model",

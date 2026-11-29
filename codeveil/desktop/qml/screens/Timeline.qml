@@ -1,17 +1,187 @@
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 import "../theme"
 import "../components"
+import "../timeline"
 
-// Conversation area. Placeholder only.
-// Owned by the timeline work package (bubbles, AI responses, reasoning, notices).
+// Conversation of the open chat (bridge: `timeline`). Centered column of at
+// most 920 px; follows new content to the end unless the user scrolled up.
 Item {
     id: root
 
-    Text {
+    readonly property real contentW: Math.min(920, width - 48)
+    readonly property var model: timeline.model
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        // Archived chat: read-only notice with Unarchive.
+        Rectangle {
+            Layout.fillWidth: true
+            visible: timeline.archived
+            implicitHeight: noticeRow.implicitHeight + 16
+            color: Theme.sunken
+            RowLayout {
+                id: noticeRow
+                x: (parent.width - root.contentW) / 2
+                y: 8
+                width: root.contentW
+                spacing: 12
+                Text {
+                    Layout.fillWidth: true
+                    text: I18n.tr("chat.archivedUnarchiveFirst")
+                    wrapMode: Text.Wrap
+                    font.family: Theme.sans
+                    font.pixelSize: Theme.fontBody
+                    color: Theme.subtle
+                }
+                AccentButton {
+                    outlined: true
+                    text: I18n.tr("chat.unarchive")
+                    onClicked: timeline.unarchive()
+                }
+            }
+        }
+
+        Flickable {
+            id: flick
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            contentWidth: width
+            contentHeight: column.implicitHeight + 40
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: AppScrollBar {}
+
+            // true while the view sticks to the end of the conversation.
+            property bool follow: true
+            property bool programmatic: false
+
+            function toEnd() {
+                programmatic = true
+                contentY = Math.max(0, contentHeight - height)
+                programmatic = false
+            }
+
+            onContentYChanged: {
+                if (!programmatic)
+                    follow = contentHeight - contentY - height < 48
+            }
+            onContentHeightChanged: if (follow) toEnd()
+            onHeightChanged: if (follow) toEnd()
+
+            Connections {
+                target: timeline
+                function onChatShown() {
+                    flick.follow = true
+                    Qt.callLater(flick.toEnd)
+                }
+            }
+
+            Column {
+                id: column
+                x: (flick.width - root.contentW) / 2
+                y: 20
+                width: root.contentW
+                spacing: 18
+
+                Repeater {
+                    model: root.model
+                    delegate: Item {
+                        id: row
+                        required property string kind
+                        required property string text
+                        required property string modelName
+                        required property string reasoning
+                        required property var notices
+                        required property int turn
+                        required property int number
+                        required property var parts
+                        required property var summary
+                        required property var fragments
+                        required property string status
+                        required property var error
+
+                        width: column.width
+                        height: loader.item ? loader.item.implicitHeight : 0
+
+                        Loader {
+                            id: loader
+                            width: row.width
+                            sourceComponent: row.kind === "response" ? responseC
+                                : row.kind === "live" ? liveC : bubbleC
+                        }
+
+                        Component {
+                            id: bubbleC
+                            UserBubble {
+                                width: row.width
+                                text: row.text
+                                fragments: row.fragments
+                                summary: row.summary
+                                status: row.status
+                                error: row.error
+                            }
+                        }
+                        Component {
+                            id: responseC
+                            AiResponse {
+                                width: row.width
+                                number: row.number
+                                turn: row.turn
+                                model: row.modelName
+                                reasoning: row.reasoning
+                                parts: row.parts
+                                notices: row.notices
+                            }
+                        }
+                        Component {
+                            id: liveC
+                            LiveResponse {
+                                width: row.width
+                                reasoning: row.reasoning
+                                text: row.text
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Empty, loading and error states (no turns to show).
+    ColumnLayout {
         anchors.centerIn: parent
-        text: I18n.tr("desktop.timeline.placeholder")
-        font.family: Theme.sans
-        font.pixelSize: Theme.fontBody
-        color: Theme.subtle
+        width: Math.min(560, root.width - 48)
+        visible: root.model.count === 0
+        spacing: 8
+
+        Text {
+            Layout.fillWidth: true
+            visible: !timeline.loading && !errorLabel.visible
+            text: I18n.tr(timeline.emptyKey)
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontBody
+            color: Theme.subtle
+        }
+        Text {
+            Layout.fillWidth: true
+            visible: timeline.loading
+            text: I18n.tr("common.loading")
+            horizontalAlignment: Text.AlignHCenter
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontBody
+            color: Theme.subtle
+        }
+        ErrorLabel {
+            id: errorLabel
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            error: timeline.loadError
+        }
     }
 }

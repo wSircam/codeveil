@@ -34,6 +34,9 @@ class AppEvents(QObject):
     previewReady = Signal("QVariant")
     # A send started / finished for a chat id ("" while still a draft).
     sendStarted = Signal(str)
+    # Same moment as sendStarted, with what is being sent so the timeline can
+    # show the provisional bubble: (chat id, message text, fragment labels).
+    sendStartedWithText = Signal(str, str, "QVariant")
     sendFinished = Signal(str, "QVariant")
     # A live event during a send: (chat id, kind, payload dict).
     liveEvent = Signal(str, str, "QVariant")

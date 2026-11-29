@@ -494,7 +494,6 @@
 
     "desktop.sideMenu.empty": "Todav\u00eda no hay chats",
     "desktop.sideMenu.archived": "Archivados ({count})",
-    "desktop.timeline.placeholder": "Tu conversaci\u00f3n aparecer\u00e1 aqu\u00ed.",
     "desktop.composer.placeholder": "Mensaje...",
     "desktop.composer.attach": "Adjuntar",
     "desktop.composer.model": "Modelo",
