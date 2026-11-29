@@ -32,7 +32,7 @@ class Profile:
     name: str
     # Language ids from the registry, in order (the first is the main one).
     languages: tuple
-    # System message pieces (templates/system_api.md): how the languages
+    # System message pieces (the prompt.systemApi i18n message): how the languages
     # are named, the block tags, an example of a new file and extra
     # profile-specific rule lines. They are prompt text and stay as is.
     system_languages: str

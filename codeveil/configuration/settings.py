@@ -335,6 +335,29 @@ def _clear_keys_of_retargeted(home, old_providers, new_providers) -> list:
     return sorted(cleared)
 
 
+def save_system_instruction(app, language: str, text) -> None:
+    """Sets (text) or removes (None) the override of a language in the
+    system_instructions entry of config.json, atomically, and reloads
+    app.config. The rest of config.json is kept as is."""
+    with LOCK:
+        raw = read_raw_config(app.home)
+        current = raw.get("system_instructions")
+        overrides = dict(current) if isinstance(current, dict) else {}
+        if text is None:
+            overrides.pop(language, None)
+        else:
+            overrides[language] = text
+        if overrides:
+            raw["system_instructions"] = overrides
+        else:
+            raw.pop("system_instructions", None)
+        body = json.dumps(raw, ensure_ascii=True, indent=2) + "\n"
+        atomic_write_text(os.path.join(app.home, "config.json"), body, restricted=True)
+        new = dict(app.config)
+        new["system_instructions"] = overrides
+        app.config = new
+
+
 def save(app, data: dict) -> list:
     """Validates, writes config.json and the lists, and reloads app.config.
 

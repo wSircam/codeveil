@@ -411,7 +411,7 @@ class TestApiSystem(unittest.TestCase):
         SYSTEM_API_FALLBACK.encode("ascii")
 
     def test_fallback_filled_per_profile(self):
-        with mock.patch("codeveil.chat.template._read_file", return_value=None):
+        with mock.patch("codeveil.i18n.catalog.Catalog.raw", return_value=None):
             android = load_api_system(profiles.ANDROID)
             ios = load_api_system(profiles.IOS)
         self.assertIn("kotlin, java, groovy or xml", android)

@@ -289,7 +289,7 @@ class TestBridgeProviders(BridgeCase, ServiceHome):
         self.assertEqual(bridge.defaultIndex, -1)
         self.assertEqual(bridge.terms, "")
         self.assertEqual([code["code"] for code in bridge.languages][:2], ["en", "es"])
-        self.assertEqual(bridge.sections, ["providers", "network", "chats", "appearance", "privacy"])
+        self.assertEqual(bridge.sections, ["providers", "network", "chats", "appearance", "privacy", "about"])
 
     def test_opening_the_dialog_reloads_the_settings(self):
         bridge = self.make_bridge()
@@ -693,7 +693,7 @@ class TestDialogQml(QmlCase, FakeProviderService):
     def test_every_section_opens_without_qml_warnings(self):
         for language in ("en", "es"):
             self.open_window(language)
-            for tab in range(5):
+            for tab in range(6):
                 self.open_settings(tab)
                 spin(120)
             self.shell.app_state.closeSettings()
@@ -701,6 +701,18 @@ class TestDialogQml(QmlCase, FakeProviderService):
             self.assertFalse(self.shell.app_state.settingsOpen)
             self.assertQuiet()
             self.shell.close()
+
+    def test_about_section_shows_version_repository_and_license(self):
+        from codeveil import VERSION
+
+        self.open_window("es")
+        self.open_settings(5)
+        self.assertEqual(self.bridge.appVersion, VERSION)
+        self.assertEqual(self.bridge.repositoryUrl, "https://github.com/wSircam/codeveil")
+        self.assertEqual(self.bridge.licenseName, "MIT License")
+        self.assertIn("github.com/wSircam/codeveil", self.js("return get('about-repository', 'text')"))
+        self.assertEqual(self.js("return get('about-license', 'text')"), "MIT License")
+        self.assertQuiet()
 
     def test_last_used_section_is_reopened(self):
         self.open_window()
