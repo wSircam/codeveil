@@ -15,6 +15,10 @@ busy port fails instead of being shared with another process.
 Every error answer is {"error": {"code", "message", "params"?}} (see
 errors.py); an AI provider HTTP error is passed through as
 {"error": {"code": "provider_error", "status", "message"}}.
+
+This module is only the HTTP adapter: it parses paths and bodies, calls
+the transport-agnostic operations of service.py and serializes their
+results (JSON, or NDJSON for a live send).
 """
 
 from __future__ import annotations
@@ -24,44 +28,15 @@ import os
 import re
 import secrets
 import socket
-import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import languages, settings_key
-from .languages import profiles
-from .api import preview_turn_api, send_turn_api
+from .chats import CHAT_ID_RE, ChatError, ChatStore, check_paths
+from .config import DEFAULT_PORT, default_home, load_config, maintenance_days
 from .errors import AppError, ErrorCode, error_payload
-from .naming import name_new
-from .turns import Fragment
-from .chats import (
-    CHAT_ID_RE,
-    NEW_CHAT_TITLE,
-    ChatError,
-    ChatStore,
-    archived_error,
-    chat_reasoning,
-    check_paths,
-    validate_id,
-)
-from .config import (
-    DEFAULT_PORT,
-    auto_title_enabled,
-    default_home,
-    load_config,
-    maintenance_days,
-)
-from .textproc import Options
-from .auto_title import AutoTitle
-from .views import (
-    api_preview_view,
-    api_result_view,
-    block_view,
-    chat_view,
-    config_view,
-)
+# MAINTENANCE_INTERVAL is re-exported for the tests and older imports.
+from .service import MAINTENANCE_INTERVAL, CodeveilService  # noqa: F401
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 MAX_BODY = 5 * 1024 * 1024
@@ -129,10 +104,6 @@ ACTIONS = (
     "unarchive",
     "reasoning",
 )
-# Actions that an archived (read-only) chat rejects with 400.
-WRITE_ACTIONS = ("preview", "send", "reasoning")
-# Seconds between two chat maintenance runs while the server is running.
-MAINTENANCE_INTERVAL = 3600
 
 
 class InvalidRequest(AppError):
@@ -142,8 +113,8 @@ class InvalidRequest(AppError):
         super().__init__(code, message, params, status)
 
 
-class Application:
-    """Server state: configuration, chats and per-start secrets.
+class Application(CodeveilService):
+    """Server state: the application service plus per-start secrets.
 
     All three secrets are new on every start and never persisted:
     `token` goes in the X-Token header of /api/*, `launch_secret` in the
@@ -151,80 +122,10 @@ class Application:
     launch URL sets."""
 
     def __init__(self, home, config: dict, store: ChatStore):
-        self.home = str(home)
-        self.config = dict(config or {})
-        self.store = store
+        super().__init__(home, config, store)
         self.token = secrets.token_urlsafe(32)
         self.launch_secret = secrets.token_urlsafe(32)
         self.session_secret = secrets.token_urlsafe(32)
-        self._locks = {}
-        self._global_lock = threading.Lock()
-        self._maintenance_lock = threading.Lock()
-        self._last_maintenance = None
-        # Injectable monotonic clock (tests).
-        self.clock = time.monotonic
-
-    def maintain(self, force: bool = False) -> dict:
-        """Chat maintenance (archive and delete), at most once every
-        MAINTENANCE_INTERVAL seconds unless force.
-        Returns the result of ChatStore.maintain or None if it did not run."""
-        with self._maintenance_lock:
-            now = self.clock()
-            last = self._last_maintenance
-            if not force and last is not None and now - last < MAINTENANCE_INTERVAL:
-                return None
-            self._last_maintenance = now
-            archive, delete = maintenance_days(self.config)
-            try:
-                return self.store.maintain(archive, delete)
-            except (ChatError, OSError):
-                return None
-
-    def lock(self, chat_id: str):
-        """Per-chat lock: only one send at a time on the same chat."""
-        with self._global_lock:
-            return self._locks.setdefault(chat_id, threading.Lock())
-
-    def preloaded_terms(self) -> list:
-        """Personal terms from CODEVEIL_HOME/terms.txt."""
-        return _read_list(Path(self.home) / "terms.txt")
-
-    def user_names(self) -> list:
-        """Personal names from CODEVEIL_HOME/user.txt."""
-        return _read_list(Path(self.home) / "user.txt")
-
-    def config_json(self) -> dict:
-        """Configuration visible to the page, with the preloaded lists."""
-        data = config_view(self.config)
-        data["terms_txt"] = self.preloaded_terms()
-        data["user_txt"] = self.user_names()
-        data["languages"] = languages.for_config()
-        data["profiles"] = profiles.for_config()
-        data["default_profile"] = profiles.DEFAULT
-        for provider in data["providers"]:
-            # Only a boolean: the key never leaves (not even part of it).
-            provider["key_configured"] = self.key_configured(provider["name"])
-        return data
-
-    def key_configured(self, name: str) -> bool:
-        """True if there is a key (file or environment variable) for the provider."""
-        if not settings_key.NAME_RE.match(name or ""):
-            return False
-        return settings_key.key_status(self.home, name)["status"] != "not_configured"
-
-
-def _read_list(path: Path) -> list:
-    """Text lines of a local list, without empty ones or comments."""
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return []
-    lines = []
-    for line in text.split("\n"):
-        line = line.strip()
-        if line and not line.startswith("#"):
-            lines.append(line)
-    return lines
 
 
 class CodeveilServer(ThreadingHTTPServer):
@@ -259,10 +160,11 @@ def create_server(home, config: dict = None, port=None) -> CodeveilServer:
 
 
 class LiveStreamWriter:
-    """NDJSON writer of a live send: headers at the first event, one
-    JSON line per event, connection closed at the end (HTTP/1.0, no
-    Content-Length). A write failure (page closed) does not cut the send:
-    it just stops writing."""
+    """NDJSON writer of a live send; `event` is the service's
+    on_event(kind, data) callback. Headers at the first event, one JSON
+    line per event ({"event": kind, **data}), connection closed at the end
+    (HTTP/1.0, no Content-Length). A write failure (page closed) does not
+    cut the send: it just stops writing."""
 
     def __init__(self, handler):
         self.handler = handler
@@ -469,26 +371,24 @@ class RequestHandler(BaseHTTPRequestHandler):
         if path.startswith("/api/"):
             if not self._valid_token():
                 return self._error(403, ErrorCode.INVALID_TOKEN, "invalid token")
+            service = self.app
             if path == "/api/config":
-                return self._json(200, self.app.config_json())
+                return self._json(200, service.config_json())
             if path == "/api/settings":
-                return self._json(200, settings_key.view(self.app))
+                return self._json(200, service.settings_view())
             if path == "/api/chats":
-                self.app.maintain()
-                return self._json(200, self.app.store.list())
+                return self._json(200, service.list_chats())
             block = BLOCK_RE.match(path)
             if block is not None:
-                validate_id(block.group(1))
-                chat = self.app.store.load(block.group(1))
-                return self._json(200, block_view(chat, block.group(2)))
+                return self._json(200, service.block(block.group(1), block.group(2)))
             if path.startswith("/api/chats/"):
                 chat_id, action = self._parts(path)
                 if action == "title":
-                    return self._json(200, self._title(chat_id))
+                    return self._json(200, service.chat_title(chat_id))
                 if action is not None:
                     return self._error(
                         405, ErrorCode.METHOD_NOT_ALLOWED, "method not allowed")
-                return self._json(200, chat_view(self.app.store.load(chat_id), self.app.config))
+                return self._json(200, service.load_chat(chat_id))
         return self._not_found()
 
     def _page(self, query: str) -> None:
@@ -548,13 +448,22 @@ class RequestHandler(BaseHTTPRequestHandler):
         if not self._valid_token():
             return self._error(403, ErrorCode.INVALID_TOKEN, "invalid token")
         data = self._body()
+        service = self.app
+        if path == "/api/settings":
+            return self._json(200, service.save_settings(data))
+        if path == "/api/settings/key":
+            return self._json(200, service.save_key(data))
+        if path == "/api/settings/test":
+            return self._json(200, service.test_connection(data))
         if path.startswith("/api/settings"):
-            return self._json(*settings_key.handle_post(self.app, path, data))
+            return self._not_found()
         if path == "/api/chats":
-            return self._create_chat(data)
+            return self._json(200, service.create_chat(data))
         draft = DRAFT_RE.match(path)
         if draft is not None:
-            return self._draft(draft.group(1), data)
+            if draft.group(1) == "preview":
+                return self._json(200, service.draft_preview(data))
+            return self._send(lambda on_event: service.draft_send(data, on_event))
         if path.startswith("/api/chats/"):
             chat_id, action = self._parts(path)
             if action is None:
@@ -562,230 +471,41 @@ class RequestHandler(BaseHTTPRequestHandler):
             return self._chat_action(chat_id, action, data)
         return self._not_found()
 
-    def _new_chat(self, data: dict):
-        """New chat in memory (not saved). A chat without a title keeps
-        the provisional one and `title_auto` (automatic title on the
-        first send, auto_title.py). reasoning_effort: the level chosen in
-        the composer before the chat existed (invalid: ChatError)."""
-        terms = data.get("terms")
-        if terms is not None and not isinstance(terms, list):
-            raise InvalidRequest(400, ErrorCode.INVALID_TERMS, "invalid terms")
-        # Unknown profile: ChatError from store.create (400).
-        profile = data.get("profile")
-        title = str(data.get("title") or "").strip()
-        auto = not title
-        chat = self.app.store.create(
-            NEW_CHAT_TITLE if auto else title,
-            str(data.get("goal") or ""),
-            [str(t) for t in (terms or [])],
-            None if profile is None else str(profile),
-        )
-        chat.title_auto = auto
-        chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
-        return chat
-
-    def _create_chat(self, data: dict) -> None:
-        chat = self._new_chat(data)
-        self.app.store.save(chat)
-        self._json(200, chat_view(chat, self.app.config))
-
-    def _draft(self, action: str, data: dict) -> None:
-        """Preview or send on the page draft chat. The chat is built in
-        memory with the profile and the terms of the body (provisional
-        and automatic title); Preview never saves it and Send saves it
-        only if the send goes well (send_turn_api saves at the end). If it
-        fails, nothing is left on disk."""
-        data = dict(data)
-        data.pop("title", None)
-        data.pop("goal", None)
-        chat = self._new_chat(data)
-        if action == "preview":
-            return self._preview(chat, data)
-        with self.app.lock(chat.id):
-            return self._send(chat, data, "send")
-
-    def _title(self, chat_id: str) -> dict:
-        """Minimal view for the automatic title polling."""
-        chat = self.app.store.load(chat_id)
-        return {"id": chat.id, "title": chat.title, "title_auto": bool(chat.title_auto)}
-
     def _chat_action(self, chat_id: str, action: str, data: dict) -> None:
-        if action == "edit":
-            # Under the lock: it does not overwrite a send in progress or
-            # the automatic title (auto_title.py), which only writes if
-            # title_auto is still set.
-            with self.app.lock(chat_id):
-                return self._edit(self.app.store.load(chat_id), data)
-        if action == "reasoning":
-            # Under the lock: a send in progress saves the chat at the end
-            # and would overwrite the new level.
-            with self.app.lock(chat_id):
-                chat = self.app.store.load(chat_id)
-                self._require_active(chat, action)
-                return self._reasoning(chat, data)
-        if action in ("send", "resolve-new"):
-            # A send takes a while: it is serialized per chat and
-            # reloaded inside. Naming a NEW_ changes the map: it also waits
-            # for the send in progress so that its save does not overwrite it.
-            with self.app.lock(chat_id):
-                chat = self.app.store.load(chat_id)
-                self._require_active(chat, action)
-                if action == "resolve-new":
-                    return self._resolve_new(chat, data)
-                return self._send(chat, data, action)
-        chat = self.app.store.load(chat_id)
-        self._require_active(chat, action)
-        if action == "preview":
-            return self._preview(chat, data)
-        if action in ("archive", "unarchive"):
-            return self._archive(chat, action == "archive")
+        service = self.app
+        if action == "send":
+            return self._send(lambda on_event: service.send(chat_id, data, on_event))
+        handlers = {
+            "edit": service.edit_chat,
+            "reasoning": service.set_reasoning,
+            "resolve-new": service.resolve_new,
+            "preview": service.preview,
+            "archive": lambda chat_id, data: service.archive(chat_id),
+            "unarchive": lambda chat_id, data: service.unarchive(chat_id),
+        }
+        handler = handlers.get(action)
+        if handler is not None:
+            return self._json(200, handler(chat_id, data))
+        # POST .../title: the chat is still loaded first (a missing chat
+        # answers chat_not_found), then the route does not exist.
+        service.chat_title(chat_id)
         return self._not_found()
-
-    def _edit(self, chat, data: dict) -> None:
-        """Name and goal. Changing the name by hand cancels the pending
-        automatic title."""
-        title = str(data.get("title") or "")
-        if title != chat.title:
-            chat.title_auto = False
-        chat.title = title
-        chat.goal = str(data.get("goal") or "")
-        self.app.store.save(chat)
-        return self._json(200, chat_view(chat, self.app.config))
-
-    def _reasoning(self, chat, data: dict) -> None:
-        """Reasoning level of the chat (composer picker): low, medium or
-        high; null, "" or "default" go back to the model's default. It is
-        a setting, not activity: `updated` does not move."""
-        chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
-        self.app.store.save(chat, touch=False)
-        return self._json(200, {"ok": True, "reasoning_effort": chat.reasoning_effort})
-
-    @staticmethod
-    def _require_active(chat, action: str) -> None:
-        """An archived chat is read-only: 400 when writing to it."""
-        if action in WRITE_ACTIONS and chat.archived:
-            raise archived_error()
-
-    def _archive(self, chat, archive: bool) -> None:
-        """Archiving does not count as activity; unarchiving does (so
-        maintenance does not archive it again right away)."""
-        if archive:
-            if not chat.archived:
-                chat.archive()
-                self.app.store.save(chat, touch=False)
-        else:
-            chat.unarchive()
-            self.app.store.save(chat)
-        return self._json(
-            200, {"ok": True, "status": chat.status, "archived_at": chat.archived_at}
-        )
-
-    def _preview(self, chat, data: dict) -> None:
-        result = preview_turn_api(
-            chat,
-            str(data.get("message") or ""),
-            self._fragments(data),
-            Options(),
-        )
-        self._json(200, api_preview_view(result))
-
-    def _send_api(self, chat, data: dict, action: str, on_progress=None):
-        """Send; on the first send of a chat with a pending automatic
-        title, it also requests the title in parallel (auto_title.py)."""
-        title = None
-        if (action == "send" and chat.title_auto and not chat.turns
-                and auto_title_enabled(self.app.config)):
-            title = AutoTitle(self.app.store, self.app.lock(chat.id), chat.id)
-        ok = False
-        try:
-            result = self._send_turn(chat, data, action, on_progress, title)
-            ok = result.ok
-        finally:
-            if title is not None:
-                title.finish(ok)
-        return result
-
-    def _send_turn(self, chat, data, action, on_progress, title):
-        return send_turn_api(
-            chat,
-            str(data.get("message") or ""),
-            self._fragments(data),
-            Options(),
-            self.app.config,
-            self.app.home,
-            provider=str(data.get("provider") or "") or None,
-            model=str(data.get("model") or "") or None,
-            force=bool(data.get("force")),
-            store=self.app.store,
-            on_progress=on_progress,
-            title=title,
-        )
 
     def _wants_live(self) -> bool:
         """?stream=1 on /send: live NDJSON response."""
         return "stream=1" in (urlparse(self.path).query or "").split("&")
 
-    def _send_live(self, chat, data: dict, action: str) -> None:
-        """Live send (application/x-ndjson, one JSON per line):
-        reasoning and text events ({"append"} or {"full"}, already
-        restored) while the model answers, and at the end done with the
-        same JSON that /send returns (result) or error. An error before
-        the first event comes out as usual (JSON with its HTTP status). If
-        the page disconnects, the send continues and is saved just like
-        without streaming.
-        """
-        stream = LiveStreamWriter(self)
-        try:
-            result = self._send_api(chat, data, action, on_progress=stream.event)
-        except AppError as error:
-            if not stream.started:
-                raise
-            return stream.write({"event": "error", "error": error.payload()})
-        except Exception:
-            if not stream.started:
-                raise
-            return stream.write({
-                "event": "error",
-                "error": error_payload(ErrorCode.INTERNAL_ERROR, "internal error"),
-            })
-        stream.write({"event": "done", "result": _send_view(chat, result)})
-
-    def _send(self, chat, data: dict, action: str = "send") -> None:
-        if self._wants_live():
-            return self._send_live(chat, data, action)
-        self._json(200, _send_view(chat, self._send_api(chat, data, action)))
-
-    def _resolve_new(self, chat, data: dict) -> None:
-        """Without real_name: ignore the NEW_ (resolved_new). With real_name:
-        name it with its real name in the chat map (naming.py)."""
-        name = str(data.get("name") or "").strip()
-        if not name or "/" in name or "\\" in name or ".." in name:
-            raise InvalidRequest(400, ErrorCode.INVALID_NAME, "invalid name")
-        if "real_name" in data:
-            real = name_new(chat, name, str(data.get("real_name") or ""))
-            self.app.store.save(chat)
-            return self._json(200, {"ok": True, "real_name": real})
-        if name not in chat.resolved_new:
-            chat.resolved_new.append(name)
-        self.app.store.save(chat)
-        self._json(200, {"ok": True})
-
-    @staticmethod
-    def _fragments(data: dict) -> list:
-        """Fragment list from the page JSON."""
-        fragments = []
-        for item in data.get("fragments") or []:
-            if not isinstance(item, dict):
-                raise InvalidRequest(400, ErrorCode.INVALID_FRAGMENT, "invalid fragment")
-            fragments.append(
-                Fragment(
-                    filename=str(item.get("filename") or ""),
-                    code=str(item.get("code") or ""),
-                    label=str(item.get("label") or ""),
-                    mode=str(item.get("mode") or "auto"),
-                )
-            )
-        return fragments
+    def _send(self, call) -> None:
+        """Plain send (JSON) or live send (?stream=1, application/x-ndjson,
+        one JSON per line): the service events (reasoning and text,
+        already restored, then done with the same JSON that /send returns,
+        or error) are written as they arrive. An error before the first
+        event comes out as usual (JSON with its HTTP status). If the page
+        disconnects, the send continues and is saved just like without
+        streaming. `call(on_event)` runs the send in the service."""
+        if not self._wants_live():
+            return self._json(200, call(None))
+        call(LiveStreamWriter(self).event)
 
     # ------------------------------------------------------------------
     # DELETE
@@ -808,12 +528,14 @@ class RequestHandler(BaseHTTPRequestHandler):
         if not self._valid_token():
             return self._error(403, ErrorCode.INVALID_TOKEN, "invalid token")
         if path.startswith("/api/settings/"):
-            return self._json(*settings_key.handle_delete(self.app, path))
+            prefix = "/api/settings/key/"
+            if not path.startswith(prefix):
+                return self._not_found()
+            return self._json(200, self.app.delete_key(path[len(prefix):]))
         chat_id, action = self._parts(path)
         if action is not None:
             return self._not_found()
-        self.app.store.delete(chat_id)
-        self._json(200, {"ok": True})
+        self._json(200, self.app.delete_chat(chat_id))
 
 
 def _same(received: str, expected: str) -> bool:
@@ -821,14 +543,6 @@ def _same(received: str, expected: str) -> bool:
     if not received or not received.isascii():
         return False
     return secrets.compare_digest(received, expected)
-
-
-def _send_view(chat, result) -> dict:
-    """Result of a send with the chat id if it went well (a freshly
-    created draft needs it to open)."""
-    view = api_result_view(result)
-    view["chat_id"] = chat.id if result.ok else None
-    return view
 
 
 def launch_server(port=None, open_browser: bool = True) -> int:

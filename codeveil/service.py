@@ -1,0 +1,457 @@
+"""Transport-agnostic application API.
+
+Every operation the page uses lives here, so that any front end (the
+HTTP server in server.py, the desktop app) gets the same behavior:
+configuration, settings and API keys, chats, the draft chat, chat
+actions, titles and block versions. Methods take plain Python values
+and dicts (the shapes the HTTP bodies carry) and return plain dicts and
+lists (the JSON the HTTP API returns). Errors raise AppError subclasses
+with a stable code and the HTTP status the server answers with.
+
+Per-chat locking and the read-only check of archived chats are done
+here. The service keeps no per-call state, so it can be called from
+several threads at once.
+
+Live sends report through an `on_event(kind, data)` callback instead
+of writing a stream: the progress events of the provider ("reasoning",
+"text", ...), then exactly one "done" ({"result": <send view>}) or, if
+something fails after the first event, one "error" ({"error": <error
+object>}). A failure before the first event raises as usual.
+
+There is nothing about HTTP here: no headers, tokens, cookies or
+static files (server.py owns them).
+"""
+
+from __future__ import annotations
+
+import contextlib
+import threading
+import time
+from pathlib import Path
+
+from . import languages, settings, settings_key
+from .api import preview_turn_api, send_turn_api
+from .auto_title import AutoTitle
+from .chats import (
+    NEW_CHAT_TITLE,
+    ChatError,
+    ChatStore,
+    archived_error,
+    chat_reasoning,
+    validate_id,
+)
+from .config import auto_title_enabled, maintenance_days
+from .errors import AppError, ErrorCode, error_payload
+from .languages import profiles
+from .naming import name_new
+from .settings import SettingsError
+from .textproc import Options
+from .turns import Fragment
+from .views import (
+    api_preview_view,
+    api_result_view,
+    block_view,
+    chat_view,
+    config_view,
+)
+
+# Seconds between two chat maintenance runs while the app is running.
+MAINTENANCE_INTERVAL = 3600
+# Actions that an archived (read-only) chat rejects with 400.
+WRITE_ACTIONS = ("preview", "send", "reasoning")
+
+
+class RequestError(AppError):
+    """Invalid input of an operation (malformed terms, fragment or name)."""
+
+
+class CodeveilService:
+    """Application state and operations: configuration, chats and locks.
+
+    `config` may be replaced as a whole at any time (settings.save does
+    it); every operation reads the current one."""
+
+    def __init__(self, home, config: dict, store: ChatStore = None):
+        self.home = str(home)
+        self.config = dict(config or {})
+        self.store = store if store is not None else ChatStore(home)
+        self._locks = {}
+        self._global_lock = threading.Lock()
+        self._maintenance_lock = threading.Lock()
+        self._last_maintenance = None
+        # Injectable monotonic clock (tests).
+        self.clock = time.monotonic
+
+    # ------------------------------------------------------------------
+    # State helpers
+    # ------------------------------------------------------------------
+
+    def maintain(self, force: bool = False) -> dict:
+        """Chat maintenance (archive and delete), at most once every
+        MAINTENANCE_INTERVAL seconds unless force.
+        Returns the result of ChatStore.maintain or None if it did not run."""
+        with self._maintenance_lock:
+            now = self.clock()
+            last = self._last_maintenance
+            if not force and last is not None and now - last < MAINTENANCE_INTERVAL:
+                return None
+            self._last_maintenance = now
+            archive, delete = maintenance_days(self.config)
+            try:
+                return self.store.maintain(archive, delete)
+            except (ChatError, OSError):
+                return None
+
+    def lock(self, chat_id: str):
+        """Per-chat lock: only one send at a time on the same chat."""
+        with self._global_lock:
+            return self._locks.setdefault(chat_id, threading.Lock())
+
+    def preloaded_terms(self) -> list:
+        """Personal terms from CODEVEIL_HOME/terms.txt."""
+        return _read_list(Path(self.home) / "terms.txt")
+
+    def user_names(self) -> list:
+        """Personal names from CODEVEIL_HOME/user.txt."""
+        return _read_list(Path(self.home) / "user.txt")
+
+    def key_configured(self, name: str) -> bool:
+        """True if there is a key (file or environment variable) for the provider."""
+        if not settings_key.NAME_RE.match(name or ""):
+            return False
+        return settings_key.key_status(self.home, name)["status"] != "not_configured"
+
+    # ------------------------------------------------------------------
+    # Configuration and settings
+    # ------------------------------------------------------------------
+
+    def config_json(self) -> dict:
+        """Configuration visible to the page, with the preloaded lists."""
+        data = config_view(self.config)
+        data["terms_txt"] = self.preloaded_terms()
+        data["user_txt"] = self.user_names()
+        data["languages"] = languages.for_config()
+        data["profiles"] = profiles.for_config()
+        data["default_profile"] = profiles.DEFAULT
+        for provider in data["providers"]:
+            # Only a boolean: the key never leaves (not even part of it).
+            provider["key_configured"] = self.key_configured(provider["name"])
+        return data
+
+    def settings_view(self) -> dict:
+        """Editable settings: no keys and no internal paths."""
+        return settings_key.view(self)
+
+    def save_settings(self, data: dict) -> dict:
+        """Validates and writes config.json and the lists; reloads config."""
+        with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
+            cleared = settings.save(self, data)
+            return {"ok": True, "settings": self.settings_view(), "keys_cleared": cleared}
+
+    def save_key(self, data: dict) -> dict:
+        """Writes the API key of a saved provider ({provider, key})."""
+        with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
+            return settings_key.save_key(self, data)
+
+    def test_connection(self, data: dict) -> dict:
+        """Minimal call to a saved provider and model ({provider, model})."""
+        with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
+            return settings_key.check_connection(self, data)
+
+    def delete_key(self, name: str) -> dict:
+        """Deletes the saved API key file of a provider."""
+        with _write_errors(ErrorCode.API_KEY_DELETE_FAILED, "could not delete the key file"):
+            return settings_key.delete_key(self, name)
+
+    # ------------------------------------------------------------------
+    # Chats
+    # ------------------------------------------------------------------
+
+    def list_chats(self) -> list:
+        """Chat summaries; runs the hourly maintenance first."""
+        self.maintain()
+        return self.store.list()
+
+    def load_chat(self, chat_id: str) -> dict:
+        """Full view of a chat (restored turns)."""
+        return chat_view(self.store.load(validate_id(chat_id)), self.config)
+
+    def create_chat(self, data: dict) -> dict:
+        """Creates and saves a chat ({title?, goal?, terms?, profile?,
+        reasoning_effort?})."""
+        chat = self._new_chat(data)
+        self.store.save(chat)
+        return chat_view(chat, self.config)
+
+    def delete_chat(self, chat_id: str) -> dict:
+        self.store.delete(validate_id(chat_id))
+        return {"ok": True}
+
+    def chat_title(self, chat_id: str) -> dict:
+        """Minimal view for the automatic title polling."""
+        chat = self.store.load(validate_id(chat_id))
+        return {"id": chat.id, "title": chat.title, "title_auto": bool(chat.title_auto)}
+
+    def block(self, chat_id: str, block_id: str) -> dict:
+        """Versions of one fragment of a chat."""
+        chat = self.store.load(validate_id(chat_id))
+        return block_view(chat, block_id)
+
+    # ------------------------------------------------------------------
+    # Draft chat (in memory until a send goes well)
+    # ------------------------------------------------------------------
+
+    def draft_preview(self, data: dict) -> dict:
+        """Preview on a draft chat built from the body; never saved."""
+        return self._preview(self._draft_chat(data), data)
+
+    def draft_send(self, data: dict, on_event=None) -> dict:
+        """Send on a draft chat; it is saved only if the send goes well
+        (send_turn_api saves at the end). If it fails, nothing is left on
+        disk."""
+        chat = self._draft_chat(data)
+        with self.lock(chat.id):
+            return self._deliver(chat, data, "send", on_event)
+
+    # ------------------------------------------------------------------
+    # Chat actions
+    # ------------------------------------------------------------------
+
+    def edit_chat(self, chat_id: str, data: dict) -> dict:
+        """Name and goal. Changing the name by hand cancels the pending
+        automatic title. Under the lock: it does not overwrite a send in
+        progress or the automatic title (auto_title.py), which only
+        writes if title_auto is still set."""
+        with self.lock(chat_id):
+            chat = self.store.load(validate_id(chat_id))
+            title = str(data.get("title") or "")
+            if title != chat.title:
+                chat.title_auto = False
+            chat.title = title
+            chat.goal = str(data.get("goal") or "")
+            self.store.save(chat)
+            return chat_view(chat, self.config)
+
+    def set_reasoning(self, chat_id: str, data: dict) -> dict:
+        """Reasoning level of the chat (composer picker): low, medium or
+        high; null, "" or "default" go back to the model's default. It is
+        a setting, not activity: `updated` does not move. Under the lock:
+        a send in progress saves the chat at the end and would overwrite
+        the new level."""
+        with self.lock(chat_id):
+            chat = self._load_active(chat_id, "reasoning")
+            chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
+            self.store.save(chat, touch=False)
+            return {"ok": True, "reasoning_effort": chat.reasoning_effort}
+
+    def preview(self, chat_id: str, data: dict) -> dict:
+        """What would be sent ({message, fragments}), without sending."""
+        return self._preview(self._load_active(chat_id, "preview"), data)
+
+    def send(self, chat_id: str, data: dict, on_event=None) -> dict:
+        """Sends a turn ({message, fragments, provider?, model?, force?}).
+        A send takes a while: it is serialized per chat and the chat is
+        reloaded under the lock."""
+        with self.lock(chat_id):
+            chat = self._load_active(chat_id, "send")
+            return self._deliver(chat, data, "send", on_event)
+
+    def resolve_new(self, chat_id: str, data: dict) -> dict:
+        """Without real_name: ignore the NEW_ (resolved_new). With
+        real_name: name it with its real name in the chat map (naming.py).
+        Naming a NEW_ changes the map: it waits for a send in progress so
+        that its save does not overwrite it."""
+        with self.lock(chat_id):
+            chat = self._load_active(chat_id, "resolve-new")
+            name = str(data.get("name") or "").strip()
+            if not name or "/" in name or "\\" in name or ".." in name:
+                raise RequestError(ErrorCode.INVALID_NAME, "invalid name")
+            if "real_name" in data:
+                real = name_new(chat, name, str(data.get("real_name") or ""))
+                self.store.save(chat)
+                return {"ok": True, "real_name": real}
+            if name not in chat.resolved_new:
+                chat.resolved_new.append(name)
+            self.store.save(chat)
+            return {"ok": True}
+
+    def archive(self, chat_id: str) -> dict:
+        """Archiving does not count as activity."""
+        chat = self.store.load(validate_id(chat_id))
+        if not chat.archived:
+            chat.archive()
+            self.store.save(chat, touch=False)
+        return _archive_view(chat)
+
+    def unarchive(self, chat_id: str) -> dict:
+        """Unarchiving counts as activity (so maintenance does not archive
+        it again right away)."""
+        chat = self.store.load(validate_id(chat_id))
+        chat.unarchive()
+        self.store.save(chat)
+        return _archive_view(chat)
+
+    # ------------------------------------------------------------------
+    # Internals
+    # ------------------------------------------------------------------
+
+    def _load_active(self, chat_id: str, action: str):
+        """Loads a chat; an archived chat is read-only for WRITE_ACTIONS."""
+        chat = self.store.load(validate_id(chat_id))
+        if action in WRITE_ACTIONS and chat.archived:
+            raise archived_error()
+        return chat
+
+    def _new_chat(self, data: dict):
+        """New chat in memory (not saved). A chat without a title keeps
+        the provisional one and `title_auto` (automatic title on the
+        first send, auto_title.py). reasoning_effort: the level chosen in
+        the composer before the chat existed (invalid: ChatError)."""
+        terms = data.get("terms")
+        if terms is not None and not isinstance(terms, list):
+            raise RequestError(ErrorCode.INVALID_TERMS, "invalid terms")
+        # Unknown profile: ChatError from store.create (400).
+        profile = data.get("profile")
+        title = str(data.get("title") or "").strip()
+        auto = not title
+        chat = self.store.create(
+            NEW_CHAT_TITLE if auto else title,
+            str(data.get("goal") or ""),
+            [str(t) for t in (terms or [])],
+            None if profile is None else str(profile),
+        )
+        chat.title_auto = auto
+        chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
+        return chat
+
+    def _draft_chat(self, data: dict):
+        """Draft chat: profile and terms of the body, provisional and
+        automatic title (title and goal of the body are ignored)."""
+        data = dict(data)
+        data.pop("title", None)
+        data.pop("goal", None)
+        return self._new_chat(data)
+
+    def _preview(self, chat, data: dict) -> dict:
+        result = preview_turn_api(
+            chat,
+            str(data.get("message") or ""),
+            _fragments(data),
+            Options(),
+        )
+        return api_preview_view(result)
+
+    def _deliver(self, chat, data: dict, action: str, on_event) -> dict:
+        """Send, plain or live. Live (on_event given): progress events
+        while the model answers, then "done" with the send view. An error
+        before the first event raises; after it, it is reported as an
+        "error" event and None is returned (the send is not saved, just
+        like without streaming)."""
+        if on_event is None:
+            return _send_view(chat, self._send_api(chat, data, action))
+        started = []
+
+        def progress(kind: str, payload: dict) -> None:
+            if not started:
+                started.append(True)
+            on_event(kind, payload)
+
+        try:
+            result = self._send_api(chat, data, action, on_progress=progress)
+        except AppError as error:
+            if not started:
+                raise
+            on_event("error", {"error": error.payload()})
+            return None
+        except Exception:
+            if not started:
+                raise
+            on_event("error", {
+                "error": error_payload(ErrorCode.INTERNAL_ERROR, "internal error"),
+            })
+            return None
+        view = _send_view(chat, result)
+        on_event("done", {"result": view})
+        return view
+
+    def _send_api(self, chat, data: dict, action: str, on_progress=None):
+        """Send; on the first send of a chat with a pending automatic
+        title, it also requests the title in parallel (auto_title.py)."""
+        title = None
+        if (action == "send" and chat.title_auto and not chat.turns
+                and auto_title_enabled(self.config)):
+            title = AutoTitle(self.store, self.lock(chat.id), chat.id)
+        ok = False
+        try:
+            result = send_turn_api(
+                chat,
+                str(data.get("message") or ""),
+                _fragments(data),
+                Options(),
+                self.config,
+                self.home,
+                provider=str(data.get("provider") or "") or None,
+                model=str(data.get("model") or "") or None,
+                force=bool(data.get("force")),
+                store=self.store,
+                on_progress=on_progress,
+                title=title,
+            )
+            ok = result.ok
+        finally:
+            if title is not None:
+                title.finish(ok)
+        return result
+
+
+@contextlib.contextmanager
+def _write_errors(code: str, message: str):
+    """An OSError while touching CODEVEIL_HOME becomes a SettingsError
+    with the given code and status 500."""
+    try:
+        yield
+    except OSError as error:
+        raise SettingsError(code, message, status=500) from error
+
+
+def _fragments(data: dict) -> list:
+    """Fragment list from the body."""
+    fragments = []
+    for item in data.get("fragments") or []:
+        if not isinstance(item, dict):
+            raise RequestError(ErrorCode.INVALID_FRAGMENT, "invalid fragment")
+        fragments.append(
+            Fragment(
+                filename=str(item.get("filename") or ""),
+                code=str(item.get("code") or ""),
+                label=str(item.get("label") or ""),
+                mode=str(item.get("mode") or "auto"),
+            )
+        )
+    return fragments
+
+
+def _send_view(chat, result) -> dict:
+    """Result of a send with the chat id if it went well (a freshly
+    created draft needs it to open)."""
+    view = api_result_view(result)
+    view["chat_id"] = chat.id if result.ok else None
+    return view
+
+
+def _archive_view(chat) -> dict:
+    return {"ok": True, "status": chat.status, "archived_at": chat.archived_at}
+
+
+def _read_list(path: Path) -> list:
+    """Text lines of a local list, without empty ones or comments."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    lines = []
+    for line in text.split("\n"):
+        line = line.strip()
+        if line and not line.startswith("#"):
+            lines.append(line)
+    return lines
