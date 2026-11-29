@@ -1,0 +1,355 @@
+"""Side menu, top bar and chat management of the desktop app (chats bridge,
+chat list model and the QML that uses them). Skips without PySide6."""
+
+from __future__ import annotations
+
+import os
+import sys
+import unittest
+from datetime import datetime, timedelta, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+try:
+    import PySide6  # noqa: F401
+except ImportError:  # pragma: no cover - depends on the environment
+    raise unittest.SkipTest("PySide6 is not installed")
+
+from PySide6.QtCore import QObject, Qt  # noqa: E402
+
+from service_base import GOLDEN_INPUT_DOC, FakeProviderService, ServiceHome  # noqa: E402
+from test_desktop_shell import gui_app, spin_until  # noqa: E402
+
+from codeveil.desktop.appstate import AppState  # noqa: E402
+from codeveil.desktop.bridge.chats import (  # noqa: E402
+    ChatsBridge, chat_context, list_rows, place_view,
+)
+from codeveil.desktop.bridge.context import AppEvents, BridgeContext  # noqa: E402
+from codeveil.desktop.bridge.tasks import TaskRunner  # noqa: E402
+from codeveil.desktop.i18n import Translator  # noqa: E402
+from codeveil.desktop.models.chat_list import ChatListModel, relative_time  # noqa: E402
+
+PROFILES = [{"id": "android", "name": "Android (Kotlin + XML)"}, {"id": "ios", "name": "iOS"}]
+
+
+def stamp(**ago) -> str:
+    return (datetime.now(timezone.utc) - timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+class TestRelativeTime(unittest.TestCase):
+
+    def test_units(self):
+        self.assertEqual(relative_time(stamp(seconds=5)), ("desktop.sideMenu.time.now", 0))
+        self.assertEqual(relative_time(stamp(minutes=7)), ("desktop.sideMenu.time.minutes", 7))
+        self.assertEqual(relative_time(stamp(hours=3)), ("desktop.sideMenu.time.hours", 3))
+        self.assertEqual(relative_time(stamp(days=4)), ("desktop.sideMenu.time.days", 4))
+
+    def test_old_or_invalid_stamps_have_no_key(self):
+        self.assertEqual(relative_time(stamp(days=90)), ("", 0))
+        self.assertEqual(relative_time("not a date"), ("", 0))
+        self.assertEqual(relative_time(""), ("", 0))
+
+
+class TestPureViews(unittest.TestCase):
+
+    def test_place_view_maps_server_texts_to_keys(self):
+        self.assertEqual(place_view("mentioned in response 2"),
+                         {"key": "server.mentionedIn", "params": {"number": "2"}})
+        self.assertEqual(place_view("mentioned in responses 1, 3 and 4"),
+                         {"key": "server.mentionedInMany", "params": {"list": "1, 3", "last": "4"}})
+        self.assertEqual(place_view("Repo.kt"), {"text": "Repo.kt"})
+
+    def test_list_rows_orders_and_splits(self):
+        chats = [
+            {"id": "a", "title": "Old", "profile": "android", "status": "active", "updated": "2026-01-01T10:00:00"},
+            {"id": "b", "title": "New chat", "title_auto": True, "profile": "ios", "status": "active",
+             "updated": "2026-02-01T10:00:00"},
+            {"id": "c", "title": "Gone", "profile": "android", "status": "archived",
+             "archived_at": "2026-03-01T10:00:00", "updated": "2026-01-05T10:00:00"},
+        ]
+        active, archived, empty = list_rows(chats, PROFILES)
+        self.assertEqual([r["chatId"] for r in active], ["b", "a"])
+        self.assertTrue(active[0]["isNew"])
+        self.assertEqual(active[1]["profile"], "Android")
+        self.assertEqual([r["chatId"] for r in archived], ["c"])
+        self.assertEqual(empty, "")
+        self.assertEqual(list_rows([chats[2]], PROFILES)[2], "chatList.noActive")
+        self.assertEqual(list_rows([], PROFILES)[2], "chatList.empty")
+
+    def test_chat_context_menu_follows_the_chat_state(self):
+        view = {"id": "x", "title": "T", "title_auto": False, "profile": "android", "status": "active",
+                "goal": "g", "blocks": [{"block_id": "b1", "filename_real": "A.kt", "label": "x",
+                                         "version": 2, "version_count": 2, "deleted": False},
+                                        {"block_id": "b2", "filename_real": "B.kt", "label": "",
+                                         "version": 1, "version_count": 1, "deleted": True}],
+                "new_pending": {"NEW_a": ["mentioned in response 1"]}, "new_named": {"NEW_b": "Real"}}
+        context = chat_context(view, PROFILES)
+        self.assertTrue(context["titleEditable"])
+        self.assertEqual([i["id"] for i in context["menuItems"]], ["edit", "archive", "delete"])
+        self.assertEqual(context["blocks"], [{"blockId": "b1", "name": "A.kt [x]", "version": 2}])
+        self.assertEqual(context["newNamed"], [{"name": "NEW_b", "real": "Real"}])
+        view["status"] = "archived"
+        archived = chat_context(view, PROFILES)
+        self.assertFalse(archived["titleEditable"])
+        self.assertEqual([i["id"] for i in archived["menuItems"]], ["edit", "unarchive", "delete"])
+
+    def test_draft_context_has_no_menu(self):
+        draft = chat_context(None, PROFILES)
+        self.assertTrue(draft["isDraft"])
+        self.assertTrue(draft["isNew"])
+        self.assertEqual(draft["menuItems"], [])
+        self.assertFalse(draft["titleEditable"])
+
+
+class TestChatListModel(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        gui_app()
+
+    def test_roles_and_rows(self):
+        model = ChatListModel()
+        model.set_rows([{"chatId": "a", "title": "A", "isNew": False, "profile": "Android",
+                         "archived": False, "updatedAt": stamp(minutes=2), "archivedAt": ""}])
+        self.assertEqual(model.rowCount(), 1)
+        names = {bytes(v).decode(): k for k, v in model.roleNames().items()}
+        index = model.index(0)
+        self.assertEqual(model.data(index, names["chatId"]), "a")
+        self.assertEqual(model.data(index, names["timeKey"]), "desktop.sideMenu.time.minutes")
+        self.assertEqual(model.data(index, names["timeN"]), 2)
+        self.assertIsNone(model.data(model.index(5), names["chatId"]))
+
+
+class BridgeCase:
+    """Bridge on a real service; mixed into a ServiceHome/FakeProviderService case."""
+
+    @classmethod
+    def setUpClass(cls):
+        gui_app()
+
+    def make_bridge(self):
+        self.translator = Translator("en")
+        self.app_state = AppState(self.translator)
+        self.events = AppEvents()
+        self.tasks = TaskRunner()
+        self.addCleanup(self.tasks.wait_for_done, 5000)
+        ctx = BridgeContext(self.service, self.tasks, self.app_state, self.events)
+        self.bridge = ChatsBridge(ctx)
+        self.opened = []
+        self.events.chatOpened.connect(self.opened.append)
+        self.deleted = []
+        self.events.chatDeleted.connect(self.deleted.append)
+        self.failures = []
+        self.bridge.actionFailed.connect(lambda action, error: self.failures.append((action, error)))
+        self.done = []
+        self.bridge.actionDone.connect(self.done.append)
+        return self.bridge
+
+    def settle(self, predicate, timeout=5000):
+        self.assertTrue(spin_until(predicate, timeout))
+
+    def wait_idle(self, ms=150):
+        self.tasks.wait_for_done(5000)
+        spin_until(lambda: False, ms)
+
+
+class TestChatsBridge(BridgeCase, ServiceHome):
+
+    def setUp(self):
+        super().setUp()
+        self.first = self.create_chat(title="First")["id"]
+        self.second = self.create_chat(title="Second")["id"]
+        self.make_bridge()
+
+    def test_initial_refresh_fills_the_models(self):
+        self.settle(lambda: self.bridge.model.rowCount() == 2)
+        titles = {self.bridge.model.index(i).data(Qt.ItemDataRole.UserRole + 2) for i in range(2)}
+        self.assertEqual(titles, {"First", "Second"})
+        self.assertEqual(self.bridge.archivedCount, 0)
+        self.assertEqual(self.bridge.emptyKey, "")
+
+    def test_open_chat_loads_context_and_switches_the_view(self):
+        self.settle(lambda: self.bridge.model.rowCount() == 2)
+        self.assertEqual(self.bridge.menuView, "list")
+        self.bridge.openChat(self.first)
+        self.assertEqual(self.app_state.openChatId, self.first)
+        self.assertEqual(self.opened, [self.first])
+        self.settle(lambda: self.bridge.current.get("chatId") == self.first)
+        self.assertEqual(self.bridge.menuView, "context")
+        self.assertTrue(self.bridge.current["titleEditable"])
+        self.bridge.showList()
+        self.assertEqual(self.bridge.menuView, "list")
+
+    def test_new_chat_opens_a_draft_and_the_list_view(self):
+        self.bridge.openChat(self.first)
+        self.settle(lambda: self.bridge.menuView == "context")
+        self.bridge.newChat()
+        self.assertEqual(self.app_state.openChatId, "")
+        self.assertEqual(self.opened[-1], "")
+        self.settle(lambda: self.bridge.current.get("isDraft"))
+        self.assertEqual(self.bridge.menuView, "list")
+
+    def test_rename_and_edit_save_and_notify(self):
+        self.bridge.openChat(self.first)
+        self.settle(lambda: self.bridge.current.get("chatId") == self.first)
+        changed = []
+        self.events.chatChanged.connect(changed.append)
+        self.bridge.rename("Renamed")
+        self.settle(lambda: self.bridge.current.get("title") == "Renamed")
+        self.assertIn(self.first, changed)
+        self.assertEqual(self.read_chat(self.first)["title"], "Renamed")
+        self.bridge.edit("Again", "a goal")
+        self.settle(lambda: self.bridge.current.get("goal") == "a goal")
+        self.assertEqual(self.bridge.current["title"], "Again")
+        self.assertIn("edit", self.done)
+
+    def test_empty_rename_is_ignored(self):
+        self.bridge.openChat(self.first)
+        self.settle(lambda: self.bridge.current.get("chatId") == self.first)
+        self.bridge.rename("   ")
+        self.wait_idle()
+        self.assertEqual(self.read_chat(self.first)["title"], "First")
+
+    def test_archive_and_unarchive(self):
+        self.bridge.openChat(self.first)
+        self.settle(lambda: self.bridge.current.get("chatId") == self.first)
+        self.bridge.archive()
+        self.settle(lambda: self.bridge.current.get("isArchived") is True)
+        self.assertEqual([i["id"] for i in self.bridge.current["menuItems"]],
+                         ["edit", "unarchive", "delete"])
+        self.settle(lambda: self.bridge.archivedCount == 1)
+        self.assertEqual(self.bridge.model.rowCount(), 1)
+        self.assertFalse(self.bridge.current["titleEditable"])
+        self.bridge.unarchive()
+        self.settle(lambda: self.bridge.current.get("isArchived") is False)
+        self.settle(lambda: self.bridge.archivedCount == 0)
+
+    def test_archived_section_state_is_remembered(self):
+        self.assertFalse(self.bridge.archivedExpanded)
+        self.bridge.archivedExpanded = True
+        self.assertTrue(self.bridge.archivedExpanded)
+
+    def test_delete_opens_a_new_draft_and_notifies(self):
+        self.bridge.openChat(self.first)
+        self.settle(lambda: self.bridge.current.get("chatId") == self.first)
+        text = self.bridge.deleteText()
+        self.assertEqual(text["key"], "deleteDialog.text")
+        self.assertEqual(text["params"]["name"], "First")
+        self.bridge.deleteChat()
+        self.settle(lambda: self.deleted == [self.first])
+        self.assertEqual(self.app_state.openChatId, "")
+        self.assertEqual(self.opened[-1], "")
+        self.assertNotIn(self.first + ".json", self.chats_on_disk())
+        self.settle(lambda: self.bridge.model.rowCount() == 1)
+
+    def test_resolve_new_reports_the_service_error(self):
+        self.bridge.openChat(self.first)
+        self.settle(lambda: self.bridge.current.get("chatId") == self.first)
+        self.bridge.resolveNew("../bad", "Real")
+        self.settle(lambda: bool(self.failures))
+        action, error = self.failures[0]
+        self.assertEqual(action, "resolveNew")
+        self.assertEqual(error["code"], "invalid_name")
+
+    def test_open_missing_chat_reports_the_load_error(self):
+        self.bridge.openChat("20200101-000000-nope")
+        self.settle(lambda: any(a == "load" for a, _ in self.failures))
+
+    def test_chats_changed_event_refreshes_the_list(self):
+        self.settle(lambda: self.bridge.model.rowCount() == 2)
+        self.create_chat(title="Third")
+        self.events.chatsChanged.emit()
+        self.settle(lambda: self.bridge.model.rowCount() == 3)
+
+
+class TestBlocks(BridgeCase, FakeProviderService):
+
+    def test_fragments_and_versions_of_a_sent_chat(self):
+        self.make_bridge()
+        chat_id = self.create_chat()["id"]
+        self.call(self.service.send, chat_id, dict(GOLDEN_INPUT_DOC))
+        self.bridge.openChat(chat_id)
+        self.settle(lambda: len(self.bridge.current.get("blocks", [])) == 2)
+        block = self.bridge.current["blocks"][0]
+        self.assertTrue(block["name"].endswith(".kt"))
+        loaded = []
+        self.bridge.blockLoaded.connect(loaded.append)
+        self.bridge.loadBlock(block["blockId"])
+        self.settle(lambda: bool(loaded))
+        version = loaded[0]["versions"][-1]
+        lines = self.bridge.blockLines(version, "code")
+        self.assertEqual(lines[0]["kind"], "")
+        self.assertIn("class", lines[0]["text"])
+        self.assertEqual(self.bridge.blockViewText(version, "sent"), version["sent"])
+        failed = []
+        self.bridge.blockFailed.connect(failed.append)
+        self.bridge.loadBlock("missing")
+        self.settle(lambda: bool(failed))
+
+    def test_changes_view_marks_added_and_skipped_lines(self):
+        self.make_bridge()
+        version = {"n": 2, "code": "x", "sent": "y", "changes": [
+            {"type": "same", "text": "a"}, {"type": "added", "text": "b"},
+            {"type": "removed", "text": "c"}, {"type": "skip", "text": "12 unchanged lines"}]}
+        lines = self.bridge.blockLines(version, "changes")
+        self.assertEqual([line["kind"] for line in lines], ["", "added", "removed", "skip"])
+        self.assertEqual(lines[1]["text"], "+ b")
+        self.assertEqual(lines[3]["count"], 12)
+        self.assertEqual(self.bridge.blockLines({"n": 1, "code": "x", "changes": None}, "changes")[0]["text"], "x")
+
+
+class TestQml(ServiceHome):
+
+    @classmethod
+    def setUpClass(cls):
+        gui_app()
+
+    def _run(self, language):
+        from PySide6.QtCore import qInstallMessageHandler
+
+        from codeveil.desktop.app import DesktopShell
+
+        first = self.create_chat(title="First")["id"]
+        second = self.create_chat(title="Second")["id"]
+        self.call(self.service.archive, second)
+        messages = []
+        previous = qInstallMessageHandler(lambda mode, context, text: messages.append(text))
+        try:
+            shell = DesktopShell(language, service=self.service)
+            self.assertTrue(shell.load())
+            chats = shell.bridges["chats"]
+            spin_until(lambda: chats.model.rowCount() == 1 and chats.archivedCount == 1)
+            chats.archivedExpanded = True
+            spin_until(lambda: False, 200)
+            chats.openChat(first)
+            spin_until(lambda: chats.current.get("chatId") == first)
+            spin_until(lambda: False, 300)
+            root = shell.window
+            texts = [item.property("text") for item in root.findChildren(QObject)
+                     if item.property("text") is not None]
+            chats.showList()
+            spin_until(lambda: False, 100)
+            chats.newChat()
+            spin_until(lambda: False, 200)
+            shell.app_state.togglePanel()
+            shell.close()
+        finally:
+            qInstallMessageHandler(previous)
+        messages = [m for m in messages if not m.startswith("QFontDatabase")]
+        return shell.warnings, messages, texts
+
+    def test_qml_loads_without_warnings_in_both_languages(self):
+        for language in ("en", "es"):
+            warnings, messages, texts = self._run(language)
+            self.assertEqual(warnings, [], language)
+            self.assertEqual(messages, [], language)
+            self.assertIn("First", texts)
+            self.tasks_done()
+
+    def tasks_done(self):
+        spin_until(lambda: False, 50)
+
+
+if __name__ == "__main__":
+    unittest.main()
