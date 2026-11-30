@@ -1,0 +1,478 @@
+"""Developer tool: renders the desktop app's screens off screen and saves PNGs.
+
+It starts the real app shell (the same DesktopShell as `python -m codeveil`)
+with the Qt "offscreen" platform, on a throwaway CODEVEIL_HOME and a throwaway
+QSettings, with a local fake provider (no real key, no network). It drives
+states through the bridges and appState, grabs the window and writes one PNG
+per scene, so a reviewer can look at the UI without driving a real desktop.
+
+    python tools/screenshot_tour.py --out <dir> [--lang en|es] [--theme dark|light]
+                                    [--scene name] [--list-scenes]
+
+Without --lang / --theme the full tour runs: every scene in en/dark, plus a
+subset in es/light. Files are named <scene>__<lang>-<theme>.png.
+This is not part of the shipped package.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+WIDTH, HEIGHT = 1400, 900
+FAKE_KEY = "sk-fake-screenshot-tour"
+SETTINGS_TABS = 6  # upper bound; the real count comes from settings.sections
+
+# Subset rendered in es/light by the default tour.
+SUBSET = ("draft_guide", "chat_timeline", "chat_goal", "side_menu_archived",
+          "settings_tab_0", "settings_tab_1", "edit_chat_dialog", "model_selector")
+
+# Responses of the fake provider, in order. Aliases (Cls1, fn1...) are the
+# ones the golden fragments get; Cls9 is unknown on purpose (restoration notice).
+RESPONSES = [
+    {"content": (
+        "## Plan\n\nI added a **language** parameter to `fn1` of Cls1 and passed it to the API. "
+        "The new name is NEW_language.\n\n- Update the repository\n- Update the API interface\n"
+        "- Add a *test*\n\n"
+        "File: Cls1.kt\n```kotlin\nclass Cls1(private val prop1: Cls2) {\n"
+        "    fun fn1(prop2: String, NEW_language: String): List<Cls3> {\n"
+        "        return prop1.fn2(prop2, NEW_language)\n    }\n}\n```\n\nStill need to review fn2."),
+     "reasoning": "The user wants a language parameter. It must travel from the repository "
+                  "to the API call, so both signatures change.\nI keep the return type."},
+    {"content": (
+        "Done. The other class Cls9 also needs the same change, and NEW_locale could replace "
+        "the old argument.\n\n1. Keep the default as `en`.\n2. Add the query parameter.\n\n"
+        "> Note: this changes the public contract.\n"),
+     "reasoning": "Checking the callers of the API for the same signature."},
+    {"content": "Here is the final shape of the interface:\n\n```kotlin\ninterface Cls2 {\n"
+                "    fun fn2(prop1: String, NEW_language: String): List<Cls3>\n}\n```\n"},
+]
+SHORT_RESPONSE = {"content": "Understood. I will keep that in mind for the next change to Cls1."}
+
+
+class ScriptedProvider:
+    """Local OpenAI-compatible HTTP server answering from a queue."""
+
+    def __init__(self):
+        self.queue = []
+        provider = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                return
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                self.rfile.read(length)
+                item = provider.queue.pop(0) if provider.queue else SHORT_RESPONSE
+                message = {"role": "assistant", "content": item["content"]}
+                if item.get("reasoning"):
+                    message["reasoning_content"] = item["reasoning"]
+                body = json.dumps({"choices": [{"message": message}]}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        class Server(ThreadingHTTPServer):
+            daemon_threads = True
+
+            def handle_error(self, request, client_address):
+                return
+
+        self.server = Server(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02},
+                         daemon=True).start()
+        self.url = "http://127.0.0.1:%d/v1" % self.server.server_address[1]
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+GOLDEN_FRAGMENTS = [
+    {"filename": "BookRepository.kt", "label": "", "mode": "auto", "code": (
+        "package com.shop.books\n\nclass BookRepository @Inject constructor(private val api: BookApi) {\n"
+        "    // gets books from the server\n    fun searchBooks(title: String): List<Book> {\n"
+        "        return api.search(title)\n    }\n}")},
+    {"filename": "BookApi.kt", "label": "", "mode": "auto", "code": (
+        "package com.shop.books\n\ninterface BookApi {\n    @GET(\"books/search\")\n"
+        "    fun search(@Query(\"title\") title: String): List<Book>\n}")},
+]
+
+
+def seed_home(home: Path, provider_url: str) -> None:
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "api_key_fake.txt").write_text(FAKE_KEY + "\n", encoding="utf-8")
+    config = {
+        "providers": [{
+            "name": "fake", "type": "openai", "baseURL": provider_url,
+            "models": [{"id": "model-one", "name": "Model one"},
+                       {"id": "model-two", "name": "Model two"}],
+        }],
+        "default_model": {"provider": "fake", "model": "model-one"},
+        "auto_title": False,
+        "timeout": 10,
+    }
+    (home / "config.json").write_text(json.dumps(config), encoding="utf-8")
+
+
+def seed_chats(service, provider: ScriptedProvider) -> dict:
+    """Creates the demo chats through the real service. Returns their ids."""
+    doc = {"message": "`searchBooks` in BookRepository calls `BookApi.search`. "
+                      "I want to add a language parameter that travels to the API.",
+           "fragments": GOLDEN_FRAGMENTS, "provider": None, "model": None}
+    ids = {}
+
+    provider.queue[:] = [RESPONSES[0]]
+    result = service.draft_send(dict(doc))
+    ids["main"] = result["chat_id"]
+    service.edit_chat(ids["main"], {"title": "Book search language", "goal": ""})
+    for message, response in (("Please also check the other callers of the API.", RESPONSES[1]),
+                              ("Show me the final interface.", RESPONSES[2])):
+        provider.queue[:] = [response]
+        service.send(ids["main"], {"message": message, "fragments": [], "provider": None,
+                                   "model": None})
+
+    provider.queue[:] = [SHORT_RESPONSE]
+    result = service.draft_send(dict(doc, message="Plan the migration of BookApi to the new endpoint."))
+    ids["goal"] = result["chat_id"]
+    service.edit_chat(ids["goal"], {
+        "title": "Endpoint migration",
+        "goal": "Migrate every BookApi call to the v2 endpoint without changing the UI."})
+
+    provider.queue[:] = [SHORT_RESPONSE]
+    result = service.draft_send(dict(doc, message="Old question about the catalog."))
+    ids["archived"] = result["chat_id"]
+    service.edit_chat(ids["archived"], {"title": "Old catalog question", "goal": ""})
+    service.archive(ids["archived"])
+
+    provider.queue[:] = [RESPONSES[0]]
+    result = service.draft_send(dict(doc, message="Add a language filter to the search screen."))
+    ids["pending"] = result["chat_id"]
+    service.edit_chat(ids["pending"], {"title": "Pending names", "goal": "Name the new members."})
+    return ids
+
+
+class Tour:
+    """Owns the app shell and renders scenes into an output directory."""
+
+    def __init__(self, out_dir: Path, work_dir: Path):
+        self.out_dir = out_dir
+        self.work_dir = work_dir
+        self.written = []
+
+    # -- setup / teardown ------------------------------------------------------
+
+    def start(self) -> None:
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        os.environ["CODEVEIL_HOME"] = str(self.work_dir / "home")
+        # The offscreen platform has no font database of its own on Windows:
+        # point it at the system fonts, or every glyph renders as a box.
+        if sys.platform == "win32":
+            os.environ.setdefault("QT_QPA_FONTDIR",
+                                  os.path.join(os.environ.get("WINDIR", "C:\\Windows"), "Fonts"))
+        from PySide6.QtCore import QSettings
+        from PySide6.QtGui import QGuiApplication
+        from PySide6.QtQuickControls2 import QQuickStyle
+
+        QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+        for scope in (QSettings.Scope.UserScope, QSettings.Scope.SystemScope):
+            QSettings.setPath(QSettings.Format.IniFormat, scope, str(self.work_dir / "qsettings"))
+        QQuickStyle.setStyle("Basic")
+        self.app = QGuiApplication(["screenshot-tour"])
+
+        from codeveil.desktop.app import DesktopShell
+        from codeveil.service import start_service
+
+        self.provider = ScriptedProvider()
+        seed_home(self.work_dir / "home", self.provider.url)
+        self.service = start_service(self.work_dir / "home")
+        self.ids = seed_chats(self.service, self.provider)
+        self.config_providers = list(self.service.config["providers"])
+        self.shell = DesktopShell(language="en", service=self.service)
+        if not self.shell.load():
+            raise RuntimeError("Main.qml did not load: %s" % "; ".join(self.shell.warnings))
+        self.window = self.shell.window
+        self.window.setWidth(WIDTH)
+        self.window.setHeight(HEIGHT)
+        self.bridges = self.shell.bridges
+        self.state = self.shell.app_state
+        self.events = self.shell.events
+        self.pump(800)
+
+    def stop(self) -> None:
+        try:
+            self.shell.close()
+        finally:
+            self.provider.close()
+
+    # -- event loop helpers ----------------------------------------------------
+
+    def pump(self, ms: int = 200) -> None:
+        end = time.monotonic() + ms / 1000
+        while time.monotonic() < end:
+            self.app.processEvents()
+            time.sleep(0.01)
+
+    def wait(self, predicate, timeout_ms: int = 5000) -> bool:
+        end = time.monotonic() + timeout_ms / 1000
+        while time.monotonic() < end:
+            self.app.processEvents()
+            if predicate():
+                return True
+            time.sleep(0.01)
+        return False
+
+    def settle(self, ms: int = 500) -> None:
+        """Lets async loads and animations finish."""
+        self.wait(lambda: not self.bridges["timeline"].loading, 3000)
+        self.pump(ms)
+
+    # -- app state helpers -----------------------------------------------------
+
+    def reset(self) -> None:
+        """Back to a neutral state: no dialog, closed panel, rail only, providers set."""
+        from PySide6.QtCore import QObject
+
+        self.state.closeSettings()
+        from PySide6.QtCore import QMetaObject, QObject, Qt
+
+        for obj in self.window.findChildren(QObject):
+            if obj.property("opened") is True and obj.metaObject().indexOfMethod("close()") >= 0:
+                QMetaObject.invokeMethod(obj, "close", Qt.ConnectionType.DirectConnection)
+        self.state.setPanelOpen(False)
+        self.state.setSideMenuOpen(False)
+        self.set_providers(True)
+        self.bridges["composer"].text = ""
+        self.bridges["chats"].archivedExpanded = False
+        self.pump(150)
+
+    def set_providers(self, present: bool) -> None:
+        self.service.config["providers"] = list(self.config_providers) if present else []
+        self.events.settingsChanged.emit()
+        self.bridges["startup"].refresh()
+        self.wait(lambda: self.bridges["startup"].needsSetup != present, 3000)
+        self.pump(150)
+
+    def open_chat(self, key: str) -> None:
+        chat_id = self.ids[key]
+        self.bridges["chats"].openChat(chat_id)
+        self.wait(lambda: self.bridges["timeline"].model.count > 0, 4000)
+        self.settle()
+
+    def find_objects(self, type_name: str) -> list:
+        """QML objects whose type name is type_name (QML compiles them to
+        <Type>_QMLTYPE_n or <Type>_QML_n subclasses)."""
+        from PySide6.QtCore import QObject
+
+        found = []
+        for obj in self.window.findChildren(QObject):
+            name = obj.metaObject().className()
+            if name.split("_QML")[0] == type_name:
+                found.append(obj)
+        return found
+
+    def call(self, obj, method: str, *args) -> None:
+        from PySide6.QtCore import Q_ARG, QMetaObject, Qt
+
+        arguments = [Q_ARG("QVariant", value) for value in args]
+        QMetaObject.invokeMethod(obj, method, Qt.ConnectionType.DirectConnection, *arguments)
+
+    # -- grabbing --------------------------------------------------------------
+
+    def grab(self, scene: str, lang: str, theme: str) -> None:
+        self.pump(350)
+        image = self.window.grabWindow()
+        path = self.out_dir / ("%s__%s-%s.png" % (scene, lang, theme))
+        if image.isNull() or not image.save(str(path)):
+            raise RuntimeError("could not save %s" % path)
+        self.written.append(path)
+
+    # -- scenes ----------------------------------------------------------------
+
+    def scene_draft_guide(self):
+        self.bridges["chats"].newChat()
+        self.settle()
+
+    def scene_startup_blocked(self):
+        self.set_providers(False)
+        self.bridges["chats"].newChat()
+        self.settle()
+
+    def scene_blocked_with_history(self):
+        self.open_chat("main")
+        self.set_providers(False)
+        self.settle()
+
+    def scene_chat_timeline(self):
+        self.state.setSideMenuOpen(False)
+        self.open_chat("main")
+
+    def scene_chat_goal(self):
+        self.open_chat("goal")
+
+    def scene_side_menu_archived(self):
+        self.bridges["chats"].showList()
+        self.state.setSideMenuOpen(True)
+        self.bridges["chats"].archivedExpanded = True
+        self.open_chat("main")
+        self.bridges["chats"].showList()
+        self.settle(600)
+
+    def scene_context_view(self):
+        self.state.setSideMenuOpen(True)
+        self.open_chat("pending")
+        self.bridges["chats"].showContext()
+        self.settle(600)
+
+    def scene_right_panel_preview(self):
+        self.open_chat("main")
+        composer = self.bridges["composer"]
+        composer.text = "Now rename `searchBooks` and keep the old name working."
+        self.pump(200)
+        composer.review()
+        self.wait(lambda: self.bridges["review"].previewVisible, 5000)
+        self.state.setPanelOpen(True)
+        self.settle(700)
+
+    def scene_failed_send(self):
+        self.open_chat("main")
+        chat_id = self.ids["main"]
+        self.events.sendStarted.emit(chat_id)
+        self.events.sendStartedWithText.emit(
+            chat_id, "Please also update the unit tests for the new parameter.", ["BookApiTest.kt"])
+        self.pump(200)
+        self.events.sendFinished.emit(chat_id, {"ok": False, "error": {
+            "code": "provider_error", "message": "Rate limit exceeded, try again later",
+            "status": 429}})
+        self.settle(600)
+
+    def settings_scene(self, tab: int):
+        def scene():
+            self.open_chat("main")
+            self.state.openSettings(tab)
+            self.settle(700)
+        return scene
+
+    def scene_edit_chat_dialog(self):
+        self.open_chat("goal")
+        dialogs = self.find_objects("EditChatDialog")
+        if not dialogs:
+            raise RuntimeError("EditChatDialog not found")
+        self.call(dialogs[0], "show", self.ids["goal"])
+        self.settle(700)
+
+    def scene_model_selector(self):
+        self.open_chat("main")
+        combo = None
+        for candidate in self.find_objects("AppCombo"):
+            if "Model one" in (candidate.property("currentText") or "") and candidate.property("visible"):
+                combo = candidate
+                break
+        if combo is None:
+            raise RuntimeError("model combo not found")
+        from PySide6.QtCore import QMetaObject, Qt
+
+        from shiboken6 import Shiboken
+
+        target = Shiboken.getCppPointer(combo)[0]
+        popups = [p for p in self.find_objects("Popup")
+                  if p.parent() is not None and Shiboken.getCppPointer(p.parent())[0] == target]
+        if not popups:
+            raise RuntimeError("model combo popup not found")
+        QMetaObject.invokeMethod(popups[0], "open", Qt.ConnectionType.DirectConnection)
+        self.settle(600)
+
+    def scenes(self) -> dict:
+        scenes = {
+            "draft_guide": self.scene_draft_guide,
+            "startup_blocked": self.scene_startup_blocked,
+            "blocked_with_history": self.scene_blocked_with_history,
+            "chat_timeline": self.scene_chat_timeline,
+            "chat_goal": self.scene_chat_goal,
+            "side_menu_archived": self.scene_side_menu_archived,
+            "context_view": self.scene_context_view,
+            "right_panel_preview": self.scene_right_panel_preview,
+            "failed_send": self.scene_failed_send,
+        }
+        count = len(self.bridges["settings"].sections) or SETTINGS_TABS
+        for tab in range(count):
+            scenes["settings_tab_%d" % tab] = self.settings_scene(tab)
+        scenes["edit_chat_dialog"] = self.scene_edit_chat_dialog
+        scenes["model_selector"] = self.scene_model_selector
+        return scenes
+
+    def render(self, names, lang: str, theme: str) -> None:
+        self.state.setLanguage(lang)
+        self.state.setTheme(theme)
+        self.pump(300)
+        scenes = self.scenes()
+        for name in names:
+            self.reset()
+            try:
+                scenes[name]()
+                self.grab(name, lang, theme)
+            except Exception as error:  # keep going: one broken scene must not hide the rest
+                print("scene %s (%s/%s) failed: %s" % (name, lang, theme, error), file=sys.stderr)
+        self.reset()
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="Render the desktop app's screens to PNG files.")
+    parser.add_argument("--out", help="output directory (default: a new folder in the system temp)")
+    parser.add_argument("--lang", choices=("en", "es"))
+    parser.add_argument("--theme", choices=("dark", "light"))
+    parser.add_argument("--scene", action="append", help="scene name (repeatable); default: all")
+    parser.add_argument("--list-scenes", action="store_true")
+    args = parser.parse_args(argv)
+
+    out_dir = Path(args.out) if args.out else Path(tempfile.mkdtemp(prefix="codeveil-shots-"))
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="codeveil-tour-") as work:
+        tour = Tour(out_dir, Path(work))
+        tour.start()
+        try:
+            every = list(tour.scenes())
+            if args.list_scenes:
+                print("\n".join(every))
+                return 0
+            names = args.scene or every
+            unknown = [name for name in names if name not in every]
+            if unknown:
+                print("unknown scene(s): %s (see --list-scenes)" % ", ".join(unknown),
+                      file=sys.stderr)
+                return 2
+            if args.lang or args.theme:
+                runs = [(names, args.lang or "en", args.theme or "dark")]
+            else:
+                subset = [name for name in names if name in SUBSET]
+                runs = [(names, "en", "dark"), (names, "en", "light"), (subset, "es", "light"),
+                        (subset, "es", "dark")]
+            for scene_names, lang, theme in runs:
+                tour.render(scene_names, lang, theme)
+        finally:
+            tour.stop()
+    for path in tour.written:
+        print(path)
+    sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    code = main()
+    sys.stdout.flush()
+    os._exit(code)  # no lingering Qt/threads: the tool must end by itself
