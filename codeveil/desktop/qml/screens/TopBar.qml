@@ -32,7 +32,7 @@ Rectangle {
     Connections {
         target: chats
         function onActionFailed(action, err) {
-            if (action === "archive" || action === "unarchive" || action === "load" || action === "edit" && !editDialog.opened) {
+            if (action === "archive" || action === "unarchive" || action === "load" || action === "rename" || action === "refresh") {
                 root.actionError = err
                 errorTimer.restart()
             }

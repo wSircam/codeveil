@@ -11,6 +11,9 @@ ColumnLayout {
     property var places: []
     property var error: null
     property bool busy: false
+    // Text typed before the row was rebuilt, and the report of what is typed now.
+    property string draft: ""
+    signal draftEdited(string text)
     spacing: 4
 
     function placeText(place) {
@@ -31,8 +34,8 @@ ColumnLayout {
 
     Connections {
         target: chats
-        function onActionFailed(action, err) {
-            if (action === "resolveNew" && root.busy) { root.busy = false; root.error = err }
+        function onNewNameFailed(name, err) {
+            if (name === root.name && root.busy) { root.busy = false; root.error = err }
         }
     }
 
@@ -62,6 +65,8 @@ ColumnLayout {
             placeholderText: I18n.tr("context.realNamePlaceholder")
             Accessible.name: root.name + ": " + I18n.tr("context.realNamePlaceholder")
             enabled: !root.busy
+            text: root.draft
+            onTextChanged: if (text !== root.draft) root.draftEdited(text)
             onAccepted: root.save()
         }
         AccentButton {

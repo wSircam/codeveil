@@ -55,7 +55,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 0
 
-            TopBar { Layout.fillWidth: true }
+            TopBar { Layout.fillWidth: true; z: 1 }
 
             Item {
                 Layout.fillWidth: true
@@ -79,6 +79,8 @@ ApplicationWindow {
             Behavior on shown { NumberAnimation { duration: Theme.animMs; easing.type: Easing.OutCubic } }
             Layout.preferredWidth: appState.panelWidth * shown
             clip: true
+            // A closed panel must leave the Tab order and ignore keys.
+            visible: shown > 0
             RightPanel {
                 width: appState.panelWidth
                 height: parent.height

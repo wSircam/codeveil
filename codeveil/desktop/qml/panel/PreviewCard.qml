@@ -186,11 +186,12 @@ Card {
         Layout.fillWidth: true
         spacing: 8
         AccentButton {
+            id: copyButton
             property bool copied: false
             outlined: true
             text: I18n.tr(copied ? "common.copied" : "preview.copyText")
             onClicked: { review.copyText(); copied = true; copiedTimer.restart() }
-            Timer { id: copiedTimer; interval: 1500; onTriggered: parent.copied = false }
+            Timer { id: copiedTimer; interval: 1500; onTriggered: copyButton.copied = false }
         }
         AccentButton {
             text: I18n.tr("compose.send")

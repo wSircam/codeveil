@@ -132,6 +132,8 @@ class ChatsBridge(QObject):
     actionFailed = Signal(str, "QVariant")
     # An action finished well: action name ("edit", "archive", "unarchive", "delete", "resolveNew").
     actionDone = Signal(str)
+    # Saving a NEW_ name failed: (NEW_ name, error). Only that row shows it.
+    newNameFailed = Signal(str, "QVariant")
     # Versions of a fragment: BlockView dict, or the error of loading it.
     blockLoaded = Signal("QVariant")
     blockFailed = Signal("QVariant")
@@ -283,7 +285,11 @@ class ChatsBridge(QObject):
             chats, profiles = result
             self._apply_list(chats, profiles)
 
-        self._run(work, done, lambda error: None)
+        def failed(error):
+            if token == self._list_token:
+                self.actionFailed.emit("refresh", error)
+
+        self._run(work, done, failed)
 
     def _apply_list(self, chats, profiles) -> None:
         profiles_changed = profiles != self._profiles
@@ -394,7 +400,7 @@ class ChatsBridge(QObject):
             return
         if title == self._current.get("title"):
             return
-        self.edit(title, self._current.get("goal", ""))
+        self._edit_chat(chat_id, title, self._current.get("goal", ""), "rename")
 
     @Slot(str, str)
     def edit(self, title: str, goal: str) -> None:
@@ -404,12 +410,17 @@ class ChatsBridge(QObject):
     @Slot(str, str, str)
     def editChat(self, chat_id: str, title: str, goal: str) -> None:
         """Name and goal of any chat (EditChatDialog); it does not open it."""
+        self._edit_chat(chat_id, title, goal, "edit")
+
+    def _edit_chat(self, chat_id: str, title: str, goal: str, fail_action: str) -> None:
+        """Saves title and goal; a failure is reported under fail_action ("edit" for the
+        dialogs, "rename" for the inline rename in the top bar)."""
         if not chat_id or self.ctx is None or self.ctx.service is None:
             return
         service = self.ctx.service
         data = {"title": (title or "").strip(), "goal": goal or ""}
         self._run(lambda: service.edit_chat(chat_id, data),
-                  self._after_edit("edit", chat_id), self._fail("edit"))
+                  self._after_edit("edit", chat_id), self._fail(fail_action))
 
     @Slot(str)
     def loadDetails(self, chat_id: str) -> None:
@@ -495,20 +506,26 @@ class ChatsBridge(QObject):
     @Slot(str, str)
     def resolveNew(self, name: str, real_name: str) -> None:
         """Gives a pending NEW_ name its real name."""
-        self._resolve({"name": name, "real_name": (real_name or "").strip()})
+        self._resolve(name, {"name": name, "real_name": (real_name or "").strip()})
 
     @Slot(str)
     def ignoreNew(self, name: str) -> None:
         """Removes a pending NEW_ name from the list without naming it."""
-        self._resolve({"name": name})
+        self._resolve(name, {"name": name})
 
-    def _resolve(self, data: dict) -> None:
+    def _resolve(self, name: str, data: dict) -> None:
         chat_id = self._open_id
         if not chat_id or self.ctx is None or self.ctx.service is None:
             return
         service = self.ctx.service
+
+        def failed(error):
+            self._focus_hint = []
+            self.actionFailed.emit("resolveNew", error)
+            self.newNameFailed.emit(name, error)
+
         self._run(lambda: service.resolve_new(chat_id, data),
-                  self._after_edit("resolveNew", chat_id), self._fail("resolveNew"))
+                  self._after_edit("resolveNew", chat_id), failed)
 
     # -- fragments ----------------------------------------------------------------------------
     @Slot(str)

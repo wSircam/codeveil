@@ -84,7 +84,7 @@ ColumnLayout {
     LabeledField {
         id: urlF
         objectName: "prov-url"
-        label: "baseURL"
+        label: I18n.tr("labels.baseurl")
         mono: true
         invalid: root.invalidField === "st-url"
         onEdited: root.invalidField = ""
