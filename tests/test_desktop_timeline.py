@@ -276,6 +276,45 @@ class TestTimelineBridge(BridgeCase):
         self.events.sendFinished.emit("", {"ok": False, "error": {"code": "x", "message": "m"}})
         self.assertTrue(self.bridge.model.rows[0]["error"]["retryable"])
 
+    def test_new_chat_during_a_draft_send_shows_an_empty_draft(self):
+        old = {"fragments": [], "send_key": "draft:1"}
+        self.events.sendStarted.emit("")
+        self.events.sendStartedWithText.emit("", "hello", old)
+        self.events.liveEvent.emit("", "text", {"append": "par", "send_key": "draft:1"})
+        self.assertEqual(self.kinds(), ["pending", "live"])
+        # "New chat": the draft is reset even though it was already a draft.
+        self.events.chatOpened.emit("")
+        self.assertEqual(self.kinds(), [])
+        # The old draft's send goes on: none of it reaches the new draft.
+        self.events.liveEvent.emit("", "text", {"append": "tial", "send_key": "draft:1"})
+        self.assertEqual(self.kinds(), [])
+        chat_id = self.sent_chat()
+        self.events.sendFinished.emit("", {"ok": True, "chat_id": chat_id, "send_key": "draft:1"})
+        self.assertEqual(self.bridge.chatId, "")
+        self.assertTrue(self.bridge.draft)
+        # The new draft's own send is shown and followed.
+        self.events.sendStartedWithText.emit("", "second", {"fragments": [], "send_key": "draft:2"})
+        self.events.sendFinished.emit("", {"ok": False, "send_key": "draft:1",
+                                           "error": {"code": "x", "message": "m"}})
+        self.assertEqual(self.bridge.model.rows[0]["status"], "sending")
+        self.events.sendFinished.emit("", {"ok": False, "send_key": "draft:2",
+                                           "error": {"code": "x", "message": "m"}})
+        self.assertEqual(self.bridge.model.rows[0]["status"], "failed")
+
+    def test_failed_bubble_survives_a_reload(self):
+        chat_id = self.sent_chat()
+        self.open(chat_id)
+        self.events.sendStartedWithText.emit(chat_id, "next", [])
+        self.events.sendFinished.emit(chat_id, {"ok": False, "error": {"code": "x", "message": "m"}})
+        self.assertEqual(self.kinds(), ["message", "response", "pending"])
+        self.events.chatChanged.emit(chat_id)
+        self.assertTrue(spin_until(lambda: not self.bridge.loading))
+        self.assertEqual(self.kinds(), ["message", "response", "pending"])
+        self.assertEqual(self.bridge.model.rows[2]["status"], "failed")
+        # Opening another chat drops it.
+        self.events.chatOpened.emit("")
+        self.assertEqual(self.kinds(), [])
+
     def test_expanded_state_is_kept_per_chat_and_turn(self):
         self.bridge.setExpanded("reasoning/2", True)
         self.assertTrue(self.bridge.isExpanded("reasoning/2"))

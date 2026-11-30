@@ -34,6 +34,8 @@ class ErrorCode:
     INVALID_CHAT_PROFILE = "invalid_chat_profile"
     INVALID_CHAT_REASONING = "invalid_chat_reasoning"
     CHAT_ARCHIVED = "chat_archived"
+    # Another operation (usually a send) holds the chat: try again later.
+    CHAT_BUSY = "chat_busy"
     BLOCK_NOT_FOUND = "block_not_found"
     # Sending
     EMPTY_SEND = "empty_send"

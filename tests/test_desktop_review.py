@@ -71,6 +71,9 @@ class PanelCase(ServiceHome):
 
     def setUp(self):
         super().setUp()
+        # Registered after the home cleanup, so it runs first: no worker
+        # still reads a chat file while the temporary home is removed.
+        self.addCleanup(lambda: self.tasks.wait_for_done(5000))
         from codeveil.desktop.appstate import AppState
         from codeveil.desktop.bridge.context import AppEvents, BridgeContext
         from codeveil.desktop.bridge.tasks import TaskRunner
@@ -123,6 +126,30 @@ class TestBridge(PanelCase):
         # A send that did not go out keeps its report in memory.
         self.events.sendFinished.emit(chat["id"], {"ok": False, "report": REPORT})
         self.assertEqual(self.bridge.lastReview["stringsTotal"], 4)
+
+    def test_preview_of_a_chat_no_longer_open_is_not_shown(self):
+        chat = self.create_chat()
+        other = self.create_chat()
+        self.state.setOpenChatId(other["id"])
+        self.events.previewReady.emit({"report": REPORT, "blocking": False, "markdown": "x",
+                                       "messages": [], "chat_id": chat["id"]})
+        self.assertFalse(self.bridge.previewVisible)
+        self.assertIsNone(self.bridge.lastReview)
+        # Remembered for its own chat.
+        self.state.setOpenChatId(chat["id"])
+        self.events.chatOpened.emit(chat["id"])
+        self.assertEqual(self.bridge.lastReview["stringsTotal"], 4)
+
+    def test_settings_or_open_chat_changes_hide_the_preview(self):
+        chat = self.create_chat()
+        self.state.setOpenChatId(chat["id"])
+        for emit in (self.events.settingsChanged.emit,
+                     lambda: self.events.chatChanged.emit(chat["id"])):
+            self.events.previewReady.emit({"report": REPORT, "markdown": "x", "messages": [],
+                                           "chat_id": chat["id"]})
+            self.assertTrue(self.bridge.previewVisible)
+            emit()
+            self.assertFalse(self.bridge.previewVisible)
 
     def test_copy_and_clamp(self):
         self.bridge.showPreview({"report": REPORT, "markdown": "final text", "messages": []})

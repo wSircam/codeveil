@@ -178,7 +178,8 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertTrue(bridge.busy)
         self.assertFalse(bridge.canSend)
         self.assertEqual(self.recorder.named("sendStartedWithText"),
-                         [("", MESSAGE, ["PetRepository.kt"])])
+                         [("", MESSAGE, {"fragments": ["PetRepository.kt"],
+                                         "send_key": bridge._chat_key})])
         self.assertEqual(self.recorder.named("sendStarted"), [("",)])
         started = [name for name, _ in self.recorder.seen if name.startswith("sendStarted")]
         self.assertEqual(started, ["sendStarted", "sendStartedWithText"])
@@ -395,7 +396,7 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertEqual(bridge.attachments.items(), [])
         self.assertEqual(len(self.recorder.named("sendStarted")), 2)
         started = self.recorder.named("sendStartedWithText")[-1]
-        self.assertEqual((started[0], started[1], list(started[2])),
+        self.assertEqual((started[0], started[1], list(started[2]["fragments"])),
                          (chat["id"], MESSAGE, ["PetRepository.kt"]))
         self.wait_finished(2)
         self.assertTrue(self.recorder.named("sendFinished")[-1][1]["ok"])
@@ -509,6 +510,119 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         _, result = self.wait_finished(2)
         self.assertTrue(result["ok"], result)
         self.assertEqual(len(self.fake.received), 1)
+
+    def review_leaky(self, text="mail a@b.com from 10.0.0.1"):
+        bridge = self.make_bridge()
+        chat = self.open_chat()
+        bridge.text = text
+        bridge.review()
+        self.assertTrue(spin_until(lambda: self.recorder.named("previewReady")))
+        preview = self.recorder.named("previewReady")[-1][0]
+        self.assertTrue(preview["report"]["errors"])
+        self.assertEqual(preview["chat_id"], chat["id"])
+        return bridge, chat
+
+    def test_forced_send_only_covers_the_reviewed_findings(self):
+        bridge, _chat = self.review_leaky()
+        # The send finds something the review did not show: not forced.
+        bridge._reviewed["reviewed_errors"] = bridge._reviewed["reviewed_errors"][:1]
+        bridge.sendReviewed(True, "")
+        _, result = self.wait_finished()
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"]["code"], "leaks_detected")
+        self.assertIs(result["retryable"], False)
+        self.assertEqual(self.fake.received, [])
+        self.assertEqual(bridge.error["key"], "send.leaks")
+
+    def test_retry_of_a_forced_send_is_not_forced(self):
+        self.fake.mode = "500"
+        bridge, _chat = self.review_leaky()
+        bridge.sendReviewed(True, "")
+        _, result = self.wait_finished()
+        self.assertFalse(result["ok"])
+        self.assertIs(result["retryable"], True)
+        self.assertEqual(len(self.fake.received), 1)
+        self.fake.mode = "ok"
+        bridge.retryFailed()
+        _, result = self.wait_finished(2)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"]["code"], "leaks_detected")
+        self.assertEqual(len(self.fake.received), 1)
+
+    def test_settings_or_chat_changes_drop_the_review(self):
+        bridge, chat = self.review_leaky()
+        self.events.settingsChanged.emit()
+        bridge.sendReviewed(True, "")
+        self.assertEqual(self.recorder.named("sendStarted"), [])
+        bridge.review()
+        self.assertTrue(spin_until(lambda: len(self.recorder.named("previewReady")) == 2))
+        self.events.chatChanged.emit(chat["id"])
+        bridge.sendReviewed(True, "")
+        self.assertEqual(self.recorder.named("sendStarted"), [])
+        spin_until(lambda: False, 100)
+        self.assertEqual(self.fake.received, [])
+
+    def test_a_preview_finishing_after_a_chat_switch_is_dropped(self):
+        bridge = self.make_bridge()
+        self.open_chat()
+        real_preview = self.service.preview
+
+        def slow_preview(chat_id, body):
+            time.sleep(0.3)
+            return real_preview(chat_id, body)
+
+        self.service.preview = slow_preview
+        bridge.text = MESSAGE
+        bridge.review()
+        self.app_state.setOpenChatId("")
+        self.assertTrue(spin_until(lambda: not bridge.reviewing, 5000))
+        self.assertEqual(self.recorder.named("previewReady"), [])
+        self.assertIsNone(bridge._reviewed)
+
+    def test_reviewed_send_keeps_the_language_of_the_review(self):
+        bridge = self.make_bridge()
+        self.open_chat()
+        self.app_state.language = "es"
+        bridge.text = MESSAGE
+        bridge.review()
+        self.assertTrue(spin_until(lambda: self.recorder.named("previewReady")))
+        self.app_state.language = "en"
+        bridge.sendReviewed(False, "")
+        _, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        self.assertIn("Eres un asistente", self.fake.received[0]["raw"])
+
+    def test_reasoning_picker_is_off_while_sending(self):
+        self.fake.delay = 0.4
+        bridge = self.make_bridge()
+        chat = self.open_chat()
+        self.assertTrue(bridge.reasoningEnabled)
+        bridge.text = MESSAGE
+        bridge.send()
+        self.assertFalse(bridge.reasoningEnabled)
+        bridge.setReasoning(3)
+        self.assertEqual(bridge.reasoningIndex, 0)
+        self.wait_finished()
+        self.assertTrue(bridge.reasoningEnabled)
+        self.assertIsNone(self.read_chat(chat["id"]).get("reasoning_effort"))
+
+    def test_new_chat_during_a_draft_send_keeps_the_new_draft(self):
+        self.fake.delay = 0.4
+        bridge = self.make_bridge()
+        bridge.text = MESSAGE
+        bridge.send()
+        sent_key = self.recorder.named("sendStartedWithText")[0][2]["send_key"]
+        self.events.chatOpened.emit("")
+        self.assertTrue(bridge.isDraft)
+        self.assertNotEqual(bridge._chat_key, sent_key)
+        _, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["send_key"], sent_key)
+        # The created chat is listed but the new draft stays open.
+        self.assertEqual(self.app_state.openChatId, "")
+        self.assertTrue(bridge.isDraft)
+        self.assertTrue(all(args[2]["send_key"] == sent_key
+                            for args in self.recorder.named("liveEvent")))
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 is not installed")

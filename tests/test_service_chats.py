@@ -172,3 +172,73 @@ class TestPreview(ServiceHome):
         result = self.call(self.service.preview, chat["id"],
                            {"message": "hello", "fragments": []}, expected=400)
         self.assertEqual(result["error"]["code"], ErrorCode.CHAT_ARCHIVED)
+
+
+class TestForcedSend(FakeProviderService):
+    """force only covers the leak findings the user reviewed."""
+
+    LEAKY = "mail a@b.com from 10.0.0.1"
+
+    def body(self, **extra):
+        return dict({"message": self.LEAKY, "fragments": []}, **extra)
+
+    def reviewed(self, chat_id):
+        preview = self.call(self.service.preview, chat_id, self.body())
+        self.assertGreaterEqual(len(preview["report"]["errors"]), 2, preview)
+        return preview["report"]["errors"]
+
+    def test_force_with_the_reviewed_findings_sends(self):
+        chat = self.create_chat()
+        errors = self.reviewed(chat["id"])
+        sent = self.call(self.service.send, chat["id"],
+                         self.body(force=True, reviewed_errors=errors))
+        self.assertTrue(sent["ok"], sent)
+        self.assertEqual(len(self.fake.received), 1)
+
+    def test_force_with_unreviewed_findings_is_a_leak_rejection(self):
+        chat = self.create_chat()
+        errors = self.reviewed(chat["id"])
+        for reviewed in (errors[:1], [], None):
+            body = self.body(force=True)
+            if reviewed is not None:
+                body["reviewed_errors"] = reviewed
+            sent = self.call(self.service.send, chat["id"], body)
+            self.assertFalse(sent["ok"])
+            self.assertEqual(sent["error"]["code"], ErrorCode.LEAKS_DETECTED)
+        self.assertEqual(self.fake.received, [])
+
+    def test_draft_send_is_guarded_too(self):
+        sent = self.call(self.service.draft_send,
+                         self.body(force=True, reviewed_errors=["leak: URL in the output"]))
+        self.assertFalse(sent["ok"])
+        self.assertEqual(self.fake.received, [])
+        self.assertEqual(self.chats_on_disk(), [])
+
+
+class TestChatBusy(FakeProviderService):
+    """Short chat actions do not wait behind a send: CHAT_BUSY (409)."""
+
+    def test_short_actions_fail_fast_while_the_chat_is_locked(self):
+        chat = self.create_chat()
+        chat_id = chat["id"]
+        self.service.busy_timeout = 0.05
+        lock = self.service.lock(chat_id)
+        lock.acquire()
+        try:
+            calls = [
+                (self.service.set_reasoning, chat_id, {"reasoning_effort": "high"}),
+                (self.service.edit_chat, chat_id, {"title": "x", "goal": ""}),
+                (self.service.resolve_new, chat_id, {"name": "NEW_X"}),
+                (self.service.archive, chat_id),
+                (self.service.unarchive, chat_id),
+                (self.service.delete_chat, chat_id),
+            ]
+            for fn, *args in calls:
+                result = self.call(fn, *args, expected=409)
+                self.assertEqual(result["error"]["code"], ErrorCode.CHAT_BUSY, fn.__name__)
+        finally:
+            lock.release()
+        self.assertEqual(self.read_chat(chat_id)["title"], "test")
+        self.assertTrue(self.call(self.service.archive, chat_id)["ok"])
+        self.assertTrue(self.call(self.service.delete_chat, chat_id)["ok"])
+        self.assertEqual(self.chats_on_disk(), [])

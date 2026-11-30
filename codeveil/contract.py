@@ -444,8 +444,11 @@ class TurnRequest(TypedDict, total=False):
     fragments: List[FragmentInput]
     provider: str
     model: str
-    # Send even with leaks detected.
+    # Send even with leaks detected, but only the ones in reviewed_errors.
     force: bool
+    # The "errors" of the preview the user accepted. A forced send whose
+    # turn now has any other error is rejected as if it was not forced.
+    reviewed_errors: List[str]
     # UI language of the system instructions (default and unknown: English).
     language: str
 

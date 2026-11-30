@@ -163,6 +163,9 @@ class TimelineBridge(QObject):
         self._load_seq = 0
         self._turn_rows: list = []
         self._sending = False
+        # Composer key ("draft:N" / "chat:<id>") of the send whose rows are
+        # shown; a draft's events only match the draft send that started here.
+        self._send_key = None
         self._expanded: dict = {}
         self._animations = animations_allowed()
         self._title_text = ""
@@ -245,9 +248,11 @@ class TimelineBridge(QObject):
     # -- slots for QML -------------------------------------------------------------
     @Slot(str)
     def openChat(self, chat_id: str) -> None:
-        """Shows a chat ("" is the new draft chat)."""
+        """Shows a chat ("" is a new draft chat: opening it always starts
+        an empty one, even over a draft whose first send is running; that
+        send's rows and events belong to the draft left behind)."""
         chat_id = chat_id or ""
-        if chat_id == self._chat_id and (chat_id == "" or self._chat is not None):
+        if chat_id and chat_id == self._chat_id and self._chat is not None:
             self.reload()
             return
         self._chat_id = chat_id
@@ -256,6 +261,7 @@ class TimelineBridge(QObject):
         self._load_error = {}
         self._unarchive_error = {}
         self._sending = False
+        self._send_key = None
         self._model.clear()
         self.chatIdChanged.emit()
         self._typing.stop()
@@ -336,9 +342,12 @@ class TimelineBridge(QObject):
         self._loading = False
         self._turn_rows = build_entries(chat, result.get("fragments"))
         rows = list(self._turn_rows)
-        if self._sending:
-            # A send is still running: keep its provisional rows at the end.
-            rows += [row for row in self._model.rows if row.get("kind") in ("pending", "live")]
+        for row in self._model.rows:
+            # A send still running keeps its provisional rows at the end; a
+            # failed send keeps its bubble (Retry / Edit) until dismissed.
+            if (self._sending and row.get("kind") in ("pending", "live")) or (
+                    row.get("kind") == "pending" and row.get("status") == "failed"):
+                rows.append(row)
         self._model.set_entries(rows)
         self._apply_title(chat)
         self.stateChanged.emit()
@@ -364,8 +373,18 @@ class TimelineBridge(QObject):
             self.reload()
 
     # -- live send -------------------------------------------------------------------
-    def _matches(self, chat_id: str) -> bool:
-        return (chat_id or "") == self._chat_id
+    def _matches(self, chat_id: str, payload=None) -> bool:
+        """Whether a send event is for the shown chat. A saved chat matches
+        by id. A draft ("") also needs the composer key of the send
+        (`send_key` in the payload) to be the one that started here: after
+        "New chat" the old draft's send must not fill the new draft."""
+        chat_id = chat_id or ""
+        if chat_id != self._chat_id:
+            return False
+        if chat_id:
+            return True
+        key = payload.get("send_key") if isinstance(payload, dict) else None
+        return key is None or key == self._send_key
 
     def _show_pending(self, text: str, fragments) -> None:
         self._sending = True
@@ -381,9 +400,18 @@ class TimelineBridge(QObject):
         if self._matches(chat_id) and self._model.index_of("pending") < 0:
             self._show_pending("", [])
 
-    def _on_send_started_with_text(self, chat_id: str, text: str, fragments) -> None:
-        if self._matches(chat_id):
-            self._show_pending(text, fragments)
+    def _on_send_started_with_text(self, chat_id: str, text: str, payload) -> None:
+        """payload: {"fragments": [labels], "send_key": composer key} (a
+        plain list of labels is accepted too). A send always starts from
+        the chat open in the composer, so its key becomes the shown one."""
+        if (chat_id or "") != self._chat_id:
+            return
+        if isinstance(payload, dict):
+            self._send_key = payload.get("send_key")
+            fragments = payload.get("fragments") or []
+        else:
+            fragments = payload
+        self._show_pending(text, fragments)
 
     def _on_failed_dismissed(self, chat_id: str) -> None:
         position = self._model.index_of("pending")
@@ -393,7 +421,7 @@ class TimelineBridge(QObject):
             self.stateChanged.emit()
 
     def _on_live_event(self, chat_id: str, kind: str, data) -> None:
-        if not self._matches(chat_id) or kind not in ("reasoning", "text"):
+        if not self._matches(chat_id, data) or kind not in ("reasoning", "text"):
             return
         data = data if isinstance(data, dict) else {}
         self._model.update("pending", status="answering")
@@ -408,7 +436,7 @@ class TimelineBridge(QObject):
     def _on_send_finished(self, chat_id: str, result) -> None:
         result = result if isinstance(result, dict) else {}
         new_id = str(result.get("chat_id") or chat_id or "")
-        if not (self._matches(chat_id) or (new_id and new_id == self._chat_id)):
+        if not (self._matches(chat_id, result) or (new_id and new_id == self._chat_id)):
             return
         self._sending = False
         if result.get("ok"):

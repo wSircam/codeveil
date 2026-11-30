@@ -117,6 +117,9 @@ class ReviewBridge(QObject):
             events.chatChanged.connect(self._on_chat_changed)
             events.sendStarted.connect(lambda _id: self.hidePreview())
             events.sendFinished.connect(self._on_send_finished)
+            # The composer drops its reviewed payload when settings or the
+            # open chat change: the preview's Send would do nothing then.
+            events.settingsChanged.connect(self.hidePreview)
 
     # -- properties -------------------------------------------------------------------
     @Property(bool, notify=previewVisibleChanged)
@@ -162,12 +165,20 @@ class ReviewBridge(QObject):
     # -- slots ------------------------------------------------------------------------
     @Slot("QVariant")
     def showPreview(self, result) -> None:
-        """Shows a PreviewResult (also remembered as the chat's review)."""
+        """Shows a PreviewResult (also remembered as the chat's review).
+        `chat_id` in the result (the composer sets it) is the chat it was
+        made for: a preview of a chat that is no longer open is only
+        remembered for that chat, never shown over another one."""
         result = dict(result or {})
+        open_id = self._open_chat_id()
+        chat_id = str(result.get("chat_id") or "") if "chat_id" in result else open_id
+        report = result.get("report")
+        if chat_id != open_id:
+            if report and chat_id:
+                self._memory[chat_id] = report
+            return
         self._preview = shape_preview(result)
         self._risk = False
-        chat_id = self._open_chat_id()
-        report = result.get("report")
         if report:
             self._memory[chat_id] = report
             self._set_last_review(shape_review(report))
@@ -254,6 +265,7 @@ class ReviewBridge(QObject):
 
     def _on_chat_changed(self, chat_id: str) -> None:
         if chat_id == self._open_chat_id():
+            self.hidePreview()
             self._load_review(chat_id)
 
     def _on_send_finished(self, chat_id: str, result) -> None:
