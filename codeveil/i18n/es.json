@@ -500,6 +500,8 @@
     "errors.provider_stream_cut": "La respuesta del proveedor se corto antes de terminar.",
     "errors.provider_error": "Error del proveedor.",
 
+    "desktop.app.alreadyRunning": "codeveil ya se est\u00e1 ejecutando. Cambia a su ventana abierta.",
+    "desktop.app.startFailed": "codeveil no pudo iniciarse: {error}",
     "desktop.sideMenu.empty": "Todav\u00eda no hay chats",
     "desktop.sideMenu.archived": "Archivados ({count})",
     "desktop.sideMenu.time.now": "ahora",

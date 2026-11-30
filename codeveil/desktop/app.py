@@ -10,19 +10,30 @@ Context properties:
     chats     ChatsBridge       timeline  TimelineBridge
     composer  ComposerBridge    review    ReviewBridge
     settings  SettingsBridge    startup   StartupBridge
+
+Lifecycle: one instance per CODEVEIL_HOME (instance.InstanceLock), a local
+diagnostic log (codeveil.logs), startup errors shown in a small dialog, and
+a bounded wait for running tasks at exit.
 """
 
 from __future__ import annotations
 
+import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QLocale, QTimer, QUrl
+from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QLocale, QTimer, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
-from ..chat.chats import ChatError
+from .. import i18n as catalogs
+from ..chat.chats import check_paths
+from ..configuration.config import default_home, load_config
+from ..errors import AppError, ErrorCode
+from ..logs import log_event, log_exception, setup_logging, stop_logging
 from ..service import start_service
 from .appstate import AppState
 from .bridge.chats import ChatsBridge
@@ -35,10 +46,14 @@ from .bridge.startup import (
 from .bridge.tasks import TaskRunner
 from .bridge.timeline import TimelineBridge
 from .i18n import DEFAULT_LANGUAGE, Translator, available_languages
+from .instance import InstanceLock
 from .winutil import set_dark_title_bar
 
 QML_DIR = Path(__file__).resolve().parent / "qml"
 APP_NAME = "codeveil"
+# How long the app waits, windowless, for running tasks (a send waiting on
+# the provider) at exit. After it the process exits and those results are lost.
+SHUTDOWN_WAIT_MS = 5000
 
 
 def system_language() -> str:
@@ -68,6 +83,8 @@ class DesktopShell:
             "startup": StartupBridge(ctx),
         }
         self.warnings = []
+        # True once close() saw every task finish within its wait.
+        self.idle = True
         self.engine = QQmlApplicationEngine()
         self.engine.warnings.connect(self._collect_warnings)
         self.engine.addImportPath(str(QML_DIR))
@@ -99,11 +116,14 @@ class DesktopShell:
         if window is not None:
             set_dark_title_bar(int(window.winId()), self.app_state.dark)
 
-    def close(self) -> None:
-        """Destroys QML first so no binding sees a dead bridge object."""
+    def close(self, wait_ms: int = SHUTDOWN_WAIT_MS) -> bool:
+        """Destroys QML first (no binding sees a dead bridge object, and the
+        window goes away at once), then stops delivering task results and
+        waits up to wait_ms for the running tasks. The task runner stays
+        alive, owned by the shell, so a late worker never emits on a dead
+        object. Returns True when every task finished. Idempotent."""
         if self.engine is None:
-            return
-        self.tasks.wait_for_done(2000)
+            return self.idle
         engine, self.engine = self.engine, None
         for root in engine.rootObjects():
             root.deleteLater()
@@ -114,16 +134,146 @@ class DesktopShell:
             QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             QCoreApplication.processEvents()
         del engine
+        self.tasks.shutdown()
         self.bridges.clear()
+        self.idle = self.tasks.wait_for_done(wait_ms)
+        if not self.idle:
+            log_event("exit: tasks still running after %d ms, their results are dropped" % wait_ms)
+        return self.idle
+
+
+# -- messages before the window exists -----------------------------------------
+
+def _catalog(language: str = None):
+    """The i18n catalog for messages shown before the window exists: the
+    remembered language, else the system language."""
+    if language is None:
+        try:
+            language = make_settings(APP_NAME).value("ui/language") or None
+        except Exception:  # noqa: BLE001 - the remembered state is optional
+            language = None
+    return catalogs.load_language(str(language) if language else system_language())
+
+
+def error_text(catalog, error: BaseException) -> str:
+    """Translated "could not start" message for a startup error."""
+    code = error.code if isinstance(error, AppError) else ErrorCode.INTERNAL_ERROR
+    detail = catalog.t("errors." + code)
+    if detail == "errors." + code:
+        detail = catalog.t("errors." + ErrorCode.INTERNAL_ERROR)
+    return catalog.t("desktop.app.startFailed", {"error": detail})
+
+
+def show_message(text: str, error: bool = True, argv=None) -> None:
+    """Prints text to stderr and, on a real screen, also shows it in a small
+    native dialog (the windowed exe has no visible stderr)."""
+    print(text, file=sys.stderr)
+    if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+        return
+    if QCoreApplication.instance() is not None:
+        return
+    try:
+        from PySide6.QtWidgets import QApplication, QMessageBox
+    except ImportError:
+        return
+    app = QApplication(list(argv) if argv is not None else sys.argv[:1])
+    icon = QMessageBox.Icon.Critical if error else QMessageBox.Icon.Information
+    box = QMessageBox(icon, APP_NAME, text, QMessageBox.StandardButton.Ok)
+    box.exec()
+    del box
+    del app
+
+
+def _exit_now(code: int) -> None:
+    """Tasks are still running (a send waiting on the provider): ending the
+    interpreter normally would destroy Qt worker threads that still run
+    Python code. Flush and leave at once; the in-flight results are lost."""
+    stop_logging()
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            if stream is not None:
+                stream.flush()
+        except Exception:  # noqa: BLE001
+            pass
+    os._exit(code)
+
+
+# -- entry points ----------------------------------------------------------------
+
+def self_test(wait_ms: int = 500) -> int:
+    """Hidden --self-test (release smoke test): loads Main.qml offscreen in a
+    temporary CODEVEIL_HOME. 0 when the window loads without QML errors."""
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    home = tempfile.mkdtemp(prefix="codeveil-selftest-")
+    previous_home = os.environ.get("CODEVEIL_HOME")
+    os.environ["CODEVEIL_HOME"] = home
+    app = None
+    try:
+        try:
+            service = start_service(home)
+        except Exception as error:  # noqa: BLE001 - reported as a failure
+            print("self-test: service failed (%s)" % type(error).__name__, file=sys.stderr)
+            return 1
+        if QCoreApplication.instance() is None:
+            QQuickStyle.setStyle("Basic")
+            app = QGuiApplication([APP_NAME])
+        shell = DesktopShell(DEFAULT_LANGUAGE, service=service)
+        loaded = shell.load()
+        loop = QEventLoop()
+        QTimer.singleShot(wait_ms, loop.quit)
+        loop.exec()
+        warnings = list(shell.warnings)
+        shell.close()
+    finally:
+        if previous_home is None:
+            os.environ.pop("CODEVEIL_HOME", None)
+        else:
+            os.environ["CODEVEIL_HOME"] = previous_home
+        shutil.rmtree(home, ignore_errors=True)
+    del app
+    for message in warnings:
+        print(message, file=sys.stderr)
+    if not loaded or warnings:
+        print("self-test: FAILED", file=sys.stderr)
+        return 1
+    print("self-test: OK")
+    return 0
 
 
 def run(argv=None) -> int:
-    """Starts the desktop app and returns the exit code (1 when
-    CODEVEIL_HOME is in an unsafe place or the window cannot load)."""
+    """Starts the desktop app and returns the exit code: 1 when
+    CODEVEIL_HOME is in an unsafe place or the window cannot load, 0 when
+    another instance already uses the same CODEVEIL_HOME."""
+    home = default_home()
     try:
-        service = start_service()
-    except ChatError as error:
-        print("CODEVEIL_HOME error: %s" % error, file=sys.stderr)
+        check_paths(home, load_config(home).get("ai_root"))
+    except Exception as error:  # noqa: BLE001 - shown to the user
+        show_message(error_text(_catalog(), error), argv=argv)
+        return 1
+    lock = InstanceLock(home)
+    try:
+        acquired = lock.acquire()
+    except OSError:
+        show_message(error_text(_catalog(), AppError(
+            ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME")), argv=argv)
+        return 1
+    if not acquired:
+        show_message(_catalog().t("desktop.app.alreadyRunning"), error=False, argv=argv)
+        return 0
+    try:
+        return _run_locked(home, argv)
+    finally:
+        lock.release()
+        stop_logging()
+
+
+def _run_locked(home, argv) -> int:
+    setup_logging(home)
+    try:
+        service = start_service(home)
+    except Exception as error:  # noqa: BLE001 - shown to the user
+        log_exception(error, "startup")
+        show_message(error_text(_catalog(), error), argv=argv)
         return 1
     QQuickStyle.setStyle("Basic")  # no native look: every control is styled in QML
     app = QGuiApplication(list(argv) if argv is not None else sys.argv)
@@ -148,5 +298,6 @@ def run(argv=None) -> int:
 
     app.aboutToQuit.connect(finish)
     code = app.exec()
-    shell.close()
+    if not shell.close():
+        _exit_now(code)
     return code

@@ -25,6 +25,9 @@ def build_parser() -> "argparse.ArgumentParser":
         action="version",
         version="codeveil " + VERSION,
     )
+    # Hidden: release smoke test. Loads the QML window offscreen in a
+    # temporary CODEVEIL_HOME and exits 0 when it loads without errors.
+    parser.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)
     subparsers = parser.add_subparsers(dest="command")
     subparsers.add_parser(
         "desktop",
@@ -53,10 +56,11 @@ def _run_check_allowlist() -> int:
     return 1
 
 
-def _run_desktop() -> int:
-    """Starts the desktop app; PySide6 is optional and imported lazily."""
+def _run_desktop(self_test: bool = False) -> int:
+    """Starts the desktop app (or its self-test); PySide6 is optional and
+    imported lazily."""
     try:
-        from .desktop.app import run
+        from .desktop import app
     except ImportError as error:
         if "PySide6" not in str(error) and getattr(error, "name", "") != "PySide6":
             raise
@@ -66,13 +70,15 @@ def _run_desktop() -> int:
             file=sys.stderr,
         )
         return 2
-    return run()
+    return app.self_test() if self_test else app.run()
 
 
 def main(argv=None) -> int:
     """CLI entry point. Returns the exit code."""
     parser = build_parser()
     arguments = parser.parse_args(argv)
+    if arguments.self_test:
+        return _run_desktop(self_test=True)
     if arguments.command == "check-allowlist":
         return _run_check_allowlist()
     if arguments.command in (None, "desktop"):
