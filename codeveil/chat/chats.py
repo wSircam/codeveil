@@ -5,7 +5,9 @@ real texts of the human (goal and messages) are stored as real text in
 the chat JSON, which lives only in CODEVEIL_HOME; code is stored only
 obfuscated in the block versions. ChatStore saves one JSON per chat in
 home/chats with an atomic write and 0o600 permissions when the system
-allows it.
+allows it. Reads, saves and deletes of the same chat file are serialized
+by a per-file lock shared by every store of the process, and retried
+while Windows reports the file as in use by another process.
 
 check_paths validates the location of CODEVEIL_HOME at startup and
 rejects the dangerous ones with ChatError.
@@ -17,6 +19,8 @@ import json
 import os
 import re
 import tempfile
+import threading
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -75,11 +79,49 @@ def normalize_text(text: str) -> str:
     return (text or "").replace("\r\n", "\n").replace("\r", "\n").rstrip("\n")
 
 
+# Waits (s) between the attempts of a file operation that Windows refused
+# with PermissionError because another handle (a reader in this process,
+# an indexer or an antivirus) had the file open. About one second in total.
+_SHARING_RETRY_DELAYS = (0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.4)
+
+
+def retry_sharing(operation):
+    """Runs operation(), retrying a PermissionError on Windows.
+
+    Windows refuses to replace, delete or (while it is being replaced)
+    open a file that another handle has open; the condition is
+    transient, so the operation is retried for about a second. On other
+    systems a PermissionError is real and is raised at once."""
+    if os.name != "nt":
+        return operation()
+    for delay in _SHARING_RETRY_DELAYS:
+        try:
+            return operation()
+        except PermissionError:
+            time.sleep(delay)
+    return operation()
+
+
+# One lock per chat file, shared by every ChatStore of the process: it
+# serializes the short file operations (read, replace, delete) of the same
+# chat so that a read never holds the file open while it is replaced or
+# deleted (Windows refuses both).
+_FILE_LOCKS = {}
+_FILE_LOCKS_GUARD = threading.Lock()
+
+
+def _file_lock(path: str):
+    key = os.path.normcase(os.path.abspath(path))
+    with _FILE_LOCKS_GUARD:
+        return _FILE_LOCKS.setdefault(key, threading.Lock())
+
+
 def atomic_write_text(path: str, text: str, restricted: bool = False) -> None:
     """Atomic UTF-8 write.
 
     The temporary file is created in the SAME folder as the destination
-    and replaced with os.replace. With restricted=True chmod 0o600 is
+    and replaced with os.replace (retried while Windows reports the
+    destination as in use). With restricted=True chmod 0o600 is
     requested for the temporary file (the system may ignore it).
     """
     directory = os.path.dirname(os.path.abspath(path))
@@ -97,7 +139,7 @@ def atomic_write_text(path: str, text: str, restricted: bool = False) -> None:
                 os.chmod(handle.name, 0o600)
             except OSError:
                 pass
-        os.replace(handle.name, path)
+        retry_sharing(lambda: os.replace(handle.name, path))
     except BaseException:
         try:
             os.unlink(handle.name)
@@ -393,15 +435,27 @@ class ChatStore:
         """
         if touch:
             chat.updated = now_iso()
+        path = self._chat_path(chat.id)
+        text = chat.to_json()
         os.makedirs(self.chats_dir, mode=0o700, exist_ok=True)
-        atomic_write_text(self._chat_path(chat.id), chat.to_json(), restricted=True)
+        with _file_lock(path):
+            atomic_write_text(path, text, restricted=True)
 
     def load(self, chat_id: str) -> Chat:
-        """Loads a chat by id; ChatError if it does not exist or is broken."""
+        """Loads a chat by id; ChatError if it does not exist or is broken.
+
+        The read is serialized with the saves and deletes of the same chat
+        (_file_lock), so it always sees a whole file and never holds it
+        open while it is replaced or deleted."""
         path = self._chat_path(chat_id)
-        try:
+
+        def read():
             with open(path, "r", encoding="utf-8") as handle:
-                text = handle.read()
+                return handle.read()
+
+        try:
+            with _file_lock(path):
+                text = retry_sharing(read)
         except OSError as error:
             raise ChatError(ErrorCode.CHAT_NOT_FOUND, "chat does not exist") from error
         chat = Chat.from_json(text)
@@ -429,14 +483,22 @@ class ChatStore:
         return items
 
     def delete(self, chat_id: str) -> None:
-        """Deletes the chat JSON."""
+        """Deletes the chat JSON; ChatError if it does not exist.
+
+        Serialized with the reads and saves of the same chat; a removal
+        refused by another process holding the file is retried."""
         path = self._chat_path(chat_id)
-        if not os.path.isfile(path):
-            raise ChatError(ErrorCode.CHAT_NOT_FOUND, "chat does not exist")
-        os.remove(path)
+        with _file_lock(path):
+            if not os.path.isfile(path):
+                raise ChatError(ErrorCode.CHAT_NOT_FOUND, "chat does not exist")
+            try:
+                retry_sharing(lambda: os.remove(path))
+            except FileNotFoundError as error:
+                raise ChatError(ErrorCode.CHAT_NOT_FOUND, "chat does not exist") from error
 
     def _iter_chats(self):
-        """Loadable chats of the folder (broken ones are skipped)."""
+        """Loadable chats of the folder. Broken ones, and those deleted
+        between the folder listing and their read, are skipped."""
         if not os.path.isdir(self.chats_dir):
             return
         for name in sorted(os.listdir(self.chats_dir)):

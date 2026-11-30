@@ -298,8 +298,6 @@ class TestChatsBridge(BridgeCase, ServiceHome):
         self.bridge.openChat(self.first)
         self.settle(lambda: self.bridge.current.get("chatId") == self.first)
         self.opened.clear()
-        self.settle(lambda: self.bridge.model.rowCount() == 2)
-        self.wait_idle()  # no list read may hold the file while it is deleted (Windows)
         text = self.bridge.deleteTextFor("Second")
         self.assertEqual(text["params"]["name"], "Second")
         self.bridge.deleteChatById(self.second)
