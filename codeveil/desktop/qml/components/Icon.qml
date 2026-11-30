@@ -13,6 +13,15 @@ Item {
     implicitWidth: size
     implicitHeight: size
 
+    // The software scene graph (QT_QUICK_BACKEND=software, and the offscreen
+    // platform the screenshot tool uses) draws a Shape as a render node, and
+    // a render node that lies completely outside an ancestor's clip (a code
+    // block scrolled out of the timeline) gets an empty clip region, which
+    // the Shape treats as "no clip": the icon is painted unclipped over the
+    // top bar. Drawing the icon into a layer turns it into an ordinary image
+    // node, which that renderer clips correctly. GPU backends do not need it.
+    layer.enabled: GraphicsInfo.api === GraphicsInfo.Software
+
     Shape {
         width: 24
         height: 24
