@@ -433,6 +433,42 @@ class TestBridgeProviders(BridgeCase, ServiceHome):
         self.assertEqual(self.saved_events, 5)
 
 
+class TestBridgeReloadDuringSave(BridgeCase, ServiceHome):
+
+    def test_reload_while_saving_does_not_break_the_save(self):
+        bridge = self.make_bridge()
+        bridge.autosaveField("st-timeout", "88")
+        bridge.reload()  # lands while the save is queued or running
+        states = self.settle_field("st-timeout")
+        self.assertEqual([s[1] for s in states], ["saving", "ok"])
+        self.assertTrue(spin_until(lambda: not bridge.loading))
+        self.assertEqual(bridge._sending.get("st-timeout", 0), 0)
+        self.assertEqual(self.view()["timeout"], 88)
+        self.assertEqual(bridge.timeout, "88")
+
+    def test_late_read_after_a_save_is_discarded_and_repeated(self):
+        bridge = self.make_bridge()
+        stale = self.service.settings_view()
+        bridge.autosaveField("st-timeout", "91")
+        self.settle_field("st-timeout")
+        bridge._on_loaded(stale, 0)  # a read that started before the save
+        self.assertTrue(spin_until(lambda: bridge.timeout == "91" and not bridge.loading))
+        self.assertEqual(bridge.timeout, "91")
+
+    def test_instruction_read_errors_are_reported(self):
+        bridge = self.make_bridge()
+        errors = []
+        bridge.loadFailed.connect(errors.append)
+
+        def boom():
+            raise RuntimeError("no instructions")
+
+        self.service.system_instructions_view = boom
+        bridge.loadInstructions()
+        self.assertTrue(spin_until(lambda: errors))
+        self.assertEqual(dict(errors[0])["code"], "internal_error")
+
+
 class TestBridgeFields(BridgeCase, ServiceHome):
 
     def test_valid_number_saves_and_shows_the_indicator_states(self):

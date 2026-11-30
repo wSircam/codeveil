@@ -47,7 +47,7 @@ Popup {
     }
     function versionLabel(version) {
         return version.message ? I18n.tr("block.versionMessage", { n: version.n, message: version.message })
-                               : "v" + version.n
+                               : I18n.tr("block.versionShort", { n: version.n })
     }
 
     Connections {

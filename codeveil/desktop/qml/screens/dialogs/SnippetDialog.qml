@@ -111,7 +111,7 @@ Popup {
                         id: nameField
                         Layout.fillWidth: true
                         mono: true
-                        placeholderText: "Cls1"
+                        placeholderText: I18n.tr("snippet.aliasExample")
                         Accessible.name: I18n.tr("snippet.fileName")
                         onAccepted: dlg.save()
                     }

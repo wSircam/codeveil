@@ -10,6 +10,13 @@ Flickable {
     signal fragmentClicked(string blockId, string name)
 
     readonly property var chat: chats.current
+    // Typed real names by NEW_ name: the rows are rebuilt on every change of the chat.
+    property var drafts: ({})
+    property string draftsChatId: ""
+    onChatChanged: {
+        const id = chat.chatId || ""
+        if (id !== draftsChatId) { draftsChatId = id; drafts = ({}) }
+    }
 
     contentWidth: width
     contentHeight: column.implicitHeight + 12
@@ -102,6 +109,8 @@ Flickable {
                     Layout.fillWidth: true
                     name: modelData.name
                     places: modelData.places
+                    draft: root.drafts[modelData.name] || ""
+                    onDraftEdited: (text) => root.drafts[modelData.name] = text
                 }
             }
             Repeater {
@@ -144,7 +153,7 @@ Flickable {
                     border.color: Theme.focusRing
                     activeFocusOnTab: true
                     Accessible.role: Accessible.Button
-                    Accessible.name: frag.modelData.name + " v" + frag.modelData.version
+                    Accessible.name: frag.modelData.name + " " + I18n.tr("block.versionShort", { n: frag.modelData.version })
                     Accessible.description: I18n.tr("context.fragmentTitle")
                     Accessible.onPressAction: root.fragmentClicked(frag.modelData.blockId, frag.modelData.name)
                     Keys.onReturnPressed: root.fragmentClicked(frag.modelData.blockId, frag.modelData.name)
@@ -170,7 +179,7 @@ Flickable {
                             color: Theme.text
                         }
                         Text {
-                            text: "v" + frag.modelData.version
+                            text: I18n.tr("block.versionShort", { n: frag.modelData.version })
                             font.family: Theme.sans
                             font.pixelSize: 11
                             color: Theme.subtle

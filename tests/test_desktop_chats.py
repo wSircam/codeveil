@@ -208,6 +208,48 @@ class TestChatsBridge(BridgeCase, ServiceHome):
         self.assertEqual(self.bridge.current["title"], "Again")
         self.assertIn("edit", self.done)
 
+    def test_inline_rename_failure_has_its_own_action(self):
+        self.bridge.openChat(self.first)
+        self.settle(lambda: self.bridge.current.get("chatId") == self.first)
+
+        def boom(chat_id, data):
+            raise RuntimeError("nope")
+
+        self.service.edit_chat = boom
+        self.bridge.rename("Renamed")
+        self.settle(lambda: self.failures)
+        self.assertEqual(self.failures[-1][0], "rename")
+        self.failures.clear()
+        self.bridge.editChat(self.first, "Dialog", "")
+        self.settle(lambda: self.failures)
+        self.assertEqual(self.failures[-1][0], "edit")
+
+    def test_resolve_new_failure_names_the_row(self):
+        self.bridge.openChat(self.first)
+        self.settle(lambda: self.bridge.current.get("chatId") == self.first)
+        failed = []
+        self.bridge.newNameFailed.connect(lambda name, error: failed.append(name))
+
+        def boom(chat_id, data):
+            raise RuntimeError("nope")
+
+        self.service.resolve_new = boom
+        self.bridge.resolveNew("NEW_A", "Real")
+        self.settle(lambda: failed)
+        self.assertEqual(failed, ["NEW_A"])
+
+    def test_refresh_failure_is_reported(self):
+        self.settle(lambda: self.bridge.model.rowCount() == 2)
+
+        def boom():
+            raise RuntimeError("nope")
+
+        self.service.list_chats = boom
+        self.failures.clear()
+        self.bridge.refresh()
+        self.settle(lambda: self.failures)
+        self.assertEqual(self.failures[-1][0], "refresh")
+
     def test_empty_rename_is_ignored(self):
         self.bridge.openChat(self.first)
         self.settle(lambda: self.bridge.current.get("chatId") == self.first)

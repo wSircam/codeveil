@@ -121,6 +121,8 @@ class SettingsBridge(QObject):
         self._queue = None
         self._changes = deque()  # changes waiting to be saved, in order
         self._saving = False
+        self._save_epoch = 0  # counts started saves; a read older than the last save is stale
+        self._reload_pending = False
         self._loading = False
         self._loaded = False
         self._sending = {}
@@ -313,14 +315,26 @@ class SettingsBridge(QObject):
         service = self._service()
         if service is None:
             return
+        self.loadInstructions()
+        if self._saving or self._changes:
+            # A read now could install a state older than the save in flight;
+            # it runs when the queue is empty.
+            self._reload_pending = True
+            return
+        self._reload_pending = False
         self._loading = True
         self.loadingChanged.emit()
-        self.ctx.tasks.run(service.settings_view, self._on_loaded, self._on_load_failed)
-        self.loadInstructions()
+        epoch = self._save_epoch
+        self.ctx.tasks.run(service.settings_view,
+                           lambda view: self._on_loaded(view, epoch), self._on_load_failed)
 
-    def _on_loaded(self, view) -> None:
+    def _on_loaded(self, view, epoch=None) -> None:
         self._loading = False
         self.loadingChanged.emit()
+        if self._saving or self._changes or (epoch is not None and epoch != self._save_epoch):
+            self._reload_pending = True
+            self._reload_if_idle()
+            return
         service = self._service()
         self._queue = SaveQueue(view, lambda body: service.save_settings(body))
         self._sending.clear()
@@ -353,7 +367,8 @@ class SettingsBridge(QObject):
         service = self._service()
         if service is None:
             return
-        self.ctx.tasks.run(service.system_instructions_view, self._on_instructions)
+        self.ctx.tasks.run(service.system_instructions_view, self._on_instructions,
+                           self.loadFailed.emit)
 
     def _on_instructions(self, view) -> None:
         self._instructions = view
@@ -412,6 +427,7 @@ class SettingsBridge(QObject):
             return
         change, on_result = self._changes.popleft()
         self._saving = True
+        self._save_epoch += 1
         queue = self._queue
 
         def work():
@@ -424,6 +440,7 @@ class SettingsBridge(QObject):
             self._saving = False
             on_result(result)
             self._pump()
+            self._reload_if_idle()
 
         def on_ok(outcome):
             if outcome["ok"]:
@@ -443,6 +460,10 @@ class SettingsBridge(QObject):
             })
 
         self.ctx.tasks.run(work, on_ok, on_error)
+
+    def _reload_if_idle(self) -> None:
+        if self._reload_pending and not self._saving and not self._changes:
+            self.reload()
 
     def _finish(self, tag):
         return lambda result: self.done.emit(tag, result)
@@ -538,7 +559,7 @@ class SettingsBridge(QObject):
         self.fieldStatus.emit(field_id, "saving", {})
 
         def finished(result) -> None:
-            self._sending[field_id] -= 1
+            self._sending[field_id] = max(0, self._sending.get(field_id, 0) - 1)
             self._last_sent[field_id] = None
             if result["ok"]:
                 self.fieldStatus.emit(field_id, "ok", {})
