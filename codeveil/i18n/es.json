@@ -499,6 +499,7 @@
     "errors.provider_empty_response": "Respuesta del proveedor vac\u00eda.",
     "errors.provider_stream_cut": "La respuesta del proveedor se cort\u00f3 antes de terminar.",
     "errors.provider_error": "Error del proveedor.",
+    "errors.chat_busy": "Este chat est\u00e1 ocupado: se est\u00e1 enviando un mensaje. Int\u00e9ntalo de nuevo cuando termine.",
     "desktop.app.alreadyRunning": "codeveil ya se est\u00e1 ejecutando. Cambia a su ventana abierta.",
     "desktop.app.startFailed": "codeveil no pudo iniciarse: {error}",
     "desktop.sideMenu.empty": "Todav\u00eda no hay chats",

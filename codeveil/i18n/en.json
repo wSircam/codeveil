@@ -499,7 +499,7 @@
     "errors.provider_empty_response": "Empty provider response.",
     "errors.provider_stream_cut": "The provider response was cut off before finishing.",
     "errors.provider_error": "Provider error.",
-
+    "errors.chat_busy": "This chat is busy: a message is being sent. Try again when it finishes.",
     "desktop.app.alreadyRunning": "codeveil is already running. Switch to its open window.",
     "desktop.app.startFailed": "codeveil could not start: {error}",
     "desktop.sideMenu.empty": "No chats yet",
