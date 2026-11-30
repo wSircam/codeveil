@@ -6,6 +6,7 @@ from PySide6.QtCore import Property, QObject, QRect, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QWindow
 
 from ... import VERSION
+from ...logs import log_event
 from ...ui_logic.settings import SETTINGS_SECTIONS
 from ...ui_logic.startup import GUIDE_STEPS, startup_diagnosis, startup_settings_target
 
@@ -117,7 +118,13 @@ class StartupBridge(QObject):
             if generation == self._generation:
                 self._apply(result)
 
-        self.ctx.tasks.run(work, done, None)
+        def failed(error):
+            # The traceback is already in the local log (TaskRunner); keep
+            # the previous diagnosis and record which refresh failed.
+            if generation == self._generation:
+                log_event("startup diagnosis refresh failed: %s" % error.get("code"))
+
+        self.ctx.tasks.run(work, done, failed)
 
     def _apply(self, diagnosis: dict) -> None:
         if diagnosis == self._diagnosis:

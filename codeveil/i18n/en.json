@@ -498,6 +498,8 @@
     "errors.provider_stream_cut": "The provider response was cut off before finishing.",
     "errors.provider_error": "Provider error.",
 
+    "desktop.app.alreadyRunning": "codeveil is already running. Switch to its open window.",
+    "desktop.app.startFailed": "codeveil could not start: {error}",
     "desktop.sideMenu.empty": "No chats yet",
     "desktop.sideMenu.archived": "Archived ({count})",
     "desktop.sideMenu.time.now": "now",
