@@ -5,7 +5,7 @@ Usage (from anywhere):  python packaging/build.py [--skip-installer]
 Produces, in dist/release/:
   Windows: codeveil-<version>-windows-x64.zip and, if Inno Setup is found,
            codeveil-<version>-windows-x64-setup.exe
-  macOS:   codeveil-<version>-macos-<arm64|x86_64>.dmg (macOS builds must run on a Mac)
+  macOS:   codeveil-<version>-macos-<arm64|x86_64>.dmg (macOS builds must run on a Mac; they contain codeveil.app)
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ def build_binary() -> Path:
          "--distpath", DIST, "--workpath", BUILD, PACKAGING / "codeveil.spec"],
         cwd=ROOT,
     )
-    exe = DIST / ("codeveil.exe" if os.name == "nt" else "codeveil")
+    exe = DIST / "codeveil" / ("codeveil-cli.exe" if os.name == "nt" else "codeveil-cli")
     if not exe.exists():
         sys.exit("PyInstaller finished but %s was not produced." % exe)
     return exe
@@ -73,9 +73,12 @@ def find_iscc():
 
 
 def build_windows(exe: Path, skip_installer: bool) -> None:
+    folder = DIST / "codeveil"
     zip_path = RELEASE / ("codeveil-%s-windows-x64.zip" % VERSION)
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.write(exe, "codeveil.exe")
+        for path in sorted(folder.rglob("*")):
+            if path.is_file():
+                archive.write(path, Path("codeveil") / path.relative_to(folder))
     print("Wrote", zip_path)
     if skip_installer:
         print("Skipping the installer (--skip-installer).")
@@ -95,11 +98,7 @@ def build_macos(exe: Path) -> None:
     if staging.exists():
         shutil.rmtree(staging)
     staging.mkdir(parents=True)
-    shutil.copy2(exe, staging / "codeveil")
-    (staging / "codeveil").chmod(0o755)
-    launcher = staging / "Start codeveil.command"
-    shutil.copy2(PACKAGING / "macos" / "start.command", launcher)
-    launcher.chmod(0o755)
+    shutil.copytree(DIST / "codeveil.app", staging / "codeveil.app", symlinks=True)
     shutil.copy2(PACKAGING / "macos" / "README.txt", staging / "README.txt")
     dmg = RELEASE / ("codeveil-%s-macos-%s.dmg" % (VERSION, arch))
     if dmg.exists():
@@ -127,8 +126,8 @@ def main() -> int:
         build_macos(exe)
     else:
         target = RELEASE / ("codeveil-%s-linux-%s" % (VERSION, platform.machine()))
-        shutil.copy2(exe, target)
-        print("No installer for this platform; copied the raw binary to", target)
+        shutil.make_archive(str(target), "gztar", DIST, "codeveil")
+        print("No installer for this platform; wrote a tar.gz to", target)
     print("Done. Output in", RELEASE)
     return 0
 

@@ -17,6 +17,9 @@ desktop = ["PySide6>=6.12"]
 [project.scripts]
 codeveil = "codeveil.__main__:main"
 
+[project.gui-scripts]
+codeveil-desktop = "codeveil.__main__:main"
+
 [tool.setuptools.packages.find]
 include = ["codeveil*"]
 
