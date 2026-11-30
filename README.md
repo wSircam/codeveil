@@ -147,17 +147,29 @@ keys and placeholders as English and a message for every error code
 (`errors.<code>`, see `codeveil/errors.py`). Errors from the AI provider are
 always shown verbatim after a translated label.
 
-## Building release binaries
+## Building the desktop app
+
+The desktop app is frozen with [PyInstaller](https://pyinstaller.org) as a one-folder
+build (`packaging/codeveil.spec`) that bundles the QML files, the translations, the
+templates and the data lists.
 
 ```
-pip install pyinstaller
+pip install ".[desktop]" pyinstaller
 python packaging/build.py       # output in dist/release/ (--skip-installer to skip Inno Setup)
 ```
 
-On Windows this produces a zip and, if [Inno Setup](https://jrsoftware.org/isinfo.php)
-is installed, the installer. macOS builds must be made on a Mac and produce a
-`.dmg` for the machine's architecture. Official releases are built by GitHub
-Actions when a `vX.Y.Z` tag is pushed (the tag must match `codeveil.VERSION`).
+The raw build is `dist/codeveil/`: `codeveil` is the windowed launcher and
+`codeveil-cli` is the same program with a console (`codeveil-cli --version`).
+On Windows the script also produces a zip and, if
+[Inno Setup](https://jrsoftware.org/isinfo.php) is installed, an installer. macOS
+builds must be made on a Mac and produce a `.dmg` with `codeveil.app` for the
+machine's architecture; Linux gets a `.tar.gz`.
+
+CI (`.github/workflows/ci.yml`) runs the tests on Windows, Linux and macOS. Release
+builds (`release.yml`) run when a `vX.Y.Z` tag is pushed (the tag must match
+`codeveil.VERSION`) or manually. The binaries are not code-signed yet: the signing
+steps are marked placeholders in `release.yml`, `packaging/codeveil.spec` and
+`packaging/windows/codeveil.iss`.
 
 ## Benchmarks
 
