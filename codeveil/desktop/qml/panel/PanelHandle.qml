@@ -13,8 +13,6 @@ Item {
 
     readonly property bool active: dragArea.drag.active || dragArea.containsMouse || activeFocus
 
-    readonly property int defaultWidth: 480
-
     function setWidth(value) {
         const win = root.Window.window ? root.Window.window.width : value * 2
         appState.panelWidth = review.clampPanelWidth(value, win)
@@ -28,7 +26,7 @@ Item {
         height: parent.height
         width: root.active ? 3 : 1
         color: root.active ? Theme.accent : Theme.border
-        Behavior on width { NumberAnimation { duration: 90 } }
+        Behavior on width { NumberAnimation { duration: Theme.fastMs } }
     }
     MouseArea {
         id: dragArea
@@ -38,7 +36,7 @@ Item {
         property real startX
         property int startWidth
         onPressed: (m) => { root.forceActiveFocus(); startX = mapToItem(null, m.x, 0).x; startWidth = appState.panelWidth }
-        onDoubleClicked: root.setWidth(root.defaultWidth)
+        onDoubleClicked: root.setWidth(appState.defaultPanelWidth)
         onPositionChanged: (m) => {
             if (!pressed) return
             root.setWidth(startWidth - (mapToItem(null, m.x, 0).x - startX))

@@ -41,7 +41,7 @@ Popup {
         function onActionFailed(action, err) { if (action === "delete" && dlg.busy) { dlg.busy = false; dlg.error = err } }
     }
 
-    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 120 } }
+    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.animMs } }
     Overlay.modal: Rectangle { color: "#66000000" }
     background: Rectangle {
         radius: Theme.radiusLarge

@@ -150,8 +150,8 @@ class ChatsBridge(QObject):
         self._current = chat_context(None, [])
         self._requested_view = "list"
         self._menu_view = "list"
-        self._archived_expanded = False  # remembered for the session only
-        self._ui_flags: dict = {}  # open/closed state of collapsible sections (session)
+        self._archived_expanded = False  # remembered across restarts (startup.save_state)
+        self._ui_flags: dict = {}  # open/closed state of collapsible sections (remembered across restarts)
         self._focus_hint: list = []
         self._list_token = 0
         self._load_token = 0
@@ -235,12 +235,20 @@ class ChatsBridge(QObject):
 
     @Slot(str, bool, result=bool)
     def uiFlag(self, key: str, default: bool) -> bool:
-        """Open state of a collapsible section, remembered for the session."""
+        """Open state of a collapsible section, remembered across restarts."""
         return self._ui_flags.get(key, bool(default))
 
     @Slot(str, bool)
     def setUiFlag(self, key: str, value: bool) -> None:
         self._ui_flags[key] = bool(value)
+
+    def ui_state(self) -> dict:
+        """The remembered UI state: {"archivedExpanded": bool, "flags": {key: bool}}."""
+        return {"archivedExpanded": self._archived_expanded, "flags": dict(self._ui_flags)}
+
+    def restore_ui_state(self, archived_expanded: bool, flags: dict) -> None:
+        self._set_archived_expanded(archived_expanded)
+        self._ui_flags.update({str(k): bool(v) for k, v in flags.items()})
 
     def _set_menu_view(self) -> None:
         chat = self._current if not self._current.get("isDraft") else {"draft": True}

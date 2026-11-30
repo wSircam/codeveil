@@ -189,7 +189,7 @@ Popup {
                             color: selected ? Theme.accentSoft : (hover.hovered ? Theme.sunken : "transparent")
                             border.width: tabs.activeFocus && selected ? 2 : 0
                             border.color: Theme.accent
-                            Behavior on color { ColorAnimation { duration: 90 } }
+                            Behavior on color { ColorAnimation { duration: Theme.fastMs } }
                             Accessible.role: Accessible.PageTab
                             Accessible.name: label.text
                             Accessible.selected: selected
@@ -324,10 +324,10 @@ Popup {
     }
 
     enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 140 }
-        NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: 140; easing.type: Easing.OutCubic }
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.animMs }
+        NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Theme.animMs; easing.type: Easing.OutCubic }
     }
-    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 100 } }
+    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.animMs } }
     Overlay.modal: Rectangle { color: "#66000000" }
     background: Rectangle {
         radius: Theme.radiusLarge

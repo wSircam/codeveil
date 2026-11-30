@@ -58,7 +58,7 @@ AbstractButton {
         x: root.width - width
         padding: 14
         width: 260
-        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 100 } }
+        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.animMs } }
         background: Rectangle { radius: 8; color: Theme.panel; border.color: Theme.border }
         contentItem: ColumnLayout {
             spacing: 6

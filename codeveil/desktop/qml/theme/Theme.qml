@@ -27,6 +27,7 @@ QtObject {
     readonly property bool motion: timeline.animations
     readonly property int animMs: motion ? 160 : 0
     readonly property int fastMs: motion ? 90 : 0
+    readonly property int slowMs: motion ? 400 : 0
     // Keyboard focus ring.
     readonly property color focusRing: dark ? "#7cb7ff" : "#1a5fb4"
 
