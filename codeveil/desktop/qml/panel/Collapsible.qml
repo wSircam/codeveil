@@ -21,7 +21,18 @@ ColumnLayout {
         Accessible.name: root.title
         Keys.onSpacePressed: root.open = !root.open
         Keys.onReturnPressed: root.open = !root.open
+        Keys.onEnterPressed: root.open = !root.open
 
+        Rectangle {
+            anchors.fill: parent
+            anchors.rightMargin: parent.width - headerRow.width - 4
+            anchors.leftMargin: -2
+            radius: Theme.radius
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.focusRing
+            visible: parent.activeFocus
+        }
         Row {
             id: headerRow
             anchors.verticalCenter: parent.verticalCenter

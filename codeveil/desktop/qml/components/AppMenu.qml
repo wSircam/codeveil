@@ -6,7 +6,7 @@ Menu {
     id: root
     padding: 4
     delegate: AppMenuItem {}
-    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 100 } }
+    enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.animMs } }
 
     background: Rectangle {
         implicitWidth: 190

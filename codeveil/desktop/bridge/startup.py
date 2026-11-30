@@ -146,8 +146,9 @@ def make_settings(application: str = "codeveil"):
     return QSettings(ORGANIZATION, application)
 
 
-def save_state(settings, window, app_state) -> None:
-    """Writes size, position, maximized, panels, theme and language."""
+def save_state(settings, window, app_state, chats=None) -> None:
+    """Writes size, position, maximized, panels, theme, language and, with the
+    chats bridge, the archived section and collapsible section states."""
     visibility = window.visibility()
     maximized = visibility == QWindow.Visibility.Maximized
     if visibility == QWindow.Visibility.Windowed:
@@ -162,6 +163,12 @@ def save_state(settings, window, app_state) -> None:
     settings.setValue("ui/theme", app_state.theme)
     settings.setValue("ui/language", app_state.language)
     settings.setValue("ui/settingsTab", app_state.lastSettingsTab)
+    if chats is not None:
+        state = chats.ui_state()
+        settings.setValue("ui/archivedExpanded", state["archivedExpanded"])
+        settings.remove("ui/sectionFlags")
+        for key, value in state["flags"].items():
+            settings.setValue("ui/sectionFlags/%s" % key, bool(value))
     settings.sync()
 
 
@@ -171,7 +178,7 @@ def _as_bool(value, default):
     return value if isinstance(value, bool) else str(value).lower() == "true"
 
 
-def restore_app_state(settings, app_state) -> None:
+def restore_app_state(settings, app_state, chats=None) -> None:
     """Restores the UI state (before the window loads)."""
     app_state.setSideMenuOpen(_as_bool(settings.value("ui/sideMenuOpen"), app_state.sideMenuOpen))
     app_state.setPanelOpen(_as_bool(settings.value("ui/panelOpen"), app_state.panelOpen))
@@ -189,6 +196,13 @@ def restore_app_state(settings, app_state) -> None:
         app_state.lastSettingsTab = int(settings.value("ui/settingsTab", 0))
     except (TypeError, ValueError):
         pass
+    if chats is not None:
+        settings.beginGroup("ui/sectionFlags")
+        try:
+            flags = {key: _as_bool(settings.value(key), False) for key in settings.allKeys()}
+        finally:
+            settings.endGroup()
+        chats.restore_ui_state(_as_bool(settings.value("ui/archivedExpanded"), False), flags)
 
 
 def restore_window(settings, window) -> None:

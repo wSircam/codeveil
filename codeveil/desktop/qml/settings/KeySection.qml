@@ -19,7 +19,7 @@ ColumnLayout {
     property string testTag: ""
     property bool confirmingDelete: false
 
-    function focusKey() { keyF.input.forceActiveFocus() }
+    function focusKey() { keyF.input.forceActiveFocus(); return keyF.input }
     function resetDelete() {
         confirmingDelete = false
         deleteTimer.stop()

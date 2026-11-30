@@ -311,3 +311,44 @@ class TestShellQml(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSectionStateRoundTrip(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        gui_app()
+
+    def test_archived_and_section_flags_survive_restart(self):
+        from codeveil.desktop.bridge.chats import ChatsBridge
+
+        directory = tempfile.mkdtemp()
+        settings = QSettings(os.path.join(directory, "s.ini"), QSettings.Format.IniFormat)
+
+        class FakeWindow:
+            def visibility(self):
+                from PySide6.QtGui import QWindow
+                return QWindow.Visibility.Maximized
+
+        first = ChatsBridge(None)
+        first.archivedExpanded = True
+        first.setUiFlag("context.fragments", False)
+        first.setUiFlag("context.newPending", True)
+        save_state(settings, FakeWindow(), AppState(Translator("en")), first)
+        second = ChatsBridge(None)
+        restore_app_state(settings, AppState(Translator("en")), second)
+        self.assertTrue(second.archivedExpanded)
+        self.assertFalse(second.uiFlag("context.fragments", True))
+        self.assertTrue(second.uiFlag("context.newPending", False))
+        self.assertTrue(second.uiFlag("other", True))
+
+    def test_missing_or_junk_values_use_defaults(self):
+        from codeveil.desktop.bridge.chats import ChatsBridge
+
+        directory = tempfile.mkdtemp()
+        settings = QSettings(os.path.join(directory, "s.ini"), QSettings.Format.IniFormat)
+        settings.setValue("ui/archivedExpanded", "junk")
+        chats = ChatsBridge(None)
+        restore_app_state(settings, AppState(Translator("en")), chats)
+        self.assertFalse(chats.archivedExpanded)
+        self.assertEqual(AppState(Translator("en")).defaultPanelWidth, 420)

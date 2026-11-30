@@ -30,6 +30,8 @@ class AppState(QObject):
     settingsTabChanged = Signal()
     lastSettingsTabChanged = Signal()
 
+    DEFAULT_PANEL_WIDTH = 420
+
     def __init__(self, translator, parent=None):
         super().__init__(parent)
         self._translator = translator
@@ -37,7 +39,7 @@ class AppState(QObject):
         self._panel_open = False
         self._side_menu_open = True
         self._theme = "system"
-        self._panel_width = 420
+        self._panel_width = self.DEFAULT_PANEL_WIDTH
         self._settings_open = False
         self._settings_tab = -1
         self._settings_target: dict = {}
@@ -131,6 +133,10 @@ class AppState(QObject):
         if value != self._panel_width:
             self._panel_width = value
             self.panelWidthChanged.emit()
+
+    @Property(int, constant=True)
+    def defaultPanelWidth(self) -> int:
+        return self.DEFAULT_PANEL_WIDTH
 
     panelWidth = Property(int, _get_panel_width, _set_panel_width, notify=panelWidthChanged)
 

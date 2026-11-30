@@ -130,7 +130,7 @@ def run(argv=None) -> int:
 
     shell = DesktopShell(service=service)
     remembered = make_settings(APP_NAME)
-    restore_app_state(remembered, shell.app_state)
+    restore_app_state(remembered, shell.app_state, shell.bridges.get("chats"))
     if not shell.load():
         for message in shell.warnings:
             print(message, file=sys.stderr)
@@ -143,7 +143,7 @@ def run(argv=None) -> int:
         # Save the window first, then tear down the QML tree while the
         # bridges are still alive.
         if shell.window is not None:
-            save_state(remembered, shell.window, shell.app_state)
+            save_state(remembered, shell.window, shell.app_state, shell.bridges.get("chats"))
         shell.close()
 
     app.aboutToQuit.connect(finish)

@@ -14,7 +14,7 @@ ScrollBar {
         radius: 3
         color: Theme.subtle
         opacity: root.pressed ? 0.6 : (root.hovered ? 0.45 : (root.active ? 0.3 : 0))
-        Behavior on opacity { NumberAnimation { duration: 150 } }
+        Behavior on opacity { NumberAnimation { duration: Theme.animMs } }
     }
     background: Item {}
 }

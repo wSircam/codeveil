@@ -117,7 +117,7 @@ SettingsPage {
             info: ({ name: "", type: "openai", baseUrl: "", maxTokens: "", timeout: "",
                      models: [], rows: [], keyStatus: "not_configured", keyVariable: "" })
         }
-        onLoaded: item.focusFirst()
+        onLoaded: { item.focusFirst(); pageRoot.ensureVisible(item) }
     }
     AccentButton {
         id: addButton

@@ -30,9 +30,10 @@ Rectangle {
     }
     function modelDirty() { return open && !isNew && modelsSection.dirty() }
     // Opened by the startup target: the key field or the models in focus.
+    // Scrolls the focused field or button into view.
     function focusTarget(key) {
-        if (key) keySection.focusKey()
-        else modelsSection.focusAdd()
+        const item = key ? keySection.focusKey() : modelsSection.focusAdd()
+        page.ensureVisible(item)
     }
     function notify(text, kind) { msg.autoClear = true; msg.notify(text, kind) }
     function focusFirst() {

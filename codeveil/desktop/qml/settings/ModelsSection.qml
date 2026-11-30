@@ -20,7 +20,7 @@ ColumnLayout {
     spacing: 8
 
     function dirty() { return activeEditor !== null && activeEditor.dirty() }
-    function focusAdd() { addButton.forceActiveFocus() }
+    function focusAdd() { addButton.forceActiveFocus(); return addButton }
     function focusEditor() { if (activeEditor) activeEditor.focusField("") }
 
     // Frees the place to open another editor: a clean one is closed, one with
