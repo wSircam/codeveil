@@ -210,7 +210,7 @@ Item {
 
                     AppCombo {
                         compact: true
-                        implicitWidth: 170
+                        implicitWidth: 260
                         model: composer.modelOptions.length > 0
                                ? composer.modelOptions.map(o => o.label)
                                : [I18n.tr("model.none")]
