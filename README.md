@@ -1,5 +1,11 @@
 # codeveil
 
+[![CI](https://github.com/wSircam/codeveil/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wSircam/codeveil/actions/workflows/ci.yml)
+[![Release](https://github.com/wSircam/codeveil/actions/workflows/release.yml/badge.svg)](https://github.com/wSircam/codeveil/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/wSircam/codeveil?include_prereleases&sort=semver)](https://github.com/wSircam/codeveil/releases/latest)
+[![Python](https://img.shields.io/badge/python-3.9%2B-blue)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 > **Status: early work in progress.** The tool works end to end for Kotlin,
 > Swift and Android XML, but the CLI, docs and packaging are still being
 > finished. Expect breaking changes.
