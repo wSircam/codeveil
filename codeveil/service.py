@@ -97,10 +97,20 @@ from .chat.views import (
 MAINTENANCE_INTERVAL = 3600
 # Actions that an archived (read-only) chat rejects with 400.
 WRITE_ACTIONS = ("preview", "send", "reasoning")
+# Seconds a short chat action (reasoning, edit, NEW_ naming, archive,
+# delete) waits for the chat lock before failing with CHAT_BUSY: a send
+# holds the lock for the whole provider call.
+BUSY_TIMEOUT = 1.0
 
 
 class RequestError(AppError):
     """Invalid input of an operation (malformed terms, fragment or name)."""
+
+
+class ChatBusyError(AppError):
+    """The chat is held by another operation (a send in progress)."""
+
+    default_status = 409
 
 
 class CodeveilService:
@@ -122,6 +132,8 @@ class CodeveilService:
         self._last_maintenance = None
         # Injectable monotonic clock (tests).
         self.clock = time.monotonic
+        # Seconds a short chat action waits for the chat lock (tests lower it).
+        self.busy_timeout = BUSY_TIMEOUT
 
     # ------------------------------------------------------------------
     # State helpers
@@ -147,6 +159,18 @@ class CodeveilService:
         """Per-chat lock: only one send at a time on the same chat."""
         with self._global_lock:
             return self._locks.setdefault(chat_id, threading.Lock())
+
+    @contextlib.contextmanager
+    def _short_lock(self, chat_id: str):
+        """The chat lock for a short action: it waits at most BUSY_TIMEOUT
+        and then raises CHAT_BUSY, so a worker never sits behind a send."""
+        lock = self.lock(chat_id)
+        if not lock.acquire(timeout=self.busy_timeout):
+            raise ChatBusyError(ErrorCode.CHAT_BUSY, "the chat is busy: a send is in progress")
+        try:
+            yield
+        finally:
+            lock.release()
 
     def preloaded_terms(self) -> List[str]:
         """Personal terms from CODEVEIL_HOME/terms.txt."""
@@ -270,7 +294,11 @@ class CodeveilService:
         return chat_view(chat, self.config)
 
     def delete_chat(self, chat_id: str) -> OkResult:
-        self.store.delete(validate_id(chat_id))
+        """Under the lock: a send in progress (or the automatic title)
+        would save the chat again at the end (CHAT_BUSY meanwhile)."""
+        chat_id = validate_id(chat_id)
+        with self._short_lock(chat_id):
+            self.store.delete(chat_id)
         return {"ok": True}
 
     def chat_title(self, chat_id: str) -> ChatTitle:
@@ -308,8 +336,8 @@ class CodeveilService:
         """Name and goal. Changing the name by hand cancels the pending
         automatic title. Under the lock: it does not overwrite a send in
         progress or the automatic title (auto_title.py), which only
-        writes if title_auto is still set."""
-        with self.lock(chat_id):
+        writes if title_auto is still set. During a send: CHAT_BUSY."""
+        with self._short_lock(chat_id):
             chat = self.store.load(validate_id(chat_id))
             title = str(data.get("title") or "")
             if title != chat.title:
@@ -324,8 +352,8 @@ class CodeveilService:
         high; null, "" or "default" go back to the model's default. It is
         a setting, not activity: `updated` does not move. Under the lock:
         a send in progress saves the chat at the end and would overwrite
-        the new level."""
-        with self.lock(chat_id):
+        the new level, so it fails with CHAT_BUSY meanwhile."""
+        with self._short_lock(chat_id):
             chat = self._load_active(chat_id, "reasoning")
             chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
             self.store.save(chat, touch=False)
@@ -347,9 +375,9 @@ class CodeveilService:
     def resolve_new(self, chat_id: str, data: ResolveNewRequest) -> ResolveNewResult:
         """Without real_name: ignore the NEW_ (resolved_new). With
         real_name: name it with its real name in the chat map (naming.py).
-        Naming a NEW_ changes the map: it waits for a send in progress so
-        that its save does not overwrite it."""
-        with self.lock(chat_id):
+        Naming a NEW_ changes the map: during a send it fails with
+        CHAT_BUSY so that the send's save does not overwrite it."""
+        with self._short_lock(chat_id):
             chat = self._load_active(chat_id, "resolve-new")
             name = str(data.get("name") or "").strip()
             if not name or "/" in name or "\\" in name or ".." in name:
@@ -364,20 +392,25 @@ class CodeveilService:
             return {"ok": True}
 
     def archive(self, chat_id: str) -> ArchiveResult:
-        """Archiving does not count as activity."""
-        chat = self.store.load(validate_id(chat_id))
-        if not chat.archived:
-            chat.archive()
-            self.store.save(chat, touch=False)
-        return _archive_view(chat)
+        """Archiving does not count as activity. Under the lock (CHAT_BUSY
+        during a send): the send's final save would undo it."""
+        chat_id = validate_id(chat_id)
+        with self._short_lock(chat_id):
+            chat = self.store.load(chat_id)
+            if not chat.archived:
+                chat.archive()
+                self.store.save(chat, touch=False)
+            return _archive_view(chat)
 
     def unarchive(self, chat_id: str) -> ArchiveResult:
         """Unarchiving counts as activity (so maintenance does not archive
-        it again right away)."""
-        chat = self.store.load(validate_id(chat_id))
-        chat.unarchive()
-        self.store.save(chat)
-        return _archive_view(chat)
+        it again right away). Under the lock, like archive."""
+        chat_id = validate_id(chat_id)
+        with self._short_lock(chat_id):
+            chat = self.store.load(chat_id)
+            chat.unarchive()
+            self.store.save(chat)
+            return _archive_view(chat)
 
     # ------------------------------------------------------------------
     # Internals
@@ -465,9 +498,34 @@ class CodeveilService:
         on_event(LiveEvent.DONE.value, {"result": view})
         return view
 
+    def _findings_reviewed(self, chat, data: dict) -> bool:
+        """A forced send only covers the leak findings the user reviewed
+        (`reviewed_errors`, the error list of the preview they accepted).
+        The turn is composed again here, on the chat about to be sent (the
+        caller holds its lock): when it finds anything that is not in that
+        list, force is dropped and the send gets the normal leak rejection,
+        so the UI shows the review again. Without the list nothing is
+        covered."""
+        reviewed = data.get("reviewed_errors")
+        if not isinstance(reviewed, (list, tuple)):
+            return False
+        check = preview_turn_api(
+            chat,
+            str(data.get("message") or ""),
+            _fragments(data),
+            Options(),
+            language=str(data.get("language") or "") or None,
+            home=self.home,
+        )
+        if check.blocking:
+            # Round-trip failure: never forced (the send raises it again).
+            return False
+        return set(check.report.errors) <= {str(item) for item in reviewed}
+
     def _send_api(self, chat, data: dict, action: str, on_progress=None):
         """Send; on the first send of a chat with a pending automatic
         title, it also requests the title in parallel (auto_title.py)."""
+        force = bool(data.get("force")) and self._findings_reviewed(chat, data)
         title = None
         if (action == "send" and chat.title_auto and not chat.turns
                 and auto_title_enabled(self.config)):
@@ -483,7 +541,7 @@ class CodeveilService:
                 self.home,
                 provider=str(data.get("provider") or "") or None,
                 model=str(data.get("model") or "") or None,
-                force=bool(data.get("force")),
+                force=force,
                 store=self.store,
                 on_progress=on_progress,
                 title=title,

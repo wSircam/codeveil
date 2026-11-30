@@ -41,10 +41,14 @@ class ResendSnapshotTests(unittest.TestCase):
         fragment = {"filename": "A.kt", "code": "x"}
         record = {"snapshot": {"key": "chat:1", "message": "hi", "fragments": [fragment],
                                "provider": "p", "model": "m", "cleared": True,
-                               "snippets_backup": [object()]}}
+                               "snippets_backup": [object()], "force": True,
+                               "reviewed_errors": ["leak: URL in the output"]}}
         snapshot = failed_send.resend_snapshot(record)
         self.assertNotIn("cleared", snapshot)
         self.assertNotIn("snippets_backup", snapshot)
+        # A retry is never forced: the accepted review is not carried over.
+        self.assertNotIn("force", snapshot)
+        self.assertNotIn("reviewed_errors", snapshot)
         self.assertEqual((snapshot["message"], snapshot["provider"], snapshot["model"]),
                          ("hi", "p", "m"))
         self.assertEqual(snapshot["fragments"], [fragment])

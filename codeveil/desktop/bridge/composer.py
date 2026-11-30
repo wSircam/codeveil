@@ -19,6 +19,7 @@ such a dict (translate the inner one first).
 
 from __future__ import annotations
 
+import inspect
 import mimetypes
 import os
 from typing import Optional
@@ -39,6 +40,19 @@ from ..models.attachments import AttachmentsModel, SelectionModel
 def msg_dict(message) -> Optional[dict]:
     """A Msg (or None) as a plain dict for QML."""
     return message.as_dict() if isinstance(message, Msg) else message
+
+
+def run_long(tasks, fn, on_ok=None, on_error=None, on_event=None):
+    """tasks.run for work that waits on the AI provider (sends): it goes
+    to the runner's pool for long work when the runner has one
+    (`long=True`), so short calls are never queued behind a send."""
+    try:
+        params = inspect.signature(tasks.run).parameters
+    except (TypeError, ValueError):
+        params = {}
+    if "long" in params:
+        return tasks.run(fn, on_ok, on_error, on_event, long=True)
+    return tasks.run(fn, on_ok, on_error, on_event)
 
 
 def local_path(value) -> str:
@@ -229,6 +243,9 @@ class ComposerBridge(QObject):
         service = self._service
         if service is None:
             return
+        # Settings (terms, lists, models) change what a send finds: a
+        # review made before is no longer what would go out.
+        self._reviewed = None
         self.ctx.tasks.run(service.config_json, self._config_loaded, self._set_error_from)
 
     def _config_loaded(self, config) -> None:
@@ -249,8 +266,10 @@ class ComposerBridge(QObject):
         self._chat_key = self._key_of(self._chat)
 
     def _open(self, chat_id: str, fresh: bool = False) -> None:
-        """Shows the chat `chat_id` ("" = a new draft)."""
+        """Shows the chat `chat_id` ("" = a new draft). Opening or
+        reloading a chat drops the last review: it must be made again."""
         self._load_request += 1
+        self._reviewed = None
         if not chat_id:
             if fresh or not self._chat.get("draft"):
                 self._new_draft()
@@ -412,7 +431,8 @@ class ComposerBridge(QObject):
 
     @Property(bool, notify=stateChanged)
     def reasoningEnabled(self) -> bool:
-        return self._has_models() and not self._archived()
+        # Not during a send: the chat is locked until it ends.
+        return self._has_models() and not self._archived() and not self._busy()
 
     @Property("QVariantMap", notify=stateChanged)
     def tokens(self) -> dict:
@@ -466,7 +486,8 @@ class ComposerBridge(QObject):
         """Kept on the chat: the draft keeps it in memory and sends it
         with its first message; a created chat saves it right away and
         gets the previous level back if saving fails."""
-        if not 0 <= index < len(compose.REASONING_LEVELS) or self._archived():
+        if (not 0 <= index < len(compose.REASONING_LEVELS) or self._archived()
+                or self._busy()):
             return
         value = compose.REASONING_LEVELS[index]
         level = None if value == "default" else value
@@ -769,10 +790,20 @@ class ComposerBridge(QObject):
             "fragments": att.fragments_payload(self._fragments),
             "provider": chosen["provider"],
             "model": chosen["model"],
+            # The system instructions follow the UI language of the moment
+            # the turn was reviewed or sent: a reviewed send keeps it.
+            "language": self._ui_language(),
         }
+
+    def _ui_language(self) -> str:
+        if self.ctx is not None and self.ctx.app_state is not None:
+            return str(self.ctx.app_state.language or "")
+        return ""
 
     @staticmethod
     def _body(snapshot: dict, force: bool = False) -> dict:
+        """Service body of a snapshot. A forced send carries the errors of
+        the review the user accepted: the service only forces those."""
         body = {
             "message": snapshot["message"],
             "fragments": [dict(f) for f in snapshot["fragments"]],
@@ -781,14 +812,18 @@ class ComposerBridge(QObject):
         }
         if force:
             body["force"] = True
+            body["reviewed_errors"] = list(snapshot.get("reviewed_errors") or [])
+        if snapshot.get("language"):
+            body["language"] = snapshot["language"]
         body.update(snapshot["draft"])
         return body
 
-    def _with_language(self, body: dict) -> dict:
-        """The system instructions follow the UI language."""
-        if self.ctx is not None and self.ctx.app_state is not None:
-            body["language"] = self.ctx.app_state.language
-        return body
+    def _send_payload(self, snapshot: dict, data=None) -> dict:
+        """Event payload of a send: `send_key` tells the timeline which
+        composer chat (draft included) the send belongs to."""
+        payload = dict(data or {})
+        payload["send_key"] = snapshot["key"]
+        return payload
 
     @Slot()
     def review(self) -> None:
@@ -801,7 +836,7 @@ class ComposerBridge(QObject):
             self.stateChanged.emit()
             return
         snapshot = self._snapshot()
-        body = self._with_language(self._body(snapshot))
+        body = self._body(snapshot)
         service = self._service
         chat_id = snapshot["chat_id"]
         if chat_id:
@@ -809,18 +844,32 @@ class ComposerBridge(QObject):
         else:
             work = lambda: service.draft_preview(body)  # noqa: E731
         self._reviewing = True
+        self._reviewed = None
         self.stateChanged.emit()
+        request = self._load_request
 
         def done(result):
             self._reviewing = False
+            if snapshot["key"] != self._chat_key or request != self._load_request:
+                # Another chat (or a new draft) is open now: this preview
+                # is not what the open chat would send.
+                self.stateChanged.emit()
+                return
+            result = dict(result or {})
+            snapshot["reviewed_errors"] = [
+                str(item) for item in (result.get("report") or {}).get("errors") or []]
             self._reviewed = snapshot
             self.stateChanged.emit()
+            result["chat_id"] = chat_id
             self.ctx.events.previewReady.emit(result)
             self.ctx.app_state.setPanelOpen(True)
 
         def failed(error):
             self._reviewing = False
-            self._set_error_from(error)
+            if snapshot["key"] == self._chat_key:
+                self._set_error_from(error)
+            else:
+                self.stateChanged.emit()
 
         self.ctx.tasks.run(work, done, failed)
 
@@ -838,11 +887,13 @@ class ComposerBridge(QObject):
     @Slot(bool, str)
     def sendReviewed(self, risk_accepted: bool, terms: str = "") -> None:
         """Sends the payload of the last review (right panel). risk_accepted
-        forces the send despite detected leaks. `terms` is the panel's
-        search list: it only searches the preview locally and is never
-        sent."""
+        forces the send despite the leaks the review showed (only those:
+        the service rejects a forced send that now finds anything else).
+        `terms` is the panel's search list: it only searches the preview
+        locally and is never sent."""
         snapshot = self._reviewed
-        if snapshot is None:
+        if snapshot is None or snapshot["key"] != self._chat_key:
+            self._reviewed = None
             return
         self._start_send(snapshot, bool(risk_accepted))
 
@@ -856,7 +907,7 @@ class ComposerBridge(QObject):
             self._set_error_msg(msg("send.noModels"))
             return
         chat_id = snapshot["chat_id"]
-        body = self._with_language(self._body(snapshot, force))
+        body = self._body(snapshot, force)
         service = self._service
         live = compose.is_live_model(self._config, {"provider": snapshot["provider"],
                                                     "model": snapshot["model"]})
@@ -874,7 +925,9 @@ class ComposerBridge(QObject):
         events = self.ctx.events
         events.sendStarted.emit(chat_id)
         events.sendStartedWithText.emit(
-            chat_id, snapshot["message"], [f.get("filename") or "" for f in snapshot["fragments"]])
+            chat_id, snapshot["message"],
+            self._send_payload(snapshot, {
+                "fragments": [f.get("filename") or "" for f in snapshot["fragments"]]}))
         self.stateChanged.emit()
         live_error = []
 
@@ -888,7 +941,7 @@ class ComposerBridge(QObject):
         def on_event(kind, data):
             if kind == "error":
                 live_error.append((data or {}).get("error"))
-            events.liveEvent.emit(chat_id, kind, data or {})
+            events.liveEvent.emit(chat_id, kind, self._send_payload(snapshot, data))
 
         def done(result):
             self._sending.discard(key)
@@ -907,18 +960,18 @@ class ComposerBridge(QObject):
                 retryable = self._send_rejected(snapshot, result, force)
                 # The failed bubble (timeline) offers Retry only when it can help.
                 result = dict(result, retryable=retryable)
-            events.sendFinished.emit(chat_id, result)
+            events.sendFinished.emit(chat_id, self._send_payload(snapshot, result))
             self.stateChanged.emit()
 
         def failed(error):
             self._sending.discard(key)
             self._send_failed(snapshot, error_display(error))
-            events.sendFinished.emit(chat_id, {"ok": False, "report": None, "error": error,
-                                               "provider": "", "model": "", "response": None,
-                                               "tokens": None, "chat_id": None})
+            events.sendFinished.emit(chat_id, self._send_payload(snapshot, {
+                "ok": False, "report": None, "error": error, "provider": "", "model": "",
+                "response": None, "tokens": None, "chat_id": None}))
             self.stateChanged.emit()
 
-        self.ctx.tasks.run(work, done, failed, on_event if live else None)
+        run_long(self.ctx.tasks, work, done, failed, on_event if live else None)
 
     @Slot()
     def retryFailed(self) -> None:
@@ -949,7 +1002,10 @@ class ComposerBridge(QObject):
             taken = [f for f in self._fragments if any(f is b for b in record["backup"])]
             self._fragments = failed_send.without_items(self._fragments, taken)
             self._refresh_chips()
-        self._start_send(snapshot, record["force"], taken_back=taken)
+        # Never forced again: a retry is composed and scanned anew, and the
+        # user only accepted the leaks of the review they saw. If it finds
+        # leaks it is rejected and the user reviews again.
+        self._start_send(snapshot, False, taken_back=taken)
 
     @Slot()
     def editFailed(self) -> None:
@@ -999,7 +1055,6 @@ class ComposerBridge(QObject):
         # Retry / Edit work from this record; the box got the content back.
         self._failed[snapshot["key"]] = {
             "snapshot": snapshot,
-            "force": bool(snapshot.get("force")),
             "backup": list(snapshot.get("snippets_backup") or []),
             "retryable": bool(retryable),
         }
@@ -1012,7 +1067,10 @@ class ComposerBridge(QObject):
         rejected again, only Edit is offered then."""
         report = result.get("report") or {}
         error = error_display(result.get("error"))
-        retryable = is_retryable(report, force)
+        # A forced send rejected for leaks found something the user did not
+        # review (the service dropped the force): only Edit / a new review.
+        leaks = (result.get("error") or {}).get("code") == ErrorCode.LEAKS_DETECTED
+        retryable = is_retryable(report, force and not leaks)
         if not retryable:
             reason = error or msg_dict(msg("send.leaksDetected"))
             self._send_failed(snapshot, {"key": "send.leaks", "params": {"error": reason}},
