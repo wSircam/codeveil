@@ -47,6 +47,7 @@ from .bridge.tasks import TaskRunner
 from .bridge.timeline import TimelineBridge
 from .i18n import DEFAULT_LANGUAGE, Translator, available_languages
 from .instance import InstanceLock
+from .raiser import RaiseServer, raise_window, request_raise
 from .winutil import set_dark_title_bar
 
 QML_DIR = Path(__file__).resolve().parent / "qml"
@@ -258,6 +259,8 @@ def run(argv=None) -> int:
             ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME")), argv=argv)
         return 1
     if not acquired:
+        if _raise_running_instance(home, argv):
+            return 0
         show_message(_catalog().t("desktop.app.alreadyRunning"), error=False, argv=argv)
         return 0
     try:
@@ -265,6 +268,17 @@ def run(argv=None) -> int:
     finally:
         lock.release()
         stop_logging()
+
+
+def _raise_running_instance(home, argv) -> bool:
+    """Asks the running instance to raise its window. False when it could not
+    be reached (the caller then tells the user the app is already running)."""
+    try:
+        app = QCoreApplication.instance() or QCoreApplication(
+            list(argv) if argv is not None else sys.argv[:1])
+        return request_raise(home)
+    except Exception:  # noqa: BLE001 - best effort
+        return False
 
 
 def _run_locked(home, argv) -> int:
@@ -296,6 +310,9 @@ def _run_locked(home, argv) -> int:
             save_state(remembered, shell.window, shell.app_state, shell.bridges.get("chats"))
         shell.close()
 
+    raiser = RaiseServer(home, lambda: raise_window(shell.window), app)
+    raiser.start()  # best effort: without it a second launch only shows a message
+    app.aboutToQuit.connect(raiser.stop)
     app.aboutToQuit.connect(finish)
     code = app.exec()
     if not shell.close():

@@ -225,6 +225,8 @@
     "startup.noModelsTitle": "Add a model to start",
     "startup.noModelsDetail": "No provider has models: add one to {provider}.",
     "startup.noModelsButton": "Add model",
+    "startup.composerNotice": "Setup is incomplete, so this chat cannot send messages yet.",
+    "startup.composerNoticeButton": "Open Settings",
     "startup.noKeyTitle": "The API key of {provider} is missing",
     "startup.noKeyDetail": "Paste it in Settings; it is saved in a local file and never shown.",
     "startup.noKeyButton": "Add API key",

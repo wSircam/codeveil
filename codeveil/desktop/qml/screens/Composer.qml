@@ -281,6 +281,30 @@ Item {
             }
         }
 
+        // Setup is missing in a chat that already has history (a new draft
+        // shows the empty state instead): point to the provider setup.
+        RowLayout {
+            Layout.fillWidth: true
+            visible: startup.needsSetup && !startup.draftBlocked
+            spacing: 10
+            Text {
+                Layout.fillWidth: true
+                text: I18n.tr("startup.composerNotice")
+                wrapMode: Text.Wrap
+                font.family: Theme.sans
+                font.pixelSize: Theme.fontSmall
+                color: Theme.error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
+            AccentButton {
+                objectName: "setupNoticeButton"
+                outlined: true
+                text: I18n.tr("startup.composerNoticeButton")
+                onClicked: startup.openSettings()
+            }
+        }
+
         // Reading files, or snippets dropped because of the chat profile.
         Text {
             Layout.fillWidth: true

@@ -26,7 +26,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from ... import VERSION
 from ...i18n import available_languages, load_language
-from ...ui_logic.errors import display_text, error_display, error_text
+from ...ui_logic.errors import display_text, error_text
 from ...ui_logic.messages import Msg
 from ...ui_logic.settings import (
     LOOSE_FIELDS,
@@ -264,16 +264,6 @@ class SettingsBridge(QObject):
     def text(self, value) -> str:
         """Translated text of a plain string, a Msg dict or an error object."""
         return text_of(self._catalog(), _plain(value))
-
-    @Slot("QVariant", result="QVariant")
-    def errorDisplay(self, error):
-        """Display message ({"key", "params", "verbatim"?}) of a service
-        error object, for Msg.tr in QML (ErrorText); a display message or a
-        plain string is returned as is, nothing gives null."""
-        error = _plain(error)
-        if isinstance(error, dict) and ("key" in error or "verbatim" in error):
-            return error
-        return error_display(error)
 
     @Slot(str, str, result="QVariantMap")
     def daysNoteParams(self, archive: str, delete: str) -> dict:
