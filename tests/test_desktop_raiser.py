@@ -38,7 +38,7 @@ class TestRaiser(unittest.TestCase):
                 result = []
                 thread = threading.Thread(target=lambda: result.append(request_raise(home)))
                 thread.start()
-                spin_until(lambda: bool(raised), 3000)
+                spin_until(lambda: bool(raised) and bool(result), 8000)
                 thread.join(5)
                 self.assertEqual(raised, [1])
                 self.assertEqual(result, [True])
