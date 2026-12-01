@@ -12,6 +12,7 @@ from __future__ import annotations
 from PySide6.QtCore import Property, QObject, Signal, Slot
 
 from .. import i18n as catalogs
+from ..ui_logic.errors import error_display
 
 DEFAULT_LANGUAGE = catalogs.DEFAULT_LANGUAGE
 
@@ -53,3 +54,22 @@ class Translator(QObject):
     @Slot(str, "QVariantMap", result=str)
     def tr(self, key: str, params=None) -> str:
         return self._catalog.t(key, dict(params) if params else None)
+
+    @Slot("QVariant", result="QVariant")
+    def errorDisplay(self, error):
+        """Display message ({"key", "params", "verbatim"?}) of a service
+        error object, for Msg.tr in QML (ErrorText); a display message is
+        returned as is, nothing gives null."""
+        error = _plain(error)
+        if isinstance(error, dict) and ("key" in error or "verbatim" in error):
+            return error
+        return error_display(error)
+
+
+def _plain(value):
+    """QML hands over QVariantMap/list objects; plain dict and list copies."""
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    return value

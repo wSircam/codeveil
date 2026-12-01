@@ -197,6 +197,17 @@ class TestI18n(unittest.TestCase):
         self.assertEqual(translator.tr("no.such.key"), "no.such.key")
         self.assertEqual(translator.tr("desktop.sideMenu.archived"), "Archived ({count})")
 
+    def test_error_display_for_error_text(self):
+        translator = Translator("en")
+        shown = translator.errorDisplay({"code": "setting_empty", "message": "x",
+                                         "params": {"field": "sensitive terms"}})
+        self.assertEqual(shown, {"key": "errors.setting_empty", "params": {
+            "field": {"key": "labels.sensitive_terms", "params": {}}}})
+        already = {"key": "send.notSent", "params": {}}
+        self.assertEqual(translator.errorDisplay(already), already)
+        self.assertEqual(translator.errorDisplay({"code": "provider_error", "message": "raw",
+                                                  "status": 429})["verbatim"], "raw")
+
     def test_languages_lists_english_first(self):
         gui_app()
         languages = Translator("en").languages

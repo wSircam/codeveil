@@ -656,16 +656,6 @@ class TestBridgeConnection(BridgeCase, FakeProviderService):
         self.assertNotEqual(spanish, text)
         self.assertTrue(spanish.endswith('{"error": {"message": "invalid key ' + KEY + '"}}'))
 
-    def test_error_display_slot_for_error_text(self):
-        shown = self.bridge.errorDisplay({"code": "setting_empty", "message": "x",
-                                          "params": {"field": "sensitive terms"}})
-        self.assertEqual(shown, {"key": "errors.setting_empty", "params": {
-            "field": {"key": "labels.sensitive_terms", "params": {}}}})
-        already = {"key": "send.notSent", "params": {}}
-        self.assertEqual(self.bridge.errorDisplay(already), already)
-        self.assertEqual(self.bridge.errorDisplay({"code": "provider_error", "message": "raw",
-                                                   "status": 429})["verbatim"], "raw")
-
     def test_unsaved_provider_gives_a_translated_error(self):
         result = self.run_op("t", self.bridge.testConnection, "nothing", "m")
         self.assertFalse(result["ok"])

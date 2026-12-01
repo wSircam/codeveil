@@ -162,6 +162,24 @@ class TestStartupQml(ServiceHome):
         self.assertEqual(shell.app_state.takeSettingsTarget(), {})
 
 
+class TestSetupNoticeInComposer(QmlCase, ServiceHome):
+    """A chat with history and no provider shows a notice with a button
+    that opens Settings; a draft shows the empty state instead."""
+
+    def test_notice_only_in_a_chat_with_history(self):
+        chat = self.create_chat()
+        self.open_window()
+        startup = self.shell.bridges["startup"]
+        self.assertTrue(spin_until(lambda: startup.needsSetup))
+        find = WINDOW_FIND + "const b = inWindow(contentItem, 'setupNoticeButton'); return b !== null"
+        spin_until(lambda: False, 300)
+        self.assertFalse(self.js(find))  # the draft shows the empty state
+        self.shell.app_state.setOpenChatId(chat["id"])
+        self.assertTrue(self.wait_for(find))
+        self.js(WINDOW_FIND + "inWindow(contentItem, 'setupNoticeButton').clicked()")
+        self.assertTrue(self.shell.app_state.settingsOpen)
+
+
 class TestStartupQmlMissingKey(QmlCase, FakeProviderService):
 
     def test_button_opens_the_provider_card_with_the_key_field(self):

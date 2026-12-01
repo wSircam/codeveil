@@ -9,4 +9,9 @@ QtObject {
         const lang = i18n.language  // dependency only
         return i18n.tr(key, params || {})
     }
+
+    // Display message {key, params, verbatim?} of a service error object.
+    function errorDisplay(error) {
+        return i18n.errorDisplay(error)
+    }
 }

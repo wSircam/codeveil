@@ -225,6 +225,8 @@
     "startup.noModelsTitle": "Agrega un modelo para empezar",
     "startup.noModelsDetail": "Ning\u00fan proveedor tiene modelos: agrega uno a {provider}.",
     "startup.noModelsButton": "Agregar modelo",
+    "startup.composerNotice": "La configuraci\u00f3n est\u00e1 incompleta, as\u00ed que este chat a\u00fan no puede enviar mensajes.",
+    "startup.composerNoticeButton": "Abrir Ajustes",
     "startup.noKeyTitle": "Falta la API key de {provider}",
     "startup.noKeyDetail": "P\u00e9gala en Ajustes; se guarda en un archivo local y nunca se muestra.",
     "startup.noKeyButton": "Agregar API key",
