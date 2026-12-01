@@ -449,6 +449,10 @@ class TurnRequest(TypedDict, total=False):
     # The "errors" of the preview the user accepted. A forced send whose
     # turn now has any other error is rejected as if it was not forced.
     reviewed_errors: List[str]
+    # The "findings" of that preview. A forced send whose turn now has a
+    # finding not in this list (a new leak, even of an already reviewed
+    # kind) is rejected the same way. Missing: no finding is covered.
+    reviewed_findings: List[str]
     # UI language of the system instructions (default and unknown: English).
     language: str
 
@@ -486,6 +490,10 @@ class PreviewResult(TypedDict):
     system: str
     messages: List[PromptMessage]
     report: ReviewReport
+    # Opaque fingerprints of the leaks found ("<kind>:<hash>", one per
+    # leaked value, valid only while the app runs). A forced send passes
+    # them back as reviewed_findings.
+    findings: List[str]
     error: Optional[ErrorPayload]
     blocking: bool
 

@@ -151,7 +151,10 @@ class CodeveilService:
             self._last_maintenance = now
             archive, delete = maintenance_days(self.config)
             try:
-                return self.store.maintain(archive, delete)
+                # Each chat under its lock: an automatic archive (or
+                # delete) must not undo, nor be undone by, a send or an
+                # automatic title saving the same chat.
+                return self.store.maintain(archive, delete, chat_lock=self.lock)
             except (ChatError, OSError):
                 return None
 
@@ -505,10 +508,19 @@ class CodeveilService:
         caller holds its lock): when it finds anything that is not in that
         list, force is dropped and the send gets the normal leak rejection,
         so the UI shows the review again. Without the list nothing is
+        covered.
+
+        The errors only name the kind of leak ("email in the output"), so
+        the findings (`reviewed_findings`, one fingerprint per leaked
+        value) are compared too: a new email in a turn whose review already
+        showed another one is not covered. Without that list no finding is
         covered."""
         reviewed = data.get("reviewed_errors")
         if not isinstance(reviewed, (list, tuple)):
             return False
+        findings = data.get("reviewed_findings")
+        if not isinstance(findings, (list, tuple)):
+            findings = ()
         check = preview_turn_api(
             chat,
             str(data.get("message") or ""),
@@ -520,7 +532,9 @@ class CodeveilService:
         if check.blocking:
             # Round-trip failure: never forced (the send raises it again).
             return False
-        return set(check.report.errors) <= {str(item) for item in reviewed}
+        if not set(check.report.errors) <= {str(item) for item in reviewed}:
+            return False
+        return set(check.report.findings) <= {str(item) for item in findings}
 
     def _send_api(self, chat, data: dict, action: str, on_progress=None):
         """Send; on the first send of a chat with a pending automatic

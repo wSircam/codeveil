@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -141,6 +142,39 @@ class TestMaintenance(BaseStore):
     def test_without_chats_folder(self):
         self.assertEqual(self.store.maintain(7, 30), {"archived": [], "deleted": []})
 
+    def test_a_locked_chat_is_skipped_and_the_rest_is_maintained(self):
+        busy = self.new(updated=ago(8))
+        idle = self.new(updated=ago(8))
+        gone = self.new(status="archived", archived_at=ago(31), updated=ago(40))
+        locks = {chat_id: threading.Lock() for chat_id in (busy, idle, gone)}
+        locks[busy].acquire()
+        try:
+            result = self.store.maintain(7, 30, now=NOW, chat_lock=locks.__getitem__)
+        finally:
+            locks[busy].release()
+        self.assertEqual(result, {"archived": [idle], "deleted": [gone]})
+        self.assertEqual(self.store.load(busy).status, "active")
+        # Every lock taken was given back.
+        self.assertFalse(any(lock.locked() for lock in locks.values()))
+
+    def test_the_chat_is_read_again_under_its_lock(self):
+        # A send saves the chat (fresh activity) between the folder listing
+        # and the moment maintenance holds the lock: it is not archived and
+        # the send's save is not overwritten.
+        chat_id = self.new(updated=ago(8))
+        lock = threading.Lock()
+
+        def chat_lock(_chat_id):
+            chat = self.store.load(chat_id)
+            chat.goal = "saved by the send"
+            self.store.save(chat)
+            return lock
+
+        result = self.store.maintain(7, 30, chat_lock=chat_lock)
+        self.assertEqual(result, {"archived": [], "deleted": []})
+        chat = self.store.load(chat_id)
+        self.assertEqual((chat.status, chat.goal), ("active", "saved by the send"))
+
     def test_list_includes_status_and_date(self):
         chat_id = self.new(status="archived", updated=ago(1))
         item = self.store.list()[0]
@@ -177,6 +211,23 @@ class TestArchiveService(ServiceHome):
         self.assertNotEqual(disk["updated"], "2026-01-01T00:00:00")
         self.service.maintain(force=True)
         self.assertEqual(self.read_chat(chat["id"])["status"], "active")
+
+    def test_maintenance_leaves_a_chat_in_use_alone(self):
+        # The chat lock is held (a send or the automatic title): the
+        # automatic archive waits for the next run instead of racing the
+        # save of that operation.
+        chat = self.create_chat()
+        self.set_dates(chat["id"], updated="2026-01-01T00:00:00")
+        lock = self.service.lock(chat["id"])
+        lock.acquire()
+        try:
+            result = self.service.maintain(force=True)
+        finally:
+            lock.release()
+        self.assertEqual(result["archived"], [])
+        self.assertEqual(self.read_chat(chat["id"])["status"], "active")
+        self.assertEqual(self.service.maintain(force=True)["archived"], [chat["id"]])
+        self.assertEqual(self.read_chat(chat["id"])["status"], "archived")
 
     def test_archived_rejects_writing_with_a_clear_message(self):
         chat = self.create_chat()

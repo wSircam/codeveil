@@ -127,7 +127,7 @@ class TestStartup(_Home):
         self.write(dict(data))
         days = []
 
-        def maintain(_store, archive, delete):
+        def maintain(_store, archive, delete, chat_lock=None):
             days.append((archive, delete))
             return {"archived": [], "deleted": []}
 
@@ -147,7 +147,7 @@ class TestStartup(_Home):
 
     def test_home_from_the_environment(self):
         self.write({})
-        with mock.patch.dict(os.environ, {"CODEVEIL_HOME": self.home}),                 mock.patch.object(ChatStore, "maintain", lambda *a: None):
+        with mock.patch.dict(os.environ, {"CODEVEIL_HOME": self.home}),                 mock.patch.object(ChatStore, "maintain", lambda *a, **k: None):
             self.assertEqual(start_service().home, self.home)
 
     def test_unsafe_home_is_rejected(self):

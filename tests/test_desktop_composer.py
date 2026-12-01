@@ -438,6 +438,60 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         bridge.retryFailed()
         self.assertEqual(len(self.recorder.named("sendStarted")), 1)
 
+    def fail_after_switching(self):
+        """A send of chat A that fails while chat B is open, with text
+        typed in B. Returns the bridge, chat A and chat B."""
+        self.fake.mode = "500"
+        self.fake.delay = 0.4
+        bridge = self.make_bridge()
+        first = self.open_chat()
+        bridge.saveSnippet(-1, "PetRepository", ".kt", CODE, "", "")
+        bridge.text = MESSAGE
+        bridge.send()
+        second = self.create_chat()
+        self.app_state.setOpenChatId(second["id"])
+        self.assertTrue(spin_until(lambda: bridge._chat_key == "chat:" + second["id"]))
+        bridge.text = "written in B"
+        chat_id, result = self.wait_finished()
+        self.assertEqual(chat_id, first["id"])
+        self.assertFalse(result["ok"])
+        return bridge, first, second
+
+    def test_a_failed_send_of_another_chat_leaves_the_open_box_alone(self):
+        bridge, _first, _second = self.fail_after_switching()
+        self.assertEqual(bridge.text, "written in B")
+        self.assertEqual(bridge.attachments.items(), [])
+        self.assertIsNone(bridge.error)
+        # B has no failed send of its own.
+        bridge.editFailed()
+        self.assertEqual(bridge.text, "written in B")
+        self.assertEqual(bridge.attachments.items(), [])
+
+    def test_edit_after_going_back_brings_the_failed_send_back(self):
+        bridge, first, _second = self.fail_after_switching()
+        self.app_state.setOpenChatId(first["id"])
+        self.assertTrue(spin_until(lambda: bridge._chat_key == "chat:" + first["id"]))
+        bridge.editFailed()
+        self.assertTrue(bridge.text.startswith(MESSAGE), bridge.text)
+        self.assertEqual([c["name"] for c in bridge.attachments.items()], ["PetRepository.kt"])
+
+    def test_retry_after_going_back_resends_the_snippets(self):
+        bridge, first, _second = self.fail_after_switching()
+        self.app_state.setOpenChatId(first["id"])
+        self.assertTrue(spin_until(lambda: bridge._chat_key == "chat:" + first["id"]))
+        box = bridge.text
+        self.fake.mode = "ok"
+        self.fake.delay = 0
+        bridge.retryFailed()
+        # Nothing was in this box to take out: it stays as it was.
+        self.assertEqual(bridge.text, box)
+        started = self.recorder.named("sendStartedWithText")[-1]
+        self.assertEqual((started[0], started[1], list(started[2]["fragments"])),
+                         (first["id"], MESSAGE, ["PetRepository.kt"]))
+        self.wait_finished(2)
+        self.assertTrue(self.recorder.named("sendFinished")[-1][1]["ok"])
+        self.assertEqual(self.fake.received[0]["raw"], self.fake.received[1]["raw"])
+
     def test_edit_puts_the_message_and_snippets_back_when_the_box_was_emptied(self):
         bridge, _chat = self.fail_one_send()
         bridge.text = ""
@@ -533,6 +587,17 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertIs(result["retryable"], False)
         self.assertEqual(self.fake.received, [])
         self.assertEqual(bridge.error["key"], "send.leaks")
+
+    def test_forced_send_carries_the_reviewed_findings(self):
+        bridge, _chat = self.review_leaky()
+        self.assertTrue(bridge._reviewed["reviewed_findings"])
+        # Same error kinds, but one leaked value was not in the review.
+        bridge._reviewed["reviewed_findings"] = bridge._reviewed["reviewed_findings"][1:]
+        bridge.sendReviewed(True, "")
+        _, result = self.wait_finished()
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"]["code"], "leaks_detected")
+        self.assertEqual(self.fake.received, [])
 
     def test_retry_of_a_forced_send_is_not_forced(self):
         self.fake.mode = "500"

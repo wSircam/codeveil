@@ -509,17 +509,30 @@ class ChatStore:
             except ChatError:
                 continue
 
-    def maintain(self, archive_days: int, delete_days: int, now=None) -> dict:
+    def maintain(self, archive_days: int, delete_days: int, now=None,
+                 chat_lock=None) -> dict:
         """Maintenance: archives the active chats without activity
         (`updated`) for more than archive_days and deletes those archived
         for more than delete_days. now: UTC datetime (tests).
-        Returns {"archived": [ids], "deleted": [ids]}."""
+        Returns {"archived": [ids], "deleted": [ids]}.
+
+        chat_lock(chat_id) -> threading.Lock: the per-chat lock of the
+        service (send, automatic title, chat actions). With it, each chat
+        is decided and written under its lock, re-read once the lock is
+        held, so a send or a title saved meanwhile is neither overwritten
+        nor deleted. A chat whose lock is taken is skipped without waiting
+        (it is busy, so it is active): the next run looks at it again."""
         now = now or datetime.now(timezone.utc)
         archive_limit = now - timedelta(days=archive_days)
         delete_limit = now - timedelta(days=delete_days)
         result = {"archived": [], "deleted": []}
         for chat in list(self._iter_chats()):
+            lock = chat_lock(chat.id) if chat_lock is not None else None
+            if lock is not None and not lock.acquire(blocking=False):
+                continue
             try:
+                if lock is not None:
+                    chat = self.load(chat.id)
                 if chat.archived:
                     if _parse_time(chat.archived_at) < delete_limit:
                         self.delete(chat.id)
@@ -530,6 +543,9 @@ class ChatStore:
                     result["archived"].append(chat.id)
             except (ChatError, ValueError, OSError):
                 continue
+            finally:
+                if lock is not None:
+                    lock.release()
         return result
 
 

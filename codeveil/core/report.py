@@ -18,7 +18,10 @@ lengths and the kind of leak.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import re
+import secrets
 
 from .. import languages
 from .lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_WS
@@ -73,6 +76,28 @@ def _add_once(items: list, value: str) -> None:
     """Add value if it is not there (no duplicates)."""
     if value not in items:
         items.append(value)
+
+
+# Key of the finding fingerprints: random per process, so a fingerprint
+# cannot be matched against guessed values outside the running app and
+# means nothing once it exits (nothing reversible is ever stored).
+_FINDING_KEY = secrets.token_bytes(32)
+
+
+def finding_id(kind: str, value: str) -> str:
+    """Opaque identity of one leak finding: its kind ("name", "term",
+    "url", "email", "ip", "host") plus a keyed hash of the leaked value.
+    Two scans in the same process give the same id for the same leak, and
+    a different id for another value of the same kind. The value itself
+    never appears in it."""
+    digest = hmac.new(_FINDING_KEY, ("%s\0%s" % (kind, value)).encode("utf-8"),
+                      hashlib.sha256).hexdigest()[:24]
+    return "%s:%s" % (kind, digest)
+
+
+def add_finding(report, kind: str, value: str) -> None:
+    """Record the fingerprint of a leak in report.findings (once)."""
+    _add_once(report.findings, finding_id(kind, value))
 
 
 def _strip_backticks(text: str) -> str:
@@ -235,6 +260,7 @@ def _scan_names(original, mapping, allowlist, report, clean: str, tokens=None) -
             if alias:
                 message = MSG_NAME + " (alias: %s)" % alias
             _add_once(report.errors, message)
+            add_finding(report, "name", name)
 
 
 def _has_word(name: str, words: set, clean: str) -> bool:
@@ -261,34 +287,55 @@ def _scan_terms(allowlist, clean: str, report) -> None:
     for term in unique:
         if len(term) >= 3 and term.lower() in lowered:
             _add_once(report.errors, MSG_TERM)
+            add_finding(report, "term", term.lower())
 
 
 _HOST_TLDS = (".com", ".mx", ".net", ".org")
 
 
-def network_findings(clean: str) -> list:
-    """Network leak messages for clean: URL, email, IPv4 and host, in that
-    order. Each regex only runs if the text contains the characters it
-    needs; without them it cannot match and its quadratic cost on long
-    runs of letters (blobs, base64) is avoided."""
+def network_matches(clean: str) -> list:
+    """Network leaks of clean as (message, kind, value): every URL, email,
+    IPv4 and host, grouped in that order. Each regex only runs if the text
+    contains the characters it needs; without them it cannot match and its
+    quadratic cost on long runs of letters (blobs, base64) is avoided. A
+    URL is the whitespace-delimited word that holds "://" (a plain split,
+    linear on any input)."""
     found = []
     if "schemas.android.com" in clean:
         clean = NS_URL_RE.sub(" ", clean)
     if "://" in clean:
-        found.append(MSG_URL)
-    if "@" in clean and "." in clean and EMAIL_RE.search(clean):
-        found.append(MSG_EMAIL)
-    if "." in clean and IPV4_RE.search(clean):
-        found.append(MSG_IP)
-    if any(tld in clean for tld in _HOST_TLDS) and HOST_RE.search(clean):
-        found.append(MSG_HOST)
+        for word in clean.split():
+            if "://" in word:
+                found.append((MSG_URL, "url", word))
+    if "@" in clean and "." in clean:
+        found.extend((MSG_EMAIL, "email", m.group(0)) for m in EMAIL_RE.finditer(clean))
+    if "." in clean:
+        found.extend((MSG_IP, "ip", m.group(0)) for m in IPV4_RE.finditer(clean))
+    if any(tld in clean for tld in _HOST_TLDS):
+        found.extend((MSG_HOST, "host", m.group(0).lower()) for m in HOST_RE.finditer(clean))
     return found
+
+
+def network_findings(clean: str) -> list:
+    """Network leak messages for clean: URL, email, IPv4 and host, in that
+    order, each once."""
+    found = []
+    for message, _, _ in network_matches(clean):
+        _add_once(found, message)
+    return found
+
+
+def add_network(clean: str, report) -> None:
+    """Errors (one per kind) and findings (one per value) for the network
+    leaks of clean."""
+    for message, kind, value in network_matches(clean):
+        _add_once(report.errors, message)
+        add_finding(report, kind, value)
 
 
 def _scan_network(clean: str, report) -> None:
     """Errors for URL, email, IPv4 or host with a TLD looked for."""
-    for message in network_findings(clean):
-        _add_once(report.errors, message)
+    add_network(clean, report)
 
 
 def _collect_warnings(clean: str, report) -> None:

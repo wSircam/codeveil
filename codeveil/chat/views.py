@@ -316,6 +316,9 @@ def api_preview_view(result) -> dict:
         "system": result.system,
         "messages": [dict(m) for m in result.messages],
         "report": report_view(result.report),
+        # Fingerprints of the leaks found (report.finding_id): a forced
+        # send covers only these (reviewed_findings). Not stored anywhere.
+        "findings": list(getattr(result.report, "findings", None) or []),
         "error": result.error,
         "blocking": bool(result.blocking),
     }

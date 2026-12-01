@@ -813,6 +813,7 @@ class ComposerBridge(QObject):
         if force:
             body["force"] = True
             body["reviewed_errors"] = list(snapshot.get("reviewed_errors") or [])
+            body["reviewed_findings"] = list(snapshot.get("reviewed_findings") or [])
         if snapshot.get("language"):
             body["language"] = snapshot["language"]
         body.update(snapshot["draft"])
@@ -858,6 +859,7 @@ class ComposerBridge(QObject):
             result = dict(result or {})
             snapshot["reviewed_errors"] = [
                 str(item) for item in (result.get("report") or {}).get("errors") or []]
+            snapshot["reviewed_findings"] = [str(item) for item in result.get("findings") or []]
             self._reviewed = snapshot
             self.stateChanged.emit()
             result["chat_id"] = chat_id
@@ -995,7 +997,11 @@ class ComposerBridge(QObject):
         del self._failed[key]
         snapshot = failed_send.resend_snapshot(record)
         taken = []
-        if record["snapshot"].get("cleared"):
+        if record["snapshot"].get("cleared") and record["snapshot"].get("restored") is False:
+            # The failure happened while another chat was open: nothing was
+            # put back in this box, the snippets are only in the record.
+            taken = list(record["backup"])
+        elif record["snapshot"].get("cleared"):
             text = failed_send.strip_sent_text(self._text, snapshot["message"])
             if text != self._text:
                 self._replace_text(text)
@@ -1038,11 +1044,27 @@ class ComposerBridge(QObject):
         self._last_send = snapshot
         self._refresh_chips()
 
+    def _still_open(self, snapshot: dict) -> bool:
+        """True if the chat of a send is the one in the box now. A draft
+        send whose draft was replaced by a new empty draft still counts:
+        the failed draft left nothing on disk, so its text has nowhere else
+        to go back to."""
+        if snapshot["key"] == self._chat_key:
+            return True
+        return snapshot["key"].startswith("draft:") and bool(self._chat.get("draft"))
+
     def _restore(self, snapshot: dict) -> None:
         """The message and the snippets of a send that did not go out come
-        back to the box: nothing is lost."""
+        back to the box: nothing is lost. Only while its chat is still the
+        open one: the box of another chat never gets them. Otherwise they
+        stay in the failed record (self._failed) and the bubble's Edit or
+        Retry takes them from there when the chat is opened again."""
         if not snapshot.get("cleared"):
             return
+        if not self._still_open(snapshot):
+            snapshot["restored"] = False
+            return
+        snapshot["restored"] = True
         self._replace_text(compose.restored_text(self._text, snapshot["message"]))
         backup = snapshot.pop("snippets_backup", None) or []
         if backup:
@@ -1058,8 +1080,14 @@ class ComposerBridge(QObject):
             "backup": list(snapshot.get("snippets_backup") or []),
             "retryable": bool(retryable),
         }
+        open_now = self._still_open(snapshot)
         self._restore(snapshot)
-        self._set_error(error)
+        if open_now:
+            self._set_error(error)
+        else:
+            # Another chat is open: its composer does not show this error
+            # (the failed bubble of that chat does).
+            self.stateChanged.emit()
 
     def _send_rejected(self, snapshot: dict, result: dict, force: bool) -> bool:
         """The service did not send (leaks, round-trip, provider error).

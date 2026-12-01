@@ -49,7 +49,8 @@ def resend_snapshot(record) -> dict:
     same chat, message, snippets and model, with no state of the old try.
     It is never forced: the review the user accepted is not carried over."""
     snapshot = dict(record["snapshot"])
-    for name in ("cleared", "snippets_backup", "force", "reviewed_errors"):
+    for name in ("cleared", "restored", "snippets_backup", "force", "reviewed_errors",
+                 "reviewed_findings"):
         snapshot.pop(name, None)
     snapshot["fragments"] = [dict(fragment) for fragment in snapshot["fragments"]]
     return snapshot

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -182,24 +183,60 @@ class TestForcedSend(FakeProviderService):
     def body(self, **extra):
         return dict({"message": self.LEAKY, "fragments": []}, **extra)
 
-    def reviewed(self, chat_id):
-        preview = self.call(self.service.preview, chat_id, self.body())
+    def reviewed(self, chat_id, message=None):
+        body = self.body() if message is None else self.body(message=message)
+        preview = self.call(self.service.preview, chat_id, body)
         self.assertGreaterEqual(len(preview["report"]["errors"]), 2, preview)
-        return preview["report"]["errors"]
+        self.assertGreaterEqual(len(preview["findings"]), 2, preview)
+        return preview["report"]["errors"], preview["findings"]
 
     def test_force_with_the_reviewed_findings_sends(self):
         chat = self.create_chat()
-        errors = self.reviewed(chat["id"])
+        errors, findings = self.reviewed(chat["id"])
         sent = self.call(self.service.send, chat["id"],
-                         self.body(force=True, reviewed_errors=errors))
+                         self.body(force=True, reviewed_errors=errors,
+                                   reviewed_findings=findings))
         self.assertTrue(sent["ok"], sent)
         self.assertEqual(len(self.fake.received), 1)
 
+    def test_findings_are_opaque_and_per_value(self):
+        chat = self.create_chat()
+        _, findings = self.reviewed(chat["id"])
+        _, other = self.reviewed(chat["id"], "mail c@d.com from 10.0.0.1")
+        for item in findings + other:
+            self.assertRegex(item, r"^[a-z]+:[0-9a-f]{24}$")
+        self.assertNotIn("a@b.com", json.dumps(findings))
+        # Same IP, another email (and its host): the IP finding is shared,
+        # the email ones differ.
+        shared = set(findings) & set(other)
+        self.assertEqual([item.split(":")[0] for item in shared], ["ip"])
+        self.assertNotEqual(set(findings), set(other))
+
+    def test_a_new_leak_of_a_reviewed_kind_is_not_covered(self):
+        chat = self.create_chat()
+        errors, findings = self.reviewed(chat["id"])
+        # The turn now carries another email: same error list, new finding.
+        body = self.body(message="mail c@d.com from 10.0.0.1", force=True,
+                         reviewed_errors=errors, reviewed_findings=findings)
+        sent = self.call(self.service.send, chat["id"], body)
+        self.assertFalse(sent["ok"])
+        self.assertEqual(sent["error"]["code"], ErrorCode.LEAKS_DETECTED)
+        self.assertEqual(self.fake.received, [])
+
+    def test_force_without_reviewed_findings_covers_no_finding(self):
+        chat = self.create_chat()
+        errors, _ = self.reviewed(chat["id"])
+        sent = self.call(self.service.send, chat["id"],
+                         self.body(force=True, reviewed_errors=errors))
+        self.assertFalse(sent["ok"])
+        self.assertEqual(sent["error"]["code"], ErrorCode.LEAKS_DETECTED)
+        self.assertEqual(self.fake.received, [])
+
     def test_force_with_unreviewed_findings_is_a_leak_rejection(self):
         chat = self.create_chat()
-        errors = self.reviewed(chat["id"])
+        errors, findings = self.reviewed(chat["id"])
         for reviewed in (errors[:1], [], None):
-            body = self.body(force=True)
+            body = self.body(force=True, reviewed_findings=findings)
             if reviewed is not None:
                 body["reviewed_errors"] = reviewed
             sent = self.call(self.service.send, chat["id"], body)
@@ -240,5 +277,17 @@ class TestChatBusy(FakeProviderService):
             lock.release()
         self.assertEqual(self.read_chat(chat_id)["title"], "test")
         self.assertTrue(self.call(self.service.archive, chat_id)["ok"])
+        self.assertTrue(self.call(self.service.unarchive, chat_id)["ok"])
+        # A short holder (the automatic title saving) is waited for, and
+        # the archive is not lost to its save.
+        self.service.busy_timeout = 2.0
+        lock.acquire()
+        releaser = threading.Timer(0.1, lock.release)
+        releaser.start()
+        try:
+            self.assertEqual(self.call(self.service.archive, chat_id)["status"], "archived")
+        finally:
+            releaser.join()
+        self.assertEqual(self.read_chat(chat_id)["status"], "archived")
         self.assertTrue(self.call(self.service.delete_chat, chat_id)["ok"])
         self.assertEqual(self.chats_on_disk(), [])
