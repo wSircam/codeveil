@@ -91,30 +91,3 @@ class JavaObfuscation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
-
-import json
-import shutil
-import subprocess
-
-NODE = shutil.which("node")
-WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "codeveil", "web")
-
-
-@unittest.skipUnless(NODE, "node is not installed")
-class SortByUsage(unittest.TestCase):
-    def test_most_used_first_and_stable_ties(self):
-        script = (
-            'const fs=require("fs"),vm=require("vm");const ctx={};vm.createContext(ctx);'
-            'vm.runInContext(fs.readFileSync(process.argv[1],"utf8"),ctx);'
-            'process.stdout.write(vm.runInContext(`JSON.stringify(['
-            'sortByUsage([".kt",".kts",".java",".gradle",".xml"],{".gradle":3,".java":1,".xml":1}),'
-            'sortByUsage([".kt",".xml"],{})])`,ctx));'
-        )
-        output = subprocess.run(
-            [NODE, "-e", script, os.path.join(WEB, "profiles.js")],
-            capture_output=True, text=True, timeout=30, check=True,
-        )
-        self.assertEqual(json.loads(output.stdout), [
-            [".gradle", ".java", ".xml", ".kt", ".kts"], [".kt", ".xml"],
-        ])

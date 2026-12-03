@@ -1,8 +1,8 @@
-"""Startup CLI: --version, --help, local server and check-allowlist.
+"""Startup CLI: --version, --help, the desktop app and check-allowlist.
 
-Without a subcommand (or with the server subcommand) it starts the local
-page. The rest of the subcommands (obfuscate, deobfuscate, demo) arrive
-in later stages.
+Without a subcommand (or with the desktop subcommand) it opens the
+desktop app, which needs the optional PySide6 dependency
+(pip install "codeveil[desktop]").
 """
 
 from __future__ import annotations
@@ -25,27 +25,14 @@ def build_parser() -> "argparse.ArgumentParser":
         action="version",
         version="codeveil " + VERSION,
     )
-    parser.add_argument(
-        "--port",
-        type=int,
-        default=None,
-        help="Server port (default 8765 or config.json).",
-    )
-    parser.add_argument(
-        "--no-open",
-        action="store_true",
-        help="Do not open the browser on start (for servers and CI); "
-        "the launch URL is still printed.",
-    )
-    parser.add_argument(
-        "--open",
-        action="store_true",
-        help=argparse.SUPPRESS,  # no-op: opening is the default now
-    )
+    # Hidden: release smoke test. Loads the QML window offscreen in a
+    # temporary CODEVEIL_HOME and exits 0 when it loads without errors.
+    parser.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)
     subparsers = parser.add_subparsers(dest="command")
     subparsers.add_parser(
-        "server",
-        help="Starts the local page (also the default mode).",
+        "desktop",
+        help="Starts the desktop app (also the default mode; needs: "
+        "pip install \"codeveil[desktop]\").",
     )
     subparsers.add_parser(
         "check-allowlist",
@@ -69,16 +56,33 @@ def _run_check_allowlist() -> int:
     return 1
 
 
+def _run_desktop(self_test: bool = False) -> int:
+    """Starts the desktop app (or its self-test); PySide6 is optional and
+    imported lazily."""
+    try:
+        from .desktop import app
+    except ImportError as error:
+        if "PySide6" not in str(error) and getattr(error, "name", "") != "PySide6":
+            raise
+        print(
+            "The desktop app needs PySide6. Install it with:\n"
+            '    pip install "codeveil[desktop]"',
+            file=sys.stderr,
+        )
+        return 2
+    return app.self_test() if self_test else app.run()
+
+
 def main(argv=None) -> int:
     """CLI entry point. Returns the exit code."""
     parser = build_parser()
     arguments = parser.parse_args(argv)
+    if arguments.self_test:
+        return _run_desktop(self_test=True)
     if arguments.command == "check-allowlist":
         return _run_check_allowlist()
-    if arguments.command in (None, "server"):
-        from .web.server import launch_server
-
-        return launch_server(port=arguments.port, open_browser=not arguments.no_open)
+    if arguments.command in (None, "desktop"):
+        return _run_desktop()
     return 0
 
 

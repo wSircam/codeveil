@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 from typing import Any, Dict
 
-DEFAULT_PORT = 8765
 # Chat maintenance: a chat without activity is archived after
 # DEFAULT_ARCHIVE_DAYS; an archived one is deleted after DEFAULT_DELETE_DAYS.
 DEFAULT_ARCHIVE_DAYS = 7
@@ -58,7 +57,7 @@ def find_model(config: Dict[str, Any], provider: str, model: str):
 
 
 def model_for_page(model: Any) -> Dict[str, Any]:
-    """Model for the page: id, name and reasoning settings."""
+    """Model for the UI: id, name and reasoning settings."""
     if isinstance(model, dict):
         ident = str(model.get("id") or "")
         name = str(model.get("name") or ident)
@@ -79,7 +78,7 @@ def load_config(home: Path | None = None) -> Dict[str, Any]:
     All keys are optional. If the file does not exist or is malformed,
     only the default values are returned. The keys are providers,
     default_model, timeout, chat_archive_after_days,
-    chat_delete_after_archived_days, view_access, port, ai_root,
+    chat_delete_after_archived_days, view_access, ai_root,
     teams... Each provider in `providers` is {name, type ("openai" by
     default or "anthropic"), baseURL, models: [{id, name,
     reasoning_display, reasoning_effort}]} (see REASONING_DISPLAY and
@@ -94,7 +93,6 @@ def load_config(home: Path | None = None) -> Dict[str, Any]:
         "chat_delete_after_archived_days": DEFAULT_DELETE_DAYS,
         # Ask the model for a short title on the first send of a new chat.
         "auto_title": True,
-        "port": DEFAULT_PORT,
         "providers": [],
         "default_model": None,
         # Seconds to wait per model call.
@@ -102,6 +100,8 @@ def load_config(home: Path | None = None) -> Dict[str, Any]:
         # Active view-access plugins (list of names, for example
         # ["view_binding"]); None: all the registered ones.
         "view_access": None,
+        # User overrides of the system instructions: {language code: text}.
+        "system_instructions": {},
     }
     config_home = home if home is not None else default_home()
     config_file = config_home / "config.json"

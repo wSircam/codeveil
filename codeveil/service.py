@@ -1,12 +1,12 @@
 """Transport-agnostic application API.
 
-Every operation the page uses lives here, so that any front end (the
-HTTP server in server.py, the desktop app) gets the same behavior:
+Every operation the UI uses lives here, so that every front end (the
+desktop app, the tests) gets the same behavior:
 configuration, settings and API keys, chats, the draft chat, chat
 actions, titles and block versions. Methods take plain Python values
-and dicts (the shapes the HTTP bodies carry) and return plain dicts and
-lists (the JSON the HTTP API returns). Errors raise AppError subclasses
-with a stable code and the HTTP status the server answers with.
+and dicts and return plain dicts and lists (the shapes of
+contract.py). Errors raise AppError subclasses with a stable code and a
+status class (see errors.AppError).
 
 Per-chat locking and the read-only check of archived chats are done
 here. The service keeps no per-call state, so it can be called from
@@ -18,8 +18,7 @@ of writing a stream: the progress events of the provider ("reasoning",
 something fails after the first event, one "error" ({"error": <error
 object>}). A failure before the first event raises as usual.
 
-There is nothing about HTTP here: no headers, tokens, cookies or
-static files (server.py owns them).
+There is no transport here: the UI calls these methods in process.
 """
 
 from __future__ import annotations
@@ -34,15 +33,20 @@ from . import languages
 from .configuration import settings, settings_key
 from .chat.api import preview_turn_api, send_turn_api
 from .chat.auto_title import AutoTitle
+from .chat.template import (
+    custom_system_text, default_system_text, missing_placeholders,
+)
+from .i18n import available_languages
 from .chat.chats import (
     NEW_CHAT_TITLE,
     ChatError,
     ChatStore,
     archived_error,
     chat_reasoning,
+    check_paths,
     validate_id,
 )
-from .configuration.config import auto_title_enabled, maintenance_days
+from .configuration.config import auto_title_enabled, default_home, load_config, maintenance_days
 from .contract import (
     ArchiveResult,
     BlockView,
@@ -71,6 +75,8 @@ from .contract import (
     SendResult,
     SettingsRequest,
     SettingsView,
+    SystemInstructionsSaved,
+    SystemInstructionsView,
     TurnRequest,
 )
 from .errors import AppError, ErrorCode, error_payload
@@ -91,10 +97,20 @@ from .chat.views import (
 MAINTENANCE_INTERVAL = 3600
 # Actions that an archived (read-only) chat rejects with 400.
 WRITE_ACTIONS = ("preview", "send", "reasoning")
+# Seconds a short chat action (reasoning, edit, NEW_ naming, archive,
+# delete) waits for the chat lock before failing with CHAT_BUSY: a send
+# holds the lock for the whole provider call.
+BUSY_TIMEOUT = 1.0
 
 
 class RequestError(AppError):
     """Invalid input of an operation (malformed terms, fragment or name)."""
+
+
+class ChatBusyError(AppError):
+    """The chat is held by another operation (a send in progress)."""
+
+    default_status = 409
 
 
 class CodeveilService:
@@ -116,6 +132,8 @@ class CodeveilService:
         self._last_maintenance = None
         # Injectable monotonic clock (tests).
         self.clock = time.monotonic
+        # Seconds a short chat action waits for the chat lock (tests lower it).
+        self.busy_timeout = BUSY_TIMEOUT
 
     # ------------------------------------------------------------------
     # State helpers
@@ -133,7 +151,10 @@ class CodeveilService:
             self._last_maintenance = now
             archive, delete = maintenance_days(self.config)
             try:
-                return self.store.maintain(archive, delete)
+                # Each chat under its lock: an automatic archive (or
+                # delete) must not undo, nor be undone by, a send or an
+                # automatic title saving the same chat.
+                return self.store.maintain(archive, delete, chat_lock=self.lock)
             except (ChatError, OSError):
                 return None
 
@@ -141,6 +162,18 @@ class CodeveilService:
         """Per-chat lock: only one send at a time on the same chat."""
         with self._global_lock:
             return self._locks.setdefault(chat_id, threading.Lock())
+
+    @contextlib.contextmanager
+    def _short_lock(self, chat_id: str):
+        """The chat lock for a short action: it waits at most BUSY_TIMEOUT
+        and then raises CHAT_BUSY, so a worker never sits behind a send."""
+        lock = self.lock(chat_id)
+        if not lock.acquire(timeout=self.busy_timeout):
+            raise ChatBusyError(ErrorCode.CHAT_BUSY, "the chat is busy: a send is in progress")
+        try:
+            yield
+        finally:
+            lock.release()
 
     def preloaded_terms(self) -> List[str]:
         """Personal terms from CODEVEIL_HOME/terms.txt."""
@@ -161,7 +194,7 @@ class CodeveilService:
     # ------------------------------------------------------------------
 
     def config_json(self) -> ConfigView:
-        """Configuration visible to the page, with the preloaded lists."""
+        """Configuration visible to the UI, with the preloaded lists."""
         data = config_view(self.config)
         data["terms_txt"] = self.preloaded_terms()
         data["user_txt"] = self.user_names()
@@ -182,6 +215,51 @@ class CodeveilService:
         with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
             cleared = settings.save(self, data)
             return {"ok": True, "settings": self.settings_view(), "keys_cleared": cleared}
+
+    # ------------------------------------------------------------------
+    # System instructions (the "header" sent to the model)
+    # ------------------------------------------------------------------
+
+    def system_instructions_view(self) -> SystemInstructionsView:
+        """Per UI language: the default template, the user's override (or
+        None) and the active text. The overrides live in config.json."""
+        out = {}
+        for entry in available_languages():
+            code = entry["code"]
+            default = default_system_text(code)
+            custom = custom_system_text(self.home, code)
+            out[code] = {
+                "default": default,
+                "custom": custom,
+                "active": custom if custom is not None else default,
+                "missing": missing_placeholders(code, custom) if custom is not None else [],
+            }
+        return out
+
+    def _instructions_language(self, language: str) -> str:
+        code = str(language or "")
+        if code not in {entry["code"] for entry in available_languages()}:
+            raise RequestError(ErrorCode.INVALID_SETTINGS, "unknown language")
+        return code
+
+    def save_system_instructions(self, language: str, text: str) -> SystemInstructionsSaved:
+        """Saves the override of a language. Blank text removes it. Never
+        blocks: it returns the placeholders of the default that the text
+        lacks."""
+        code = self._instructions_language(language)
+        text = str(text or "")
+        if not text.strip():
+            return self.reset_system_instructions(code)
+        with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
+            settings.save_system_instruction(self, code, text)
+        return {"ok": True, "missing": missing_placeholders(code, text)}
+
+    def reset_system_instructions(self, language: str) -> SystemInstructionsSaved:
+        """Removes the override: the default template is used again."""
+        code = self._instructions_language(language)
+        with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
+            settings.save_system_instruction(self, code, None)
+        return {"ok": True, "missing": []}
 
     def save_key(self, data: SaveKeyRequest) -> KeyResult:
         """Writes the API key of a saved provider ({provider, key})."""
@@ -219,7 +297,11 @@ class CodeveilService:
         return chat_view(chat, self.config)
 
     def delete_chat(self, chat_id: str) -> OkResult:
-        self.store.delete(validate_id(chat_id))
+        """Under the lock: a send in progress (or the automatic title)
+        would save the chat again at the end (CHAT_BUSY meanwhile)."""
+        chat_id = validate_id(chat_id)
+        with self._short_lock(chat_id):
+            self.store.delete(chat_id)
         return {"ok": True}
 
     def chat_title(self, chat_id: str) -> ChatTitle:
@@ -257,8 +339,8 @@ class CodeveilService:
         """Name and goal. Changing the name by hand cancels the pending
         automatic title. Under the lock: it does not overwrite a send in
         progress or the automatic title (auto_title.py), which only
-        writes if title_auto is still set."""
-        with self.lock(chat_id):
+        writes if title_auto is still set. During a send: CHAT_BUSY."""
+        with self._short_lock(chat_id):
             chat = self.store.load(validate_id(chat_id))
             title = str(data.get("title") or "")
             if title != chat.title:
@@ -273,8 +355,8 @@ class CodeveilService:
         high; null, "" or "default" go back to the model's default. It is
         a setting, not activity: `updated` does not move. Under the lock:
         a send in progress saves the chat at the end and would overwrite
-        the new level."""
-        with self.lock(chat_id):
+        the new level, so it fails with CHAT_BUSY meanwhile."""
+        with self._short_lock(chat_id):
             chat = self._load_active(chat_id, "reasoning")
             chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
             self.store.save(chat, touch=False)
@@ -296,9 +378,9 @@ class CodeveilService:
     def resolve_new(self, chat_id: str, data: ResolveNewRequest) -> ResolveNewResult:
         """Without real_name: ignore the NEW_ (resolved_new). With
         real_name: name it with its real name in the chat map (naming.py).
-        Naming a NEW_ changes the map: it waits for a send in progress so
-        that its save does not overwrite it."""
-        with self.lock(chat_id):
+        Naming a NEW_ changes the map: during a send it fails with
+        CHAT_BUSY so that the send's save does not overwrite it."""
+        with self._short_lock(chat_id):
             chat = self._load_active(chat_id, "resolve-new")
             name = str(data.get("name") or "").strip()
             if not name or "/" in name or "\\" in name or ".." in name:
@@ -313,20 +395,25 @@ class CodeveilService:
             return {"ok": True}
 
     def archive(self, chat_id: str) -> ArchiveResult:
-        """Archiving does not count as activity."""
-        chat = self.store.load(validate_id(chat_id))
-        if not chat.archived:
-            chat.archive()
-            self.store.save(chat, touch=False)
-        return _archive_view(chat)
+        """Archiving does not count as activity. Under the lock (CHAT_BUSY
+        during a send): the send's final save would undo it."""
+        chat_id = validate_id(chat_id)
+        with self._short_lock(chat_id):
+            chat = self.store.load(chat_id)
+            if not chat.archived:
+                chat.archive()
+                self.store.save(chat, touch=False)
+            return _archive_view(chat)
 
     def unarchive(self, chat_id: str) -> ArchiveResult:
         """Unarchiving counts as activity (so maintenance does not archive
-        it again right away)."""
-        chat = self.store.load(validate_id(chat_id))
-        chat.unarchive()
-        self.store.save(chat)
-        return _archive_view(chat)
+        it again right away). Under the lock, like archive."""
+        chat_id = validate_id(chat_id)
+        with self._short_lock(chat_id):
+            chat = self.store.load(chat_id)
+            chat.unarchive()
+            self.store.save(chat)
+            return _archive_view(chat)
 
     # ------------------------------------------------------------------
     # Internals
@@ -375,6 +462,8 @@ class CodeveilService:
             str(data.get("message") or ""),
             _fragments(data),
             Options(),
+            language=str(data.get("language") or "") or None,
+            home=self.home,
         )
         return api_preview_view(result)
 
@@ -412,9 +501,45 @@ class CodeveilService:
         on_event(LiveEvent.DONE.value, {"result": view})
         return view
 
+    def _findings_reviewed(self, chat, data: dict) -> bool:
+        """A forced send only covers the leak findings the user reviewed
+        (`reviewed_errors`, the error list of the preview they accepted).
+        The turn is composed again here, on the chat about to be sent (the
+        caller holds its lock): when it finds anything that is not in that
+        list, force is dropped and the send gets the normal leak rejection,
+        so the UI shows the review again. Without the list nothing is
+        covered.
+
+        The errors only name the kind of leak ("email in the output"), so
+        the findings (`reviewed_findings`, one fingerprint per leaked
+        value) are compared too: a new email in a turn whose review already
+        showed another one is not covered. Without that list no finding is
+        covered."""
+        reviewed = data.get("reviewed_errors")
+        if not isinstance(reviewed, (list, tuple)):
+            return False
+        findings = data.get("reviewed_findings")
+        if not isinstance(findings, (list, tuple)):
+            findings = ()
+        check = preview_turn_api(
+            chat,
+            str(data.get("message") or ""),
+            _fragments(data),
+            Options(),
+            language=str(data.get("language") or "") or None,
+            home=self.home,
+        )
+        if check.blocking:
+            # Round-trip failure: never forced (the send raises it again).
+            return False
+        if not set(check.report.errors) <= {str(item) for item in reviewed}:
+            return False
+        return set(check.report.findings) <= {str(item) for item in findings}
+
     def _send_api(self, chat, data: dict, action: str, on_progress=None):
         """Send; on the first send of a chat with a pending automatic
         title, it also requests the title in parallel (auto_title.py)."""
+        force = bool(data.get("force")) and self._findings_reviewed(chat, data)
         title = None
         if (action == "send" and chat.title_auto and not chat.turns
                 and auto_title_enabled(self.config)):
@@ -430,16 +555,31 @@ class CodeveilService:
                 self.home,
                 provider=str(data.get("provider") or "") or None,
                 model=str(data.get("model") or "") or None,
-                force=bool(data.get("force")),
+                force=force,
                 store=self.store,
                 on_progress=on_progress,
                 title=title,
+                language=str(data.get("language") or "") or None,
             )
             ok = result.ok
         finally:
             if title is not None:
                 title.finish(ok)
         return result
+
+
+def start_service(home=None) -> CodeveilService:
+    """Startup of a front end: reads CODEVEIL_HOME/config.json (home
+    defaults to CODEVEIL_HOME or ~/.codeveil), checks the location of
+    CODEVEIL_HOME (check_paths raises ChatError when it is the system
+    root, inside ai_root or inside a git repository) and runs the chat
+    maintenance once (archive and delete). Returns the service."""
+    home = Path(home) if home is not None else default_home()
+    config = load_config(home)
+    check_paths(home, config.get("ai_root"))
+    service = CodeveilService(home, config)
+    service.maintain(force=True)
+    return service
 
 
 @contextlib.contextmanager

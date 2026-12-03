@@ -1,4 +1,4 @@
-"""Token figures for display (port of web/core.js and chats.js tokens code)."""
+"""Token figures for display."""
 
 from __future__ import annotations
 

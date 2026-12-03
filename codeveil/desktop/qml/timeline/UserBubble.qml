@@ -1,0 +1,195 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "../theme"
+import "../components"
+
+// Right-aligned user message: the text, chips with the attached fragments and
+// a small note (send summary, or the status of a send in progress).
+Item {
+    id: root
+    property string text: ""
+    property var fragments: []
+    property var summary: ({})
+    // "" for a saved message; "sending" | "answering" | "failed" while sending.
+    property string status: ""
+    property var error: ({})
+    // false when Retry cannot help (send rejected for leaks): only Edit.
+    readonly property bool retryable: !root.error || root.error.retryable !== false
+
+    // Buttons of a failed send.
+    signal retryClicked()
+    signal editClicked()
+
+    implicitHeight: col.implicitHeight
+
+    // A failed send moves the keyboard focus to its first visible button.
+    function focusFirstButton() {
+        if (root.status !== "failed")
+            return
+        const button = root.retryable ? retryButton : editButton
+        button.forceActiveFocus(Qt.TabFocusReason)
+    }
+    onStatusChanged: if (status === "failed") Qt.callLater(root.focusFirstButton)
+
+    // Natural width of the chips on one line (bubble sizing).
+    readonly property real chipsWidth: {
+        let total = 0
+        for (let i = 0; i < chips.count; i++) {
+            const chip = chips.itemAt(i)
+            if (chip)
+                total += chip.implicitWidth + (i > 0 ? 6 : 0)
+        }
+        return total
+    }
+
+    function summaryText(s) {
+        if (!s)
+            return ""
+        if (s.key)
+            return I18n.tr(s.key, s.params || {})
+        return s.text || ""
+    }
+
+    // Unwrapped width of the text (the widest line), to size the bubble.
+    Text {
+        id: natural
+        visible: false
+        text: root.text
+        textFormat: Text.PlainText
+        font.family: Theme.sans
+        font.pixelSize: 14
+    }
+
+    ColumnLayout {
+        id: col
+        width: parent.width
+        spacing: 4
+
+        Rectangle {
+            id: bubble
+            Layout.alignment: Qt.AlignRight
+            visible: root.text !== "" || chips.count > 0
+            Layout.preferredWidth: Math.min(root.width * 0.78,
+                                            Math.max(natural.implicitWidth, root.chipsWidth) + 28)
+            implicitHeight: inner.implicitHeight + 22
+            radius: Theme.radiusLarge
+            color: Theme.bubble
+            opacity: root.status === "sending" || root.status === "answering" ? 0.85 : 1
+
+            Column {
+                id: inner
+                x: 14
+                y: 11
+                width: bubble.width - 28
+                spacing: 8
+
+                TextEdit {
+                    id: msg
+                    width: inner.width
+                    visible: root.text !== ""
+                    text: root.text
+                    textFormat: TextEdit.PlainText
+                    readOnly: true
+                    selectByMouse: true
+                    activeFocusOnPress: false
+                    wrapMode: TextEdit.Wrap
+                    font.family: Theme.sans
+                    font.pixelSize: 14
+                    color: Theme.text
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.textOnAccent
+                }
+
+                Flow {
+                    id: chipFlow
+                    width: inner.width
+                    visible: chips.count > 0
+                    spacing: 6
+                    Repeater {
+                        id: chips
+                        model: root.fragments
+                        delegate: Rectangle {
+                            required property string modelData
+                            implicitWidth: Math.min(chipRow.implicitWidth + 16, chipFlow.width > 0 ? chipFlow.width : 9999)
+                            implicitHeight: 22
+                            width: implicitWidth
+                            height: implicitHeight
+                            radius: 11
+                            color: Theme.panel
+                            border.width: 1
+                            border.color: Theme.border
+                            Row {
+                                id: chipRow
+                                anchors.centerIn: parent
+                                spacing: 5
+                                Icon {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    name: "file"
+                                    size: 11
+                                    color: Theme.subtle
+                                }
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData
+                                    textFormat: Text.PlainText
+                                    font.family: Theme.mono
+                                    font.pixelSize: 11
+                                    color: Theme.text
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Text {
+            Layout.alignment: Qt.AlignRight
+            Layout.maximumWidth: root.width
+            visible: text !== ""
+            text: root.status === "sending" ? I18n.tr("timeline.sending")
+                : root.status === "answering" ? I18n.tr("live.answering")
+                : root.status === "" ? root.summaryText(root.summary) : ""
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontSmall
+            color: Theme.subtle
+        }
+
+        ErrorLabel {
+            Layout.alignment: Qt.AlignRight
+            Layout.maximumWidth: root.width
+            visible: root.status === "failed"
+            prefixKey: "timeline.notSent"
+            error: root.error
+        }
+
+        Row {
+            Layout.alignment: Qt.AlignRight
+            visible: root.status === "failed"
+            spacing: 8
+
+            AccentButton {
+                id: retryButton
+                objectName: "retryButton"
+                // A send rejected for leaks would be rejected again: only Edit.
+                visible: root.retryable
+                outlined: true
+                text: I18n.tr("timeline.retry")
+                onClicked: root.retryClicked()
+            }
+            AccentButton {
+                id: editButton
+                objectName: "editButton"
+                outlined: true
+                text: I18n.tr("timeline.edit")
+                onClicked: root.editClicked()
+                ToolTip.visible: hovered
+                ToolTip.text: I18n.tr("timeline.editTitle")
+                ToolTip.delay: 500
+            }
+        }
+    }
+}

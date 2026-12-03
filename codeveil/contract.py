@@ -1,12 +1,10 @@
 """Typed contract of the application API (service.CodeveilService).
 
 `CodeveilApi` is the transport-agnostic API that every front end uses:
-the HTTP adapter (web/server.py) serializes its results to JSON, and an
-in-process desktop app can call it directly. The TypedDicts below
+the desktop app calls it in process. The TypedDicts below
 describe the plain dicts the API accepts and returns. They are derived
 from what the code builds (chat/views.py, chat/chats.py, service.py,
-configuration/settings_key.py, chat/live.py) and are the same shapes as
-the JSON of the HTTP API: nothing here changes the wire format.
+configuration/settings_key.py, chat/live.py): nothing here changes them.
 
 Typing notes (Python 3.9 floor, no typing_extensions): optional keys
 are declared in a `total=False` base class and the keys that are always
@@ -65,7 +63,7 @@ class ErrorPayload(_ErrorPayloadOptional):
 
 
 class ModelView(TypedDict):
-    """A model for the page (config.model_for_page)."""
+    """A model for the UI (config.model_for_page)."""
 
     id: str
     name: str
@@ -74,7 +72,7 @@ class ModelView(TypedDict):
 
 
 class DefaultModelView(TypedDict):
-    """default_model as the page sees it; the values come unchecked from
+    """default_model as the UI sees it; the values come unchecked from
     config.json."""
 
     provider: Optional[str]
@@ -102,7 +100,7 @@ class ProfileView(TypedDict):
 
 
 class ConfigView(TypedDict):
-    """config_json(): the configuration visible to the page."""
+    """config_json(): the configuration visible to the UI."""
 
     teams: List[Any]
     providers: List[ProviderView]
@@ -134,6 +132,24 @@ class SettingsProviderView(TypedDict):
     max_tokens: Optional[Union[int, float]]
     timeout: Optional[Union[int, float]]
     key: KeyStatus
+
+
+class SystemInstructionsEntry(TypedDict):
+    """One language of system_instructions_view()."""
+
+    default: str
+    custom: Optional[str]
+    active: str
+    # Placeholders of the default that the custom text lacks.
+    missing: List[str]
+
+
+SystemInstructionsView = Dict[str, SystemInstructionsEntry]
+
+
+class SystemInstructionsSaved(TypedDict):
+    ok: bool
+    missing: List[str]
 
 
 class SettingsView(TypedDict):
@@ -428,8 +444,17 @@ class TurnRequest(TypedDict, total=False):
     fragments: List[FragmentInput]
     provider: str
     model: str
-    # Send even with leaks detected.
+    # Send even with leaks detected, but only the ones in reviewed_errors.
     force: bool
+    # The "errors" of the preview the user accepted. A forced send whose
+    # turn now has any other error is rejected as if it was not forced.
+    reviewed_errors: List[str]
+    # The "findings" of that preview. A forced send whose turn now has a
+    # finding not in this list (a new leak, even of an already reviewed
+    # kind) is rejected the same way. Missing: no finding is covered.
+    reviewed_findings: List[str]
+    # UI language of the system instructions (default and unknown: English).
+    language: str
 
 
 class DraftTurnRequest(TurnRequest, total=False):
@@ -465,6 +490,10 @@ class PreviewResult(TypedDict):
     system: str
     messages: List[PromptMessage]
     report: ReviewReport
+    # Opaque fingerprints of the leaks found ("<kind>:<hash>", one per
+    # leaked value, valid only while the app runs). A forced send passes
+    # them back as reviewed_findings.
+    findings: List[str]
     error: Optional[ErrorPayload]
     blocking: bool
 
@@ -565,6 +594,12 @@ class CodeveilApi(Protocol):
     def settings_view(self) -> SettingsView: ...
 
     def save_settings(self, data: SettingsRequest) -> SaveSettingsResult: ...
+
+    def system_instructions_view(self) -> SystemInstructionsView: ...
+
+    def save_system_instructions(self, language: str, text: str) -> SystemInstructionsSaved: ...
+
+    def reset_system_instructions(self, language: str) -> SystemInstructionsSaved: ...
 
     def save_key(self, data: SaveKeyRequest) -> KeyResult: ...
 

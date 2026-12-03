@@ -1,6 +1,6 @@
 """Incremental restoration of a response that arrives live.
 
-The model writes with aliases (Cls1, fn2, STR_3...) and the page must
+The model writes with aliases (Cls1, fn2, STR_3...) and the UI must
 only see real names. The streaming pieces can split an alias at any
 point ("Cl" + "s1"), so restoration is not done piece by piece.
 
@@ -9,7 +9,7 @@ accumulated and, on every emission, the COMPLETE accumulated text is
 restored again up to the last safe word boundary: the tail of word
 characters ([A-Za-z0-9_], the same as WORD_RE in restore.py), which could
 be the beginning of a still incomplete alias, is trimmed. This way no
-split or obfuscated alias reaches the page, and the result matches that
+split or obfuscated alias reaches the UI, and the result matches that
 of restoring the whole response (response.restore_response for the text,
 with its code blocks; restore_prose for the reasoning). To avoid resending
 everything each time, if the new text starts with what was already sent,

@@ -1,22 +1,14 @@
 """Tokens per turn and chat total (usage returned by the provider)."""
 
-import json
-import os
-import shutil
-import subprocess
 import unittest
 
 from types import SimpleNamespace
 
 from codeveil.chat.chats import Turn
 from codeveil.providers.client import extract_usage
-from codeveil.web.server import WEB_DIR
 from codeveil.chat.views import api_result_view, chat_view, chat_tokens
 
-from i18n_dicts import node_prelude
 from test_api import BaseApi
-
-NODE = shutil.which("node")
 
 
 class TestExtractUsage(unittest.TestCase):
@@ -137,48 +129,5 @@ class TestChatTotal(unittest.TestCase):
         self.assertIsNone(chat_tokens(chat))
 
 
-NODE_SCRIPT = r"""
-const fs = require("fs");
-const vm = require("vm");
-const ctx = {};
-vm.createContext(ctx);
-for (const path of process.argv.slice(1)) { vm.runInContext(fs.readFileSync(path, "utf8"), ctx); }
-console.log(vm.runInContext(`JSON.stringify([
-  tokensText({input: 12480, output: 1203}),
-  tokensText({input: 0, output: 999}),
-  tokensText({input: 1234567, output: 12}),
-  tokensText(null)
-])`, ctx));
-"""
-
-
-class TestPage(unittest.TestCase):
-    def read(self, name):
-        with open(os.path.join(str(WEB_DIR), name), encoding="utf-8") as handle:
-            return handle.read()
-
-    @unittest.skipUnless(NODE, "node is not installed")
-    def test_thousands_separator_format(self):
-        output = subprocess.run(
-            [NODE, "-e", NODE_SCRIPT] + node_prelude() + [os.path.join(str(WEB_DIR), "core.js")],
-            capture_output=True, check=True,
-        ).stdout.decode("utf-8")
-        self.assertEqual(json.loads(output), [
-            "input 12.480 \u00b7 output 1.203",
-            "input 0 \u00b7 output 999",
-            "input 1.234.567 \u00b7 output 12",
-            "",
-        ])
-
-    def test_page_shows_the_total_in_the_icon(self):
-        chats = self.read("chats.js")
-        self.assertIn("updateTokens()", chats)
-        self.assertIn("chat.tokens", chats)
-        self.assertIn("total.input", chats)
-        self.assertIn("total.output", chats)
-        self.assertIn("total.partial", chats)
-        html = self.read("index.html")
-        self.assertIn('id="btn-tokens"', html)
-        self.assertNotIn('id="chat-tokens"', html)
-        # The breakdown lives in the popover: there is no note under each response anymore.
-        self.assertNotIn("turn.tokens", self.read("timeline.js"))
+if __name__ == "__main__":
+    unittest.main()

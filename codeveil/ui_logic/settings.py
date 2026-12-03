@@ -1,9 +1,8 @@
 """Settings: client-side validation and save rules.
 
-Port of web/settings.js, settings_providers.js and settings_nav.js (pure
-parts). The server still validates everything in
-`codeveil.configuration.settings`; this module only holds what lived only
-in the JS: building the save body from the last confirmed state, applying
+The service still validates everything in
+`codeveil.configuration.settings`; this module only holds the client-side
+rules: building the save body from the last confirmed state, applying
 one change on top of it, the save queue, the loose-field readers and the
 summaries of the provider cards. Strings are returned as `Msg`.
 """
@@ -16,10 +15,10 @@ import threading
 from dataclasses import dataclass
 from typing import Callable
 
-from ..providers.client import NAME_RE as PROVIDER_NAME_RE  # same rule as the server
+from ..providers.client import NAME_RE as PROVIDER_NAME_RE  # same rule as the service
 from .messages import Msg, msg
 
-SETTINGS_SECTIONS = ("providers", "network", "chats", "appearance", "privacy")
+SETTINGS_SECTIONS = ("providers", "network", "chats", "appearance", "privacy", "about")
 SETTINGS_MIN_SIZE = {"width": 520, "height": 420}
 SETTINGS_TEXT_DELAY = 0.8  # seconds an autosaved text area waits after typing
 
@@ -62,7 +61,7 @@ def model_for_body(model: dict) -> dict:
 
 
 def body_from_confirmed(confirmed) -> dict:
-    """Body of the save from the state the server last returned
+    """Body of the save from the state the service last returned
     (bodyFromConfirmed). It never includes API keys. Returns a new
     structure; `confirmed` is not modified."""
     c = confirmed or {}
@@ -182,7 +181,7 @@ APPLY_CHANGE = {
 
 def check_default(body) -> Msg | None:
     """If the default model no longer exists in the body, it is set to None
-    (the first in the list is used, and the server would reject the save
+    (the first in the list is used, and the service would reject the save
     otherwise) and the notice to show is returned (checkDefault)."""
     default = body["default_model"]
     if not default:
@@ -221,7 +220,7 @@ def apply_settings_change(confirmed, change) -> Plan:
 
 class SaveError(Exception):
     """A change that could not be saved. `message` is a Msg for local
-    errors; `error` carries the server error object when there is one."""
+    errors; `error` carries the service error object when there is one."""
 
     def __init__(self, message, error=None):
         super().__init__(str(message))
@@ -231,9 +230,9 @@ class SaveError(Exception):
 
 class SaveQueue:
     """Save queue: one save at a time, each change applied on top of the
-    latest state confirmed by the server (saveSettingsChange / runSave).
+    latest state confirmed by the service (saveSettingsChange / runSave).
 
-    `send(body)` posts the body and returns the server answer
+    `send(body)` posts the body and returns the service answer
     {"settings": ..., "keys_cleared": [...]} (it may raise). Because the
     change is applied when it is sent, not when it is queued, two saves in
     a row never overwrite each other. A failed save does not block the
@@ -322,7 +321,7 @@ def field_needs_save(definition: dict, value, confirmed) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Provider and model cards (settings_providers.js)
+# Provider and model cards
 # ---------------------------------------------------------------------------
 
 def key_placeholder_key(status):
@@ -382,7 +381,7 @@ def model_summary(model: dict) -> list:
 def validate_provider_local(data: dict, others, is_new: bool):
     """Local error of a provider card: {"message": Msg, "field": id} or None
     (validateProviderLocal). `others` are the names of the other saved
-    providers. The server repeats and extends these checks."""
+    providers. The service repeats and extends these checks."""
     name = data.get("name") or ""
     if not PROVIDER_NAME_RE.match(name):
         return {"message": msg("settings.provider.invalidName"), "field": "st-name"}
@@ -421,7 +420,7 @@ CODE_FIELD_CLASSES = {
 
 
 def provider_error_field(error):
-    """Field of a provider card that a server error ({code, params}) points
+    """Field of a provider card that a service error ({code, params}) points
     to; None if not recognized (providerErrorField)."""
     if not error or not error.get("code"):
         return None
@@ -434,7 +433,7 @@ def provider_error_field(error):
 
 
 # ---------------------------------------------------------------------------
-# Navigation and errors (settings_nav.js)
+# Navigation and errors
 # ---------------------------------------------------------------------------
 
 def valid_settings_size(saved, window_width, window_height):
@@ -489,7 +488,7 @@ PROVIDER_CODES = (
 
 
 def section_for_error(error):
-    """Section and control of a server validation error ({code, params}):
+    """Section and control of a service validation error ({code, params}):
     {"section": ..., "field": id or None} or None (sectionForError). For
     providers the field is None (the card is looked up)."""
     if not error or not error.get("code"):

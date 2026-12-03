@@ -1,8 +1,8 @@
 """Safe markdown for native UIs (codeveil/rendering/markdown.py).
 
-The parity cases reuse the inputs of tests/test_markdown.py (which runs
-web/markdown.js with node). Their expected trees are written in the page
-format and converted with from_web, so the correspondence is explicit.
+The parity cases reuse the inputs of the former UI parser tests. Their
+expected trees are written in that parser's tree format and converted
+with from_web, so the correspondence is explicit.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def from_web_inline(elements):
 
 
 def from_web(tree):
-    """Page tree (parseMarkdown) -> block schema of the Python module."""
+    """Former UI parser tree (parseMarkdown) -> block schema of the Python module."""
     blocks = []
     for block in tree:
         kind = block["t"]
@@ -76,7 +76,7 @@ def plain_paragraph(*spans):
 
 
 class TestWebParity(unittest.TestCase):
-    """Same inputs as tests/test_markdown.py, web mode (extended=False)."""
+    """Same inputs as the former UI parser tests (extended=False)."""
 
     def check(self, source, web_tree, extended=False):
         self.assertEqual(parse_markdown(source, extended=extended), from_web(web_tree))

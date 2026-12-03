@@ -170,7 +170,7 @@ def string_body(literal: str) -> str:
 
 
 def for_config() -> list:
-    """List for /api/config: [{id, extensions}]."""
+    """List for the configuration view: [{id, extensions}]."""
     return [
         {"id": language.id, "extensions": list(language.extensions)}
         for language in _REGISTRY.values()

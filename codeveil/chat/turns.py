@@ -21,7 +21,7 @@ from .chats import (
 from .. import languages
 from ..languages import profiles
 from ..core.lexer import TOKEN_IDENT, tokenize
-from ..core.report import MSG_NAME, MSG_TERM, NEW_WORD_RE, network_findings
+from ..core.report import MSG_NAME, MSG_TERM, NEW_WORD_RE, add_finding, add_network
 from ..core.textproc import Options, _shape_kind
 
 WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -182,8 +182,8 @@ def _scan_written_text(text: str, work, message_text: str, report, prose_report)
     for term in sorted(seen):
         if term in lowered:
             _add_once(report.errors, MSG_TERM)
-    for finding in network_findings(cleaned):
-        _add_once(report.errors, finding)
+            add_finding(report, "term", term)
+    add_network(cleaned, report)
     # Only lowercase words are excused; a name with an initial capital is
     # always replaced, so if it survives it is a leak.
     plain = set(
@@ -207,6 +207,7 @@ def _scan_written_text(text: str, work, message_text: str, report, prose_report)
             continue
         if word in present:
             _add_once(report.errors, MSG_NAME)
+            add_finding(report, "name", word)
 
 
 def _commit(chat, work) -> None:

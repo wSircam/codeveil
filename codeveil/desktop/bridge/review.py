@@ -1,0 +1,306 @@
+"""Preview before sending and last send review (right panel)."""
+
+from __future__ import annotations
+
+from typing import Any, Optional
+
+from PySide6.QtCore import Property, QObject, Signal, Slot
+from PySide6.QtGui import QGuiApplication
+
+from ...ui_logic import compose, menu
+from ...ui_logic.server_texts import match_server_text
+
+def server_text(text: Any) -> dict:
+    """A report text as {text, key, params}: when the text is a known fixed
+    server text, `key`/`params` say how to translate it; otherwise `key` is
+    empty and `text` is shown as is (serverText)."""
+    value = "" if text is None else str(text)
+    found = match_server_text(value)
+    if found is None:
+        return {"text": value, "key": "", "params": {}}
+    return {"text": value, "key": found[0], "params": found[1]}
+
+
+def _list_section(title_key: str, items, translate=False) -> Optional[dict]:
+    """A collapsible list (collapsibleList): hidden when empty. Items are
+    {text, key, params}; key is only set when `translate` is on (warnings)."""
+    if not items:
+        return None
+    shaped = [server_text(item) if translate else
+              {"text": str(item), "key": "", "params": {}} for item in items]
+    return {"titleKey": title_key, "count": len(shaped), "items": shaped}
+
+
+def shape_review(report) -> Optional[dict]:
+    """Data shaping of web renderReview: None for "no send yet", else
+    {errors, aliasList, stringsTotal, stringsInterpolated, lists, kept}."""
+    if not report:
+        return None
+    counts = report.get("counts") or {}
+    alias_parts = ["%s %s" % (counts[kind], kind) for kind in sorted(counts)]
+    lists = [
+        _list_section("review.newInPrompt", report.get("new_in_prompt")),
+        _list_section("review.plainWords", report.get("plain_words_matching")),
+        _list_section("review.declaredKept", report.get("declared_but_kept")),
+        _list_section("review.warnings", report.get("warnings"), translate=True),
+    ]
+    kept = report.get("kept") or {}
+    return {
+        "errors": [server_text(item) for item in (report.get("errors") or [])],
+        "aliasList": ", ".join(alias_parts),
+        "stringsTotal": report.get("strings_total", 0),
+        "stringsInterpolated": report.get("strings_interpolated", 0),
+        "lists": [section for section in lists if section],
+        "kept": [{"category": category, "text": ", ".join(kept[category] or [])}
+                 for category in sorted(kept)],
+    }
+
+
+def shape_segments(data) -> list:
+    """compose.preview_segments with the title as a key and the char count."""
+    out = []
+    for segment in compose.preview_segments(data):
+        text = segment["text"]
+        out.append({"key": segment["key"], "titleKey": segment["title"].key,
+                    "text": text, "open": segment["open"], "chars": len(text)})
+    return out
+
+
+def shape_preview(data) -> dict:
+    """What the preview card shows for a PreviewResult."""
+    report = data.get("report") or {}
+    return {
+        "error": data.get("error"),
+        "blocking": bool(data.get("blocking")),
+        "hasErrors": bool(report.get("errors")),
+        "text": data.get("markdown") or "",
+        "segments": shape_segments(data),
+        "report": shape_review(report),
+    }
+
+
+class ReviewBridge(QObject):
+    """Preview before sending and last send review (right panel).
+
+    previewVisible / preview / riskAccepted / termsText / matches / canSend
+    drive the preview card; lastReview drives the "Last send review" card.
+    The composer fires events.previewReady; sending is done by the composer
+    (composer.sendReviewed), this bridge only holds the preview state.
+    """
+
+    previewVisibleChanged = Signal()
+    previewChanged = Signal()
+    riskAcceptedChanged = Signal()
+    termsTextChanged = Signal()
+    matchesChanged = Signal()
+    lastReviewChanged = Signal()
+
+    def __init__(self, ctx=None, parent=None):
+        super().__init__(parent)
+        # BridgeContext: service, tasks, app_state, events (None in shell tests).
+        self.ctx = ctx
+        self._visible = False
+        self._preview: dict = {}
+        self._risk = False
+        self._terms_text = ""
+        self._matches: list = []
+        self._last_review: Optional[dict] = None
+        # Reviews kept in memory per chat id (a preview or a send that did not
+        # go out); they win over the saved one of the last send.
+        self._memory: dict = {}
+        self._chat_token = 0
+        self._terms_token = 0
+        if ctx is not None:
+            events = ctx.events
+            events.previewReady.connect(self.showPreview)
+            events.chatOpened.connect(self._on_chat_opened)
+            events.chatChanged.connect(self._on_chat_changed)
+            events.sendStarted.connect(lambda _id: self.hidePreview())
+            events.sendFinished.connect(self._on_send_finished)
+            # The composer drops its reviewed payload when settings or the
+            # open chat change: the preview's Send would do nothing then.
+            events.settingsChanged.connect(self.hidePreview)
+
+    # -- properties -------------------------------------------------------------------
+    @Property(bool, notify=previewVisibleChanged)
+    def previewVisible(self) -> bool:
+        return self._visible
+
+    @Property(bool, notify=previewVisibleChanged)
+    def hasPreview(self) -> bool:
+        return self._visible
+
+    @Property("QVariantMap", notify=previewChanged)
+    def preview(self) -> dict:
+        return self._preview
+
+    def _get_risk(self) -> bool:
+        return self._risk
+
+    def _set_risk(self, value: bool) -> None:
+        if bool(value) != self._risk:
+            self._risk = bool(value)
+            self.riskAcceptedChanged.emit()
+
+    riskAccepted = Property(bool, _get_risk, _set_risk, notify=riskAcceptedChanged)
+
+    @Property(bool, notify=riskAcceptedChanged)
+    def canSend(self) -> bool:
+        if not self._visible or self._preview.get("blocking"):
+            return False
+        return not self._preview.get("hasErrors") or self._risk
+
+    @Property(str, notify=termsTextChanged)
+    def termsText(self) -> str:
+        return self._terms_text
+
+    @Property("QVariantList", notify=matchesChanged)
+    def matches(self) -> list:
+        return self._matches
+
+    @Property("QVariant", notify=lastReviewChanged)
+    def lastReview(self):
+        return self._last_review
+
+    # -- slots ------------------------------------------------------------------------
+    @Slot("QVariant")
+    def showPreview(self, result) -> None:
+        """Shows a PreviewResult (also remembered as the chat's review).
+        `chat_id` in the result (the composer sets it) is the chat it was
+        made for: a preview of a chat that is no longer open is only
+        remembered for that chat, never shown over another one."""
+        result = dict(result or {})
+        open_id = self._open_chat_id()
+        chat_id = str(result.get("chat_id") or "") if "chat_id" in result else open_id
+        report = result.get("report")
+        if chat_id != open_id:
+            if report and chat_id:
+                self._memory[chat_id] = report
+            return
+        self._preview = shape_preview(result)
+        self._risk = False
+        if report:
+            self._memory[chat_id] = report
+            self._set_last_review(shape_review(report))
+        self._visible = True
+        self._terms_text = ""
+        self._matches = []
+        if self.ctx is not None:
+            self.ctx.app_state.setPanelOpen(True)
+        self.previewChanged.emit()
+        self.riskAcceptedChanged.emit()
+        self.termsTextChanged.emit()
+        self.matchesChanged.emit()
+        self.previewVisibleChanged.emit()
+        self._preload_terms(chat_id)
+
+    @Slot()
+    def hidePreview(self) -> None:
+        if self._visible:
+            self._visible = False
+            self._terms_token += 1
+            self.previewVisibleChanged.emit()
+            self.riskAcceptedChanged.emit()
+
+    @Slot(bool)
+    def setRiskAccepted(self, value: bool) -> None:
+        self._set_risk(value)
+
+    @Slot(str)
+    def setTermsText(self, text: str) -> None:
+        self._terms_text = text
+        self._search()
+        self.termsTextChanged.emit()
+
+    @Slot(result="QStringList")
+    def terms(self) -> list:
+        """Non-empty trimmed terms currently typed in the finder."""
+        return [line.strip() for line in self._terms_text.split("\n") if line.strip()]
+
+    @Slot()
+    def copyText(self) -> None:
+        clipboard = QGuiApplication.clipboard()
+        if clipboard is not None:
+            clipboard.setText(self._preview.get("text", ""))
+
+    @Slot(float, float, result=int)
+    def clampPanelWidth(self, width: float, window_width: float) -> int:
+        return menu.clamp_panel_width(width, window_width)
+
+    # -- internals --------------------------------------------------------------------
+    def _open_chat_id(self) -> str:
+        return self.ctx.app_state.openChatId if self.ctx is not None else ""
+
+    def _set_last_review(self, shaped) -> None:
+        self._last_review = shaped
+        self.lastReviewChanged.emit()
+
+    def _search(self) -> None:
+        self._matches = compose.search_terms(self._preview.get("text", ""), self._terms_text)
+        self.matchesChanged.emit()
+
+    def _preload_terms(self, chat_id: str) -> None:
+        if self.ctx is None or self.ctx.service is None:
+            return
+        service = self.ctx.service
+        self._terms_token += 1
+        token = self._terms_token
+
+        def work():
+            chat = service.load_chat(chat_id) if chat_id and chat_id != "new" else None
+            return compose.preload_terms(chat, service.config_json())
+
+        def on_ok(terms):
+            if token != self._terms_token or not self._visible:
+                return
+            self._terms_text = "\n".join(terms)
+            self.termsTextChanged.emit()
+            self._search()
+
+        self.ctx.tasks.run(work, on_ok, lambda _error: None)
+
+    def _on_chat_opened(self, chat_id: str) -> None:
+        self.hidePreview()
+        self._load_review(chat_id)
+
+    def _on_chat_changed(self, chat_id: str) -> None:
+        if chat_id == self._open_chat_id():
+            self.hidePreview()
+            self._load_review(chat_id)
+
+    def _on_send_finished(self, chat_id: str, result) -> None:
+        result = dict(result or {})
+        key = chat_id or self._open_chat_id()
+        if result.get("ok"):
+            self._memory.pop(key, None)
+            self._memory.pop("", None)
+        elif result.get("report"):
+            self._memory[key] = result["report"]
+            if key == self._open_chat_id():
+                self._set_last_review(shape_review(result["report"]))
+            return
+        if key == self._open_chat_id() and key:
+            self._load_review(key)
+
+    def _load_review(self, chat_id: str) -> None:
+        self._chat_token += 1
+        token = self._chat_token
+        if not chat_id or chat_id == "new":
+            self._set_last_review(shape_review(self._memory.get(chat_id or "")))
+            return
+        if chat_id in self._memory:
+            self._set_last_review(shape_review(self._memory[chat_id]))
+            return
+        if self.ctx is None or self.ctx.service is None:
+            return
+        service = self.ctx.service
+
+        def on_ok(chat):
+            if token == self._chat_token:
+                self._set_last_review(shape_review(chat.get("last_review")))
+
+        def on_error(_error):
+            if token == self._chat_token:
+                self._set_last_review(None)
+
+        self.ctx.tasks.run(lambda: service.load_chat(chat_id), on_ok, on_error)

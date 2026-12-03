@@ -4,8 +4,7 @@ Settings keeps the per-model reasoning_effort as the default level; each
 chat may carry its own override (chat JSON "reasoning_effort": low, medium
 or high; absent = the model's default). The composer shows a compact
 picker next to the model selector; the draft sends its level with the
-first message and a created chat saves it with
-POST /api/chats/<id>/reasoning. The main send uses the override; the
+first message and a created chat saves it with service.set_reasoning. The main send uses the override; the
 automatic title request keeps its own setting.
 """
 
@@ -19,10 +18,9 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from test_api import BaseApi, config_for  # noqa: E402
-from test_api_server import INPUT_DOC, BaseServerApi  # noqa: E402
+from service_base import FakeProviderService  # noqa: E402
+from test_api import INPUT_DOC, BaseApi, config_for  # noqa: E402
 from test_auto_title import is_title  # noqa: E402
-from test_ui_structure import HTML, between, css_block, function_body, read_web  # noqa: E402
 
 from codeveil.chat.api import send_turn_api  # noqa: E402
 from codeveil.chat.chats import Chat, ChatError, chat_reasoning  # noqa: E402
@@ -101,57 +99,53 @@ class TestSendPath(BaseApi):
         self.assertEqual(body["thinking"], {"type": "enabled", "budget_tokens": 1024})
 
 
-class TestReasoningApi(BaseServerApi):
+class TestReasoningService(FakeProviderService):
     def new_chat(self):
-        return self.post("/api/chats", {"title": "t"})
-
-    def chat_file(self, chat_id):
-        path = os.path.join(self.home, "chats", chat_id + ".json")
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
+        return self.call(self.service.create_chat, {"title": "t"})
 
     def test_set_and_clear(self):
         chat = self.new_chat()
         self.assertIsNone(chat["reasoning_effort"])
-        before = self.chat_file(chat["id"])["updated"]
-        data = self.post("/api/chats/%s/reasoning" % chat["id"], {"reasoning_effort": "high"})
+        before = self.read_chat(chat["id"])["updated"]
+        data = self.call(self.service.set_reasoning, chat["id"], {"reasoning_effort": "high"})
         self.assertEqual(data, {"ok": True, "reasoning_effort": "high"})
-        self.assertEqual(self.get("/api/chats/" + chat["id"])["reasoning_effort"], "high")
+        self.assertEqual(self.call(self.service.load_chat, chat["id"])["reasoning_effort"], "high")
         # A setting, not activity.
-        self.assertEqual(self.chat_file(chat["id"])["updated"], before)
+        self.assertEqual(self.read_chat(chat["id"])["updated"], before)
         for clear in ({"reasoning_effort": None}, {"reasoning_effort": "default"}, {}):
-            self.post("/api/chats/%s/reasoning" % chat["id"], {"reasoning_effort": "low"})
-            data = self.post("/api/chats/%s/reasoning" % chat["id"], clear)
+            self.call(self.service.set_reasoning, chat["id"], {"reasoning_effort": "low"})
+            data = self.call(self.service.set_reasoning, chat["id"], clear)
             self.assertIsNone(data["reasoning_effort"])
-            self.assertNotIn("reasoning_effort", self.chat_file(chat["id"]))
+            self.assertNotIn("reasoning_effort", self.read_chat(chat["id"]))
 
     def test_invalid_value(self):
         chat = self.new_chat()
-        data = self.post("/api/chats/%s/reasoning" % chat["id"],
-                         {"reasoning_effort": "turbo"}, expected=400)
+        data = self.call(self.service.set_reasoning, chat["id"], {"reasoning_effort": "turbo"}, expected=400)
         self.assertEqual(data["error"]["code"], ErrorCode.INVALID_CHAT_REASONING)
-        self.assertIsNone(self.get("/api/chats/" + chat["id"])["reasoning_effort"])
+        self.assertIsNone(self.call(self.service.load_chat, chat["id"])["reasoning_effort"])
 
     def test_archived_chat_is_read_only(self):
         chat = self.new_chat()
-        self.post("/api/chats/%s/archive" % chat["id"], {})
-        data = self.post("/api/chats/%s/reasoning" % chat["id"],
-                         {"reasoning_effort": "high"}, expected=400)
+        self.call(self.service.archive, chat["id"])
+        data = self.call(self.service.set_reasoning, chat["id"], {"reasoning_effort": "high"}, expected=400)
         self.assertEqual(data["error"]["code"], ErrorCode.CHAT_ARCHIVED)
 
     def test_send_uses_the_saved_level(self):
         chat = self.new_chat()
-        self.post("/api/chats/%s/reasoning" % chat["id"], {"reasoning_effort": "medium"})
-        data = self.post("/api/chats/%s/send" % chat["id"], dict(INPUT_DOC))
+        self.call(self.service.set_reasoning, chat["id"], {"reasoning_effort": "medium"})
+        data = self.call(self.service.send, chat["id"], dict(INPUT_DOC))
         self.assertTrue(data["ok"], data)
         self.assertEqual(self.fake.received[-1]["body"]["reasoning_effort"], "medium")
 
     def test_draft_sends_its_level_with_the_first_message(self):
-        data = self.post("/api/chats/new/send", dict(INPUT_DOC, reasoning_effort="high"))
+        self.service.config["auto_title"] = True
+        data = self.call(self.service.draft_send, dict(INPUT_DOC, reasoning_effort="high"))
         self.assertTrue(data["ok"], data)
-        self.assertEqual(self.get("/api/chats/" + data["chat_id"])["reasoning_effort"], "high")
+        self.assertEqual(self.call(self.service.load_chat, data["chat_id"])["reasoning_effort"], "high")
+        # Wait until the title is written, so nothing writes during cleanup.
         deadline = time.monotonic() + 5
-        while len(self.fake.received) < 2 and time.monotonic() < deadline:
+        while (self.call(self.service.chat_title, data["chat_id"])["title_auto"]
+               and time.monotonic() < deadline):
             time.sleep(0.02)
         main = [r["body"] for r in self.fake.received if not is_title(r["body"])]
         titles = [r["body"] for r in self.fake.received if is_title(r["body"])]
@@ -161,53 +155,19 @@ class TestReasoningApi(BaseServerApi):
         self.assertNotIn("reasoning_effort", titles[0])
 
     def test_draft_without_level_uses_the_model_default(self):
-        data = self.post("/api/chats/new/send", dict(INPUT_DOC, reasoning_effort=None))
+        data = self.call(self.service.draft_send, dict(INPUT_DOC, reasoning_effort=None))
         self.assertTrue(data["ok"], data)
-        self.assertIsNone(self.get("/api/chats/" + data["chat_id"])["reasoning_effort"])
+        self.assertIsNone(self.call(self.service.load_chat, data["chat_id"])["reasoning_effort"])
 
     def test_draft_with_an_invalid_level_creates_nothing(self):
-        for action in ("send", "preview"):
-            data = self.post("/api/chats/new/" + action,
-                             dict(INPUT_DOC, reasoning_effort="max"), expected=400)
+        for call in (self.service.draft_send, self.service.draft_preview):
+            data = self.call(call, dict(INPUT_DOC, reasoning_effort="max"), expected=400)
             self.assertEqual(data["error"]["code"], ErrorCode.INVALID_CHAT_REASONING)
         self.assertFalse(os.path.isdir(os.path.join(self.home, "chats"))
                          and os.listdir(os.path.join(self.home, "chats")))
 
 
-class TestPicker(unittest.TestCase):
-    def test_next_to_the_model_selector_in_the_toolbar(self):
-        box = between('<div class="composer-toolbar">', '<div class="send-group">')
-        order = [box.index('id="%s"' % ident)
-                 for ident in ("model-selector", "reasoning-selector", "btn-tokens")]
-        self.assertEqual(order, sorted(order))
-        self.assertIn('<label for="reasoning-selector" class="sr-only" data-i18n="reasoning.label">',
-                      box)
-        self.assertRegex(box, r'<select id="reasoning-selector" class="reasoning-selector"\s+'
-                              r'data-i18n-title="reasoning.title"')
-        # Inside the collapsible composer: hidden with it in an archived chat.
-        self.assertIn('id="reasoning-selector"', between('id="composer-collapse"', 'id="startup-announce"'))
-
-    def test_wiring(self):
-        chats = read_web("chats.js")
-        self.assertIn('var REASONING_LEVELS = ["default", "low", "medium", "high"];', chats)
-        paint = function_body(chats, "paintReasoning")
-        self.assertIn("isArchived(state.chat)", paint)
-        self.assertIn("selector.disabled", paint)
-        self.assertIn("paintReasoning();", function_body(chats, "updateButtons"))
-        self.assertIn("reasoning_effort: chat.reasoning_effort || null",
-                      function_body(chats, "draftData"))
-        self.assertIn("reasoning_effort: null", function_body(chats, "draftChat"))
-        change = function_body(chats, "changeReasoning")
-        self.assertIn('"/reasoning"', change)
-        self.assertIn("if (chat.draft) { return; }", change)
-        self.assertIn('$("reasoning-selector").addEventListener("change"', read_web("app.js"))
-
-    def test_compact_style_in_its_own_block(self):
-        css = read_web("style.css")
-        block = css_block(css, ".reasoning-selector")
-        for rule in ("min-width: 0", "flex: 0 1 auto", "text-overflow: ellipsis"):
-            self.assertIn(rule, block)
-
+class TestLevelTexts(unittest.TestCase):
     def test_level_texts_in_every_dictionary(self):
         for code in locale_codes():
             words = load_locale(code)["messages"]

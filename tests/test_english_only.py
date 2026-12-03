@@ -20,7 +20,7 @@ SKIP_FILES = {
 }
 TEXT_EXTENSIONS = {
     ".py", ".js", ".html", ".css", ".md", ".txt", ".json", ".gradle", ".kt",
-    ".java", ".swift", ".xml", ".toml", ".cfg", ".yml", ".yaml",
+    ".java", ".swift", ".xml", ".toml", ".cfg", ".yml", ".yaml", ".qml",
 }
 
 # Distinctive Spanish words that are not valid English.

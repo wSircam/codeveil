@@ -1,13 +1,13 @@
 """Archived chats: active and archived states, maintenance (archive and
-delete with simulated dates), server actions and the page.
+delete with simulated dates) and the archive actions of the service.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import re
 import tempfile
+import threading
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -18,21 +18,16 @@ from codeveil.chat.chats import (
     ChatStore,
 )
 from codeveil.errors import ErrorCode
-from codeveil.web.server import MAINTENANCE_INTERVAL, STATIC_FILES, WEB_DIR
+from codeveil.service import MAINTENANCE_INTERVAL
 
+from service_base import GOLDEN_INPUT_DOC, ServiceHome
 from test_chats import build_chat
-from test_server import INPUT_DOC, ServerBase
 
 NOW = datetime(2026, 11, 21, 12, 0, 0, tzinfo=timezone.utc)
 
 
 def ago(days: float) -> str:
     return (NOW - timedelta(days=days)).strftime(TIME_FORMAT)
-
-
-def read_web(name: str) -> str:
-    with open(os.path.join(str(WEB_DIR), name), "r", encoding="utf-8") as handle:
-        return handle.read()
 
 
 class TestStatus(unittest.TestCase):
@@ -147,6 +142,39 @@ class TestMaintenance(BaseStore):
     def test_without_chats_folder(self):
         self.assertEqual(self.store.maintain(7, 30), {"archived": [], "deleted": []})
 
+    def test_a_locked_chat_is_skipped_and_the_rest_is_maintained(self):
+        busy = self.new(updated=ago(8))
+        idle = self.new(updated=ago(8))
+        gone = self.new(status="archived", archived_at=ago(31), updated=ago(40))
+        locks = {chat_id: threading.Lock() for chat_id in (busy, idle, gone)}
+        locks[busy].acquire()
+        try:
+            result = self.store.maintain(7, 30, now=NOW, chat_lock=locks.__getitem__)
+        finally:
+            locks[busy].release()
+        self.assertEqual(result, {"archived": [idle], "deleted": [gone]})
+        self.assertEqual(self.store.load(busy).status, "active")
+        # Every lock taken was given back.
+        self.assertFalse(any(lock.locked() for lock in locks.values()))
+
+    def test_the_chat_is_read_again_under_its_lock(self):
+        # A send saves the chat (fresh activity) between the folder listing
+        # and the moment maintenance holds the lock: it is not archived and
+        # the send's save is not overwritten.
+        chat_id = self.new(updated=ago(8))
+        lock = threading.Lock()
+
+        def chat_lock(_chat_id):
+            chat = self.store.load(chat_id)
+            chat.goal = "saved by the send"
+            self.store.save(chat)
+            return lock
+
+        result = self.store.maintain(7, 30, chat_lock=chat_lock)
+        self.assertEqual(result, {"archived": [], "deleted": []})
+        chat = self.store.load(chat_id)
+        self.assertEqual((chat.status, chat.goal), ("active", "saved by the send"))
+
     def test_list_includes_status_and_date(self):
         chat_id = self.new(status="archived", updated=ago(1))
         item = self.store.list()[0]
@@ -154,161 +182,112 @@ class TestMaintenance(BaseStore):
                          (chat_id, "archived", ago(1)))
 
 
-class TestArchiveServer(ServerBase):
+class TestArchiveService(ServiceHome):
     def setUp(self):
         super().setUp()
-        self.store = self.server.app.store
+        self.store = self.service.store
 
     def set_dates(self, chat_id, **fields):
-        path = os.path.join(self.home, "chats", chat_id + ".json")
-        with open(path, "r", encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = self.read_chat(chat_id)
         data.update(fields)
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(self.chat_file(chat_id), "w", encoding="utf-8") as handle:
             json.dump(data, handle)
-
-    def action(self, chat_id, action, body=None, expected=200):
-        status, _, data = self.post("/api/chats/%s/%s" % (chat_id, action), body or {})
-        self.assertEqual(status, expected, data)
-        return json.loads(data)
 
     def test_archive_and_unarchive(self):
         chat = self.create_chat()
         self.set_dates(chat["id"], updated="2026-01-01T00:00:00")
-        data = self.action(chat["id"], "archive")
+        data = self.call(self.service.archive, chat["id"])
         self.assertEqual(data["status"], "archived")
         disk = self.read_chat(chat["id"])
         self.assertEqual(disk["status"], "archived")
         self.assertTrue(disk["archived_at"])
         # Archiving does not count as activity.
         self.assertEqual(disk["updated"], "2026-01-01T00:00:00")
-        data = self.action(chat["id"], "unarchive")
+        data = self.call(self.service.unarchive, chat["id"])
         self.assertEqual((data["status"], data["archived_at"]), ("active", None))
         disk = self.read_chat(chat["id"])
         self.assertIsNone(disk["archived_at"])
         # Unarchiving does: maintenance does not archive it again.
         self.assertNotEqual(disk["updated"], "2026-01-01T00:00:00")
-        self.server.app.maintain(force=True)
+        self.service.maintain(force=True)
         self.assertEqual(self.read_chat(chat["id"])["status"], "active")
 
-    def test_old_aliases_do_not_exist(self):
+    def test_maintenance_leaves_a_chat_in_use_alone(self):
+        # The chat lock is held (a send or the automatic title): the
+        # automatic archive waits for the next run instead of racing the
+        # save of that operation.
         chat = self.create_chat()
-        for action in ("cerrar", "reabrir", "archivar", "desarchivar"):
-            data = self.action(chat["id"], action, expected=404)
-            self.assertEqual(data["error"]["code"], ErrorCode.ROUTE_NOT_FOUND)
+        self.set_dates(chat["id"], updated="2026-01-01T00:00:00")
+        lock = self.service.lock(chat["id"])
+        lock.acquire()
+        try:
+            result = self.service.maintain(force=True)
+        finally:
+            lock.release()
+        self.assertEqual(result["archived"], [])
+        self.assertEqual(self.read_chat(chat["id"])["status"], "active")
+        self.assertEqual(self.service.maintain(force=True)["archived"], [chat["id"]])
+        self.assertEqual(self.read_chat(chat["id"])["status"], "archived")
 
     def test_archived_rejects_writing_with_a_clear_message(self):
         chat = self.create_chat()
-        self.action(chat["id"], "archive")
-        for action in ("send", "preview"):
-            data = self.action(chat["id"], action, INPUT_DOC, expected=400)
-            self.assertEqual(data["error"]["code"], ErrorCode.CHAT_ARCHIVED, action)
-            self.assertEqual(data["error"]["message"], ARCHIVED_MESSAGE, action)
+        self.call(self.service.archive, chat["id"])
+        for call in (self.service.send, self.service.preview):
+            data = self.call(call, chat["id"], GOLDEN_INPUT_DOC, expected=400)
+            self.assertEqual(data["error"]["code"], ErrorCode.CHAT_ARCHIVED, call)
+            self.assertEqual(data["error"]["message"], ARCHIVED_MESSAGE, call)
         self.assertEqual(self.read_chat(chat["id"])["turns"], [])
 
     def test_edit_when_archived(self):
         chat = self.create_chat()
-        self.action(chat["id"], "archive")
-        view = self.action(chat["id"], "edit", {"title": "new", "goal": "other"})
+        self.call(self.service.archive, chat["id"])
+        view = self.call(self.service.edit_chat, chat["id"], {"title": "new", "goal": "other"})
         self.assertEqual((view["title"], view["goal"], view["status"]),
                          ("new", "other", "archived"))
         self.assertTrue(view["archived_at"])
 
     def test_list_and_view_with_status(self):
         chat = self.create_chat()
-        self.action(chat["id"], "archive")
-        status, _, data = self.get("/api/chats")
-        self.assertEqual(status, 200)
-        item = json.loads(data)[0]
+        self.call(self.service.archive, chat["id"])
+        item = self.call(self.service.list_chats)[0]
         self.assertEqual(item["status"], "archived")
         self.assertTrue(item["archived_at"])
-        status, _, data = self.get("/api/chats/%s" % chat["id"])
-        self.assertEqual(json.loads(data)["status"], "archived")
+        self.assertEqual(self.call(self.service.load_chat, chat["id"])["status"], "archived")
 
     def test_viewing_a_chat_does_not_count_as_activity(self):
         chat = self.create_chat()
         self.set_dates(chat["id"], updated="2026-01-01T00:00:00")
-        status, _, _ = self.get("/api/chats/%s" % chat["id"])
-        self.assertEqual(status, 200)
+        self.call(self.service.load_chat, chat["id"])
         self.assertEqual(self.read_chat(chat["id"])["updated"], "2026-01-01T00:00:00")
-        self.server.app.maintain(force=True)
+        self.service.maintain(force=True)
         self.assertEqual(self.read_chat(chat["id"])["status"], "archived")
 
     def test_maintenance_when_listing_at_most_once_an_hour(self):
-        app = self.server.app
         clock = [1000.0]
-        app.clock = lambda: clock[0]
-        app._last_maintenance = None
+        self.service.clock = lambda: clock[0]
+        self.service._last_maintenance = None
         one = self.create_chat()
         self.set_dates(one["id"], updated="2026-01-01T00:00:00")
-        self.get("/api/chats")
+        self.call(self.service.list_chats)
         self.assertEqual(self.read_chat(one["id"])["status"], "archived")
         two = self.create_chat()
         self.set_dates(two["id"], updated="2026-01-01T00:00:00")
         clock[0] += MAINTENANCE_INTERVAL - 1
-        self.get("/api/chats")
+        self.call(self.service.list_chats)
         self.assertEqual(self.read_chat(two["id"])["status"], "active")
         clock[0] += 2
-        self.get("/api/chats")
+        self.call(self.service.list_chats)
         self.assertEqual(self.read_chat(two["id"])["status"], "archived")
 
     def test_maintenance_uses_the_config_days(self):
         chat = self.create_chat()
         three_days_ago = (datetime.now(timezone.utc) - timedelta(days=3)).strftime(TIME_FORMAT)
         self.set_dates(chat["id"], updated=three_days_ago)
-        self.server.app.maintain(force=True)
+        self.service.maintain(force=True)
         self.assertEqual(self.read_chat(chat["id"])["status"], "active")
-        self.server.app.config = dict(self.server.app.config, chat_archive_after_days=2)
-        self.server.app.maintain(force=True)
+        self.service.config = dict(self.service.config, chat_archive_after_days=2)
+        self.service.maintain(force=True)
         self.assertEqual(self.read_chat(chat["id"])["status"], "archived")
-
-
-class TestArchivePage(unittest.TestCase):
-    def test_static_files_and_html(self):
-        self.assertIn("archived.js", STATIC_FILES)
-        html = read_web("index.html")
-        self.assertIn('src="/static/archived.js"', html)
-        self.assertLess(html.index("archived.js"), html.index("app.js"))
-        self.assertNotIn('id="btn-edit"', html)
-        self.assertNotIn('id="st-days"', html)
-        for ident in ("archived-section", "archived-summary", "archived-list",
-                      "archived-notice", "btn-unarchive", "st-archive", "st-delete",
-                      "dialog-edit"):
-            self.assertIn('id="%s"' % ident, html)
-        self.assertIn('data-i18n="chat.archivedReadOnly"', html)
-        # The archived section goes at the bottom of the chat list of the
-        # side menu (not in the chat context), closed.
-        chat_list = html[html.index('id="list-view"'):html.index("</nav>")]
-        self.assertGreater(chat_list.index("archived-section"), chat_list.index('id="chat-list"'))
-        self.assertNotIn("block-list", chat_list)
-        self.assertNotRegex(html, r'<details id="archived-section"[^>]*\bopen\b')
-        self.assertRegex(html, r'id="st-archive"[^>]*min="1" max="3650"')
-        self.assertRegex(html, r'id="st-delete"[^>]*min="1" max="3650"')
-
-    def test_archive_js(self):
-        chats = read_web("chats.js")
-        for text in ('t("chatList.edit")', 't("chatList.archive")', 't("chat.unarchive")',
-                     't("chatList.delete")', '"unarchive"', '"archive"'):
-            self.assertIn(text, chats)
-        self.assertNotIn('"open"', chats)
-        self.assertNotIn('"closed"', chats)
-        self.assertNotIn('"open"', read_web("preview.js"))
-        archived = read_web("archived.js")
-        # localStorage always inside try/catch.
-        for function in re.findall(r"function \w+\(\w*\) \{.*?\n\}", archived, re.S):
-            if "localStorage" in function:
-                self.assertIn("try {", function)
-                self.assertIn("catch (e)", function)
-        self.assertIn("reducedMotion()", archived)
-        settings = read_web("settings.js")
-        self.assertIn('"chat_archive_after_days"', settings)
-        self.assertIn('"chat_delete_after_archived_days"', settings)
-
-    def test_animations_only_without_reduced_motion(self):
-        css = read_web("style.css")
-        start = css.index("@media (prefers-reduced-motion: no-preference)")
-        for selector in (".item-leaving {", ".item-moved {", ".counter-change {"):
-            self.assertGreater(css.index(selector), start, selector)
 
 
 if __name__ == "__main__":

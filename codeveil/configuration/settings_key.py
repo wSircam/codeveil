@@ -1,6 +1,6 @@
-"""API keys, view and endpoints of /api/settings.
+"""API keys, the settings view and the settings operations of the service.
 
-The page only WRITES the key: the server never returns it, neither whole
+The UI only WRITES the key: the service never returns it, neither whole
 nor in part. The status it reports is one of "file", "env" or
 "not_configured" (and the name of the environment variable that would be
 consulted, which is not secret). The key is stored in
@@ -86,7 +86,7 @@ def orphan_keys(home, names) -> list:
 
 
 def view(app) -> dict:
-    """Editable settings for the page: no keys and no internal paths."""
+    """Editable settings for the UI: no keys and no internal paths."""
     config = app.config
     providers = []
     for item in config.get("providers") or []:
@@ -124,7 +124,7 @@ def view(app) -> dict:
 
 
 def _default_view(value):
-    """default_model for the page: {provider, model} or None."""
+    """default_model for the UI: {provider, model} or None."""
     if not isinstance(value, dict):
         return None
     return {"provider": value.get("provider"), "model": value.get("model")}

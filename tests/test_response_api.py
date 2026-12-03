@@ -1,4 +1,4 @@
-"""Api mode response in the page: restoration warnings, pending NEW_
+"""Api mode response in the UI: restoration warnings, pending NEW_
 names (api chats).
 
 Fictional domain: a pet shop (see test_api.py).

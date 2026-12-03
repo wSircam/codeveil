@@ -3,7 +3,7 @@
 The tool builds the obfuscated conversation and sends it itself to the
 configured model (provider.py).
 
-Conversation: a fixed system message (templates/system_api.md) and the
+Conversation: a fixed system message (the prompt.systemApi i18n message) and the
 previous turns of the chat as user/assistant messages. The human
 messages are re-obfuscated with the current map (transform_prose) on
 every send; code travels already obfuscated. The new turn carries the
@@ -171,7 +171,8 @@ def _history(work, goal_obf, reobfuscate) -> list:
     return messages
 
 
-def _compose(work, message, fragments, options, allowlist) -> dict:
+def _compose(work, message, fragments, options, allowlist,
+             language=None, home=None) -> dict:
     """Obfuscates, checks and builds the whole conversation on the copy.
 
     ChatError if the round trip fails (it cannot be forced). Mutates
@@ -207,7 +208,7 @@ def _compose(work, message, fragments, options, allowlist) -> dict:
         plan["unchanged"],
         NO_MESSAGE,
     ))
-    system = load_api_system(profiles.for_chat(work))
+    system = load_api_system(profiles.for_chat(work), language, home)
     output = "\n\n".join([system] + [m["content"] for m in messages if m["role"] == "user"])
     report = result.report
     _scan_written_text(output, work, message, report, prose_report)
@@ -235,14 +236,15 @@ def _cap_reasoning(reasoning: str) -> str:
     return cut + REASONING_NOTICE
 
 
-def preview_turn_api(chat, message, fragments, options=None) -> ApiResult:
+def preview_turn_api(chat, message, fragments, options=None,
+                     language=None, home=None) -> ApiResult:
     """Preview: exactly what would be sent, without effects."""
     options = options or Options()
     message = _validate_send(chat, message, fragments)
     work = copy.deepcopy(chat)
     allowlist = _build_allowlist(work, options, fragments)
     try:
-        composed = _compose(work, message, fragments, options, allowlist)
+        composed = _compose(work, message, fragments, options, allowlist, language, home)
     except ChatError as error:
         return ApiResult(ok=False, report=Report(), error=error.payload(), blocking=True)
     report = composed["report"]
@@ -261,7 +263,7 @@ MAX_REVIEW_ITEMS = 200
 
 def _saved_review(report) -> dict:
     """Review report to store in the turn meta (the right panel shows it
-    per chat). Same dict the page already receives, with the lists capped;
+    per chat). Same dict the UI already receives, with the lists capped;
     only names that are already in the chat map and generic messages,
     nothing from the user text."""
     view = report_view(report)
@@ -287,7 +289,7 @@ def _call(target, key, composed, mapping, on_progress):
 
 def send_turn_api(chat, message, fragments, options, config, home,
                   provider=None, model=None, force=False,
-                  store=None, on_progress=None, title=None) -> ApiResult:
+                  store=None, on_progress=None, title=None, language=None) -> ApiResult:
     """Sends a turn to the model and saves the message and the (obfuscated) response.
 
     With leaks and force=False it does not send. Round-trip failure:
@@ -309,6 +311,8 @@ def send_turn_api(chat, message, fragments, options, config, home,
     The chat's reasoning override (chat.reasoning_effort, chosen in the
     composer) replaces the model's default level for the main call; the
     title request keeps its own setting (auto_title.py).
+
+    language: UI language of the system message (home holds its override).
     """
     options = options or Options()
     message = _validate_send(chat, message, fragments)
@@ -322,7 +326,7 @@ def send_turn_api(chat, message, fragments, options, config, home,
         target = dataclasses.replace(target, reasoning_effort=override)
     work = copy.deepcopy(chat)
     allowlist = _build_allowlist(work, options, fragments)
-    composed = _compose(work, message, fragments, options, allowlist)
+    composed = _compose(work, message, fragments, options, allowlist, language, home)
     report = composed["report"]
     base = dict(report=report, system=composed["system"], messages=composed["messages"],
                 provider=target.name, model=target.model)

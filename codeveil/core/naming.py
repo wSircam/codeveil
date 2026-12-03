@@ -36,7 +36,7 @@ MAX_LENGTH = 120
 
 def validate(chat, new: str, real: str, allowlist=None) -> str:
     """Returns the clean real name or raises ChatError with a clear
-    message for the page."""
+    message for the UI."""
     new = (new or "").strip()
     real = (real or "").strip()
     mapping = chat.mapping

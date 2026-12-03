@@ -63,6 +63,9 @@ class Report:
     errors: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
     counts: dict = field(default_factory=dict)
+    # One opaque fingerprint per leak occurrence identity (report.py,
+    # add_finding): finer than `errors`, which only says the category.
+    findings: list = field(default_factory=list)
 
 
 def _add_once(items: list, value: str) -> None:

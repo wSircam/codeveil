@@ -1,9 +1,10 @@
-"""Settings from the page: /api/settings, write-only API key and
+"""Settings through the service: save and view, write-only API key and
 "Test connection".
 
-Tool server in a thread (ServerBase of test_server) and a local fake
-provider (FakeProvider of test_api) for ok, 401 and timeout. It is
-verified that the key never comes back to the page or to the output.
+A service over a temporary CODEVEIL_HOME (ServiceHome of service_base)
+and a local fake provider (FakeProvider of test_api) for ok, 401 and
+timeout. It is verified that the key never comes back to the UI or to
+the output.
 """
 
 from __future__ import annotations
@@ -15,10 +16,9 @@ import unittest
 from unittest import mock
 
 from codeveil.errors import ErrorCode
-from codeveil.web.server import STATIC_FILES, WEB_DIR
 
+from service_base import ServiceHome
 from test_api import KEY, FakeProvider
-from test_server import ServerBase
 
 PREVIOUS = {
     "workspace_root": "PREVIOUS_PATH",
@@ -28,7 +28,7 @@ PREVIOUS = {
 }
 
 
-def provider_payload(name="fake", url="http://127.0.0.1:1/v1", kind="openai", **extra):
+def provider_payload(name="fake", url="https://api.fake.example/v1", kind="openai", **extra):
     data = {
         "name": name,
         "type": kind,
@@ -53,80 +53,23 @@ def settings_payload(*providers, **extra):
     return data
 
 
-class BaseSettings(ServerBase):
-    def setUp(self):
-        super().setUp()
-        self.responses_text = ""
-
-    def call(self, method, path, body=None, expected=200):
-        if method == "GET":
-            status, _, data = self.get(path)
-        elif method == "DELETE":
-            status, _, data = self.request("DELETE", path, token=self.token)
-        else:
-            status, _, data = self.post(path, body if body is not None else {})
-        text = data.decode("utf-8")
-        self.responses_text += text
-        self.assertEqual(status, expected, text)
-        return json.loads(text)
-
+class BaseSettings(ServiceHome):
     def config_on_disk(self):
         with open(os.path.join(self.home, "config.json"), "r", encoding="utf-8") as handle:
             return json.load(handle)
 
     def save(self, data, expected=200):
-        return self.call("POST", "/api/settings", data, expected)
+        return self.call(self.service.save_settings, data, expected=expected)
 
     def key_path(self, name="fake"):
         return os.path.join(self.home, "api_key_%s.txt" % name)
-
-
-class TestSettingsSecurity(BaseSettings):
-    def test_token_and_host(self):
-        for method, path in (("GET", "/api/settings"), ("POST", "/api/settings"),
-                             ("POST", "/api/settings/key"), ("POST", "/api/settings/test"),
-                             ("DELETE", "/api/settings/key/fake")):
-            status, _, _ = self.request(method, path, token=None)
-            self.assertEqual(status, 403, path)
-            status, _, _ = self.request(method, path, token=self.token, host="evil.com")
-            self.assertEqual(status, 403, path)
-
-    def test_body_limit(self):
-        raw = b"{" + b" " * (6 * 1024 * 1024) + b"}"
-        status, _, _ = self.post("/api/settings", raw=raw)
-        self.assertEqual(status, 413)
-
-    def test_static_files_and_page(self):
-        for name in ("settings.js", "settings_providers.js", "settings_nav.js"):
-            self.assertIn(name, STATIC_FILES)
-            status, _, _ = self.get("/static/" + name)
-            self.assertEqual(status, 200)
-        with open(os.path.join(str(WEB_DIR), "index.html"), encoding="utf-8") as handle:
-            html = handle.read()
-        self.assertIn('id="btn-settings"', html)
-        self.assertIn('<dialog id="dialog-settings"', html)
-        self.assertLess(html.index("/settings.js"), html.index("app.js"))
-        with open(os.path.join(str(WEB_DIR), "settings_providers.js"), encoding="utf-8") as handle:
-            js = handle.read()
-        # Key field: masked with CSS (type text) so the password manager
-        # does not detect it, with a "password" fallback if the browser
-        # does not support -webkit-text-security; no autocomplete
-        # ("new-password" made Chrome suggest passwords) and cleared on save.
-        self.assertIn('"-webkit-text-security", "disc"', js)
-        self.assertIn('? "text" : "password"', js)
-        self.assertIn('field.autocomplete = "off"', js)
-        self.assertNotIn('"new-password"', js)
-        self.assertIn('"data-1p-ignore"', js)
-        self.assertIn('field.value = ""', js)
-        with open(os.path.join(str(WEB_DIR), "style.css"), encoding="utf-8") as handle:
-            self.assertIn(".st-key-field { -webkit-text-security: disc; }", handle.read())
 
 
 class TestSaveSettings(BaseSettings):
     def test_save_reloads_without_restart_and_keeps_the_rest(self):
         with open(os.path.join(self.home, "config.json"), "w", encoding="utf-8") as handle:
             json.dump(PREVIOUS, handle)
-        initial = self.call("GET", "/api/config")
+        initial = self.call(self.service.config_json)
         self.assertEqual(initial["providers"], [])
         data = settings_payload(
             provider_payload(max_tokens=2000, timeout=30),
@@ -148,16 +91,14 @@ class TestSaveSettings(BaseSettings):
         self.assertEqual(disk["timeout"], 60)
         self.assertEqual(disk["chat_archive_after_days"], 5)
         self.assertEqual(disk["chat_delete_after_archived_days"], 40)
-        self.assertEqual(self.server.app.config["chat_archive_after_days"], 5)
-        self.assertEqual(self.server.app.config["chat_delete_after_archived_days"], 40)
-        # In-memory reload: /api/config already offers the model.
-        config = self.call("GET", "/api/config")
+        self.assertEqual(self.service.config["chat_archive_after_days"], 5)
+        self.assertEqual(self.service.config["chat_delete_after_archived_days"], 40)
+        # In-memory reload: the configuration view already offers the model.
+        config = self.call(self.service.config_json)
         self.assertEqual(config["providers"][0]["name"], "fake")
         self.assertEqual(config["default_model"]["model"], "model-one")
         self.assertEqual(config["terms_txt"], ["Acme", "Project X"])
         self.assertEqual(config["user_txt"], ["MyName"])
-        # The page does not change the port.
-        self.assertEqual(self.server.app.config["port"], 8765)
         # Atomic write: no stray temporary files.
         self.assertEqual(
             sorted(os.listdir(self.home)),
@@ -170,8 +111,8 @@ class TestSaveSettings(BaseSettings):
         from codeveil.configuration.config import load_config
         from pathlib import Path
 
-        self.server.app.config = load_config(Path(self.home))
-        view = self.call("GET", "/api/settings")
+        self.service.config = load_config(Path(self.home))
+        view = self.call(self.service.settings_view)
         self.assertEqual(view["chat_archive_after_days"], 12)
         self.assertEqual(view["chat_delete_after_archived_days"], 30)
         self.assertEqual(view["timeout"], 120)
@@ -196,19 +137,19 @@ class TestSaveSettings(BaseSettings):
         self.assertEqual(disk["chat_delete_after_archived_days"], 30)
 
     def test_auto_title_defaults_to_on_and_persists(self):
-        self.assertTrue(self.call("GET", "/api/settings")["auto_title"])
-        self.assertTrue(self.call("GET", "/api/config")["auto_title"])
+        self.assertTrue(self.call(self.service.settings_view)["auto_title"])
+        self.assertTrue(self.call(self.service.config_json)["auto_title"])
         # Absent from the payload: default true.
         self.save(settings_payload())
         self.assertTrue(self.config_on_disk()["auto_title"])
         self.save(settings_payload(auto_title=False))
         self.assertIs(self.config_on_disk()["auto_title"], False)
-        self.assertIs(self.call("GET", "/api/settings")["auto_title"], False)
-        self.assertIs(self.call("GET", "/api/config")["auto_title"], False)
-        self.assertIs(self.server.app.config["auto_title"], False)
+        self.assertIs(self.call(self.service.settings_view)["auto_title"], False)
+        self.assertIs(self.call(self.service.config_json)["auto_title"], False)
+        self.assertIs(self.service.config["auto_title"], False)
         self.save(settings_payload(auto_title=True))
         self.assertIs(self.config_on_disk()["auto_title"], True)
-        self.assertTrue(self.call("GET", "/api/settings")["auto_title"])
+        self.assertTrue(self.call(self.service.settings_view)["auto_title"])
 
     def test_auto_title_must_be_a_boolean(self):
         for bad in ("false", 0, 1, "", [], {}):
@@ -231,7 +172,7 @@ class TestSaveSettings(BaseSettings):
             (settings_payload(provider_payload(kind="other")), ErrorCode.INVALID_PROVIDER_TYPE),
             (settings_payload(provider_payload(url="http://example.com/v1")),
              ErrorCode.BASE_URL_REQUIRES_HTTPS),
-            (settings_payload(provider_payload(url="ftp://127.0.0.1/v1")), ErrorCode.INVALID_BASE_URL),
+            (settings_payload(provider_payload(url="ftp://localhost/v1")), ErrorCode.INVALID_BASE_URL),
             (settings_payload(provider_payload(url="https://user:pw@example.com/v1")),
              ErrorCode.INVALID_BASE_URL),
             (settings_payload(provider_payload(kind="anthropic", url="https://api.example.com/v1")),
@@ -259,7 +200,7 @@ class TestSaveSettings(BaseSettings):
             self.assertEqual(response["error"]["code"], code, data)
             self.assertTrue(response["error"]["message"])
         self.assertFalse(os.path.exists(os.path.join(self.home, "config.json")))
-        self.assertEqual(self.server.app.config["providers"], [])
+        self.assertEqual(self.service.config["providers"], [])
 
     def test_malformed_config_is_not_overwritten(self):
         path = os.path.join(self.home, "config.json")
@@ -277,28 +218,25 @@ class TestApiKey(BaseSettings):
         self.save(settings_payload(provider_payload()))
 
     def test_write_only_key(self):
-        response = self.call("POST", "/api/settings/key", {"provider": "other", "key": KEY}, 400)
+        response = self.call(self.service.save_key, {"provider": "other", "key": KEY}, expected=400)
         self.assertEqual(response["error"]["code"], ErrorCode.PROVIDER_NOT_SAVED)
-        response = self.call("POST", "/api/settings/key", {"provider": "fake", "key": "  " + KEY + "\n"})
+        response = self.call(self.service.save_key, {"provider": "fake", "key": "  " + KEY + "\n"})
         self.assertEqual(response["key"]["status"], "file")
         with open(self.key_path(), encoding="utf-8") as handle:
             self.assertEqual(handle.read().strip(), KEY)
         if os.name == "posix":
             self.assertEqual(stat.S_IMODE(os.stat(self.key_path()).st_mode), 0o600)
-        view = self.call("GET", "/api/settings")
+        view = self.call(self.service.settings_view)
         self.assertEqual(view["providers"][0]["key"]["status"], "file")
-        self.call("GET", "/api/config")
-        status, _, html = self.page()
-        self.assertEqual(status, 200)
-        self.responses_text += html.decode("utf-8")
+        self.call(self.service.config_json)
         for fragment in (KEY, KEY[-4:], KEY[:8]):
-            self.assertNotIn(fragment, self.responses_text)
+            self.assertNotIn(fragment, self.responses)
             self.assertNotIn(fragment, self.output)
         self.assertNotIn(KEY, json.dumps(self.config_on_disk()))
 
     def test_invalid_key_is_not_quoted(self):
         for key in ("with space-secret", "", "x" * 5000, "accent-\u00f1"):
-            response = self.call("POST", "/api/settings/key", {"provider": "fake", "key": key}, 400)
+            response = self.call(self.service.save_key, {"provider": "fake", "key": key}, expected=400)
             self.assertNotIn("secret", response["error"]["message"])
         self.assertFalse(os.path.exists(self.key_path()))
 
@@ -311,20 +249,20 @@ class TestApiKey(BaseSettings):
             "Bearer " + KEY,
             "bearer\t" + KEY + "\n",
         ):
-            self.call("POST", "/api/settings/key", {"provider": "fake", "key": pasted})
+            self.call(self.service.save_key, {"provider": "fake", "key": pasted})
             with open(self.key_path(), encoding="utf-8") as handle:
                 self.assertEqual(handle.read().strip(), KEY)
 
     def test_invalid_key_says_where_without_quoting_it(self):
         response = self.call(
-            "POST", "/api/settings/key", {"provider": "fake", "key": "abc secret"}, 400
+            self.service.save_key, {"provider": "fake", "key": "abc secret"}, expected=400
         )
         self.assertEqual(response["error"]["code"], ErrorCode.API_KEY_HAS_SPACE)
         self.assertEqual(response["error"]["params"], {"position": 4, "length": 10})
         self.assertIn("position 4 of 10", response["error"]["message"])
         self.assertNotIn("secret", response["error"]["message"])
         response = self.call(
-            "POST", "/api/settings/key", {"provider": "fake", "key": "abc\u00f1secret"}, 400
+            self.service.save_key, {"provider": "fake", "key": "abc\u00f1secret"}, expected=400
         )
         self.assertEqual(response["error"]["code"], ErrorCode.API_KEY_BAD_CHARACTER)
         self.assertIn("position 4 of 10", response["error"]["message"])
@@ -332,32 +270,32 @@ class TestApiKey(BaseSettings):
         self.assertFalse(os.path.exists(self.key_path()))
 
     def test_delete_key(self):
-        self.call("POST", "/api/settings/key", {"provider": "fake", "key": KEY})
-        response = self.call("DELETE", "/api/settings/key/fake")
+        self.call(self.service.save_key, {"provider": "fake", "key": KEY})
+        response = self.call(self.service.delete_key, "fake")
         self.assertEqual(response["key"]["status"], "not_configured")
         self.assertFalse(os.path.exists(self.key_path()))
-        response = self.call("DELETE", "/api/settings/key/fake", expected=404)
+        response = self.call(self.service.delete_key, "fake", expected=404)
         self.assertEqual(response["error"]["code"], ErrorCode.API_KEY_NOT_FOUND)
-        self.call("DELETE", "/api/settings/key/..%2Fconfig", expected=400)
+        self.call(self.service.delete_key, "../config", expected=400)
 
     def test_environment_variable(self):
         with mock.patch.dict(os.environ, {"CODEVEIL_API_KEY_FAKE": KEY}):
-            view = self.call("GET", "/api/settings")
+            view = self.call(self.service.settings_view)
             info = view["providers"][0]["key"]
             self.assertEqual(info, {"status": "env", "variable": "CODEVEIL_API_KEY_FAKE"})
-            response = self.call("DELETE", "/api/settings/key/fake", expected=409)
+            response = self.call(self.service.delete_key, "fake", expected=409)
             self.assertEqual(response["error"]["code"], ErrorCode.API_KEY_FROM_ENV)
             self.assertEqual(response["error"]["params"], {"variable": "CODEVEIL_API_KEY_FAKE"})
             self.assertIn("environment variable", response["error"]["message"])
-        self.assertNotIn(KEY, self.responses_text)
+        self.assertNotIn(KEY, self.responses)
 
     def test_removing_a_provider_does_not_delete_its_key(self):
-        self.call("POST", "/api/settings/key", {"provider": "fake", "key": KEY})
+        self.call(self.service.save_key, {"provider": "fake", "key": KEY})
         response = self.save(settings_payload())
         self.assertEqual(response["settings"]["orphan_keys"], ["fake"])
         self.assertTrue(os.path.exists(self.key_path()))
-        self.call("DELETE", "/api/settings/key/fake")
-        self.assertEqual(self.call("GET", "/api/settings")["orphan_keys"], [])
+        self.call(self.service.delete_key, "fake")
+        self.assertEqual(self.call(self.service.settings_view)["orphan_keys"], [])
 
 
 class TestConnectionTest(BaseSettings):
@@ -366,11 +304,11 @@ class TestConnectionTest(BaseSettings):
         self.addCleanup(fake.close)
         extra = {"timeout": timeout} if timeout else {}
         self.save(settings_payload(provider_payload(url=fake.base_url(), kind=kind, **extra)))
-        self.call("POST", "/api/settings/key", {"provider": "fake", "key": KEY})
+        self.call(self.service.save_key, {"provider": "fake", "key": KEY})
         return fake
 
     def ping(self):
-        return self.call("POST", "/api/settings/test", {"provider": "fake", "model": "model-one"})
+        return self.call(self.service.test_connection, {"provider": "fake", "model": "model-one"})
 
     def test_ok_minimal_request(self):
         for kind in ("openai", "anthropic"):
@@ -409,7 +347,7 @@ class TestConnectionTest(BaseSettings):
         self.assertEqual(response["error"]["code"], ErrorCode.API_KEY_MISSING)
         self.assertIn("API key is missing", response["error"]["message"])
         self.assertEqual(fake.received, [])
-        response = self.call("POST", "/api/settings/test", {"provider": "nothing"})
+        response = self.call(self.service.test_connection, {"provider": "nothing"})
         self.assertFalse(response["ok"])
         self.assertEqual(response["error"]["code"], ErrorCode.PROVIDER_NOT_SAVED)
 
@@ -423,13 +361,13 @@ class TestReasoningPerModel(BaseSettings):
         data["models"][0].update(reasoning_display=display, reasoning_effort=effort)
         return data
 
-    def test_save_and_the_page_sees_the_same_values(self):
+    def test_save_and_the_ui_sees_the_same_values(self):
         response = self.save(settings_payload(self.with_reasoning("live", "high")))
         self.assertEqual(self.config_on_disk()["providers"][0]["models"][0], {
             "id": "model-one", "name": "Model one",
             "reasoning_display": "live", "reasoning_effort": "high"})
         for model in (response["settings"]["providers"][0]["models"][0],
-                      self.call("GET", "/api/config")["providers"][0]["models"][0]):
+                      self.call(self.service.config_json)["providers"][0]["models"][0]):
             self.assertEqual(model["reasoning_display"], "live")
             self.assertEqual(model["reasoning_effort"], "high")
             self.assertNotIn("reasoning", model)
@@ -453,9 +391,8 @@ class TestReasoningPerModel(BaseSettings):
         fake = FakeProvider()
         self.addCleanup(fake.close)
         self.save(settings_payload(self.with_reasoning("final", "medium", url=fake.base_url())))
-        self.call("POST", "/api/settings/key", {"provider": "fake", "key": KEY})
-        response = self.call("POST", "/api/settings/test",
-                             {"provider": "fake", "model": "model-one"})
+        self.call(self.service.save_key, {"provider": "fake", "key": KEY})
+        response = self.call(self.service.test_connection, {"provider": "fake", "model": "model-one"})
         self.assertTrue(response["ok"], response)
         body = fake.received[-1]["body"]
         self.assertEqual(body["reasoning_effort"], "medium")
@@ -474,7 +411,7 @@ class TestKeyClearedOnRetarget(BaseSettings):
             provider_payload("other", "https://api.two.example/v1"),
         ))
         for name in ("fake", "other"):
-            self.call("POST", "/api/settings/key", {"provider": name, "key": KEY})
+            self.call(self.service.save_key, {"provider": name, "key": KEY})
 
     def resave(self, *providers):
         return self.save(settings_payload(*providers))

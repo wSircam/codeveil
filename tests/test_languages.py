@@ -19,7 +19,7 @@ from codeveil.core.checks import check_allowlist
 from codeveil.core.obfuscate import Block, InputDoc, obfuscate
 from codeveil.core.report import check_roundtrip
 from codeveil.chat.response import restore_response
-from codeveil.web.server import create_server
+from codeveil.service import CodeveilService
 from codeveil.core.textproc import Options
 
 FIXTURES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
@@ -57,13 +57,9 @@ class Registry(unittest.TestCase):
         self.assertEqual(config[0], {"id": "kotlin", "extensions": [".kt", ".kts"]})
         self.assertIn({"id": "swift", "extensions": [".swift"]}, config)
 
-    def test_api_config_delivers_languages(self):
+    def test_service_config_delivers_languages(self):
         with tempfile.TemporaryDirectory() as home:
-            server = create_server(home, {}, port=0)
-            try:
-                data = server.app.config_json()
-            finally:
-                server.server_close()
+            data = CodeveilService(home, {}).config_json()
         self.assertEqual(data["languages"], languages.for_config())
 
     def test_valid_lists(self):

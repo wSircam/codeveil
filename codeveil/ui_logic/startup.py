@@ -1,4 +1,4 @@
-"""Startup diagnosis (port of web/startup.js, the pure parts).
+"""Startup diagnosis (pure rules).
 
 If a provider, model or API key is missing, the draft chat shows an empty
 state and the compose box stays disabled.
@@ -55,7 +55,7 @@ def startup_diagnosis(config, chosen=None) -> Diagnosis:
     """What is missing to write (startupDiagnosis).
 
     Without config yet it does not block. A missing `key_configured`
-    (old server) is taken as fine; only an explicit False is "no key".
+    (older service) is taken as fine; only an explicit False is "no key".
     """
     if not config:
         return Diagnosis(True, "ready")
@@ -91,7 +91,7 @@ def startup_settings_target(diagnosis: Diagnosis) -> dict:
 
 def startup_blocked(chat, diagnosis: Diagnosis) -> bool:
     """Only the draft gets blocked (startupBlocked): a created chat keeps
-    its messages and the server says what is missing when sending."""
+    its messages and the service says what is missing when sending."""
     return bool(chat and chat.get("draft") and not diagnosis.ready)
 
 

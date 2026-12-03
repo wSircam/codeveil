@@ -15,7 +15,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_api import FakeProvider  # noqa: E402
-from test_api_server import INPUT_DOC  # noqa: E402
+from test_api import INPUT_DOC  # noqa: E402
 from test_live import SSEProvider, live_config  # noqa: E402
 from test_service import BaseService  # noqa: E402
 

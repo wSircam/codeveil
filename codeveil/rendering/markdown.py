@@ -1,6 +1,6 @@
 """Safe markdown of the AI response, for native (desktop) rendering.
 
-Python port of the page parser (web/markdown.js) with a few extensions.
+Port of the former UI markdown parser, with a few extensions.
 The input is untrusted text written by a model. The output is data, never
 markup taken from the input:
 
@@ -53,9 +53,8 @@ Security rules:
    MAX_NESTING and the inline scanner has a WORK_BUDGET of steps per call
    (once spent, the remaining lines are plain text).
 
-With extended=False the output corresponds one to one to what
-parseMarkdown in web/markdown.js returns (quotes, rules and links then
-stay plain text, as on the page).
+With extended=False the output corresponds one to one to the former UI
+parser (parseMarkdown): quotes, rules and links then stay plain text.
 """
 
 from __future__ import annotations
@@ -303,7 +302,7 @@ class _Inline:
         return None
 
     def code(self, text: str, i: int):
-        """Inline code that starts at i (same rules as markdown.js)."""
+        """Inline code that starts at i (same rules as the former UI parser)."""
         length = 1
         while text.startswith("`", i + length):
             length += 1

@@ -1,11 +1,11 @@
-"""Settings editable from the page.
+"""Settings editable from the UI.
 
-Validates and saves in CODEVEIL_HOME/config.json ONLY the keys the page
+Validates and saves in CODEVEIL_HOME/config.json ONLY the keys the UI
 can change (providers, default_model, timeout, chat_archive_after_days,
 chat_delete_after_archived_days, auto_title) and the personal lists terms.txt and
-user.txt. Everything else in config.json (ai_root, port,
-view_access, unknown keys) is kept as is: the page cannot move folders
-or change the port. The page API uses the same key names as config.json.
+user.txt. Everything else in config.json (ai_root, view_access,
+unknown keys) is kept as is: the UI cannot move folders. The UI uses
+the same key names as config.json.
 Writes are atomic, with 0o600 permissions when the system allows it.
 
 The API key NEVER goes through here: it lives in api_key_<name>.txt and
@@ -48,7 +48,7 @@ LOCK = threading.Lock()
 
 
 class SettingsError(AppError):
-    """Invalid or unsavable setting: error code, message, params and HTTP status."""
+    """Invalid or unsavable setting: error code, message, params and status class."""
 
 
 def _text(value, field: str, required: bool = True, max_length: int = MAX_TEXT) -> str:
@@ -243,7 +243,7 @@ def _lines(value, field: str) -> list:
 
 
 def validate(data: dict) -> dict:
-    """Clean settings from the page JSON; SettingsError if it is not valid."""
+    """Clean settings from the UI request; SettingsError if it is not valid."""
     if not isinstance(data, dict):
         raise SettingsError(ErrorCode.INVALID_SETTINGS, "invalid settings")
     providers = _providers(data.get("providers"))
@@ -333,6 +333,29 @@ def _clear_keys_of_retargeted(home, old_providers, new_providers) -> list:
             os.remove(path)
             cleared.append(item["name"])
     return sorted(cleared)
+
+
+def save_system_instruction(app, language: str, text) -> None:
+    """Sets (text) or removes (None) the override of a language in the
+    system_instructions entry of config.json, atomically, and reloads
+    app.config. The rest of config.json is kept as is."""
+    with LOCK:
+        raw = read_raw_config(app.home)
+        current = raw.get("system_instructions")
+        overrides = dict(current) if isinstance(current, dict) else {}
+        if text is None:
+            overrides.pop(language, None)
+        else:
+            overrides[language] = text
+        if overrides:
+            raw["system_instructions"] = overrides
+        else:
+            raw.pop("system_instructions", None)
+        body = json.dumps(raw, ensure_ascii=True, indent=2) + "\n"
+        atomic_write_text(os.path.join(app.home, "config.json"), body, restricted=True)
+        new = dict(app.config)
+        new["system_instructions"] = overrides
+        app.config = new
 
 
 def save(app, data: dict) -> list:

@@ -44,6 +44,13 @@ REAL_NAMES = (
 )
 # Breed is only known as a code name from the second turn.
 REAL_NAMES_TURN_2 = REAL_NAMES + ("Breed", "pedigree")
+# A turn as the UI sends it to the service (fake provider of this module).
+INPUT_DOC = {
+    "message": MESSAGE,
+    "fragments": [{"filename": "PetRepository.kt", "label": "", "code": CODE, "mode": "auto"}],
+    "provider": "fake",
+    "model": "model-one",
+}
 AI_RESPONSE = (
     "Added the filter in `fn1` of Cls1 using NEW_age.\n\n"
     "File: Cls1.kt\n"
@@ -404,7 +411,7 @@ class TestApiSystem(unittest.TestCase):
         SYSTEM_API_FALLBACK.encode("ascii")
 
     def test_fallback_filled_per_profile(self):
-        with mock.patch("codeveil.chat.template._read_file", return_value=None):
+        with mock.patch("codeveil.i18n.catalog.Catalog.raw", return_value=None):
             android = load_api_system(profiles.ANDROID)
             ios = load_api_system(profiles.IOS)
         self.assertIn("kotlin, java, groovy or xml", android)

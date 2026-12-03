@@ -1,5 +1,11 @@
 # codeveil
 
+[![CI](https://github.com/wSircam/codeveil/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wSircam/codeveil/actions/workflows/ci.yml)
+[![Release](https://github.com/wSircam/codeveil/actions/workflows/release.yml/badge.svg)](https://github.com/wSircam/codeveil/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/wSircam/codeveil?include_prereleases&sort=semver)](https://github.com/wSircam/codeveil/releases/latest)
+[![Python](https://img.shields.io/badge/python-3.9%2B-blue)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 > **Status: early work in progress.** The tool works end to end for Kotlin,
 > Swift and Android XML, but the CLI, docs and packaging are still being
 > finished. Expect breaking changes.
@@ -40,38 +46,34 @@ model, and the alias map stays local.
   stdlib, Apple SDKs) stay readable so the model still understands the code;
   everything else is veiled. Teams can add their own neutral conventions.
 - **Leak report:** flags anything that might still reveal the original code.
-- **Local web UI:** a chat-style page served on `127.0.0.1`, with file
-  attachments and saved chats.
+- **Desktop app:** a chat-style Qt Quick window, with file attachments and
+  saved chats. Nothing is served over the network.
 - **Model providers:** talks to any OpenAI-compatible provider (including local ones
   such as Ollama). API keys never go in the config file.
-- **Zero dependencies:** Python standard library only.
+- **Small footprint:** the core and the CLI use the Python standard library
+  only; the desktop app adds PySide6.
 
 ## Quick start
 
-Install (Python 3.9 or newer, no dependencies) and run:
+Install with the desktop extra (Python 3.9 or newer; it pulls in PySide6) and run:
 
 ```
-pip install .
-codeveil                        # starts the local page and opens it in your browser
+pip install ".[desktop]"
+codeveil                        # opens the desktop app
 ```
 
-Without installing, run it from a checkout:
+Without installing, run it from a checkout (PySide6 must be installed in that
+Python, for example `pip install "PySide6>=6.12"`):
 
 ```
-python -m codeveil              # local page on 127.0.0.1 (--port PORT, --no-open to skip opening the browser)
+python -m codeveil              # opens the desktop app (same as: python -m codeveil desktop)
 python -m codeveil check-allowlist
 python -m unittest discover -s tests -v
 ```
 
-`python -m codeveil` prints a launch URL such as
-`http://127.0.0.1:8765/?t=<secret>`. The browser is opened on that URL
-automatically; pass `--no-open` to skip that (servers, CI) and open the printed
-URL yourself. Opening that exact URL gives your browser a session cookie and redirects to the page. Opening
-`http://127.0.0.1:8765/` without it answers 403, so other local users or
-programs cannot load the page or its API token. The secret is new on every
-start, so after a restart open the newly printed URL. If the port is busy
-the server stops with an error instead of sharing it; pick another one with
-`--port`.
+Without PySide6, `python -m codeveil` prints how to install it and exits with
+code 2. The core, `check-allowlist` and the tests need no dependencies (the
+desktop tests are skipped when PySide6 is missing).
 
 ## Download / install
 
@@ -89,8 +91,7 @@ No Python or git needed: download a file from the
   the first time right-click the file and choose Open, or run
   `xattr -dr com.apple.quarantine <folder>`.
 
-Either way a console window stays open while codeveil runs and your browser
-opens the page; close the window to stop it.
+Either way codeveil opens its own window; close it to stop codeveil.
 
 ## Configuration
 
@@ -104,7 +105,7 @@ Example `config.json` (every key is optional):
 ```json
 {
   "providers": [
-    {"name": "local", "type": "openai", "baseURL": "http://127.0.0.1:11434/v1",
+    {"name": "local", "type": "openai", "baseURL": "http://localhost:11434/v1",
      "models": [{"id": "my-model", "name": "Local", "reasoning": false}]}
   ],
   "default_model": {"provider": "local", "model": "my-model"},
@@ -120,13 +121,13 @@ unarchive them from the chat's "..." menu) and archived chats are deleted after
 The first message of a new chat sends one extra request to name the chat. Turn it
 off with `"auto_title": false` (or the toggle in Settings > Chats).
 
-Other keys: `timeout` (seconds, default 120), `port` (default 8765),
-`ai_root`, `teams`, `view_access`.
+Other keys: `timeout` (seconds, default 120), `ai_root`, `teams`,
+`view_access`.
 
 ## Translating the UI
 
-The web UI ships in English (default) and Spanish. It picks the language saved
-in Settings > Appearance, then the browser language, then English.
+The UI ships in English (default) and Spanish. It picks the language saved
+in Settings > Appearance, then the system language, then English.
 
 Each language is one JSON file in `codeveil/i18n/`, shared by every front end:
 
@@ -144,25 +145,37 @@ Each language is one JSON file in `codeveil/i18n/`, shared by every front end:
 To add a language, copy `codeveil/i18n/en.json` to `codeveil/i18n/<code>.json`,
 change the `name` and translate every value. Keep the keys and the `{name}`
 placeholders as they are; plural forms use the `.one` / `.other` suffixes. The
-file must be ASCII (write other characters as `\uXXXX` escapes). The server
+file must be ASCII (write other characters as `\uXXXX` escapes). The app
 picks the new file up by itself: no other file needs to change.
 
 `python -m pytest tests/test_i18n.py` checks that every dictionary has the same
-keys and placeholders as English and a message for every server error code
+keys and placeholders as English and a message for every error code
 (`errors.<code>`, see `codeveil/errors.py`). Errors from the AI provider are
 always shown verbatim after a translated label.
 
-## Building release binaries
+## Building the desktop app
+
+The desktop app is frozen with [PyInstaller](https://pyinstaller.org) as a one-folder
+build (`packaging/codeveil.spec`) that bundles the QML files, the translations, the
+templates and the data lists.
 
 ```
-pip install pyinstaller
+pip install ".[desktop]" pyinstaller
 python packaging/build.py       # output in dist/release/ (--skip-installer to skip Inno Setup)
 ```
 
-On Windows this produces a zip and, if [Inno Setup](https://jrsoftware.org/isinfo.php)
-is installed, the installer. macOS builds must be made on a Mac and produce a
-`.dmg` for the machine's architecture. Official releases are built by GitHub
-Actions when a `vX.Y.Z` tag is pushed (the tag must match `codeveil.VERSION`).
+The raw build is `dist/codeveil/`: `codeveil` is the windowed launcher and
+`codeveil-cli` is the same program with a console (`codeveil-cli --version`).
+On Windows the script also produces a zip and, if
+[Inno Setup](https://jrsoftware.org/isinfo.php) is installed, an installer. macOS
+builds must be made on a Mac and produce a `.dmg` with `codeveil.app` for the
+machine's architecture; Linux gets a `.tar.gz`.
+
+CI (`.github/workflows/ci.yml`) runs the tests on Windows, Linux and macOS. Release
+builds (`release.yml`) run when a `vX.Y.Z` tag is pushed (the tag must match
+`codeveil.VERSION`) or manually. The binaries are not code-signed yet: the signing
+steps are marked placeholders in `release.yml`, `packaging/codeveil.spec` and
+`packaging/windows/codeveil.iss`.
 
 ## Benchmarks
 
