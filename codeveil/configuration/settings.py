@@ -289,6 +289,26 @@ def read_raw_config(home) -> dict:
     return data
 
 
+CONFIG_WARNING = (
+    "Edit this file with care. Prefer the Settings screen in the app; manual"
+    " changes can break the app or send your API key to a different host."
+)
+
+
+def write_config(home, raw: dict) -> None:
+    """Writes config.json atomically with `_warning` as the first key.
+
+    The warning is always restored to its canonical text (even if the user
+    removed or edited it); every other key is kept as is, in order.
+    """
+    data = {"_warning": CONFIG_WARNING}
+    for key, value in raw.items():
+        if key != "_warning":
+            data[key] = value
+    text = json.dumps(data, ensure_ascii=True, indent=2) + "\n"
+    atomic_write_text(os.path.join(str(home), "config.json"), text, restricted=True)
+
+
 def _save_list(home, name: str, lines: list, current: list) -> None:
     """Rewrites terms.txt or user.txt only if the list changed (so the
     comments of a hand-edited file are kept)."""
@@ -351,8 +371,7 @@ def save_system_instruction(app, language: str, text) -> None:
             raw["system_instructions"] = overrides
         else:
             raw.pop("system_instructions", None)
-        body = json.dumps(raw, ensure_ascii=True, indent=2) + "\n"
-        atomic_write_text(os.path.join(app.home, "config.json"), body, restricted=True)
+        write_config(app.home, raw)
         new = dict(app.config)
         new["system_instructions"] = overrides
         app.config = new
@@ -373,8 +392,7 @@ def save(app, data: dict) -> list:
         cleared = _clear_keys_of_retargeted(app.home, raw.get("providers"), clean["providers"])
         for key in EDITABLE:
             raw[key] = clean[key]
-        text = json.dumps(raw, ensure_ascii=True, indent=2) + "\n"
-        atomic_write_text(os.path.join(app.home, "config.json"), text, restricted=True)
+        write_config(app.home, raw)
         _save_list(app.home, "terms.txt", clean["terms"], app.preloaded_terms())
         _save_list(app.home, "user.txt", clean["user"], app.user_names())
         new = dict(app.config)
