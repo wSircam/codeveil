@@ -328,8 +328,6 @@ def key_placeholder_key(status):
     """Dictionary key of the API key field placeholder, or None (keyPlaceholder)."""
     if status == "file":
         return "settings.key.placeholderFile"
-    if status == "env":
-        return "settings.key.placeholderEnv"
     return None
 
 
@@ -343,13 +341,13 @@ def url_host(url) -> str:
 def provider_rows(provider: dict) -> list:
     """Rows of a provider summary (providerRows): [{id, label: Msg, values,
     status}]. `values` are the text lines (one per model for "models");
-    `status` (file, env or not_configured) is only set on the key row, whose
+    `status` (file or not_configured) is only set on the key row, whose
     single value is a Msg."""
     key = provider.get("key") or {}
     status = key.get("status")
-    status = status if status in ("file", "env") else "not_configured"
-    key_text = msg("settings.provider.keyConfigured") if status == "file" else \
-        msg("settings.provider.keyEnv") if status == "env" else msg("settings.provider.noKey")
+    status = status if status == "file" else "not_configured"
+    key_text = msg("settings.provider.keyConfigured" if status == "file"
+                   else "settings.provider.noKey")
     models = [m.get("name") or m.get("id") or "" for m in provider.get("models") or []]
     return [
         {"id": "type", "label": msg("settings.provider.type"),

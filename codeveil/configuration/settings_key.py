@@ -1,9 +1,8 @@
 """API keys, the settings view and the settings operations of the service.
 
 The UI only WRITES the key: the service never returns it, neither whole
-nor in part. The status it reports is one of "file", "env" or
-"not_configured" (and the name of the environment variable that would be
-consulted, which is not secret). The key is stored in
+nor in part. The status it reports is "file" or "not_configured". The
+key is stored in
 CODEVEIL_HOME/api_key_<name>.txt with an atomic write and 0o600, and
 never in config.json. "Test connection" makes a minimal call with the
 saved config and returns ok or the generic provider error of provider.py.
@@ -21,7 +20,6 @@ from ..chat.chats import atomic_write_text
 from ..errors import ErrorCode, error_payload
 from .config import auto_title_enabled, model_for_page
 from ..providers.client import (
-    read_env_key,
     NAME_RE,
     ProviderError,
     _post,
@@ -36,11 +34,6 @@ INVISIBLE = frozenset("\u200b\u200c\u200d\u2060\ufeff\u00a0\u00ad")
 FILE_RE = re.compile(r"^api_key_([A-Za-z0-9_-]{1,64})\.txt$")
 TEST_TIMEOUT = 30
 TEST_MAX_TOKENS = 16
-
-
-def env_variable(name: str) -> str:
-    """Environment variable that provider.read_api_key consults."""
-    return "CODEVEIL_API_KEY_" + re.sub(r"[^A-Z0-9]", "_", name.upper())
 
 
 def _key_path(home, name: str) -> str:
@@ -59,15 +52,9 @@ def _file_has_key(path: str) -> bool:
 
 
 def key_status(home, name: str) -> dict:
-    """{status, variable}: where the key would come from, same order as read_api_key."""
-    variable = env_variable(name)
-    if _file_has_key(_key_path(home, name)):
-        status = "file"
-    elif read_env_key(name):
-        status = "env"
-    else:
-        status = "not_configured"
-    return {"status": status, "variable": variable}
+    """{status}: "file" if a key is saved for the provider, else "not_configured"."""
+    status = "file" if _file_has_key(_key_path(home, name)) else "not_configured"
+    return {"status": status}
 
 
 def orphan_keys(home, names) -> list:
@@ -108,7 +95,7 @@ def view(app) -> dict:
         if NAME_RE.match(name):
             data["key"] = key_status(app.home, name)
         else:
-            data["key"] = {"status": "not_configured", "variable": ""}
+            data["key"] = {"status": "not_configured"}
         providers.append(data)
     return {
         "providers": providers,
@@ -196,17 +183,10 @@ def save_key(app, data: dict) -> dict:
 
 
 def delete_key(app, name: str) -> dict:
-    """Deletes api_key_<name>.txt. A key from an environment variable is left alone."""
+    """Deletes api_key_<name>.txt."""
     path = _key_path(app.home, name)
     with settings.LOCK:
         if not os.path.isfile(path):
-            if key_status(app.home, name)["status"] == "env":
-                raise SettingsError(
-                    ErrorCode.API_KEY_FROM_ENV,
-                    "the key comes from the environment variable %s: remove it"
-                    " from the system" % env_variable(name),
-                    {"variable": env_variable(name)}, status=409
-                )
             raise SettingsError(
                 ErrorCode.API_KEY_NOT_FOUND,
                 "there is no saved key for that provider", status=404)

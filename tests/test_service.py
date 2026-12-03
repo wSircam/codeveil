@@ -329,8 +329,7 @@ class TestSettings(BaseService):
         self.assertAppError(ErrorCode.PROVIDER_NOT_SAVED, 400, self.service.save_key,
                             {"provider": "other", "key": "sk-x"})
         saved = self.service.save_key({"provider": "fake", "key": " Bearer sk-new\n"})
-        self.assertEqual(saved, {"ok": True, "key": {
-            "status": "file", "variable": "CODEVEIL_API_KEY_FAKE"}})
+        self.assertEqual(saved, {"ok": True, "key": {"status": "file"}})
         self.assertNotIn("sk-new", json.dumps(saved))
         self.assertEqual(self.service.delete_key("fake")["key"]["status"], "not_configured")
         self.assertAppError(ErrorCode.API_KEY_NOT_FOUND, 404, self.service.delete_key, "fake")

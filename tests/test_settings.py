@@ -16,6 +16,7 @@ import unittest
 from unittest import mock
 
 from codeveil.errors import ErrorCode
+from codeveil.providers.client import ProviderError, read_api_key
 
 from service_base import ServiceHome
 from test_api import KEY, FakeProvider
@@ -278,15 +279,16 @@ class TestApiKey(BaseSettings):
         self.assertEqual(response["error"]["code"], ErrorCode.API_KEY_NOT_FOUND)
         self.call(self.service.delete_key, "../config", expected=400)
 
-    def test_environment_variable(self):
+    def test_environment_variable_is_ignored(self):
+        # CODEVEIL_API_KEY_<NAME> is no longer a key source.
         with mock.patch.dict(os.environ, {"CODEVEIL_API_KEY_FAKE": KEY}):
             view = self.call(self.service.settings_view)
-            info = view["providers"][0]["key"]
-            self.assertEqual(info, {"status": "env", "variable": "CODEVEIL_API_KEY_FAKE"})
-            response = self.call(self.service.delete_key, "fake", expected=409)
-            self.assertEqual(response["error"]["code"], ErrorCode.API_KEY_FROM_ENV)
-            self.assertEqual(response["error"]["params"], {"variable": "CODEVEIL_API_KEY_FAKE"})
-            self.assertIn("environment variable", response["error"]["message"])
+            self.assertEqual(view["providers"][0]["key"], {"status": "not_configured"})
+            response = self.call(self.service.delete_key, "fake", expected=404)
+            self.assertEqual(response["error"]["code"], ErrorCode.API_KEY_NOT_FOUND)
+            with self.assertRaises(ProviderError) as caught:
+                read_api_key(self.home, "fake")
+            self.assertEqual(caught.exception.code, ErrorCode.API_KEY_MISSING)
         self.assertNotIn(KEY, self.responses)
 
     def test_removing_a_provider_does_not_delete_its_key(self):

@@ -362,15 +362,13 @@ class TestConfiguration(unittest.TestCase):
             prov.resolve({"providers": [base]}, "p", "m9")
         self.assertEqual(caught.exception.code, ErrorCode.MODEL_NOT_CONFIGURED)
 
-    def test_api_key_file_and_environment(self):
+    def test_api_key_file(self):
         with tempfile.TemporaryDirectory() as home:
-            with mock.patch.dict(os.environ, {"CODEVEIL_API_KEY_MY_PROV": KEY}):
-                self.assertEqual(prov.read_api_key(home, "my-prov"), KEY)
             with open(os.path.join(home, "api_key_my-prov.txt"), "w", encoding="utf-8") as h:
                 h.write("another-key\n")
             self.assertEqual(prov.read_api_key(home, "my-prov"), "another-key")
-            with mock.patch.dict(os.environ, {}, clear=False):
-                os.environ.pop("CODEVEIL_API_KEY_NOBODY", None)
+            # The removed CODEVEIL_API_KEY_<NAME> variable is not a key source.
+            with mock.patch.dict(os.environ, {"CODEVEIL_API_KEY_NOBODY": KEY}):
                 with self.assertRaises(prov.ProviderError) as caught:
                     prov.read_api_key(home, "nobody")
             self.assertEqual(caught.exception.code, ErrorCode.API_KEY_MISSING)

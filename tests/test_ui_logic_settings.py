@@ -217,7 +217,7 @@ class CardTests(unittest.TestCase):
 
     def test_key_placeholder(self):  # keyPlaceholder
         self.assertEqual(st.key_placeholder_key("file"), "settings.key.placeholderFile")
-        self.assertEqual(st.key_placeholder_key("env"), "settings.key.placeholderEnv")
+        self.assertIsNone(st.key_placeholder_key("env"))
         self.assertIsNone(st.key_placeholder_key("not_configured"))
 
     def test_provider_rows(self):  # providerRows
@@ -230,7 +230,7 @@ class CardTests(unittest.TestCase):
         self.assertEqual((rows[0]["values"], rows[3]["status"], rows[3]["values"]),
                          (["openai"], "not_configured", [msg("settings.provider.noKey")]))
         self.assertEqual(st.provider_rows({"key": {"status": "env"}})[3]["values"],
-                         [msg("settings.provider.keyEnv")])
+                         [msg("settings.provider.noKey")])
 
     def test_model_summary(self):  # modelSummary
         self.assertEqual(st.model_summary({"id": "m"}), ["m"])

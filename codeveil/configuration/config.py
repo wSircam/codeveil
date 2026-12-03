@@ -83,8 +83,7 @@ def load_config(home: Path | None = None) -> Dict[str, Any]:
     default or "anthropic"), baseURL, models: [{id, name,
     reasoning_display, reasoning_effort}]} (see REASONING_DISPLAY and
     REASONING_EFFORT) and may carry timeout and max_tokens. The API key
-    NEVER goes here: it lives in CODEVEIL_HOME/api_key_<name>.txt or in
-    CODEVEIL_API_KEY_<NAME>.
+    NEVER goes here: it lives in CODEVEIL_HOME/api_key_<name>.txt.
     """
     base: Dict[str, Any] = {
         "teams": [],

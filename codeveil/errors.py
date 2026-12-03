@@ -96,7 +96,6 @@ class ErrorCode:
     API_KEY_TOO_LONG = "api_key_too_long"
     API_KEY_HAS_SPACE = "api_key_has_space"
     API_KEY_BAD_CHARACTER = "api_key_bad_character"
-    API_KEY_FROM_ENV = "api_key_from_env"
     API_KEY_NOT_FOUND = "api_key_not_found"
     API_KEY_DELETE_FAILED = "api_key_delete_failed"
     API_KEY_MISSING = "api_key_missing"

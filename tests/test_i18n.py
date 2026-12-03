@@ -121,7 +121,7 @@ class TestKeysUsed(unittest.TestCase):
     def test_dynamic_keys_cover_the_wire_values(self):
         for value in ("active", "archived"):
             self.assertIn("chat.status." + value, self.english)
-        for value in ("file", "env", "not_configured"):
+        for value in ("file", "not_configured"):
             self.assertIn("settings.key.status." + value, self.english)
         for value in TYPES:
             self.assertIn("settings.provider.help." + value, self.english)

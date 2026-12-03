@@ -198,8 +198,8 @@ def _providers(value) -> list:
     result, seen = [], set()
     for index, item in enumerate(value):
         clean = _provider(item, index)
-        # Case-insensitive: the key file and the environment variable
-        # would clash (Windows does not distinguish file name case).
+        # Case-insensitive: the key files would clash (Windows does not
+        # distinguish file name case).
         key = clean["name"].lower()
         if key in seen:
             raise SettingsError(
