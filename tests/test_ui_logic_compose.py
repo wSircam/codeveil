@@ -7,7 +7,6 @@ from codeveil.ui_logic import compose
 from codeveil.ui_logic.messages import msg
 
 CONFIG = {
-    "default_profile": "ios",
     "terms_txt": ["secret"],
     "user_txt": ["Ana", "secret"],
     "default_model": {"provider": "p", "model": "m2"},
@@ -22,17 +21,17 @@ CONFIG = {
 class DraftTests(unittest.TestCase):
     def test_draft_chat(self):  # draftChat
         draft = compose.draft_chat(CONFIG)
-        self.assertEqual((draft["id"], draft["draft"], draft["profile"], draft["terms"]),
-                         ("new", True, "ios", ["secret"]))
+        self.assertEqual((draft["id"], draft["draft"], draft["terms"]), ("new", True, ["secret"]))
+        self.assertNotIn("profile", draft)
         draft["terms"].append("x")
         self.assertEqual(CONFIG["terms_txt"], ["secret"])  # a copy
-        self.assertEqual(compose.draft_chat(None)["profile"], "android")
+        self.assertNotIn("profile", compose.draft_chat(None))
 
     def test_draft_data(self):  # draftData
         draft = compose.draft_chat(CONFIG)
         draft["reasoning_effort"] = "low"
         self.assertEqual(compose.draft_data(draft),
-                         {"profile": "ios", "terms": ["secret"], "reasoning_effort": "low"})
+                         {"terms": ["secret"], "reasoning_effort": "low"})
         self.assertEqual(compose.draft_data({"id": "x"}), {})
         self.assertEqual(compose.draft_data(None), {})
 

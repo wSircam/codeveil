@@ -30,9 +30,6 @@ from codeveil.desktop.bridge.tasks import TaskRunner  # noqa: E402
 from codeveil.desktop.i18n import Translator  # noqa: E402
 from codeveil.desktop.models.chat_list import ChatListModel, relative_time  # noqa: E402
 
-PROFILES = [{"id": "android", "name": "Android (Kotlin + XML)"}, {"id": "ios", "name": "iOS"}]
-
-
 def stamp(**ago) -> str:
     return (datetime.now(timezone.utc) - timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%S")
 
@@ -62,47 +59,47 @@ class TestPureViews(unittest.TestCase):
 
     def test_list_rows_orders_and_splits(self):
         chats = [
-            {"id": "a", "title": "Old", "profile": "android", "status": "active", "updated": "2026-01-01T10:00:00"},
-            {"id": "b", "title": "New chat", "title_auto": True, "profile": "ios", "status": "active",
+            {"id": "a", "title": "Old", "status": "active", "updated": "2026-01-01T10:00:00"},
+            {"id": "b", "title": "New chat", "title_auto": True, "status": "active",
              "updated": "2026-02-01T10:00:00"},
-            {"id": "c", "title": "Gone", "profile": "android", "status": "archived",
+            {"id": "c", "title": "Gone", "status": "archived",
              "archived_at": "2026-03-01T10:00:00", "updated": "2026-01-05T10:00:00"},
         ]
-        active, archived, empty = list_rows(chats, PROFILES)
+        active, archived, empty = list_rows(chats)
         self.assertEqual([r["chatId"] for r in active], ["b", "a"])
         self.assertTrue(active[0]["isNew"])
-        self.assertEqual(active[1]["profile"], "Android")
+        self.assertNotIn("profile", active[1])
         self.assertEqual([r["chatId"] for r in archived], ["c"])
         self.assertEqual(empty, "")
-        self.assertEqual(list_rows([chats[2]], PROFILES)[2], "chatList.noActive")
-        self.assertEqual(list_rows([], PROFILES)[2], "chatList.empty")
+        self.assertEqual(list_rows([chats[2]])[2], "chatList.noActive")
+        self.assertEqual(list_rows([])[2], "chatList.empty")
 
     def test_chat_context_menu_follows_the_chat_state(self):
-        view = {"id": "x", "title": "T", "title_auto": False, "profile": "android", "status": "active",
+        view = {"id": "x", "title": "T", "title_auto": False, "status": "active",
                 "goal": "g", "blocks": [{"block_id": "b1", "filename_real": "A.kt", "label": "x",
                                          "version": 2, "version_count": 2, "deleted": False},
                                         {"block_id": "b2", "filename_real": "B.kt", "label": "",
                                          "version": 1, "version_count": 1, "deleted": True}],
                 "new_pending": {"NEW_a": ["mentioned in response 1"]}, "new_named": {"NEW_b": "Real"}}
-        context = chat_context(view, PROFILES)
+        context = chat_context(view)
         self.assertTrue(context["titleEditable"])
         self.assertEqual(context["goal"], "g")
-        self.assertEqual(context["profile"], "Android")
-        self.assertEqual(context["profileName"], "Android (Kotlin + XML)")
+        self.assertNotIn("profile", context)
+        self.assertNotIn("profileName", context)
         self.assertEqual([i["id"] for i in context["menuItems"]], ["edit", "archive", "delete"])
         self.assertEqual(context["blocks"], [{"blockId": "b1", "name": "A.kt [x]", "version": 2}])
         self.assertEqual(context["newNamed"], [{"name": "NEW_b", "real": "Real"}])
         view["status"] = "archived"
-        archived = chat_context(view, PROFILES)
+        archived = chat_context(view)
         self.assertFalse(archived["titleEditable"])
         self.assertEqual([i["id"] for i in archived["menuItems"]], ["edit", "unarchive", "delete"])
 
     def test_draft_context_has_no_menu(self):
-        draft = chat_context(None, PROFILES)
+        draft = chat_context(None)
         self.assertTrue(draft["isDraft"])
         self.assertTrue(draft["isNew"])
         self.assertEqual(draft["menuItems"], [])
-        self.assertEqual((draft["goal"], draft["profileName"]), ("", ""))
+        self.assertEqual(draft["goal"], "")
         self.assertFalse(draft["titleEditable"])
 
 
@@ -114,7 +111,7 @@ class TestChatListModel(unittest.TestCase):
 
     def test_roles_and_rows(self):
         model = ChatListModel()
-        model.set_rows([{"chatId": "a", "title": "A", "isNew": False, "profile": "Android",
+        model.set_rows([{"chatId": "a", "title": "A", "isNew": False,
                          "archived": False, "updatedAt": stamp(minutes=2), "archivedAt": ""}])
         self.assertEqual(model.rowCount(), 1)
         names = {bytes(v).decode(): k for k, v in model.roleNames().items()}

@@ -1,8 +1,8 @@
 """Message composer and sending.
 
 Owns what is being written for the open chat: the message text, the
-snippet chips (files, ranges, pasted code) and the images (never sent),
-the draft profile, the model and reasoning selectors, the tokens button,
+snippet chips (files, ranges, pasted code) with their language variant,
+the images (never sent), the model and reasoning selectors, the tokens button,
 the review (preview) and the send, plain or live.
 
 Rules come from codeveil.ui_logic (attachments, compose, tokens,
@@ -36,6 +36,7 @@ from ...ui_logic import startup as startup_rules
 from ...ui_logic import tokens as token_rules
 from ...ui_logic.messages import Msg, msg
 from ..models.attachments import AttachmentsModel, SelectionModel
+from ..models.code_lines import CodeLinesModel
 
 def msg_dict(message) -> Optional[dict]:
     """A Msg (or None) as a plain dict for QML."""
@@ -122,6 +123,11 @@ class ComposerBridge(QObject):
         self.ctx = ctx
         self._attachments = AttachmentsModel(self)
         self._selection = SelectionModel(self)
+        # Lines of a large text shown by the snippet dialog (read-only view).
+        self._code_lines = CodeLinesModel(self)
+        # Whether the snippet dialog shows the large-text view (its code is
+        # not edited there: saving keeps the snippet's code).
+        self._dialog_large = False
         self._config = None
         self._chat = compose.draft_chat({})
         self._draft_token = 0
@@ -193,29 +199,14 @@ class ComposerBridge(QObject):
     def _has_models(self) -> bool:
         return bool((self._config or {}).get("providers"))
 
-    def _profiles(self) -> list:
-        return list((self._config or {}).get("profiles") or [])
-
-    def _profile(self, profile_id):
-        for profile in self._profiles():
-            if profile.get("id") == profile_id:
-                return profile
-        return None
-
-    def _profile_name(self, profile_id) -> str:
-        profile = self._profile(profile_id)
-        return profile.get("name") if profile else str(profile_id or "")
+    def _languages(self) -> list:
+        """Language entries for the UI (ui_logic.attachments.language_entries)."""
+        return att.language_entries((self._config or {}).get("languages"))
 
     def _extensions(self) -> list:
-        """Extensions the open chat profile accepts, most used first."""
-        fallback = (self._config or {}).get("default_profile")
-        profile_id = self._chat.get("profile") or fallback
-        profile = self._profile(profile_id) or self._profile(fallback)
-        if profile is not None:
-            exts = list(profile.get("extensions") or [])
-        else:
-            exts = att.profile_extensions(profile_id)
-        return att.supported_extensions(exts, self._chat.get("blocks"), self._fragments)
+        """Every supported extension, the ones used in the open chat first."""
+        return att.supported_extensions(self._languages(), self._chat.get("blocks"),
+                                        self._fragments)
 
     def _set_error(self, value) -> None:
         self._error = value
@@ -225,7 +216,7 @@ class ComposerBridge(QObject):
         self._set_error(msg_dict(message))
 
     def _refresh_chips(self) -> None:
-        self._attachments.reset_items(self._fragments, self._images)
+        self._attachments.reset_items(self._fragments, self._images, self._languages())
         self.stateChanged.emit()
 
     def _replace_text(self, text: str) -> None:
@@ -257,7 +248,6 @@ class ComposerBridge(QObject):
         if first and self._chat.get("draft"):
             # The draft built before the config arrived gets its defaults.
             self._new_draft()
-        self._fit_fragments()
         self._refresh_chips()
 
     def _new_draft(self) -> None:
@@ -273,7 +263,6 @@ class ComposerBridge(QObject):
         if not chat_id:
             if fresh or not self._chat.get("draft"):
                 self._new_draft()
-            self._fit_fragments()
             self.stateChanged.emit()
             return
         request = self._load_request
@@ -295,7 +284,6 @@ class ComposerBridge(QObject):
     def _show_chat(self, view) -> None:
         self._chat = dict(view)
         self._chat_key = self._key_of(self._chat)
-        self._fit_fragments()
         self._refresh_chips()
 
     @Slot()
@@ -312,18 +300,6 @@ class ComposerBridge(QObject):
     def _on_chat_changed(self, chat_id: str) -> None:
         if chat_id and chat_id == self.ctx.app_state.openChatId:
             self._open(chat_id)
-
-    def _fit_fragments(self) -> None:
-        """Pending snippets the chat profile does not accept are dropped,
-        with a notice (fitFragmentsToProfile)."""
-        kept, removed = att.fit_fragments_to_profile(self._fragments, self._extensions())
-        self._fragments = kept
-        if removed:
-            self._notice = msg_dict(msg("profile.snippetsRemoved",
-                                        profile=self._profile_name(self._chat.get("profile")),
-                                        names=", ".join(removed)))
-        else:
-            self._notice = None
 
     # ------------------------------------------------------------------
     # Properties for QML
@@ -386,16 +362,6 @@ class ComposerBridge(QObject):
     @Property(str, notify=stateChanged)
     def placeholderKey(self) -> str:
         return startup_rules.compose_placeholder_key(self._blocked(), self._chat)
-
-    @Property("QVariantList", notify=stateChanged)
-    def profiles(self) -> list:
-        return [{"id": p.get("id"), "name": p.get("name")} for p in self._profiles()]
-
-    @Property(int, notify=stateChanged)
-    def profileIndex(self) -> int:
-        ids = [p.get("id") for p in self._profiles()]
-        profile = self._chat.get("profile")
-        return ids.index(profile) if profile in ids else -1
 
     @Property("QStringList", notify=stateChanged)
     def extensions(self) -> list:
@@ -466,15 +432,6 @@ class ComposerBridge(QObject):
     # ------------------------------------------------------------------
 
     @Slot(int)
-    def setDraftProfile(self, index: int) -> None:
-        profiles = self._profiles()
-        if not self._chat.get("draft") or not 0 <= index < len(profiles):
-            return
-        self._chat["profile"] = profiles[index].get("id")
-        self._fit_fragments()
-        self._refresh_chips()
-
-    @Slot(int)
     def setModel(self, index: int) -> None:
         options = compose.model_options(self._config)
         if 0 <= index < len(options):
@@ -519,27 +476,74 @@ class ComposerBridge(QObject):
     # Snippets (SnippetDialog)
     # ------------------------------------------------------------------
 
+    @Property(QObject, constant=True)
+    def codeLines(self):
+        """Lines of the large text the snippet dialog shows (CodeLinesModel)."""
+        return self._code_lines
+
+    def _language_view(self, entry) -> dict:
+        """A language entry for QML: {id, nameKey, extensions, variants:
+        [{id, nameKey}]} (variants include the generic one first; empty when
+        the language declares none and the Variant combo is hidden)."""
+        return {
+            "id": entry["id"],
+            "nameKey": entry["name_key"],
+            "extensions": list(entry["extensions"]),
+            "variants": [{"id": v["id"], "nameKey": v["name_key"]}
+                         for v in att.variant_options(entry)],
+        }
+
     @Slot(int, result="QVariantMap")
     def snippetInfo(self, index: int) -> dict:
-        """Data to open the snippet dialog; index -1 is a new snippet."""
+        """Data to open the snippet dialog; index -1 is a new snippet.
+
+        languages: the Language combo items (used in this chat first, then
+        alphabetical; `divider` is the index of the first unused one or -1).
+        languageIndex: the selected language, -1 for none (a new snippet in
+        a new chat); a new snippet preselects the language of the last
+        snippet added in this chat. locked: an attached file, whose language
+        is fixed by its extension. large: the code is shown in the
+        read-only line view (codeLines) instead of a text area."""
         fragment = self._fragments[index] if 0 <= index < len(self._fragments) else None
-        extensions = self._extensions()
-        current = att.extension_of(fragment.get("filename")) if fragment else ""
+        entries = self._languages()
+        options = att.language_options(entries, self._chat.get("blocks"), self._fragments)
+        items = options["items"]
+        ids = [entry["id"] for entry in items]
+        if fragment is not None:
+            entry = att.language_of_name(fragment.get("filename"), entries)
+            language_id = entry["id"] if entry else ""
+        else:
+            language_id = att.last_language(self._chat.get("blocks"), self._fragments, entries)
+        attachment = fragment is not None and att.is_attachment(fragment)
+        text = (fragment or {}).get("full") if attachment else (fragment or {}).get("code")
+        large = att.is_large_text(text or "")
+        self._dialog_large = large
         info = {
             "isNew": fragment is None,
             "name": (fragment or {}).get("filename") or "",
-            "code": (fragment or {}).get("code") or "",
-            "types": extensions,
-            "typeIndex": extensions.index(current) if current in extensions else 0,
-            "attachment": False,
+            "code": "" if large else ((fragment or {}).get("code") or ""),
+            "languages": [self._language_view(entry) for entry in items],
+            "divider": options["divider"],
+            "languageIndex": ids.index(language_id) if language_id in ids else -1,
+            "variant": (fragment or {}).get("variant") or "",
+            "variantAuto": att.auto_tag(fragment or {}),
+            # A variant chosen by hand stays final: no detection on that snippet.
+            "variantTouched": fragment is not None and not (fragment or {}).get("variant_auto"),
+            "locked": attachment,
+            "large": large,
+            "attachment": attachment,
             "from": "",
             "to": "",
             "note": None,
         }
-        if fragment is not None and att.is_attachment(fragment):
+        if large:
+            first = (fragment or {}).get("from") if attachment else None
+            self._code_lines.set_text((fragment or {}).get("code") or "", first or 1)
+        else:
+            self._code_lines.clear()
+        if attachment:
             total = att.count_lines(fragment["full"])
             info.update({
-                "attachment": True,
                 "from": "" if fragment.get("from") is None else str(fragment["from"]),
                 "to": "" if fragment.get("to") is None else str(fragment["to"]),
                 "note": msg_dict(msg("range.note", total=total)),
@@ -548,23 +552,55 @@ class ComposerBridge(QObject):
 
     @Slot(int, str, str, result="QVariantMap")
     def snippetSegment(self, index: int, from_text: str, to_text: str) -> dict:
-        """Segment shown while the range fields change: {code} or {error}."""
+        """Segment shown while the range fields change: {code} or {error};
+        in the large view {large: true} and codeLines shows the segment."""
         if not 0 <= index < len(self._fragments) or not att.is_attachment(self._fragments[index]):
             return {}
         fragment = self._fragments[index]
         result = att.parse_range(from_text, to_text, att.count_lines(fragment["full"]))
         if result.error:
             return {"error": msg_dict(result.error)}
-        return {"code": att.line_segment(fragment["full"], result.start, result.end)}
+        code = att.line_segment(fragment["full"], result.start, result.end)
+        if self._dialog_large:
+            self._code_lines.set_text(code, result.start or 1)
+            return {"large": True}
+        return {"code": code}
 
-    @Slot(int, str, str, str, str, str, result="QVariantMap")
-    def saveSnippet(self, index: int, name: str, default_extension: str, code: str,
-                    from_text: str = "", to_text: str = "") -> dict:
+    @Slot(str, result=str)
+    def languageForName(self, name: str) -> str:
+        """Language id of a typed file name's extension, or "" (the
+        extension decides the language)."""
+        entry = att.language_of_name(name, self._languages())
+        return entry["id"] if entry else ""
+
+    @Slot(str, str, result=str)
+    def renameForLanguage(self, name: str, language_id: str) -> str:
+        """The file name after choosing a language (its extension follows)."""
+        return att.rename_for_language(name, att.entry_by_id(self._languages(), language_id))
+
+    @Slot(str, str, bool, str, result="QVariantMap")
+    def variantState(self, language_id: str, code: str, touched: bool, current: str) -> dict:
+        """Variant combo state after detecting on the code:
+        {variant, auto, glow} (ui_logic.attachments.variant_after_detection).
+        Only the first 256 KB of the code are searched."""
+        entry = att.entry_by_id(self._languages(), language_id)
+        detected = "" if touched else att.detect_variant(entry, code)
+        return att.variant_after_detection(bool(touched), str(current or ""), detected)
+
+    @Slot(int, str, str, str, bool, str, str, str, result="QVariantMap")
+    def saveSnippet(self, index: int, name: str, language_id: str, variant_id: str,
+                    variant_auto: bool, code: str, from_text: str = "",
+                    to_text: str = "") -> dict:
         """Creates (index -1) or edits a snippet. {} when saved, else
-        {"error": Msg dict}."""
+        {"error": Msg dict}. In the large view the code is not edited: the
+        snippet keeps its own."""
         editing = self._fragments[index] if 0 <= index < len(self._fragments) else None
-        error = att.save_fragment(self._fragments, name, code, default_extension,
-                                  self._extensions(), editing, from_text, to_text)
+        entries = self._languages()
+        if editing is not None and self._dialog_large and not att.is_attachment(editing):
+            code = editing.get("code") or ""
+        error = att.save_fragment(self._fragments, name, code,
+                                  att.entry_by_id(entries, language_id), entries, editing,
+                                  from_text, to_text, variant_id, variant_auto)
         if error is not None:
             return {"error": msg_dict(error)}
         self._refresh_chips()
@@ -1025,7 +1061,6 @@ class ComposerBridge(QObject):
             back = failed_send.missing_items(self._fragments, record["backup"])
             if back:
                 self._fragments = back + self._fragments
-                self._fit_fragments()
                 self._refresh_chips()
         self.ctx.events.failedSendDismissed.emit(self._chat_id())
 
@@ -1069,7 +1104,6 @@ class ComposerBridge(QObject):
         backup = snapshot.pop("snippets_backup", None) or []
         if backup:
             self._fragments = backup + self._fragments
-            self._fit_fragments()
         self._last_send = None
         self._refresh_chips()
 

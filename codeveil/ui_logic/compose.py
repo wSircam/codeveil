@@ -19,8 +19,8 @@ REASONING_LEVELS = ("default", "low", "medium", "high")
 # ---------------------------------------------------------------------------
 
 def draft_chat(config=None) -> dict:
-    """A draft chat shaped like a chat view, id "new", provisional title,
-    default profile and personal terms preloaded. It does not exist on
+    """A draft chat shaped like a chat view, id "new", provisional title
+    and personal terms preloaded. It does not exist on
     disk: the service creates it on the first send that goes well
     (draftChat)."""
     config = config or {}
@@ -30,7 +30,6 @@ def draft_chat(config=None) -> dict:
         "title": "New chat",
         "title_auto": True,
         "goal": "",
-        "profile": config.get("default_profile") or "android",
         "status": "active",
         "reasoning_effort": None,
         "terms": list(config.get("terms_txt") or []),
@@ -44,12 +43,12 @@ def draft_chat(config=None) -> dict:
 
 
 def draft_data(chat) -> dict:
-    """What the service needs to build the draft: profile, terms and the
+    """What the service needs to build the draft: terms and the
     reasoning level chosen in the composer; empty in a created chat
     (draftData)."""
     if not chat or not chat.get("draft"):
         return {}
-    return {"profile": chat.get("profile"), "terms": list(chat.get("terms") or []),
+    return {"terms": list(chat.get("terms") or []),
             "reasoning_effort": chat.get("reasoning_effort") or None}
 
 

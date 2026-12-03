@@ -142,6 +142,9 @@ class BridgeMixin:
         return self.recorder.named("sendFinished")[count - 1]
 
 
+ANDROID_XML = '<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"/>'
+
+
 @unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
 class TestComposerDraft(BridgeMixin, FakeProviderService):
 
@@ -157,8 +160,7 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertEqual(bridge.reasoningIndex, 0)
         self.assertEqual(bridge.reasoningOptions[0], {"key": "reasoning.default", "params": {}})
         self.assertFalse(bridge.tokens["enabled"])
-        self.assertEqual([p["id"] for p in bridge.profiles][:1], ["android"])
-        self.assertEqual(bridge.profiles[bridge.profileIndex]["id"], "android")
+        self.assertFalse(hasattr(bridge, "profiles"))
 
     def test_nothing_to_send_shows_a_notice(self):
         bridge = self.make_bridge()
@@ -168,7 +170,7 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
 
     def test_draft_send_creates_and_opens_the_chat(self):
         bridge = self.make_bridge()
-        result = bridge.saveSnippet(-1, "PetRepository", ".kt", CODE, "", "")
+        result = bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
         self.assertEqual(result, {})
         self.assertEqual(bridge.attachments.count, 1)
         bridge.text = MESSAGE
@@ -263,33 +265,149 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertEqual(bridge.snippetSegment(0, "2", "4"), {"code": "line 2\nline 3\nline 4"})
         self.assertEqual(bridge.snippetSegment(0, "x", "")["error"]["key"], "range.integers")
         self.assertEqual(bridge.snippetSegment(0, "5", "99")["error"]["key"], "range.bounds")
-        self.assertEqual(bridge.saveSnippet(0, "Big.kt", ".kt", "", "2", "4"), {})
+        self.assertEqual(bridge.saveSnippet(0, "Big.kt", "kotlin", "", True, "", "2", "4"), {})
         chip = bridge.attachments.items()[0]
         self.assertEqual((chip["range"], chip["lines"]), ("2-4", 3))
         self.assertEqual(chip["detail"], {"key": "range.lines", "params": {"count": 3}})
 
     def test_snippet_rules_merge_and_remove(self):
         bridge = self.make_bridge()
-        self.assertEqual(bridge.saveSnippet(-1, "", ".kt", "x", "", ""),
+        self.assertEqual(bridge.saveSnippet(-1, "", "kotlin", "", True, "x", "", ""),
                          {"error": {"key": "snippet.nameRequired", "params": {}}})
-        self.assertEqual(bridge.saveSnippet(-1, "Foo.swift", ".kt", "x", "", "")["error"]["key"],
+        self.assertEqual(bridge.saveSnippet(-1, "Foo.py", "kotlin", "", True, "x", "", "")["error"]["key"],
                          "snippet.onlyExtensions")
-        self.assertEqual(bridge.saveSnippet(-1, "Foo", ".kt", "class A", "", ""), {})
-        self.assertEqual(bridge.saveSnippet(-1, "foo.kt", ".kt", "class B", "", ""), {})
+        self.assertEqual(bridge.saveSnippet(-1, "Foo", "kotlin", "", True, "class A", "", ""), {})
+        self.assertEqual(bridge.saveSnippet(-1, "foo.kt", "kotlin", "", True, "class B", "", ""), {})
         self.assertEqual(bridge.attachments.count, 1)
         self.assertEqual(bridge.snippetInfo(0)["code"], "class A\n\nclass B")
         bridge.removeAttachment(0)
         self.assertEqual(bridge.attachments.count, 0)
 
-    def test_draft_profile_drops_snippets_it_does_not_accept(self):
+    def test_any_supported_extension_in_one_chat(self):
         bridge = self.make_bridge()
-        bridge.saveSnippet(-1, "A", ".kt", "class A", "", "")
-        ios = [p["id"] for p in bridge.profiles].index("ios")
-        bridge.setDraftProfile(ios)
-        self.assertEqual(bridge.attachments.count, 0)
-        self.assertEqual(bridge.notice["key"], "profile.snippetsRemoved")
-        self.assertEqual(bridge.notice["params"]["names"], "A.kt")
-        self.assertEqual(bridge.extensions, [".swift"])
+        self.assertEqual(bridge.saveSnippet(-1, "A", "kotlin", "", True, "class A", "", ""), {})
+        self.assertEqual(bridge.saveSnippet(-1, "B.swift", "", "", True, "class B {}", "", ""), {})
+        self.assertEqual(bridge.saveSnippet(-1, "c.xml", "xml", "", True, ANDROID_XML, "", ""), {})
+        self.assertEqual([c["name"] for c in bridge.attachments.items()], ["A.kt", "B.swift", "c.xml"])
+        self.assertIsNone(bridge.notice)
+        # The file filter offers every supported extension, the used ones first.
+        self.assertEqual(set(bridge.extensions[:3]), {".kt", ".swift", ".xml"})
+        self.assertIn(".java", bridge.extensions[3:])
+
+    def test_new_snippet_in_a_new_chat_has_no_language(self):
+        bridge = self.make_bridge()
+        info = bridge.snippetInfo(-1)
+        self.assertTrue(info["isNew"])
+        self.assertEqual(info["languageIndex"], -1)
+        self.assertEqual(info["divider"], -1)
+        ids = [item["id"] for item in info["languages"]]
+        self.assertEqual(ids, sorted(ids))
+        self.assertEqual(info["languages"][ids.index("kotlin")]["variants"], [])
+        xml = info["languages"][ids.index("xml")]
+        self.assertEqual([v["id"] for v in xml["variants"]], ["", "android"])
+        self.assertEqual(xml["nameKey"], "language.xml")
+        self.assertFalse(info["locked"])
+        self.assertFalse(info["large"])
+
+    def test_new_snippet_preselects_the_last_language_used_in_the_chat(self):
+        bridge = self.make_bridge()
+        bridge.saveSnippet(-1, "a.xml", "xml", "", True, "<a/>", "", "")
+        bridge.saveSnippet(-1, "B", "kotlin", "", True, "class B", "", "")
+        bridge.saveSnippet(-1, "C", "kotlin", "", True, "class C", "", "")
+        info = bridge.snippetInfo(-1)
+        ids = [item["id"] for item in info["languages"]]
+        self.assertEqual(ids[info["languageIndex"]], "kotlin")
+        # Used languages first (most used on top), a divider, the rest alphabetical.
+        self.assertEqual(ids[:2], ["kotlin", "xml"])
+        self.assertEqual(info["divider"], 2)
+        self.assertEqual(ids[2:], sorted(ids[2:]))
+        # Editing a snippet keeps its own language.
+        edit = bridge.snippetInfo(0)
+        self.assertEqual(ids[edit["languageIndex"]], "xml")
+
+    def test_name_and_language_stay_in_sync(self):
+        bridge = self.make_bridge()
+        self.assertEqual(bridge.languageForName("Main.swift"), "swift")
+        self.assertEqual(bridge.languageForName("Main"), "")
+        self.assertEqual(bridge.languageForName("notes.txt"), "")
+        self.assertEqual(bridge.renameForLanguage("Main.kt", "xml"), "Main.xml")
+        self.assertEqual(bridge.renameForLanguage("Main", "xml"), "Main")
+
+    def test_variant_detection_sets_auto_and_stops_after_a_manual_choice(self):
+        bridge = self.make_bridge()
+        state = bridge.variantState("xml", ANDROID_XML, False, "")
+        self.assertEqual(state, {"variant": "android", "auto": True, "glow": True})
+        self.assertEqual(bridge.variantState("xml", ANDROID_XML, True, ""),
+                         {"variant": "", "auto": False, "glow": False})
+        self.assertEqual(bridge.variantState("kotlin", ANDROID_XML, False, "")["variant"], "")
+        # Saved as detected: the chip shows the variant and the "auto" tag.
+        bridge.saveSnippet(-1, "main", "xml", "android", True, ANDROID_XML, "", "")
+        chip = bridge.attachments.items()[0]
+        self.assertTrue(chip["auto"])
+        self.assertEqual(chip["pill"]["key"], "attachment.pillVariant")
+        info = bridge.snippetInfo(0)
+        self.assertEqual((info["variant"], info["variantAuto"], info["variantTouched"]),
+                         ("android", True, False))
+        # The user chose it: final, no tag, no detection when edited again.
+        bridge.saveSnippet(0, "main.xml", "xml", "", False, ANDROID_XML, "", "")
+        chip = bridge.attachments.items()[0]
+        self.assertFalse(chip["auto"])
+        self.assertEqual(chip["pill"]["key"], "attachment.pill")
+        self.assertTrue(bridge.snippetInfo(0)["variantTouched"])
+
+    def test_attached_file_has_a_locked_language_and_a_detected_variant(self):
+        bridge = self.make_bridge()
+        folder = self.files([("activity_main.xml", ANDROID_XML + "\n")])
+        bridge.attachFiles([QUrl.fromLocalFile(os.path.join(folder, "activity_main.xml"))])
+        self.assertTrue(spin_until(lambda: bridge.selection.count == 1))
+        self.assertTrue(bridge.addSelection())
+        chip = bridge.attachments.items()[0]
+        self.assertEqual(chip["kind"], "file")
+        self.assertTrue(chip["auto"])
+        self.assertEqual(chip["pill"], {"key": "attachment.pillVariant", "params": {
+            "name": "activity_main.xml", "language": {"key": "language.xml", "params": {}},
+            "variant": {"key": "variant.xml.android", "params": {}}}})
+        info = bridge.snippetInfo(0)
+        self.assertTrue(info["locked"])
+        self.assertTrue(info["attachment"])
+        self.assertEqual(info["languages"][info["languageIndex"]]["id"], "xml")
+        self.assertEqual(info["variant"], "android")
+        # Only the variant changes; the language stays the extension's.
+        self.assertEqual(bridge.saveSnippet(0, "activity_main.xml", "kotlin", "", False, "", "", ""), {})
+        chip = bridge.attachments.items()[0]
+        self.assertEqual(chip["name"], "activity_main.xml")
+        self.assertFalse(chip["auto"])
+        payload = bridge._snapshot()["fragments"][0]
+        self.assertEqual(payload["variant"], "")
+        self.assertNotIn("full", payload)
+
+    def test_large_attached_file_uses_the_line_view(self):
+        bridge = self.make_bridge()
+        big = "".join("line %d\n" % n for n in range(1, 2502))
+        folder = self.files([("Big.kt", big)])
+        bridge.attachFiles([QUrl.fromLocalFile(os.path.join(folder, "Big.kt"))])
+        self.assertTrue(spin_until(lambda: bridge.selection.count == 1))
+        bridge.setRowChecked(0, True)  # large files start unchecked
+        self.assertTrue(bridge.addSelection())
+        info = bridge.snippetInfo(0)
+        self.assertTrue(info["large"])
+        self.assertEqual(info["code"], "")
+        lines = bridge.codeLines
+        self.assertEqual(lines.count, 2501)
+        names = {bytes(v).decode(): k for k, v in lines.roleNames().items()}
+        self.assertEqual(lines.data(lines.index(2499, 0), names["text"]), "line 2500")
+        self.assertEqual(lines.data(lines.index(2499, 0), names["number"]), 2500)
+        # The range preview goes to the same view, numbered from the range start.
+        self.assertEqual(bridge.snippetSegment(0, "10", "12"), {"large": True})
+        self.assertEqual(lines.count, 3)
+        self.assertEqual(lines.data(lines.index(0, 0), names["number"]), 10)
+        self.assertEqual(lines.data(lines.index(0, 0), names["text"]), "line 10")
+        self.assertEqual(bridge.saveSnippet(0, "Big.kt", "kotlin", "", True, "", "10", "12"), {})
+        self.assertEqual(bridge.attachments.items()[0]["range"], "10-12")
+        # A small snippet: the text view again.
+        bridge.saveSnippet(-1, "Small", "kotlin", "", True, "class S", "", "")
+        self.assertFalse(bridge.snippetInfo(1)["large"])
+        self.assertEqual(lines.count, 0)
 
     def test_images_block_the_send(self):
         bridge = self.make_bridge()
@@ -306,7 +424,7 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
 
     def test_review_then_send_the_reviewed_payload(self):
         bridge = self.make_bridge()
-        bridge.saveSnippet(-1, "PetRepository", ".kt", CODE, "", "")
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
         bridge.text = MESSAGE
         bridge.review()
         self.assertTrue(bridge.reviewing)
@@ -328,7 +446,7 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
     def test_review_uses_the_ui_language_for_the_system_instructions(self):
         bridge = self.make_bridge()
         self.app_state.language = "es"
-        bridge.saveSnippet(-1, "PetRepository", ".kt", CODE, "", "")
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
         bridge.text = MESSAGE
         bridge.review()
         self.assertTrue(spin_until(lambda: self.recorder.named("previewReady")))
@@ -355,7 +473,7 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.fake.mode = "500"
         bridge = self.make_bridge()
         chat = self.open_chat()
-        bridge.saveSnippet(-1, "PetRepository", ".kt", CODE, "", "")
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
         bridge.text = MESSAGE
         replaced = []
         bridge.textReplaced.connect(replaced.append)
@@ -379,7 +497,7 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         bridge = self.make_bridge()
         chat = self.open_chat()
         if with_snippet:
-            bridge.saveSnippet(-1, "PetRepository", ".kt", CODE, "", "")
+            bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
         bridge.text = MESSAGE
         bridge.send()
         self.wait_finished()
@@ -446,7 +564,7 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.fake.delay = 0.4
         bridge = self.make_bridge()
         first = self.open_chat()
-        bridge.saveSnippet(-1, "PetRepository", ".kt", CODE, "", "")
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
         bridge.text = MESSAGE
         bridge.send()
         second = self.create_chat()
@@ -542,7 +660,7 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         bridge = self.make_bridge()
         self.open_chat()
         leaky = "mail a@b.com from 10.0.0.1"
-        bridge.saveSnippet(-1, "PetRepository", ".kt", CODE, "", "")
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
         bridge.text = leaky
         bridge.send()
         _, result = self.wait_finished()
@@ -708,7 +826,7 @@ class TestComposerLive(BridgeMixin, FakeProviderService):
 
     def test_live_events_are_forwarded_then_the_result(self):
         bridge = self.make_bridge()
-        bridge.saveSnippet(-1, "PetRepository", ".kt", CODE, "", "")
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
         bridge.text = MESSAGE
         bridge.send()
         _, result = self.wait_finished()
@@ -775,6 +893,31 @@ class TestComposerStartup(BridgeMixin, ServiceHome):
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
+class TestCodeLinesModel(unittest.TestCase):
+    """Read-only line model of the large-text view."""
+
+    def test_rows_and_lazy_lines(self):
+        gui_app()
+        from codeveil.desktop.models.code_lines import CodeLinesModel, line_starts
+
+        self.assertEqual(line_starts(""), [])
+        self.assertEqual(line_starts("a"), [0])
+        self.assertEqual(line_starts("a\n"), [0])
+        self.assertEqual(line_starts("a\n\nb"), [0, 2, 3])
+        model = CodeLinesModel()
+        model.set_text("first\n\nthird\n", first_line=5)
+        self.assertEqual(model.rowCount(), 3)
+        self.assertEqual(model.count, 3)
+        names = {bytes(v).decode(): k for k, v in model.roleNames().items()}
+        rows = [(model.data(model.index(i, 0), names["number"]),
+                 model.data(model.index(i, 0), names["text"])) for i in range(3)]
+        self.assertEqual(rows, [(5, "first"), (6, ""), (7, "third")])
+        self.assertIsNone(model.data(model.index(3, 0), names["text"]))
+        model.clear()
+        self.assertEqual(model.rowCount(), 0)
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
 class TestComposerQml(FakeProviderService):
     """Main.qml with a real service: the composer, its dialogs and the
     popovers load and update without QML warnings."""
@@ -818,6 +961,45 @@ class TestComposerQml(FakeProviderService):
                 spin_until(lambda: False, 200)
                 shell.close()
                 self.assertEqual(shell.warnings, [], language)
+        finally:
+            qInstallMessageHandler(previous)
+        messages = [m for m in messages if not m.startswith("QFontDatabase")]
+        self.assertEqual(messages, [])
+
+    def test_snippet_dialog_variant_glow_and_large_view_without_warnings(self):
+        gui_app()
+        from PySide6.QtCore import QObject, qInstallMessageHandler
+
+        from codeveil.desktop.app import DesktopShell
+
+        messages = []
+        previous = qInstallMessageHandler(lambda mode, context, text: messages.append(text))
+        try:
+            shell = DesktopShell("en", service=self.service)
+            self.assertTrue(shell.load(), shell.warnings)
+            composer = shell.bridges["composer"]
+            self.assertTrue(spin_until(lambda: composer.ready))
+            composer.saveSnippet(-1, "main", "xml", "android", True, ANDROID_XML, "", "")
+            composer.saveSnippet(-1, "Big", "kotlin", "", True, "x\n" * 3000, "", "")
+            spin_until(lambda: False, 200)
+            root = shell.window  # keep the root wrapper alive while walking its children
+            composer_item, glows = None, []
+            for child in root.findChildren(QObject):
+                meta = child.metaObject()
+                if meta.indexOfMethod("openSnippet(QVariant)") >= 0:
+                    composer_item = child
+                if meta.className().startswith("AiGlow"):
+                    glows.append(child)
+            self.assertIsNotNone(composer_item)
+            self.assertEqual(len(glows), 1)
+            composer_item.openSnippet(0)
+            spin_until(lambda: False, 200)
+            glows[0].play()
+            spin_until(lambda: False, 400)
+            composer_item.openSnippet(1)
+            spin_until(lambda: False, 300)
+            shell.close()
+            self.assertEqual(shell.warnings, [])
         finally:
             qInstallMessageHandler(previous)
         messages = [m for m in messages if not m.startswith("QFontDatabase")]

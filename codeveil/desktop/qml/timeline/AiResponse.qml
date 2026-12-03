@@ -89,6 +89,12 @@ Item {
                         code: part.modelData.code || ""
                         lang: part.modelData.lang || ""
                         name: part.modelData.name || ""
+                        turn: root.turn
+                        index: part.modelData.index !== undefined ? part.modelData.index : -1
+                        language: part.modelData.language || ""
+                        variant: part.modelData.variant || ""
+                        auto: part.modelData.auto === true
+                        unknown: part.modelData.unknown === true
                     }
                 }
             }
