@@ -68,12 +68,14 @@ Python, for example `pip install "PySide6>=6.12"`):
 ```
 python -m codeveil              # opens the desktop app (same as: python -m codeveil desktop)
 python -m codeveil check-allowlist
-python -m unittest discover -s tests -v
+python -m pytest -q             # runs the test suite (pip install pytest)
 ```
 
 Without PySide6, `python -m codeveil` prints how to install it and exits with
-code 2. The core, `check-allowlist` and the tests need no dependencies (the
-desktop tests are skipped when PySide6 is missing).
+code 2. The core and `check-allowlist` need no dependencies. The tests run with pytest,
+like CI (they are plain unittest tests, so `python -m unittest discover -s tests`
+also works without installing anything); the desktop tests are skipped when
+PySide6 is missing.
 
 ## Download / install
 
