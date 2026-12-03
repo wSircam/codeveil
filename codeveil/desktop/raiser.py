@@ -45,19 +45,21 @@ def request_raise(home) -> bool:
             ctypes.windll.user32.AllowSetForegroundWindow(-1)  # ASFW_ANY
     except Exception:  # noqa: BLE001 - best effort
         pass
+    socket = None
     try:
         socket = QLocalSocket()
         socket.connectToServer(server_name(home))
         if not socket.waitForConnected(CONNECT_MS):
             return False
         socket.write(MESSAGE)
-        socket.flush()
         socket.waitForBytesWritten(CONNECT_MS)
         socket.waitForReadyRead(CONNECT_MS)  # the ack; ignored when it never comes
-        socket.disconnectFromServer()
         return True
     except Exception:  # noqa: BLE001 - best effort
         return False
+    finally:
+        if socket is not None:
+            socket.abort()
 
 
 class RaiseServer(QObject):
@@ -68,6 +70,7 @@ class RaiseServer(QObject):
         self._on_raise = on_raise
         self._server = QLocalServer(self)
         self._server.newConnection.connect(self._accept)
+        self._sockets = set()
         self.name = server_name(home)
 
     def start(self) -> bool:
@@ -77,18 +80,36 @@ class RaiseServer(QObject):
         return self._server.listen(self.name)
 
     def stop(self) -> None:
+        """Stops listening and drops every open connection now, so no socket
+        outlives the server or gets an event after it is gone."""
         self._server.close()
+        for socket in list(self._sockets):
+            self._drop(socket)
 
     def _accept(self) -> None:
         while self._server.hasPendingConnections():
             socket = self._server.nextPendingConnection()
-            socket.setParent(self)
+            self._sockets.add(socket)
             socket.readyRead.connect(lambda s=socket: self._read(s))
-            socket.disconnected.connect(socket.deleteLater)
+            socket.disconnected.connect(lambda s=socket: self._drop(s))
             if socket.bytesAvailable():
                 self._read(socket)
 
+    def _drop(self, socket) -> None:
+        if socket not in self._sockets:
+            return
+        self._sockets.discard(socket)
+        try:
+            socket.readyRead.disconnect()
+            socket.disconnected.disconnect()
+        except (RuntimeError, TypeError):
+            pass
+        socket.abort()
+        socket.deleteLater()
+
     def _read(self, socket) -> None:
+        if socket not in self._sockets:
+            return
         data = bytes(socket.readAll())
         if MESSAGE.strip() not in data:
             return
@@ -96,5 +117,5 @@ class RaiseServer(QObject):
             self._on_raise()
         except Exception:  # noqa: BLE001 - never break the app for a raise
             pass
+        # Queued write: the event loop sends it; never block the GUI thread.
         socket.write(b"ok\n")
-        socket.flush()
