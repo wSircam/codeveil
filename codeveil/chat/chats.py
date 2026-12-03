@@ -171,6 +171,9 @@ class BlockRecord:
     is_new: bool = False
     deleted: bool = False
     versions: list = field(default_factory=list)
+    # Variant of the block's language ("" = generic); the language itself
+    # always comes from the extension of filename_real.
+    variant: str = ""
 
     def last_version(self):
         """Last saved version, or None if it has none."""
@@ -265,6 +268,7 @@ class Chat:
                     "file_alias": block.file_alias,
                     "is_new": block.is_new,
                     "deleted": block.deleted,
+                    "variant": block.variant,
                     "versions": [
                         {
                             "n": version.n,
@@ -328,6 +332,7 @@ class Chat:
                     is_new=bool(item.get("is_new", False)),
                     deleted=bool(item.get("deleted", False)),
                     versions=versions,
+                    variant=str(item.get("variant") or ""),
                 )
             )
         turns = [

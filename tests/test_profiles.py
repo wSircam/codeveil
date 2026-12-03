@@ -18,8 +18,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from codeveil.chat.api import preview_turn_api
 from codeveil.errors import ErrorCode
-from codeveil.chat.turns import Fragment, _build_allowlist
-from codeveil.chat.chats import BlockRecord, Chat, ChatError, ChatStore
+from codeveil.chat.turns import Fragment
+from codeveil.chat.chats import Chat, ChatError, ChatStore
 from codeveil.languages import profiles
 from codeveil.core.textproc import Options
 from codeveil.chat.views import chat_view
@@ -123,49 +123,6 @@ class Submission(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             self.assertTrue(preview_turn_api(_chat(home), "review", [KOTLIN, XML]).ok)
             self.assertTrue(preview_turn_api(_chat(home, "ios"), "review", [SWIFT]).ok)
-
-
-class AllowlistPerProfile(unittest.TestCase):
-    """Only the lists of the profile languages present in the chat or in the
-    submission count (see turns._build_allowlist)."""
-
-    def _with_old_block(self, home, profile, name):
-        chat = _chat(home, profile)
-        chat.blocks.append(BlockRecord("b1", name, "", "File1", False, False, []))
-        return chat
-
-    def test_android_does_not_keep_swift(self):
-        with tempfile.TemporaryDirectory() as home:
-            chat = self._with_old_block(home, "android", "Old.swift")
-            allowlist = _build_allowlist(chat, Options(), [KOTLIN])
-            self.assertEqual(allowlist.languages, ("kotlin",))
-            for name in ("guard", "struct", "UIViewController"):
-                self.assertFalse(allowlist.keeps(name), name)
-            self.assertTrue(allowlist.keeps("setContentView"))
-
-    def test_ios_does_not_keep_kotlin_or_android(self):
-        with tempfile.TemporaryDirectory() as home:
-            chat = self._with_old_block(home, "ios", "Old.kt")
-            allowlist = _build_allowlist(chat, Options(), [SWIFT])
-            self.assertEqual(allowlist.languages, ("swift",))
-            for name in ("setContentView", "findViewById", "destination"):
-                self.assertFalse(allowlist.keeps(name), name)
-            self.assertTrue(allowlist.keeps("guard"))
-
-    def test_kotlin_only_does_not_activate_the_xml_lists(self):
-        # Activating the whole profile would leave `destination` (an XML
-        # attribute) unobfuscated in the Kotlin code.
-        with tempfile.TemporaryDirectory() as home:
-            allowlist = _build_allowlist(_chat(home), Options(), [KOTLIN])
-            self.assertEqual(allowlist.languages, ("kotlin",))
-            self.assertFalse(allowlist.keeps("destination"))
-            preview = preview_turn_api(_chat(home), "review", [KOTLIN])
-            self.assertNotIn("destination", preview.text)
-
-    def test_with_xml_activates_xml(self):
-        with tempfile.TemporaryDirectory() as home:
-            allowlist = _build_allowlist(_chat(home), Options(), [KOTLIN, XML])
-            self.assertEqual(allowlist.languages, ("kotlin", "xml"))
 
 
 class Service(ServiceHome):

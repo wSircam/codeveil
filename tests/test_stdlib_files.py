@@ -68,7 +68,7 @@ class TestKeptStdlib(unittest.TestCase):
     def test_stdlib_batch_in_the_allowlist(self):
         from codeveil.core.allowlist import Allowlist
 
-        allow = Allowlist.load_default()
+        allow = Allowlist.load_default(active_units=("kotlin",))
         for name in ("addAll", "removeAll", "clear", "isFinite", "isInfinite",
                        "coerceIn", "getAndSet", "incrementAndGet",
                        "CopyOnWriteArrayList", "ConcurrentHashMap",

@@ -92,6 +92,18 @@ class TestRoundTrip(unittest.TestCase):
         with self.assertRaises(ChatError):
             Chat.from_json("{not json")
 
+    def test_block_variant_roundtrip(self):
+        chat = build_chat()
+        chat.blocks[0].variant = "android"
+        copy = Chat.from_json(chat.to_json())
+        self.assertEqual(copy.blocks[0].variant, "android")
+
+    def test_missing_block_variant_is_generic(self):
+        data = json.loads(build_chat().to_json())
+        self.assertEqual(data["blocks"][0]["variant"], "")
+        del data["blocks"][0]["variant"]
+        self.assertEqual(Chat.from_json(json.dumps(data)).blocks[0].variant, "")
+
 
 class ChatTestBase(unittest.TestCase):
     """Temporary directory for home."""

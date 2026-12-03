@@ -133,10 +133,14 @@ def _apply_fragments(work, fragments, obf_blocks, allowlist, turn_n) -> dict:
                 filename_real=fragment.filename,
                 label=label,
                 file_alias=_api_alias(base, used + 1),
+                variant=obf.variant,
             )
             work.blocks.append(record)
             new.append(record.file_alias)
         else:
+            # The fragment's variant replaces the stored one (the user may
+            # have corrected it).
+            record.variant = obf.variant
             last = record.last_version()
             if last is not None and normalize_text(obf.code) == normalize_text(last.obf_text):
                 unchanged.append(record.file_alias)
@@ -180,7 +184,7 @@ def _compose(work, message, fragments, options, allowlist,
     """
     doc = InputDoc(
         prompt=message,
-        blocks=[Block(f.filename, f.code) for f in fragments],
+        blocks=[Block(f.filename, f.code, f.variant) for f in fragments],
         terms=list(work.terms),
     )
     result = obfuscate(doc, options, mapping=work.mapping, allowlist=allowlist)

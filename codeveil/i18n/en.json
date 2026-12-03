@@ -435,6 +435,7 @@
     "errors.name_has_separators": "{kind} has separators or double dots.",
     "errors.unsupported_extension": "{filename}: unsupported file type.",
     "errors.extension_not_in_profile": "{filename}: the profile of this chat does not accept that file type.",
+    "errors.unsupported_variant": "{filename}: unknown variant {variant}.",
     "errors.invalid_fragment_mode": "Invalid fragment mode.",
     "errors.label_exists": "The label already exists: use another label.",
     "errors.block_to_update_missing": "The block to update does not exist.",

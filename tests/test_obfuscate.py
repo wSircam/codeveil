@@ -11,6 +11,11 @@ from codeveil.core.obfuscate import Block, InputDoc, obfuscate
 from codeveil.core.report import check_roundtrip
 from codeveil.core.textproc import Options
 
+from codeveil import languages  # noqa: E402
+
+# There is no default language: the Kotlin lexer is named explicitly.
+KOTLIN = languages.by_id("kotlin")
+
 
 def build_doc():
     """Golden example."""
@@ -537,7 +542,7 @@ class TestTermsWithPriority(unittest.TestCase):
         self.assertNotIn("AcmeBank", result.doc.blocks[0].filename)
         self.assertEqual(result.report.errors, [])
         self.assertIsNone(
-            check_roundtrip(code, result.doc.blocks[0].code, result.mapping)
+            check_roundtrip(code, result.doc.blocks[0].code, result.mapping, KOTLIN)
         )
 
 
@@ -564,7 +569,7 @@ class TestFixtureClassProperty(unittest.TestCase):
             any("original name" in error for error in result.report.errors)
         )
         self.assertIsNone(
-            check_roundtrip(code, result.doc.blocks[0].code, result.mapping)
+            check_roundtrip(code, result.doc.blocks[0].code, result.mapping, KOTLIN)
         )
 
     def test_fixtures_without_terms(self):

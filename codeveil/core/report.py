@@ -45,6 +45,8 @@ NS_URL_RE = re.compile(
 # Sequence of 8 or more digits (warning).
 DIGITS_RE = re.compile(r"\d{8,}")
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# Duplicate block marker of an obfuscated file name (Cls1.kt #2).
+DUP_MARKER_RE = re.compile(r" #\d+$")
 # Maximal runs of word characters (to look for whole words).
 WORDS_RE = re.compile(r"\w+")
 
@@ -107,19 +109,15 @@ def _strip_backticks(text: str) -> str:
     return text
 
 
-def _split_filename(filename: str):
-    """Split Stem.ext; without an extension the ext is .kt."""
-    index = filename.rfind(".")
-    if index <= 0:
-        return filename, ".kt"
-    return filename[:index], filename[index:]
-
-
 def _language(language):
-    """Language given as an object or id; Kotlin if missing or unknown."""
+    """Language given as an object or id; ValueError if missing or
+    unknown (there is no default language)."""
     if isinstance(language, languages.Language):
         return language
-    return languages.by_id(language) or languages.default()
+    found = languages.by_id(language) if isinstance(language, str) else None
+    if found is None:
+        raise ValueError("unknown language: %r" % (language,))
+    return found
 
 
 def _is_candidate(name: str, allowlist) -> bool:
@@ -174,14 +172,29 @@ def _mask_kept_paths(code: str, language, allowlist) -> str:
     return "".join(out)
 
 
-def names_scan_text(doc, allowlist) -> str:
+def _block_language(original_name: str, obfuscated_name: str):
+    """Language of a block from its original name or else its obfuscated
+    one (without the duplicate marker " #n")."""
+    if original_name:
+        return languages.for_file(original_name)
+    return languages.for_file(DUP_MARKER_RE.sub("", obfuscated_name or ""))
+
+
+def names_scan_text(doc, allowlist, block_allowlists=None, original=None) -> str:
     """Final text for the name scan: like final_text, without the package
-    and import routes that the allowlist keeps on purpose."""
+    and import routes that the allowlist keeps on purpose (each block's
+    own allowlist when block_allowlists is given). original (the input
+    document, blocks in the same order) gives the language of each block
+    when the obfuscated name lost its extension."""
     parts = [doc.prompt or ""]
-    for block in doc.blocks:
-        language = languages.by_filename(block.filename or "") or languages.default()
+    for position, block in enumerate(doc.blocks):
+        name = ""
+        if original is not None and position < len(original.blocks):
+            name = original.blocks[position].filename
+        language = _block_language(name, block.filename)
+        block_allow = block_allowlists[position] if block_allowlists else allowlist
         parts.append(block.filename or "")
-        parts.append(_mask_kept_paths(block.code or "", language, allowlist))
+        parts.append(_mask_kept_paths(block.code or "", language, block_allow))
     text = "\n".join(parts)
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
@@ -209,20 +222,26 @@ def original_names(doc, allowlist, tokens_per_block=None) -> list:
             names.append(name)
 
     for position, block in enumerate(doc.blocks):
-        language = languages.by_filename(block.filename) or languages.default()
-        if tokens_per_block is not None:
-            tokens = tokens_per_block[position]
-        else:
-            tokens = language.tokenize(block.code or "")
-        if language.leak_names is not None:
-            for name in language.leak_names(tokens, allowlist):
-                consider(name)
-        else:
-            _collect_names(tokens, language, consider)
-        stem, _ = _split_filename(block.filename or "")
-        if IDENT_RE.match(stem):
-            consider(stem)
+        tokens = tokens_per_block[position] if tokens_per_block is not None else None
+        _block_names(block, tokens, allowlist, consider)
     return names
+
+
+def _block_names(block, tokens, allowlist, consider) -> None:
+    """Pass to consider every original name of one block (IDENTs outside
+    package and import statements, or the language's leak_names, and the
+    stem of the file name)."""
+    language = languages.for_file(block.filename or "")
+    if tokens is None:
+        tokens = language.tokenize(block.code or "")
+    if language.leak_names is not None:
+        for name in language.leak_names(tokens, allowlist):
+            consider(name)
+    else:
+        _collect_names(tokens, language, consider)
+    stem, _ = languages.split_filename(block.filename or "")
+    if IDENT_RE.match(stem):
+        consider(stem)
 
 
 def _collect_names(tokens: list, language, consider) -> None:
@@ -352,18 +371,75 @@ def _collect_warnings(clean: str, report) -> None:
         _add_once(report.warnings, WARN_INTERP)
 
 
-def scan_leaks(original, obfuscated, mapping, allowlist, report, tokens=None) -> None:
+def _scan_block_names(original, obfuscated, mapping, allowlist, block_allowlists,
+                      report, tokens=None) -> None:
+    """Per-block pass for names kept by the union allowlist but not by
+    every block: such a name must not survive as a word in a block whose
+    own allowlist does not keep it (title plain in an Android XML
+    attribute but aliased in Kotlin). Lowercase words already in
+    plain_words_matching are excused as in the global scan."""
+    pool = []
+    seen = set()
+
+    def collect(name: str) -> None:
+        if name in seen:
+            return
+        seen.add(name)
+        if len(name) >= 3 and not name.startswith("NEW_") and allowlist.keeps(name):
+            pool.append(name)
+
+    for position, block in enumerate(original.blocks):
+        block_tokens = tokens[position] if tokens is not None else None
+        _block_names(block, block_tokens, allowlist, collect)
+    if not pool:
+        return
+    plain = set(
+        word for word in report.plain_words_matching if not word[:1].isupper()
+    )
+    for position, block in enumerate(obfuscated.blocks):
+        block_allow = block_allowlists[position]
+        names = [name for name in pool if name not in plain and not block_allow.keeps(name)]
+        if not names:
+            continue
+        language = _block_language(original.blocks[position].filename, block.filename)
+        clean = "\n".join((
+            block.filename or "",
+            _mask_kept_paths(block.code or "", language, block_allow),
+        ))
+        clean = NEW_WORD_RE.sub(" ", clean.replace("\r\n", "\n").replace("\r", "\n"))
+        words = set(WORDS_RE.findall(clean))
+        for name in sorted(names):
+            if _has_word(name, words, clean):
+                alias = mapping.alias_of(name)
+                message = MSG_NAME
+                if alias:
+                    message = MSG_NAME + " (alias: %s)" % alias
+                _add_once(report.errors, message)
+                add_finding(report, "name", name)
+
+
+def scan_leaks(original, obfuscated, mapping, allowlist, report, tokens=None,
+               block_allowlists=None) -> None:
     """Scan leaks and warnings over the final text.
 
     original is the input document and obfuscated the result; the scan
     runs over the final text (prompt + blocks, without template). Adds
     errors and warnings to the report. NEW_ identifiers are ignored in all
     scans. tokens (optional) are the tokens of the original code per
-    block, already computed.
+    block, already computed. allowlist is the union allowlist of the
+    send; block_allowlists (optional, one per block in the same order)
+    are the per-block allowlists: with them, a name kept by some block but
+    not by another is also checked in each block that does not keep it.
     """
+    if block_allowlists is not None and len(block_allowlists) != len(obfuscated.blocks):
+        block_allowlists = None
     text = NEW_WORD_RE.sub(" ", final_text(obfuscated))
-    names_text = NEW_WORD_RE.sub(" ", names_scan_text(obfuscated, allowlist))
+    names_text = NEW_WORD_RE.sub(" ", names_scan_text(
+        obfuscated, allowlist, block_allowlists, original))
     _scan_names(original, mapping, allowlist, report, names_text, tokens)
+    if block_allowlists and len(allowlist.units) > 1:
+        _scan_block_names(original, obfuscated, mapping, allowlist, block_allowlists,
+                          report, tokens)
     _scan_terms(allowlist, text, report)
     _scan_network(text, report)
     _collect_warnings(text, report)
@@ -386,7 +462,8 @@ def check_roundtrip(original: str, obfuscated: str, mapping, language=None) -> s
     streams without WS or COMMENT: same count and same text per position.
     Returns None if they match; otherwise the (1-based) number of the
     first differing token and the token type, never the text. language
-    (object or id; Kotlin by default) chooses the lexer.
+    (object or id) chooses the lexer; it is required (ValueError without
+    it: there is no default language).
     """
     language = _language(language)
     restored = restore_code(obfuscated or "", mapping, language).text

@@ -8,6 +8,9 @@ import unittest
 
 from codeveil.core.allowlist import Allowlist
 
+# The tests check the Kotlin lists: there is no default language.
+KOTLIN_UNITS = ("kotlin",)
+
 
 def _repo_data_dir() -> str:
     return os.path.join(
@@ -21,7 +24,7 @@ class TestKeepsBasic(unittest.TestCase):
     """Names from each list and domain names."""
 
     def setUp(self) -> None:
-        self.allow = Allowlist.load_default()
+        self.allow = Allowlist.load_default(active_units=KOTLIN_UNITS)
 
     def test_keyword(self) -> None:
         self.assertTrue(self.allow.keeps("class"))
@@ -63,24 +66,24 @@ class TestCommonAndroidNames(unittest.TestCase):
     """Android framework and stdlib names that do not reveal the domain."""
 
     def test_kept_in_kotlin(self) -> None:
-        allow = Allowlist.load_default().with_languages(["kotlin"])
+        allow = Allowlist.load_default().with_units(["kotlin"])
         missing = [n for n in COMMON_ANDROID_NAMES if not allow.keeps(n)]
         self.assertEqual(missing, [])
 
     def test_category(self) -> None:
-        allow = Allowlist.load_default().with_languages(["kotlin"])
+        allow = Allowlist.load_default().with_units(["kotlin"])
         self.assertEqual(allow.category_of("setContentView"), "android")
         self.assertEqual(allow.category_of("GONE"), "android")
         self.assertEqual(allow.category_of("map"), "kotlin")
         self.assertEqual(allow.category_of("orEmpty"), "kotlin")
 
     def test_domain_names_stay_obfuscated(self) -> None:
-        allow = Allowlist.load_default().with_languages(["kotlin"])
+        allow = Allowlist.load_default().with_units(["kotlin"])
         for name in ("tvPetName", "showStockNotice", "CartActivity", "calculateTotal"):
             self.assertFalse(allow.keeps(name), name)
 
     def test_sensitive_term_wins(self) -> None:
-        allow = Allowlist.load_default(terms=("text",)).with_languages(["kotlin"])
+        allow = Allowlist.load_default(terms=("text",)).with_units(["kotlin"])
         self.assertFalse(allow.keeps("setText"))
 
 
@@ -89,6 +92,7 @@ class TestKeepsPriority(unittest.TestCase):
 
     def setUp(self) -> None:
         self.allow = Allowlist.load_default(
+            active_units=KOTLIN_UNITS,
             extra_keep=("BookRepository",),
             force_obfuscate=("String",),
             terms=("shop",),
@@ -111,7 +115,7 @@ class TestKeepsPackage(unittest.TestCase):
     """Package prefixes with a segment boundary."""
 
     def setUp(self) -> None:
-        self.allow = Allowlist.load_default()
+        self.allow = Allowlist.load_default(active_units=KOTLIN_UNITS)
 
     def test_javax_prefix(self) -> None:
         self.assertTrue(self.allow.keeps_package("javax.inject.Inject"))
@@ -130,7 +134,7 @@ class TestNewNames(unittest.TestCase):
     """NEW_ is kept unless it contains a term."""
 
     def setUp(self) -> None:
-        self.allow = Allowlist.load_default(terms=("shop",))
+        self.allow = Allowlist.load_default(active_units=KOTLIN_UNITS, terms=("shop",))
 
     def test_new_is_kept(self) -> None:
         self.assertTrue(self.allow.keeps("NEW_language"))
@@ -146,7 +150,7 @@ class TestTeamsAndUser(unittest.TestCase):
     """Team and personal lists."""
 
     def test_team_list(self) -> None:
-        allow = Allowlist.load_default(teams=("example",))
+        allow = Allowlist.load_default(active_units=KOTLIN_UNITS, teams=("example",))
         self.assertTrue(allow.keeps("BaseViewModel"))
         self.assertEqual(allow.category_of("BaseViewModel"), "team")
 
@@ -154,17 +158,17 @@ class TestTeamsAndUser(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home:
             with open(os.path.join(home, "user.txt"), "w", encoding="utf-8") as handle:
                 handle.write("# personal list\nMyHelper\n")
-            allow = Allowlist.load_default(home=home)
+            allow = Allowlist.load_default(active_units=KOTLIN_UNITS, home=home)
             self.assertTrue(allow.keeps("MyHelper"))
             self.assertEqual(allow.category_of("MyHelper"), "user")
 
     def test_missing_user_file_does_not_raise(self) -> None:
         with tempfile.TemporaryDirectory() as home:
-            allow = Allowlist.load_default(home=home)
+            allow = Allowlist.load_default(active_units=KOTLIN_UNITS, home=home)
             self.assertFalse(allow.keeps("MyHelper"))
 
     def test_unknown_team_is_ignored(self) -> None:
-        allow = Allowlist.load_default(teams=("missing",))
+        allow = Allowlist.load_default(active_units=KOTLIN_UNITS, teams=("missing",))
         self.assertFalse(allow.keeps("SomethingFromThatTeam"))
 
 
@@ -172,7 +176,7 @@ class TestCategoryOf(unittest.TestCase):
     """Report categories."""
 
     def setUp(self) -> None:
-        self.allow = Allowlist.load_default(teams=("example",))
+        self.allow = Allowlist.load_default(active_units=KOTLIN_UNITS, teams=("example",))
 
     def test_keywords(self) -> None:
         self.assertEqual(self.allow.category_of("class"), "keywords")
@@ -203,13 +207,13 @@ class TestEdgeCases(unittest.TestCase):
     """Edge cases."""
 
     def setUp(self) -> None:
-        self.allow = Allowlist.load_default()
+        self.allow = Allowlist.load_default(active_units=KOTLIN_UNITS)
 
     def test_empty_name(self) -> None:
         self.assertFalse(self.allow.keeps(""))
 
     def test_empty_term_does_not_break(self) -> None:
-        allow = Allowlist.load_default(terms=("",))
+        allow = Allowlist.load_default(active_units=KOTLIN_UNITS, terms=("",))
         self.assertTrue(allow.keeps("class"))
 
     def test_term_in_force_obfuscate_still_wins(self) -> None:
@@ -219,12 +223,12 @@ class TestEdgeCases(unittest.TestCase):
         self.assertFalse(allow.keeps("ShopX"))
 
     def test_keep_short_names_disabled(self) -> None:
-        allow = Allowlist.load_default(keep_short_names=False)
+        allow = Allowlist.load_default(active_units=KOTLIN_UNITS, keep_short_names=False)
         self.assertFalse(allow.keeps("T"))
         self.assertTrue(allow.keeps("it"))
 
     def test_custom_max_short_len(self) -> None:
-        allow = Allowlist.load_default(max_short_len=3)
+        allow = Allowlist.load_default(active_units=KOTLIN_UNITS, max_short_len=3)
         self.assertTrue(allow.keeps("abc"))
         self.assertFalse(allow.keeps("abcd"))
 
@@ -237,7 +241,7 @@ class TestCommonNames(unittest.TestCase):
     """Generic low-value names are kept; domain names are obfuscated."""
 
     def setUp(self) -> None:
-        self.allow = Allowlist.load_default()
+        self.allow = Allowlist.load_default(active_units=KOTLIN_UNITS)
 
     def test_generic_names_are_kept(self) -> None:
         for name in ("add", "get", "set", "size", "remove", "count"):
@@ -249,13 +253,13 @@ class TestCommonNames(unittest.TestCase):
             self.assertFalse(self.allow.keeps(name), name)
 
     def test_applies_to_swift(self) -> None:
-        swift = Allowlist.load_default(active_languages=("swift",))
+        swift = Allowlist.load_default(active_units=("swift",))
         self.assertTrue(swift.keeps("size"))
 
     def test_sensitive_term_wins(self) -> None:
-        allow = Allowlist.load_default(terms=("size",))
+        allow = Allowlist.load_default(active_units=KOTLIN_UNITS, terms=("size",))
         self.assertFalse(allow.keeps("size"))
 
     def test_force_obfuscate_wins(self) -> None:
-        allow = Allowlist.load_default(force_obfuscate=("get",))
+        allow = Allowlist.load_default(active_units=KOTLIN_UNITS, force_obfuscate=("get",))
         self.assertFalse(allow.keeps("get"))

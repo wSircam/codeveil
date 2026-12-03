@@ -142,7 +142,7 @@ class Values(unittest.TestCase):
         alias = re.search(r'name="(res_style_\d+)"', res.doc.blocks[0].code).group(1)
         self.assertIn("R.style.%s)" % alias, res.doc.blocks[1].code)
         self.assertIn("Theme.Petland.Dark", restore_code(res.doc.blocks[0].code, mapping, XML).text)
-        self.assertIn("R.style.Theme_Petland_Dark", restore_code(res.doc.blocks[1].code, mapping).text)
+        self.assertIn("R.style.Theme_Petland_Dark", restore_code(res.doc.blocks[1].code, mapping, KOTLIN).text)
 
 
 class Consistency(unittest.TestCase):

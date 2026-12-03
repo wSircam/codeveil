@@ -5,11 +5,15 @@ Decision order of keeps(name): a sensitive term beats everything, then
 force_obfuscate, then NEW_ names, then the lists (including the generic
 names list, common), then short names.
 
-The base lists are per language (data/base/<language>/, see
-codeveil/languages). An Allowlist has active languages: only their base
-lists count. Without explicit languages the active one is Kotlin;
-obfuscate activates the languages of the blocks of the submission (all
-together, so that a name gets a single decision across the submission).
+The base lists are per unit (see codeveil/languages): a language's own
+lists (data/base/<language>/, its generic variant) plus, for a variant,
+the variant's lists. An Allowlist has active units (keys from
+languages.unit_key: "kotlin", "xml/android"): only their base lists
+count. Without active units only the language-independent lists count
+(common, team, user, extras): there is no default language. obfuscate
+builds the union allowlist of the submission (prose, reservation, leak
+scan) and a per-block one with for_unit (each block keeps only the names
+of its own unit plus the language-independent ones).
 """
 
 from __future__ import annotations
@@ -55,18 +59,21 @@ class Allowlist:
         keep_short_names: bool = True,
         max_short_len: int = 2,
         base: dict = None,
-        active_languages: tuple = (),
+        active_units: tuple = (),
     ) -> None:
         """Internal constructor; use load_default to load from data/.
 
         lists: lists common to all languages {category: {name: category}}
-        (team, user). base: {language: ((category, {name: category}), ...)}
-        in lookup order. package_prefixes: {language: (prefixes)}.
+        (team, user). base: {unit key: ((category, {name: category}), ...)}
+        in lookup order; a language id holds the language's own lists and
+        language/variant only the variant's additions. package_prefixes:
+        {unit key: (prefixes)}.
         """
         self._lists = lists if lists is not None else {}
         self._base = base if base is not None else {}
         self._package_prefixes = package_prefixes if package_prefixes is not None else {}
-        self._explicit = tuple(active_languages)
+        self._units = tuple(active_units)
+        self._keys = self._lookup_keys()
         # Terms as given (for the map) and lowercase for the
         # case-insensitive comparison in keeps.
         self._terms_original = tuple(terms)
@@ -88,22 +95,34 @@ class Allowlist:
         home=None,
         keep_short_names: bool = True,
         max_short_len: int = 2,
-        active_languages=(),
+        active_units=(),
     ) -> "Allowlist":
-        """Load data/base/<language>, data/teams and home/user.txt."""
+        """Load data/base/<language> (and its variants), data/teams and
+        home/user.txt."""
         data_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
         base = {}
         prefixes = {}
+
+        def read_lists(folder, pairs):
+            return tuple(
+                (category, {name: category for name in _read_names(os.path.join(folder, filename))})
+                for category, filename in pairs
+            )
+
         for language in languages.all_languages():
             folder = os.path.join(data_dir, "base", language.data_dir)
-            base[language.id] = tuple(
-                (category, {name: category for name in _read_names(os.path.join(folder, filename))})
-                for category, filename in language.lists
-            )
+            base[language.id] = read_lists(folder, language.lists)
             if language.package_prefixes:
                 prefixes[language.id] = tuple(
                     _read_names(os.path.join(folder, language.package_prefixes))
                 )
+            for variant in language.variants:
+                key = languages.unit_key(language.id, variant.id)
+                base[key] = read_lists(folder, variant.lists)
+                if variant.package_prefixes:
+                    prefixes[key] = tuple(
+                        _read_names(os.path.join(folder, variant.package_prefixes))
+                    )
         lists = {}
         # Generic low-value names (data/base/common.txt): all languages.
         lists["common"] = {
@@ -133,24 +152,56 @@ class Allowlist:
             keep_short_names=keep_short_names,
             max_short_len=max_short_len,
             base=base,
-            active_languages=active_languages,
+            active_units=active_units,
         )
 
     @property
-    def explicit_languages(self) -> tuple:
-        """Explicitly activated languages (empty: Kotlin by default)."""
-        return self._explicit
+    def units(self) -> tuple:
+        """Active unit keys (may be empty: no language lists)."""
+        return self._units
 
-    @property
-    def languages(self) -> tuple:
-        """Active languages: the explicit ones or Kotlin by default."""
-        return self._explicit or (languages.DEFAULT,)
-
-    def with_languages(self, ids) -> "Allowlist":
-        """Copy that shares the lists, with other active languages."""
+    def with_units(self, keys) -> "Allowlist":
+        """Copy that shares the lists, plugin and extras, with other
+        active units."""
         clone = copy.copy(self)
-        clone._explicit = tuple(ids)
+        clone._units = tuple(keys)
+        clone._keys = clone._lookup_keys()
         return clone
+
+    def for_unit(self, language_id: str, variant_id: str = "") -> "Allowlist":
+        """Per-block copy: only the lists of one unit (plus the
+        language-independent ones)."""
+        return self.with_units((languages.unit_key(language_id, variant_id),))
+
+    def _lookup_keys(self) -> tuple:
+        """Base keys to look at, in order: for each active unit its
+        language and then its variant, without repeats."""
+        keys = []
+        for unit in self._units:
+            language_id, _ = languages.parse_unit(unit)
+            for key in (language_id, unit):
+                if key not in keys:
+                    keys.append(key)
+        return tuple(keys)
+
+    def _unit_category(self, keys, name: str) -> str | None:
+        """Category of the first base list of keys that holds the name."""
+        for key in keys:
+            for category, names in self._base.get(key, ()):
+                if name in names:
+                    return category
+        return None
+
+    def _shared_category(self, name: str) -> str | None:
+        """Category of a language-independent list that holds the name."""
+        for category in _COMMON_CATEGORIES:
+            if name in self._lists.get(category, {}):
+                return category
+        if name in self._plugin:
+            return self._plugin[name]
+        if name in self._extra_keep:
+            return "extra"
+        return None
 
     def with_extra(self, category: str, names) -> "Allowlist":
         """Copy that also keeps the given names (with that category)."""
@@ -162,18 +213,10 @@ class Allowlist:
 
     def _in_lists(self, name: str) -> str | None:
         """Category of the first list that contains the name, or None."""
-        for language in self.languages:
-            for category, names in self._base.get(language, ()):
-                if name in names:
-                    return category
-        for category in _COMMON_CATEGORIES:
-            if name in self._lists.get(category, {}):
-                return category
-        if name in self._plugin:
-            return self._plugin[name]
-        if name in self._extra_keep:
-            return "extra"
-        return None
+        category = self._unit_category(self._keys, name)
+        if category is not None:
+            return category
+        return self._shared_category(name)
 
     @property
     def terms(self) -> tuple:
@@ -198,11 +241,30 @@ class Allowlist:
             return True
         return False
 
+    def keeps_everywhere(self, name: str) -> bool:
+        """True if every active unit keeps the name: kept by a
+        language-independent rule (common, team, user, extras, NEW_, short
+        names) or by the base lists of each active unit."""
+        if not self.keeps(name):
+            return False
+        if len(self._units) <= 1 or NEW_NAME_RE.match(name):
+            return True
+        if self._shared_category(name) is not None:
+            return True
+        if self._keep_short_names and len(name) <= self._max_short_len:
+            return True
+        for unit in self._units:
+            language_id, _ = languages.parse_unit(unit)
+            keys = (language_id, unit) if unit != language_id else (unit,)
+            if self._unit_category(keys, name) is None:
+                return False
+        return True
+
     def keeps_package(self, dotted: str) -> bool:
         """True if the package path starts with an allowed prefix."""
         candidate = dotted + "."
-        for language in self.languages:
-            for prefix in self._package_prefixes.get(language, ()):
+        for key in self._keys:
+            for prefix in self._package_prefixes.get(key, ()):
                 if candidate.startswith(prefix):
                     return True
         return False

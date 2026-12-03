@@ -223,9 +223,12 @@ def _process_doc(acc, label, doc, rng, mapping=None):
         acc.add("%s.fn%d" % (label, index), restore_filename(obf.filename, mapping, []))
         acc.add("%s.fm%d" % (label, index),
                 restore_filename(_mutate_text(rng, obf.filename), mapping, []))
-    _restore_all(acc, label + ".prompt", result.doc.prompt, mapping, None)
+    # The prompt is restored with the Kotlin lexer, as before there was no
+    # default language (test data).
+    kotlin = languages.by_id("kotlin")
+    _restore_all(acc, label + ".prompt", result.doc.prompt, mapping, kotlin)
     _restore_all(acc, label + ".pmut", _mutate_text(rng, result.doc.prompt),
-                 mapping, None)
+                 mapping, kotlin)
     acc.add(label + ".tp", _prose(rng, mapping, doc))
     return mapping
 
@@ -234,7 +237,8 @@ def _prose(rng, mapping, doc):
     """transform_prose directly with the default allowlist."""
     from codeveil.core.allowlist import Allowlist
 
-    allowlist = Allowlist.load_default(terms=tuple(doc.terms))
+    # The Kotlin lists, as before there was no default language (test data).
+    allowlist = Allowlist.load_default(terms=tuple(doc.terms), active_units=("kotlin",))
     report = Report()
     output = transform_prose(doc.prompt + "\r\n`something odd` \u00f1u fn1(", mapping,
                              allowlist, Options(), report)

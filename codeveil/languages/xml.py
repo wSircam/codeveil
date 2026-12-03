@@ -6,17 +6,21 @@ Scanner (here) for the pre-scan, the resources of the submission and the
 leaks, and Obfuscator (xml_obfuscate.py) to obfuscate. Restoration is in
 xml_restore.py.
 
-The XML allowlist reuses the Android lists of Kotlin (data/base/kotlin)
-and adds those in data/base/xml (attributes, technical values and style
-words). Modules that depend on the rest of the package are imported on
-use (avoids cycles with allowlist and restore).
+Generic XML keeps only XML-standard names (data/base/xml/xml.txt) plus
+the common list. The `android` variant adds the Android lists of Kotlin
+(data/base/kotlin) and those in data/base/xml (attributes, technical
+values and style words), the package prefixes and the Android header
+line; it is detected by `xmlns:android`, an `android:` attribute or a
+<resources> root. The hooks behave the same for both variants. Modules
+that depend on the rest of the package are imported on use (avoids
+cycles with allowlist and restore).
 """
 
 from __future__ import annotations
 
 import re
 
-from . import Language
+from . import Language, Variant
 from .kotlin import KOTLIN
 from .xml_lexer import tokenize
 
@@ -112,13 +116,26 @@ def _restore_block(text, mapping):
     return restore(text, mapping)
 
 
-XML = Language(
-    id="xml",
-    extensions=(".xml",),
-    fence_tags=("xml",),
-    tokenize=tokenize,
-    scan_symbols=_scan_symbols,
-    data_dir="xml",
+def _parses_cleanly(text: str) -> bool:
+    """True if the text is well-formed XML once wrapped in a root (a
+    fragment may have several roots). Namespaces are not resolved, so an
+    undeclared android: prefix is fine. The wrapper makes a DOCTYPE a
+    syntax error, so no entity is ever defined or expanded."""
+    from xml.parsers import expat
+
+    body = _DECLARATION_RE.sub("", text or "", count=1)
+    parser = expat.ParserCreate()
+    try:
+        parser.Parse("<r>" + body + "</r>", True)
+    except expat.ExpatError:
+        return False
+    return True
+
+
+_DECLARATION_RE = re.compile(r"^\s*<\?xml[^>]*\?>")
+
+ANDROID = Variant(
+    id="android",
     lists=(
         ("android", "../kotlin/android.txt"),
         ("libs", "../kotlin/libs.txt"),
@@ -127,6 +144,23 @@ XML = Language(
         ("android_xml", "styles.txt"),
     ),
     package_prefixes="../kotlin/package_prefixes.txt",
+    prompt_extra_keys=("prompt.extra.androidResources",),
+    markers=(
+        r"\bxmlns:android\b",
+        r"(?<![\w:])android:[A-Za-z_]",
+        r"<resources[\s>/]",
+    ),
+)
+
+XML = Language(
+    id="xml",
+    extensions=(".xml",),
+    fence_tags=("xml",),
+    tokenize=tokenize,
+    scan_symbols=_scan_symbols,
+    data_dir="xml",
+    lists=(("xml", "xml.txt"),),
+    package_prefixes=None,
     path_statements=(),
     first_segments=KOTLIN.first_segments,
     import_by_allowlist=False,
@@ -141,4 +175,10 @@ XML = Language(
     restore_block=_restore_block,
     leak_names=_leak_names,
     resources=_resources,
+    parses_cleanly=_parses_cleanly,
+    prompt_new_example="@+id/NEW_tv_notice",
+    prompt_file_example="File1.xml",
+    variants=(ANDROID,),
 )
+
+LANGUAGE = XML

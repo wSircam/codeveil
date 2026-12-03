@@ -15,7 +15,9 @@ Rules:
 3. Every word [A-Za-z_][A-Za-z0-9_]* is decided as follows:
    - If it is already an alias (Cls1, STR_3, TERM_1, ...) it is not
      reprocessed.
-   - keeps(w) -> it is left (includes NEW_ and the allowlist).
+   - keeps(w) -> it is left (includes NEW_ and the allowlist). With
+     several units (per-block allowlists), a word kept by only some of
+     them that already has an alias goes through the next rule instead.
    - If it is in the map: it is replaced by its alias if it starts with
      an uppercase letter, or has the shape of an identifier, or is in
      backticks, or is followed by "("; otherwise (a lowercase word that
@@ -147,9 +149,12 @@ def _decide_word(
     """Decision for a prose word."""
     if mapping.is_alias(word):
         return word
-    if allowlist.keeps(word):
-        return word
     alias = mapping.alias_of(word)
+    # A word kept by some units of the send but not by all of them (title
+    # is an Android XML attribute but a Kotlin property) stays plain only
+    # if it has no alias yet; otherwise the alias heuristic below decides.
+    if allowlist.keeps(word) and (alias is None or allowlist.keeps_everywhere(word)):
+        return word
     if alias is not None:
         followed = end < len(segment) and segment[end] == "("
         # A code name with an initial capital (Payment, Foo) is always

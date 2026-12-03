@@ -12,6 +12,12 @@ import re
 from ..core.lexer import tokenize
 from ..core.symbols import scan_symbols
 from . import Language
+from .clean_parse import parses_cleanly as _clean
+
+
+def _parses_cleanly(text: str) -> bool:
+    return _clean(tokenize(text))
+
 
 KOTLIN = Language(
     id="kotlin",
@@ -44,4 +50,10 @@ KOTLIN = Language(
     interpolation=re.compile(r"\$[A-Za-z{]"),
     # R.<type>.<name> and view access.
     android=True,
+    parses_cleanly=_parses_cleanly,
+    prompt_new_example="NEW_Cls.kt",
+    prompt_file_example="Cls1.kt",
+    prompt_extra_keys=("prompt.extra.androidResources",),
 )
+
+LANGUAGE = KOTLIN

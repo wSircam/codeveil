@@ -435,6 +435,7 @@
     "errors.name_has_separators": "{kind} tiene separadores o puntos dobles.",
     "errors.unsupported_extension": "{filename}: tipo de archivo no soportado.",
     "errors.extension_not_in_profile": "{filename}: el perfil de este chat no admite ese tipo de archivo.",
+    "errors.unsupported_variant": "{filename}: variante desconocida {variant}.",
     "errors.invalid_fragment_mode": "Modo de fragmento inv\u00e1lido.",
     "errors.label_exists": "La etiqueta ya existe: usa otra etiqueta.",
     "errors.block_to_update_missing": "El bloque a actualizar no existe.",
