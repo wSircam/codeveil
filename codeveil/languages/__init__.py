@@ -111,6 +111,10 @@ class Language:
     prompt_new_example: str = ""
     prompt_file_example: str = ""
     prompt_extra_keys: tuple = ()
+    # Optional: prompt_extra_when(mapping) -> bool. When set, the
+    # prompt_extra_keys are sent only if it returns True for the chat
+    # mapping (None when there is no mapping yet). None: always sent.
+    prompt_extra_when: Callable = None
     # Declared variants (Variant), besides the generic one.
     variants: tuple = ()
 

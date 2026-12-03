@@ -389,15 +389,52 @@ class TestApiSystem(unittest.TestCase):
         self.assertFalse(text.endswith(chr(10)))
         text.encode("ascii")
 
+    @staticmethod
+    def resource_mapping():
+        """A chat mapping where the obfuscation produced resource aliases."""
+        from codeveil.core.mapping import Mapping
+
+        mapping = Mapping()
+        mapping.ensure_resource("layout", "activity_shop")
+        return mapping
+
     def test_kotlin_only(self):
         text = load_api_system(["kotlin"])
         for expected in ("The code in this chat is Kotlin.", "(kotlin)", "File: Cls1.kt.",
                          "NEW_Name or NEW_Cls.kt", "STR_1",
-                         "always tag every block with its language id") + self.ANDROID_LINE:
+                         "always tag every block with its language id"):
             self.assertIn(expected, text)
-        for absent in ("Swift", "swift", "XML", "@+id/"):
+        for absent in ("Swift", "swift", "XML", "@+id/") + self.ANDROID_LINE:
             self.assertNotIn(absent, text)
         self.check_clean(text)
+
+    def test_kotlin_without_resources_has_no_android_line(self):
+        from codeveil.core.mapping import Mapping
+
+        text = load_api_system(["kotlin"], mapping=Mapping())
+        for absent in self.ANDROID_LINE:
+            self.assertNotIn(absent, text)
+
+    def test_kotlin_with_resources_has_the_android_line(self):
+        text = load_api_system(["kotlin"], mapping=self.resource_mapping())
+        for expected in self.ANDROID_LINE:
+            self.assertIn(expected, text)
+        self.assertEqual(text.count("res_id_N"), 1)
+        self.check_clean(text)
+
+    def test_java_only_has_no_android_line(self):
+        from codeveil.core.mapping import Mapping
+
+        for mapping in (None, Mapping()):
+            text = load_api_system(["java"], mapping=mapping)
+            self.assertIn("The code in this chat is Java.", text)
+            for absent in self.ANDROID_LINE:
+                self.assertNotIn(absent, text)
+        self.assertIn("res_id_N", load_api_system(["java"], mapping=self.resource_mapping()))
+
+    def test_empty_chat_has_no_android_line(self):
+        for mapping in (None, self.resource_mapping()):
+            self.assertNotIn("res_id_N", load_api_system([], mapping=mapping))
 
     def test_swift_only(self):
         text = load_api_system(["swift"])
@@ -414,8 +451,11 @@ class TestApiSystem(unittest.TestCase):
                          "File: Cls1.kt or File1.xml.",
                          "NEW_Name, NEW_Cls.kt or @+id/NEW_tv_notice") + self.ANDROID_LINE:
             self.assertIn(expected, text)
-        # The Android line is declared by Kotlin and by the variant: sent once.
+        # The variant sends the line even without resource aliases.
         self.assertEqual(text.count("res_id_N"), 1)
+        # Kotlin (with resources) and the variant both declare it: sent once.
+        both = load_api_system(["kotlin", "xml/android"], mapping=self.resource_mapping())
+        self.assertEqual(both.count("res_id_N"), 1)
         self.check_clean(text)
 
     def test_generic_xml_has_no_android_line(self):
@@ -425,6 +465,7 @@ class TestApiSystem(unittest.TestCase):
         for absent in ("Android", "res_id_N", "Kotlin"):
             self.assertNotIn(absent, text)
         self.check_clean(text)
+        self.assertNotIn("res_id_N", load_api_system(["xml"], mapping=self.resource_mapping()))
 
     def test_units_are_sorted(self):
         text = load_api_system(["swift", "kotlin"])
@@ -501,6 +542,25 @@ class TestApiSystem(unittest.TestCase):
                 Fragment("Shop.kt", "class Shop"), Fragment("activity_shop.xml", layout)])
         self.assertTrue(preview.ok, preview.error)
         self.assertIn("The code in this chat is Kotlin and XML (Android).", preview.system)
+        self.assertIn("res_id_N", preview.system)
+
+    def test_preview_android_line_follows_resource_aliases(self):
+        plain = "class Shop {\n    fun total(): Int = 1\n}"
+        uses_r = ("class ShopActivity : Activity() {\n"
+                  "    fun onCreate() {\n"
+                  "        setContentView(R.layout.activity_shop)\n"
+                  "        val title = findViewById<TextView>(R.id.title_view)\n"
+                  "    }\n}")
+        java = "public class Shop {\n    int total() { return 1; }\n}"
+        cases = (([Fragment("Shop.kt", plain)], False),
+                 ([Fragment("ShopActivity.kt", uses_r)], True),
+                 ([Fragment("Shop.java", java)], False))
+        for fragments, expected in cases:
+            with tempfile.TemporaryDirectory() as home:
+                chat = ChatStore(home).create("t", "goal", [])
+                preview = preview_turn_api(chat, "review", fragments)
+            self.assertTrue(preview.ok, preview.error)
+            self.assertEqual("res_id_N" in preview.system, expected, fragments[0].filename)
 
 
 class TestResponse(unittest.TestCase):

@@ -212,7 +212,7 @@ def _compose(work, message, fragments, options, allowlist,
         plan["unchanged"],
         NO_MESSAGE,
     ))
-    system = load_api_system(chat_units(work, fragments), language, home)
+    system = load_api_system(chat_units(work, fragments), language, home, work.mapping)
     output = "\n\n".join([system] + [m["content"] for m in messages if m["role"] == "user"])
     report = result.report
     _scan_written_text(output, work, message, report, prose_report)

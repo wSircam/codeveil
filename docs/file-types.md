@@ -32,7 +32,10 @@ No shared-code edit is needed: languages are discovered.
    `lists`, optional `package_prefixes`, path statements and import rules, comment syntax,
    interpolation pattern, optional hooks (`obfuscate_block`, `obfuscate_name`, `restore_block`,
    `leak_names`, `resources`, `parses_cleanly`), the header data (`prompt_new_example`,
-   `prompt_file_example`, optional `prompt_extra_keys`) and optional `variants`.
+   `prompt_file_example`, optional `prompt_extra_keys` and `prompt_extra_when`) and optional
+   `variants`. `prompt_extra_when(mapping) -> bool` makes the language's extra lines conditional
+   on the chat mapping (it receives `None` when there is none); without it they are sent whenever
+   the language is in the chat. Variant extra lines are always sent when the variant is present.
 2. Add its base lists under `codeveil/data/base/<data_dir>/` (one name per line), and the package
    prefixes file if the language uses one. `data/base/common.txt` applies to every language.
 3. Add `language.<id>` (the display name) and every `prompt.extra.*` key the language declares to
@@ -60,3 +63,7 @@ No shared-code edit is needed: languages are discovered.
 Android platform rules (`R.<type>.<name>`, view binding, resources) live in `codeveil/android/` and
 are selected by `Language.android`; core modules import that package directly. Moving them behind
 language or variant hooks is a planned follow-up.
+
+The Android resources header line follows the same data: Kotlin and Java send it only when the chat
+mapping holds resource aliases (`prompt_extra_when=codeveil.android.resources.in_mapping`), and the
+XML `android` variant always sends it.
