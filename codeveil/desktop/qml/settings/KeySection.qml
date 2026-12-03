@@ -20,6 +20,7 @@ ColumnLayout {
     property string saveTag: ""
     property string deleteTag: ""
     property string testTag: ""
+    property string targetTag: ""
     property bool confirmingDelete: false
 
     function focusKey() { keyF.input.forceActiveFocus(); return keyF.input }
@@ -54,6 +55,14 @@ ColumnLayout {
                 root.deleteTag = ""
                 if (result.ok) message.notify(I18n.tr("settings.key.deleted"), "")
                 else message.notify(SettingsText.text(result.message), "error")
+            } else if (tag === root.targetTag) {
+                root.targetTag = ""
+                if (result.ok) {
+                    message.notify(I18n.tr(result.key.status === "not_configured"
+                                           ? "settings.key.deleted" : "settings.key.saved"), "")
+                } else {
+                    message.notify(SettingsText.text(result.message), "error")
+                }
             } else if (tag === root.testTag) {
                 root.testTag = ""
                 testButton.enabled = true
@@ -88,6 +97,36 @@ ColumnLayout {
         visible: root.status === "unreadable"
         text: I18n.tr("settings.key.unreadableNote")
         Accessible.role: Accessible.StaticText
+    }
+    Note {
+        objectName: "key-target-changed"
+        visible: root.status === "target_changed"
+        text: I18n.tr("settings.key.targetChangedNote")
+        Accessible.role: Accessible.StaticText
+    }
+    RowLayout {
+        visible: root.status === "target_changed"
+        spacing: 8
+        AccentButton {
+            objectName: "key-keep"
+            text: I18n.tr("settings.key.keep")
+            enabled: root.targetTag === ""
+            onClicked: {
+                root.targetTag = SettingsText.newTag("key")
+                settings.confirmKeyTarget(root.targetTag, root.providerName, "keep")
+            }
+        }
+        AccentButton {
+            objectName: "key-clear"
+            outlined: true
+            text: I18n.tr("settings.key.clear")
+            enabled: root.targetTag === ""
+            onClicked: {
+                root.targetTag = SettingsText.newTag("key")
+                settings.confirmKeyTarget(root.targetTag, root.providerName, "clear")
+            }
+        }
+        Item { Layout.fillWidth: true }
     }
     LabeledField {
         id: keyF

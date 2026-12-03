@@ -29,6 +29,7 @@ from .turns import (
     _next_block_id,
     _scan_written_text,
     _validate_send,
+    chat_units,
 )
 from .. import languages
 from ..languages import profiles
@@ -45,7 +46,7 @@ from .live import LiveStream
 from ..providers.client import ProviderError, call_full, read_api_key, resolve
 from ..providers.stream import call_live
 from ..core.report import check_roundtrip
-from .response import restore_response
+from .response import BlockContext, restore_response
 from .template import load_api_system
 from .views import report_view
 from ..core.textproc import Options, Report, transform_prose
@@ -212,7 +213,7 @@ def _compose(work, message, fragments, options, allowlist,
         plan["unchanged"],
         NO_MESSAGE,
     ))
-    system = load_api_system(profiles.for_chat(work), language, home)
+    system = load_api_system(chat_units(work, fragments), language, home)
     output = "\n\n".join([system] + [m["content"] for m in messages if m["role"] == "user"])
     report = result.report
     _scan_written_text(output, work, message, report, prose_report)
@@ -322,7 +323,7 @@ def send_turn_api(chat, message, fragments, options, config, home,
     message = _validate_send(chat, message, fragments)
     try:
         target = resolve(config, provider, model)
-        key = read_api_key(home, target.name)
+        key = read_api_key(home, target.name, target.key_target)
     except ProviderError as error:
         return ApiResult(ok=False, report=Report(), error=error.payload())
     override = getattr(chat, "reasoning_effort", None)
@@ -365,5 +366,6 @@ def send_turn_api(chat, message, fragments, options, config, home,
     _commit(chat, work)
     if store is not None:
         store.save(chat)
-    return ApiResult(ok=True, response=restore_response(text, chat.mapping),
+    return ApiResult(ok=True, response=restore_response(text, chat.mapping,
+                                                        BlockContext.for_chat(chat)),
                      tokens=dict(usage) if usage else None, **base)

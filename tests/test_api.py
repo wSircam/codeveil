@@ -22,7 +22,7 @@ from keyring_stub import put_key
 from codeveil.chat.api import preview_turn_api, send_turn_api
 from codeveil.errors import ErrorCode
 from codeveil.chat.turns import Fragment
-from codeveil.languages import profiles
+from codeveil import languages
 from codeveil.chat.chats import ChatError, ChatStore
 from codeveil.chat.response import restore_response, split_segments
 from codeveil.chat.template import SYSTEM_API_FALLBACK, load_api_system
@@ -175,6 +175,8 @@ class BaseApi(unittest.TestCase):
     def provider(self, **kwargs):
         fake = FakeProvider(kind=kwargs.pop("kind", self.kind), **kwargs)
         self.addCleanup(fake.close)
+        # The key is bound to the provider's type and baseURL (port included).
+        put_key(self.home, "fake", KEY, config_for(fake)["providers"][0])
         return fake
 
     def send(self, fake, message=MESSAGE, fragments=None, timeout=5):
@@ -377,53 +379,128 @@ class TestConfiguration(unittest.TestCase):
 
 
 class TestApiSystem(unittest.TestCase):
-    """The system message only names the languages of the chat profile."""
+    """The system message explains the rules only for the chat units."""
 
-    def test_android_by_default(self):
-        text = load_api_system()
-        self.assertEqual(text, load_api_system(profiles.ANDROID))
-        for expected in ("This chat is about Kotlin, Java, Gradle scripts and Android XML layouts.",
-                         "(kotlin, java, groovy or xml)", "File: Cls1.kt",
-                         "res_id_N", "res_string_N", "res_layout_N", "resIdN",
-                         "ResLayoutNBinding", "NEW_", "@+id/NEW_tv_notice", "STR_1"):
-            self.assertIn(expected, text)
-        for absent in ("Swift", "swift", "{{", "}}"):
-            self.assertNotIn(absent, text)
+    ANDROID_LINE = ("res_id_N", "res_string_N", "res_layout_N", "resIdN", "ResLayoutNBinding")
+
+    def check_clean(self, text):
+        self.assertNotIn("{{", text)
+        self.assertNotIn("}}", text)
         self.assertFalse(text.endswith(chr(10)))
         text.encode("ascii")
 
-    def test_ios_only_swift(self):
-        text = load_api_system(profiles.IOS)
-        for expected in ("This chat is about Swift.", "(swift)", "File: Cls1.swift",
+    def test_kotlin_only(self):
+        text = load_api_system(["kotlin"])
+        for expected in ("The code in this chat is Kotlin.", "(kotlin)", "File: Cls1.kt.",
+                         "NEW_Name or NEW_Cls.kt", "STR_1",
+                         "always tag every block with its language id") + self.ANDROID_LINE:
+            self.assertIn(expected, text)
+        for absent in ("Swift", "swift", "XML", "@+id/"):
+            self.assertNotIn(absent, text)
+        self.check_clean(text)
+
+    def test_swift_only(self):
+        text = load_api_system(["swift"])
+        for expected in ("The code in this chat is Swift.", "(swift)", "File: Cls1.swift.",
                          "NEW_Cls.swift", "STR_1"):
             self.assertIn(expected, text)
-        for absent in ("Kotlin", "kotlin", "XML", "res_id_N", "@+id/", ".kt", "{{"):
+        for absent in ("Kotlin", "kotlin", "XML", "res_id_N", "@+id/", ".kt", "Android"):
             self.assertNotIn(absent, text)
-        text.encode("ascii")
+        self.check_clean(text)
+
+    def test_kotlin_and_android_xml(self):
+        text = load_api_system(["kotlin", "xml/android"])
+        for expected in ("The code in this chat is Kotlin and XML (Android).", "(kotlin or xml)",
+                         "File: Cls1.kt or File1.xml.",
+                         "NEW_Name, NEW_Cls.kt or @+id/NEW_tv_notice") + self.ANDROID_LINE:
+            self.assertIn(expected, text)
+        # The Android line is declared by Kotlin and by the variant: sent once.
+        self.assertEqual(text.count("res_id_N"), 1)
+        self.check_clean(text)
+
+    def test_generic_xml_has_no_android_line(self):
+        text = load_api_system(["xml"])
+        self.assertIn("The code in this chat is XML.", text)
+        self.assertIn("(xml)", text)
+        for absent in ("Android", "res_id_N", "Kotlin"):
+            self.assertNotIn(absent, text)
+        self.check_clean(text)
+
+    def test_units_are_sorted(self):
+        text = load_api_system(["swift", "kotlin"])
+        self.assertEqual(text, load_api_system(["kotlin", "swift"]))
+        self.assertIn("The code in this chat is Kotlin and Swift.", text)
+        self.assertIn("(kotlin or swift)", text)
+        self.assertIn("File: Cls1.kt or Cls1.swift.", text)
+        three = load_api_system(["xml", "swift", "kotlin", "kotlin"])
+        self.assertIn("The code in this chat is Kotlin, Swift and XML.", three)
+
+    def test_no_units_names_no_language(self):
+        text = load_api_system([])
+        self.assertEqual(text, load_api_system())
+        self.assertIn("This chat has no code yet.", text)
+        self.assertIn("always tag every block with its language id, even", text)
+        self.assertIn("File: File1.", text)
+        self.assertIn("for example NEW_Name.", text)
+        for language in languages.all_languages():
+            self.assertNotIn(language.id, text.lower().replace("language id", ""))
+        for absent in ("Kotlin", "Swift", "XML", "Java", "Groovy", "res_id_N", "()"):
+            self.assertNotIn(absent, text)
+        self.check_clean(text)
+
+    def test_unknown_units_are_skipped(self):
+        self.assertEqual(load_api_system(["cobol", "kotlin/nope"]), load_api_system(["kotlin"]))
+
+    def test_spanish_default_is_spanish(self):
+        from codeveil.i18n import load_language
+
+        spanish = load_language("es")
+        text = load_api_system(["kotlin", "xml/android"], "es")
+        names = spanish.t("prompt.listAnd", {"items": "Kotlin", "last": "XML (Android)"})
+        tags = spanish.t("prompt.listOr", {"items": "kotlin", "last": "xml"})
+        for expected in (spanish.t("prompt.languagesSome", {"list": names}), " (%s)" % tags,
+                         spanish.t("prompt.extra.androidResources"),
+                         spanish.raw("prompt.systemApi").split("{{")[0]):
+            self.assertIn(expected, text)
+        for absent in ("The code in this chat", "Android resources", " and ", " or ", "{{"):
+            self.assertNotIn(absent, text)
+        self.assertIn(spanish.t("prompt.languagesNone"), load_api_system([], "es"))
 
     def test_fallback_has_the_gaps(self):
         for gap in ("{{LANGUAGES}}", "{{TAGS}}", "{{EXAMPLE}}", "{{EXTRA}}",
-                    "{{EXTENSION}}"):
+                    "{{FILE_EXAMPLE}}"):
             self.assertIn(gap, SYSTEM_API_FALLBACK)
         SYSTEM_API_FALLBACK.encode("ascii")
 
-    def test_fallback_filled_per_profile(self):
+    def test_fallback_filled_per_units(self):
         with mock.patch("codeveil.i18n.catalog.Catalog.raw", return_value=None):
-            android = load_api_system(profiles.ANDROID)
-            ios = load_api_system(profiles.IOS)
-        self.assertIn("kotlin, java, groovy or xml", android)
-        self.assertIn("res_id_N", android)
-        self.assertIn("(swift)", ios)
-        self.assertNotIn("XML", ios)
-        self.assertNotIn("{{", android + ios)
+            mixed = load_api_system(["kotlin", "xml/android"])
+            swift = load_api_system(["swift"])
+            empty = load_api_system([])
+        self.assertIn("The code in this chat is kotlin and xml (android).", mixed)
+        self.assertIn("(kotlin or xml)", mixed)
+        self.assertIn("(swift)", swift)
+        self.assertNotIn("xml", swift)
+        self.assertIn("This chat has no code yet.", empty)
+        self.assertNotIn("{{", mixed + swift + empty)
 
-    def test_preview_uses_the_chat_profile(self):
+    def test_preview_uses_the_chat_units(self):
         with tempfile.TemporaryDirectory() as home:
             chat = ChatStore(home).create("t", "goal", [], "ios")
             preview = preview_turn_api(chat, "review", [Fragment("A.swift", "struct A {}")])
         self.assertTrue(preview.ok, preview.error)
-        self.assertIn("This chat is about Swift.", preview.text)
+        self.assertIn("The code in this chat is Swift.", preview.text)
         self.assertNotIn("Kotlin", preview.text)
+
+    def test_preview_names_every_unit_of_the_chat(self):
+        layout = ('<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android">'
+                  '<TextView android:id="@+id/title_view"/></LinearLayout>')
+        with tempfile.TemporaryDirectory() as home:
+            chat = ChatStore(home).create("t", "goal", [])
+            preview = preview_turn_api(chat, "review", [
+                Fragment("Shop.kt", "class Shop"), Fragment("activity_shop.xml", layout)])
+        self.assertTrue(preview.ok, preview.error)
+        self.assertIn("The code in this chat is Kotlin and XML (Android).", preview.system)
 
 
 class TestResponse(unittest.TestCase):

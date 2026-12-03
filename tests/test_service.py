@@ -22,7 +22,7 @@ from test_api import INPUT_DOC  # noqa: E402
 from test_live import SSEProvider, live_config  # noqa: E402
 
 from codeveil.errors import AppError, ErrorCode  # noqa: E402
-from keyring_stub import put_key  # noqa: E402
+from keyring_stub import put_key, rebind_key  # noqa: E402
 from codeveil.service import CodeveilService  # noqa: E402
 
 
@@ -47,6 +47,7 @@ class BaseService(unittest.TestCase):
             self.service = CodeveilService(self.home, config)
         else:
             self.service.config = config
+        rebind_key(self.home, "fake", config["providers"][0])
 
     def chat(self, **extra):
         data = {"title": "t", "goal": "improve findPets", "terms": []}

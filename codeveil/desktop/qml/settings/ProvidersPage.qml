@@ -81,6 +81,10 @@ SettingsPage {
                 }
                 return
             }
+            if (result.cancelled) {
+                if (item.card) item.card.saveCancelled()
+                return
+            }
             if (result.ok) {
                 const isNew = item.original === ""
                 if (isNew) pageRoot.adding = false
@@ -94,6 +98,10 @@ SettingsPage {
     }
 
     Note { text: I18n.tr("settings.providers.note") }
+
+    // Keep key / Clear key / Cancel when a save changes the type or baseURL
+    // of a provider with a saved key.
+    RetargetDialog { id: retargetDialog }
 
     Repeater {
         model: settings.providers

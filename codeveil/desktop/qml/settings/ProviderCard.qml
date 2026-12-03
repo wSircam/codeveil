@@ -63,6 +63,13 @@ Rectangle {
             fields.focusField(field)
         }
     }
+    // The key question of a type or baseURL change was cancelled: nothing
+    // was saved and the fields keep the edits.
+    function saveCancelled() {
+        busy = false
+        msg.clear()
+        fields.focusField("")
+    }
     function save() {
         if (!isNew && modelsSection.dirty()) {
             notify(I18n.tr("settings.provider.saveModelFirst"), "error")

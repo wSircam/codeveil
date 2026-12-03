@@ -78,6 +78,9 @@ class Target:
     # Model reasoning (config.REASONING_DISPLAY / REASONING_EFFORT).
     reasoning_display: str = "final"
     reasoning_effort: str = "default"
+    # (type, normalized baseURL) of the provider entry: the target a saved
+    # key must have been recorded for (key_target).
+    key_target: tuple = None
 
 
 # Reasoning request: openai-compatible -> reasoning_effort;
@@ -178,17 +181,48 @@ def resolve(config: dict, provider: str = None, model: str = None) -> Target:
         max_tokens=max(1, max_tokens),
         reasoning_display=display,
         reasoning_effort=effort,
+        key_target=key_target(chosen),
     )
 
 
-def read_api_key(home, name: str) -> str:
-    """API key of a provider from the key store, the only key source."""
+def key_target(item) -> tuple:
+    """(type, normalized baseURL) a saved key is bound to.
+
+    The type defaults to "openai" (as resolve does); a baseURL that does
+    not validate is only trimmed. Used when a key is saved (recorded in
+    keys.json) and when it is read (compared), so both always agree.
+    """
+    if not isinstance(item, dict):
+        return (None, None)
+    try:
+        url = _base_url(item.get("baseURL"))
+    except ProviderError:
+        url = str(item.get("baseURL") or "").strip().rstrip("/")
+    kind = str(item.get("type") or "").strip().lower() or "openai"
+    return (kind, url)
+
+
+def read_api_key(home, name: str, target=None) -> str:
+    """API key of a provider from the key store, the only key source.
+
+    target: the provider's current (type, normalized baseURL), from
+    key_target. A key recorded for another target is never returned
+    (api_key_target_changed): it is not read from the backend at all.
+    """
     if not NAME_RE.match(name or ""):
         raise ProviderError(
             ErrorCode.INVALID_PROVIDER_NAME,
             "invalid provider name for the API key (use letters,"
             " digits, - or _)",
         )
+    if target is not None:
+        found = keystore.entry(home, name)
+        if found is not None and tuple(target) != (found["type"], found["baseURL"]):
+            raise ProviderError(
+                ErrorCode.API_KEY_TARGET_CHANGED,
+                "the saved API key was saved for a different type or baseURL:"
+                " confirm it or clear it in Settings",
+            )
     try:
         key = keystore.read(home, name)
     except keystore.KeyUnreadable:

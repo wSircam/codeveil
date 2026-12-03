@@ -4,6 +4,7 @@ PySide6."""
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import unittest
@@ -631,15 +632,97 @@ class TestBridgeKeys(BridgeCase, ServiceHome):
         self.assertEqual(self.bridge.orphanKeys, [])
         self.assertEqual(self.view()["orphan_keys"], [])
 
-    def test_changing_the_base_url_clears_the_key_and_says_so(self):
+    def retarget(self, tag, choice, data=None, original="acme"):
+        """Saves a provider change that needs the key question and answers it."""
+        asked = []
+        self.bridge.retargetAsked.connect(lambda token, names: asked.append((token, list(names))))
+        data = data or {"name": "acme", "type": "openai", "baseURL": "https://other.example/v1",
+                        "max_tokens": "", "timeout": ""}
+        self.results.pop(tag, None)
+        self.bridge.saveProvider(tag, original, data)
+        self.assertTrue(spin_until(lambda: asked))
+        self.assertNotIn(tag, self.results)  # nothing saved while the question is open
+        token, names = asked[0]
+        self.bridge.answerRetarget(token, choice)
+        self.assertTrue(spin_until(lambda: tag in self.results), tag)
+        return names, self.results[tag]
+
+    def test_changing_the_base_url_asks_and_cancel_keeps_everything(self):
         self.run_op("k", self.bridge.saveKey, "acme", KEY)
-        data = {"name": "acme", "type": "openai", "baseURL": "https://other.example/v1",
-                "max_tokens": "", "timeout": ""}
-        result = self.run_op("e", self.bridge.saveProvider, "acme", data)
+        names, result = self.retarget("e", "cancel")
+        self.assertEqual(names, ["acme"])
+        self.assertEqual(result, {"ok": False, "cancelled": True, "message": "", "field": ""})
+        self.assertEqual(self.key_status(), "saved")
+        self.assertEqual(self.view()["providers"][0]["baseURL"], "https://api.acme.example/v1")
+
+    def test_keep_saves_the_change_and_keeps_the_key(self):
+        self.run_op("k", self.bridge.saveKey, "acme", KEY)
+        _names, result = self.retarget("e", "keep")
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["notices"], [])
+        self.assertEqual(self.key_status(), "saved")
+        self.assertEqual(self.view()["providers"][0]["baseURL"], "https://other.example/v1")
+        self.assertEqual(keystore.read(self.home, "acme"), KEY)
+
+    def test_clear_saves_the_change_and_says_so(self):
+        self.run_op("k", self.bridge.saveKey, "acme", KEY)
+        _names, result = self.retarget("e", "clear")
         self.assertTrue(result["ok"], result)
         self.assertEqual([n["key"] for n in result["notices"]], ["settings.key.clearedOnChange"])
         self.assertEqual(result["notices"][0]["params"], {"names": "acme"})
         self.assertEqual(self.key_status(), "not_configured")
+
+    def test_no_key_no_question(self):
+        data = {"name": "acme", "type": "anthropic", "baseURL": "https://other.example",
+                "max_tokens": "", "timeout": ""}
+        result = self.run_op("e", self.bridge.saveProvider, "acme", data)
+        self.assertTrue(result["ok"], result)
+
+    def test_rename_moves_the_key(self):
+        self.run_op("k", self.bridge.saveKey, "acme", KEY)
+        data = {"name": "renamed", "type": "openai", "baseURL": "https://api.acme.example/v1",
+                "max_tokens": "", "timeout": ""}
+        result = self.run_op("e", self.bridge.saveProvider, "acme", data)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(self.bridge.providers.item("renamed")["keyStatus"], "saved")
+        self.assertEqual(self.bridge.orphanKeys, [])
+
+    def test_closing_the_settings_cancels_the_question(self):
+        self.run_op("k", self.bridge.saveKey, "acme", KEY)
+        asked, dropped = [], []
+        self.bridge.retargetAsked.connect(lambda token, names: asked.append(token))
+        self.bridge.retargetDropped.connect(dropped.append)
+        self.state.openSettings(0)
+        spin(50)
+        self.bridge.saveProvider("e", "acme", {"name": "acme", "type": "openai",
+                                               "baseURL": "https://other.example/v1",
+                                               "max_tokens": "", "timeout": ""})
+        self.assertTrue(spin_until(lambda: asked))
+        self.state.closeSettings()
+        self.assertTrue(spin_until(lambda: "e" in self.results))
+        self.assertTrue(self.results["e"]["cancelled"])
+        self.assertEqual(dropped, asked)
+
+    def test_confirm_key_target_keep_and_clear(self):
+        self.run_op("k", self.bridge.saveKey, "acme", KEY)
+        config = json.loads(json.dumps(self.service.config))
+        config["providers"][0]["baseURL"] = "https://hand.example/v1"
+        self.service.config = config
+        self.bridge.reload()
+        self.assertTrue(spin_until(lambda: self.key_status() == "target_changed"))
+        kept = self.run_op("t", self.bridge.confirmKeyTarget, "acme", "keep")
+        self.assertEqual(kept["key"]["status"], "saved")
+        self.assertEqual(self.key_status(), "saved")
+        config = json.loads(json.dumps(self.service.config))
+        config["providers"][0]["type"] = "anthropic"
+        config["providers"][0]["baseURL"] = "https://hand.example"
+        self.service.config = config
+        self.bridge.reload()
+        self.assertTrue(spin_until(lambda: self.key_status() == "target_changed"))
+        cleared = self.run_op("t", self.bridge.confirmKeyTarget, "acme", "clear")
+        self.assertEqual(cleared["key"]["status"], "not_configured")
+        self.assertEqual(self.key_status(), "not_configured")
+        self.assertNotIn(KEY, repr(self.results))
 
 
 class TestBridgeConnection(BridgeCase, FakeProviderService):
@@ -823,6 +906,61 @@ class TestDialogQml(QmlCase, FakeProviderService):
         self.assertTrue(spin_until(lambda: "acme" not in self.bridge.providers.names()))
         self.assertQuiet()
 
+    def test_retarget_dialog_cancel_keep_and_clear(self):
+        self.open_window()
+        self.open_settings(0)
+        self.js("return click('edit-fake')")
+        spin(200)
+        self.js("return setText('prov-url', 'https://other.example/v1')")
+        self.assertEqual(self.js("return click('provider-save-button')"), "ok")
+        self.assertTrue(self.wait_for("return find('retarget-text') !== null"),
+                        (self.results, self.qt_messages, self.shell.warnings))
+        self.assertEqual(self.js("return get('retarget-text', 'text')"),
+                         "Your API key is the same and you changed the base URL. Are you sure?")
+        self.assertEqual(self.js("return get('retarget-keep', 'text')"), "Keep key")
+        self.assertEqual(self.js("return get('retarget-clear', 'text')"), "Clear key")
+        self.assertEqual(self.js("return get('retarget-cancel', 'text')"), "Cancel")
+        # Cancel: nothing saved, the card keeps the edit.
+        self.js("return click('retarget-cancel')")
+        self.assertTrue(self.wait_for("return find('retarget-text') === null"))
+        spin(150)
+        self.assertEqual(self.js("return get('prov-url', 'text')"), "https://other.example/v1")
+        self.assertEqual(self.service.config["providers"][0]["baseURL"], self.fake.base_url())
+        # Keep: saved, the key stays and is bound to the new URL.
+        self.js("return click('provider-save-button')")
+        self.assertTrue(self.wait_for("return find('retarget-keep') !== null"))
+        self.js("return click('retarget-keep')")
+        self.assertTrue(spin_until(
+            lambda: self.service.config["providers"][0]["baseURL"] == "https://other.example/v1"))
+        self.assertEqual(self.bridge.providers.item("fake")["keyStatus"], "saved")
+        # Clear: the type changes and the key is deleted.
+        spin(200)
+        self.js("return click('edit-fake')")
+        spin(200)
+        self.js("return setText('prov-url', '%s')" % self.fake.base_url())
+        self.js("return click('provider-save-button')")
+        self.assertTrue(self.wait_for("return find('retarget-clear') !== null"))
+        self.js("return click('retarget-clear')")
+        self.assertTrue(spin_until(
+            lambda: self.bridge.providers.item("fake")["keyStatus"] == "not_configured"))
+        self.assertQuiet()
+
+    def test_target_changed_key_section_offers_keep_and_clear(self):
+        config = json.loads(json.dumps(self.service.config))
+        config["providers"][0]["baseURL"] = "https://hand.example/v1"
+        self.service.config = config
+        self.open_window()
+        self.open_settings(0)
+        self.js("return click('edit-fake')")
+        spin(200)
+        self.assertEqual(self.js("return get('key-target-changed', 'visible')"), True)
+        self.assertEqual(self.js("return get('key-keep', 'text')"), "Keep key")
+        self.js("return click('key-keep')")
+        self.assertTrue(spin_until(lambda: self.bridge.providers.item("fake")["keyStatus"] == "saved"))
+        spin(150)
+        self.assertEqual(self.js("return find('key-target-changed') === null"), True)
+        self.assertQuiet()
+
     def test_test_connection_shows_the_result(self):
         self.open_window()
         self.open_settings(0)
@@ -958,7 +1096,7 @@ class TestInstructionsBlock(QmlCase, FakeProviderService):
         self.assertEqual(self.js("return click('instructions-save')"), "ok")
         self.assertTrue(spin_until(lambda: any(tag == "instructions" for tag, _r in self.results)))
         self.assertEqual(self.results[-1][1]["missing"],
-                         ["{{EXTRA}}", "{{EXAMPLE}}", "{{TAGS}}", "{{EXTENSION}}"])
+                         ["{{EXTRA}}", "{{EXAMPLE}}", "{{TAGS}}", "{{FILE_EXAMPLE}}"])
         self.assertEqual(self.service.system_instructions_view()["es"]["custom"], "Only {{LANGUAGES}} here")
         self.assertTrue(self.wait_for("return find('instructions-missing') !== null"))
         self.assertEqual(self.js("return click('instructions-reset')"), "ok")

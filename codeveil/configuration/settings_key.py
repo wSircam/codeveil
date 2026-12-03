@@ -199,6 +199,35 @@ def delete_key(app, name: str) -> dict:
     return {"ok": True, "key": key_status(app.home, name, _provider(app.config, name))}
 
 
+KEY_TARGET_CHOICES = ("keep", "clear")
+
+
+def confirm_key_target(app, name: str, choice: str) -> dict:
+    """Answers a key whose recorded target differs from the provider's
+    current type and baseURL (status target_changed, e.g. config.json was
+    edited by hand): "keep" records the current target (the key will be
+    sent there), "clear" deletes the saved key and its index entry."""
+    _check_name(name)
+    if choice not in KEY_TARGET_CHOICES:
+        raise SettingsError(ErrorCode.INVALID_SETTINGS, "invalid choice (keep or clear)")
+    provider = _provider(app.config, name)
+    with settings.LOCK:
+        if keystore.entry(app.home, name) is None:
+            raise SettingsError(
+                ErrorCode.API_KEY_NOT_FOUND,
+                "there is no saved key for that provider", status=404)
+        if choice == "clear" or provider is None:
+            try:
+                keystore.delete(app.home, name)
+            except keystore.KeyStoreError:
+                raise SettingsError(
+                    ErrorCode.API_KEY_DELETE_FAILED, "could not delete the saved key",
+                    status=500) from None
+        else:
+            keystore.set_target(app.home, name, _provider_target(provider))
+    return {"ok": True, "key": key_status(app.home, name, provider)}
+
+
 def check_connection(app, data: dict) -> dict:
     """Minimal call ("ping") to the saved provider and model.
 
@@ -215,7 +244,7 @@ def check_connection(app, data: dict) -> dict:
         target = resolve(app.config, name, model)
         target.timeout = min(target.timeout, TEST_TIMEOUT)
         target.max_tokens = TEST_MAX_TOKENS
-        key = read_api_key(app.home, name)
+        key = read_api_key(app.home, name, target.key_target)
         url, headers, body = build_request(
             target, key, "Reply only: ok", [{"role": "user", "content": "ping"}]
         )

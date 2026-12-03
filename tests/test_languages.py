@@ -55,8 +55,14 @@ class Registry(unittest.TestCase):
 
     def test_for_config(self):
         config = languages.for_config()
-        self.assertIn({"id": "kotlin", "extensions": [".kt", ".kts"]}, config)
-        self.assertIn({"id": "swift", "extensions": [".swift"]}, config)
+        self.assertIn({"id": "kotlin", "extensions": [".kt", ".kts"], "name_key": "language.kotlin",
+                       "tag": "kotlin", "variants": []}, config)
+        self.assertIn({"id": "swift", "extensions": [".swift"], "name_key": "language.swift",
+                       "tag": "swift", "variants": []}, config)
+        xml = next(item for item in config if item["id"] == "xml")
+        self.assertEqual(xml["name_key"], "language.xml")
+        self.assertEqual(xml["tag"], "xml")
+        self.assertEqual(xml["variants"], [{"id": "android", "name_key": "variant.xml.android"}])
 
     def test_service_config_delivers_languages(self):
         with tempfile.TemporaryDirectory() as home:

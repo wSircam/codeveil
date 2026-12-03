@@ -156,5 +156,26 @@ class TestEnglishOnlyOutsideSpanish(unittest.TestCase):
         self.assertEqual(offenders, [])
 
 
+class TestLanguageKeys(unittest.TestCase):
+    """Display names and header lines declared by the language modules
+    exist in every language file."""
+
+    def test_languages_variants_and_extra_lines_are_translated(self):
+        from codeveil import languages
+
+        wanted = {"variant.generic", "language.withVariant"}
+        for language in languages.all_languages():
+            wanted.add(language.name_key)
+            wanted.update(language.prompt_extra_keys)
+            for variant in language.variants:
+                wanted.add(languages.variant_name_key(language, variant))
+                wanted.update(variant.prompt_extra_keys)
+        self.assertIn("variant.xml.android", wanted)
+        self.assertIn("prompt.extra.androidResources", wanted)
+        for code in locale_codes():
+            messages = load_locale(code)["messages"]
+            self.assertEqual(sorted(key for key in wanted if key not in messages), [], code)
+
+
 if __name__ == "__main__":
     unittest.main()
