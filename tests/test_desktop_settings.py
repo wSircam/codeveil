@@ -156,7 +156,7 @@ def view_provider(name, models=("m1",), key=None, url="https://x.example/v1"):
         "models": [{"id": m, "name": m, "reasoning_display": "final",
                     "reasoning_effort": "default"} for m in models],
         "max_tokens": None, "timeout": None,
-        "key": key or {"status": "not_configured", "variable": "CODEVEIL_API_KEY_" + name.upper()},
+        "key": key or {"status": "not_configured"},
     }
 
 
@@ -173,17 +173,16 @@ class TestProvidersModel(unittest.TestCase):
 
     def test_rows_expose_the_card_data(self):
         providers = ProvidersModel()
-        providers.set_providers([view_provider("acme", ("m1", "m2"),
-                                               {"status": "env", "variable": "CODEVEIL_API_KEY_ACME"})])
+        providers.set_providers([view_provider("acme", ("m1", "m2"), {"status": "file"})])
         row = self.roles(providers, 0)
         self.assertEqual(
             (row["name"], row["type"], row["host"], row["modelCount"], row["keyStatus"], row["hasKey"]),
-            ("acme", "openai", "x.example", 2, "env", True))
+            ("acme", "openai", "x.example", 2, "file", True))
         self.assertEqual([m["id"] for m in row["models"]], ["m1", "m2"])
         self.assertEqual({r["id"] for r in row["rows"]}, {"type", "url", "models", "key"})
         key_row = next(r for r in row["rows"] if r["id"] == "key")
-        self.assertEqual(key_row["status"], "env")
-        self.assertEqual(key_row["values"][0]["key"], "settings.provider.keyEnv")
+        self.assertEqual(key_row["status"], "file")
+        self.assertEqual(key_row["values"][0]["key"], "settings.provider.keyConfigured")
 
     def test_model_summary_parts_are_text_or_messages(self):
         item = view_provider("acme")
@@ -227,13 +226,13 @@ class TestProvidersModel(unittest.TestCase):
     def test_update_key_changes_the_status_and_the_key_row(self):
         providers = ProvidersModel()
         providers.set_providers([view_provider("acme")])
-        providers.update_key("acme", {"status": "file", "variable": "CODEVEIL_API_KEY_ACME"})
+        providers.update_key("acme", {"status": "file"})
         row = self.roles(providers, 0)
         self.assertEqual((row["keyStatus"], row["hasKey"]), ("file", True))
         key_rows = [r for r in row["rows"] if r["id"] == "key"]
         self.assertEqual(len(key_rows), 1)
         self.assertEqual(key_rows[0]["values"][0]["key"], "settings.provider.keyConfigured")
-        providers.update_key("acme", {"status": "not_configured", "variable": ""})
+        providers.update_key("acme", {"status": "not_configured"})
         self.assertFalse(self.roles(providers, 0)["hasKey"])
 
 

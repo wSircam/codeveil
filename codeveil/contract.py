@@ -113,15 +113,13 @@ class ConfigView(TypedDict):
     default_profile: str
 
 
-KeyStatusValue = Literal["file", "env", "not_configured"]
+KeyStatusValue = Literal["file", "not_configured"]
 
 
 class KeyStatus(TypedDict):
-    """Where the API key of a provider comes from; never the key."""
+    """Whether the API key of a provider is saved; never the key."""
 
     status: KeyStatusValue
-    # Environment variable that would be read ("" for an invalid name).
-    variable: str
 
 
 class SettingsProviderView(TypedDict):

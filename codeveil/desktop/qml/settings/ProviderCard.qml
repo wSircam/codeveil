@@ -338,7 +338,6 @@ Rectangle {
             visible: root.open && !root.isNew
             providerName: root.name
             keyStatus: root.info.keyStatus || "not_configured"
-            keyVariable: root.info.keyVariable || ""
             models: root.modelsList
         }
         Note {

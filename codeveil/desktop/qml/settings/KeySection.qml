@@ -10,10 +10,9 @@ ColumnLayout {
     id: root
     property string providerName: ""
     property string keyStatus: "not_configured"
-    property string keyVariable: ""
     property var models: []
 
-    readonly property string status: keyStatus === "file" || keyStatus === "env" ? keyStatus : "not_configured"
+    readonly property string status: keyStatus === "file" ? keyStatus : "not_configured"
     property string saveTag: ""
     property string deleteTag: ""
     property string testTag: ""
@@ -71,14 +70,7 @@ ColumnLayout {
 
     SectionTitle { text: I18n.tr("settings.key.title") }
     Note {
-        text: {
-            let status = I18n.tr("settings.key.status", { status: I18n.tr("settings.key.status." + root.status) })
-            if (root.status === "env")
-                status += I18n.tr("settings.key.envSuffix", { variable: root.keyVariable })
-            else if (root.status === "not_configured" && root.keyVariable !== "")
-                status += I18n.tr("settings.key.envHint", { variable: root.keyVariable })
-            return status
-        }
+        text: I18n.tr("settings.key.status", { status: I18n.tr("settings.key.status." + root.status) })
         Accessible.role: Accessible.StaticText
     }
     LabeledField {

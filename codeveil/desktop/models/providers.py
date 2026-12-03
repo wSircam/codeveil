@@ -17,7 +17,6 @@ ROLE_NAMES = (
     "timeout",
     "rows",
     "keyStatus",
-    "keyVariable",
     "modelCount",
 )
 _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
@@ -53,7 +52,7 @@ def provider_item(provider: dict) -> dict:
     """The row of a SettingsProviderView, ready for QML."""
     key = provider.get("key") or {}
     status = key.get("status")
-    status = status if status in ("file", "env") else "not_configured"
+    status = status if status == "file" else "not_configured"
     rows = [{
         "id": row["id"],
         "label": row["label"].as_dict(),
@@ -72,7 +71,6 @@ def provider_item(provider: dict) -> dict:
         "modelCount": len(models),
         "rows": rows,
         "keyStatus": status,
-        "keyVariable": key.get("variable") or "",
         "hasKey": status != "not_configured",
     }
 
@@ -151,7 +149,7 @@ class ProvidersModel(QAbstractListModel):
             if item["name"] != name:
                 continue
             status = info.get("status")
-            status = status if status in ("file", "env") else "not_configured"
+            status = status if status == "file" else "not_configured"
             provider = {
                 "name": name, "type": item["type"], "baseURL": item["baseUrl"],
                 "models": [], "key": info,
@@ -160,7 +158,6 @@ class ProvidersModel(QAbstractListModel):
             item["rows"] = [row for row in item["rows"] if row["id"] != "key"]
             item["rows"].append(next(row for row in rows if row["id"] == "key"))
             item["keyStatus"] = status
-            item["keyVariable"] = info.get("variable") or ""
             item["hasKey"] = status != "not_configured"
             index = self.index(position)
             self.dataChanged.emit(index, index)

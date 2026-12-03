@@ -96,9 +96,8 @@ Either way codeveil opens its own window; close it to stop codeveil.
 ## Configuration
 
 codeveil reads `config.json` from `CODEVEIL_HOME` (default `~/.codeveil`).
-It needs at least one provider, and the provider's API key in
-`CODEVEIL_HOME/api_key_<name>.txt` or in the `CODEVEIL_API_KEY_<NAME>`
-environment variable.
+It needs at least one provider, and the provider's API key, pasted in
+Settings (saved in `CODEVEIL_HOME/api_key_<name>.txt`).
 
 Example `config.json` (every key is optional):
 

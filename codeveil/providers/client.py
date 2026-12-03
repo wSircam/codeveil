@@ -7,8 +7,8 @@ Two provider types, both with urllib.request from the standard library:
 - "anthropic": POST {baseURL}/v1/messages with x-api-key and
   anthropic-version, body {model, max_tokens, system, messages}.
 
-The API key is read from CODEVEIL_HOME/api_key_<provider>.txt or from
-the environment variable CODEVEIL_API_KEY_<PROVIDER>. It is never saved
+The API key is read from CODEVEIL_HOME/api_key_<provider>.txt (saved
+from Settings; there is no environment-variable source). It is never saved
 in config.json, never logged and never appears in an error message:
 every urllib exception is translated to a ProviderError, without URL or
 headers and without chaining the original exception. When the provider
@@ -180,21 +180,8 @@ def resolve(config: dict, provider: str = None, model: str = None) -> Target:
     )
 
 
-def _variable_suffix(name: str) -> str:
-    return re.sub(r"[^A-Z0-9]", "_", name.upper())
-
-
-def read_env_key(name: str) -> str:
-    """Value of CODEVEIL_API_KEY_<NAME>."""
-    return (os.environ.get("CODEVEIL_API_KEY_" + _variable_suffix(name)) or "").strip()
-
-
 def read_api_key(home, name: str) -> str:
-    """API key from CODEVEIL_HOME/api_key_<name>.txt or from the environment.
-
-    The file first, then CODEVEIL_API_KEY_<NAME> (uppercase, with every
-    character that is not a letter or digit changed to _).
-    """
+    """API key from CODEVEIL_HOME/api_key_<name>.txt, the only key source."""
     if not NAME_RE.match(name or ""):
         raise ProviderError(
             ErrorCode.INVALID_PROVIDER_NAME,
@@ -208,12 +195,9 @@ def read_api_key(home, name: str) -> str:
     except OSError:
         key = ""
     if not key:
-        key = read_env_key(name)
-    if not key:
         raise ProviderError(
             ErrorCode.API_KEY_MISSING,
-            "the provider API key is missing: create CODEVEIL_HOME/api_key_"
-            "<provider>.txt or the variable CODEVEIL_API_KEY_<PROVIDER>",
+            "the provider API key is missing: paste it in Settings",
         )
     if any(ord(ch) < 33 or ord(ch) > 126 for ch in key):
         raise ProviderError(

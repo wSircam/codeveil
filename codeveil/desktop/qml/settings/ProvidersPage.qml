@@ -115,7 +115,7 @@ SettingsPage {
             page: pageRoot
             isNew: true
             info: ({ name: "", type: "openai", baseUrl: "", maxTokens: "", timeout: "",
-                     models: [], rows: [], keyStatus: "not_configured", keyVariable: "" })
+                     models: [], rows: [], keyStatus: "not_configured" })
         }
         onLoaded: { item.focusFirst(); pageRoot.ensureVisible(item) }
     }

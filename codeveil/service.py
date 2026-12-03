@@ -184,7 +184,7 @@ class CodeveilService:
         return _read_list(Path(self.home) / "user.txt")
 
     def key_configured(self, name: str) -> bool:
-        """True if there is a key (file or environment variable) for the provider."""
+        """True if there is a saved key for the provider."""
         if not settings_key.NAME_RE.match(name or ""):
             return False
         return settings_key.key_status(self.home, name)["status"] != "not_configured"
