@@ -83,7 +83,8 @@ def load_config(home: Path | None = None) -> Dict[str, Any]:
     default or "anthropic"), baseURL, models: [{id, name,
     reasoning_display, reasoning_effort}]} (see REASONING_DISPLAY and
     REASONING_EFFORT) and may carry timeout and max_tokens. The API key
-    NEVER goes here: it lives in CODEVEIL_HOME/api_key_<name>.txt.
+    NEVER goes here: it lives in the key store (providers/keystore.py);
+    "key_storage": "file" forces its file backend.
     """
     base: Dict[str, Any] = {
         "teams": [],
@@ -101,6 +102,8 @@ def load_config(home: Path | None = None) -> Dict[str, Any]:
         "view_access": None,
         # User overrides of the system instructions: {language code: text}.
         "system_instructions": {},
+        # "file" forces the API key file backend; anything else: auto.
+        "key_storage": None,
     }
     config_home = home if home is not None else default_home()
     config_file = config_home / "config.json"

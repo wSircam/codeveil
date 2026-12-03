@@ -324,10 +324,24 @@ def field_needs_save(definition: dict, value, confirmed) -> bool:
 # Provider and model cards
 # ---------------------------------------------------------------------------
 
+KEY_STATUSES = ("saved", "not_configured", "unreadable", "target_changed")
+KEY_STORAGES = ("keyring", "file")
+
+
+def key_status_value(status) -> str:
+    """A key status from the service; anything unknown is "not_configured"."""
+    return status if status in KEY_STATUSES else "not_configured"
+
+
+def key_storage_value(storage) -> str:
+    """"keyring", "file" or "" (unknown or not configured)."""
+    return storage if storage in KEY_STORAGES else ""
+
+
 def key_placeholder_key(status):
     """Dictionary key of the API key field placeholder, or None (keyPlaceholder)."""
-    if status == "file":
-        return "settings.key.placeholderFile"
+    if status == "saved":
+        return "settings.key.placeholderSaved"
     return None
 
 
@@ -341,13 +355,16 @@ def url_host(url) -> str:
 def provider_rows(provider: dict) -> list:
     """Rows of a provider summary (providerRows): [{id, label: Msg, values,
     status}]. `values` are the text lines (one per model for "models");
-    `status` (file or not_configured) is only set on the key row, whose
-    single value is a Msg."""
+    `status` (a key status: saved, not_configured, unreadable or
+    target_changed) is only set on the key row, whose single value is a Msg."""
     key = provider.get("key") or {}
-    status = key.get("status")
-    status = status if status == "file" else "not_configured"
-    key_text = msg("settings.provider.keyConfigured" if status == "file"
-                   else "settings.provider.noKey")
+    status = key_status_value(key.get("status"))
+    if status == "saved":
+        key_text = msg("settings.provider.keyConfigured")
+    elif status == "not_configured":
+        key_text = msg("settings.provider.noKey")
+    else:
+        key_text = msg("settings.key.status." + status)
     models = [m.get("name") or m.get("id") or "" for m in provider.get("models") or []]
     return [
         {"id": "type", "label": msg("settings.provider.type"),

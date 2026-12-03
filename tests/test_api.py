@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
 from codeveil.providers import client as prov
+from keyring_stub import put_key
 from codeveil.chat.api import preview_turn_api, send_turn_api
 from codeveil.errors import ErrorCode
 from codeveil.chat.turns import Fragment
@@ -166,8 +167,7 @@ class BaseApi(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.home = os.path.join(tmp.name, "home")
         os.makedirs(self.home)
-        with open(os.path.join(self.home, "api_key_fake.txt"), "w", encoding="utf-8") as handle:
-            handle.write(KEY + "\n")
+        put_key(self.home, "fake", KEY)
         self.store = ChatStore(self.home)
         self.chat = self.store.create("test", "improve findPets", [])
         self.store.save(self.chat)
@@ -362,10 +362,9 @@ class TestConfiguration(unittest.TestCase):
             prov.resolve({"providers": [base]}, "p", "m9")
         self.assertEqual(caught.exception.code, ErrorCode.MODEL_NOT_CONFIGURED)
 
-    def test_api_key_file(self):
+    def test_api_key_from_the_key_store(self):
         with tempfile.TemporaryDirectory() as home:
-            with open(os.path.join(home, "api_key_my-prov.txt"), "w", encoding="utf-8") as h:
-                h.write("another-key\n")
+            put_key(home, "my-prov", "another-key")
             self.assertEqual(prov.read_api_key(home, "my-prov"), "another-key")
             # The removed CODEVEIL_API_KEY_<NAME> variable is not a key source.
             with mock.patch.dict(os.environ, {"CODEVEIL_API_KEY_NOBODY": KEY}):

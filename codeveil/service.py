@@ -184,10 +184,12 @@ class CodeveilService:
         return _read_list(Path(self.home) / "user.txt")
 
     def key_configured(self, name: str) -> bool:
-        """True if there is a saved key for the provider."""
+        """True only if the provider's key is saved, readable as far as
+        known and bound to the provider's current type and baseURL."""
         if not settings_key.NAME_RE.match(name or ""):
             return False
-        return settings_key.key_status(self.home, name)["status"] != "not_configured"
+        provider = settings_key._provider(self.config, name)
+        return settings_key.key_status(self.home, name, provider)["status"] == "saved"
 
     # ------------------------------------------------------------------
     # Configuration and settings
@@ -272,8 +274,8 @@ class CodeveilService:
             return settings_key.check_connection(self, data)
 
     def delete_key(self, name: str) -> KeyResult:
-        """Deletes the saved API key file of a provider."""
-        with _write_errors(ErrorCode.API_KEY_DELETE_FAILED, "could not delete the key file"):
+        """Deletes the saved API key of a provider."""
+        with _write_errors(ErrorCode.API_KEY_DELETE_FAILED, "could not delete the saved key"):
             return settings_key.delete_key(self, name)
 
     # ------------------------------------------------------------------

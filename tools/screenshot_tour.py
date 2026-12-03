@@ -114,8 +114,10 @@ GOLDEN_FRAGMENTS = [
 
 
 def seed_home(home: Path, provider_url: str) -> None:
+    from codeveil.configuration.settings import _provider_target
+    from codeveil.providers import keystore
+
     home.mkdir(parents=True, exist_ok=True)
-    (home / "api_key_fake.txt").write_text(FAKE_KEY + "\n", encoding="utf-8")
     config = {
         "providers": [{
             "name": "fake", "type": "openai", "baseURL": provider_url,
@@ -125,8 +127,11 @@ def seed_home(home: Path, provider_url: str) -> None:
         "default_model": {"provider": "fake", "model": "model-one"},
         "auto_title": False,
         "timeout": 10,
+        # The tour never touches the real system keychain.
+        "key_storage": "file",
     }
     (home / "config.json").write_text(json.dumps(config), encoding="utf-8")
+    keystore.write(home, config, "fake", FAKE_KEY, _provider_target(config["providers"][0]))
 
 
 def seed_chats(service, provider: ScriptedProvider) -> dict:
