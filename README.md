@@ -97,7 +97,9 @@ Either way codeveil opens its own window; close it to stop codeveil.
 
 codeveil reads `config.json` from `CODEVEIL_HOME` (default `~/.codeveil`).
 It needs at least one provider, and the provider's API key, pasted in
-Settings (saved in `CODEVEIL_HOME/api_key_<name>.txt`).
+Settings (see [Where your API key is stored](#where-your-api-key-is-stored)).
+`config.json` starts with a `_warning` key (restored if removed): edit it through
+Settings; hand-editing it is at your own risk.
 
 Example `config.json` (every key is optional):
 
@@ -122,6 +124,33 @@ off with `"auto_title": false` (or the toggle in Settings > Chats).
 
 Other keys: `timeout` (seconds, default 120), `ai_root`, `teams`,
 `view_access`.
+
+### Where your API key is stored
+
+- Keys are entered only in Settings. The `CODEVEIL_API_KEY_<NAME>` environment
+  variable is no longer supported.
+- Saved keys go to the system keychain through `keyring`: Windows Credential
+  Manager, macOS Keychain or the Linux Secret Service. Without a usable keychain
+  (for example headless Linux) codeveil falls back to a file under
+  `CODEVEIL_HOME/keys` readable only by you (mode 0600), and Settings says so.
+  `"key_storage": "file"` in `config.json` forces the file.
+- `CODEVEIL_HOME/keys.json` holds no secrets: it records which provider type and
+  base URL each key belongs to. If that target changes (by hand or in Settings),
+  codeveil does not send the key until you choose Keep or Clear in Settings.
+- `CODEVEIL_HOME` holds your chats, which contain real code. When codeveil creates
+  it, it is restricted to your user; an existing folder readable by others gets a
+  warning at startup, and a home inside the Temp folder is rejected. Keep it in
+  your user profile, not on a shared drive or in a repo.
+- Moving `CODEVEIL_HOME` to another machine: paste the keys again.
+- macOS: until the app is signed, each new build asks again for Keychain access;
+  allow it.
+
+**Trust boundary.** This protects your key against other accounts on the
+computer and against copies of the disk, backups or zipped homes (as long as the
+keychain is used; a file fallback copied with the disk exposes the key). It does
+not protect against malware or other programs running as your user, or against
+administrators. Hand-editing `config.json` or `keys.json` is an accepted risk:
+it can break the app or send your key to another host.
 
 ## Translating the UI
 
@@ -175,6 +204,12 @@ builds (`release.yml`) run when a `vX.Y.Z` tag is pushed (the tag must match
 `codeveil.VERSION`) or manually. The binaries are not code-signed yet: the signing
 steps are marked placeholders in `release.yml`, `packaging/codeveil.spec` and
 `packaging/windows/codeveil.iss`.
+
+### Release checklist
+
+- On Windows, macOS and a desktop Linux session, the bundled
+  `codeveil-cli --self-test` must report a real keychain backend
+  (`keychain: <backend>`), not `keychain: none, file fallback`.
 
 ## Benchmarks
 
