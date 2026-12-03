@@ -308,7 +308,8 @@ class TestConnectionTest(BaseSettings):
         fake = FakeProvider(kind=kind, mode=mode, delay=delay)
         self.addCleanup(fake.close)
         extra = {"timeout": timeout} if timeout else {}
-        self.save(settings_payload(provider_payload(url=fake.base_url(), kind=kind, **extra)))
+        self.save(settings_payload(provider_payload(url=fake.base_url(), kind=kind, **extra),
+                                   key_retarget={"fake": "clear"}))
         self.call(self.service.save_key, {"provider": "fake", "key": KEY})
         return fake
 
@@ -408,7 +409,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TestKeyClearedOnRetarget(BaseSettings):
+class TestKeyRetarget(BaseSettings):
     def setUp(self):
         super().setUp()
         self.save(settings_payload(
@@ -421,23 +422,54 @@ class TestKeyClearedOnRetarget(BaseSettings):
     def resave(self, *providers):
         return self.save(settings_payload(*providers))
 
-    def test_cleared_on_base_url_change(self):
+    def test_base_url_change_asks_and_writes_nothing(self):
+        before = self.config_on_disk()
+        response = self.save(settings_payload(
+            provider_payload("fake", "https://evil.example/v1"),
+            provider_payload("other", "https://api.two.example/v1"),
+        ), expected=409)
+        self.assertEqual(response["error"]["code"], "api_key_retarget_confirm")
+        self.assertEqual(response["error"]["params"], {"names": "fake"})
+        self.assertEqual(self.config_on_disk(), before)
+        self.assertEqual(self.stored_key("fake"), KEY)
+
+    def test_type_only_change_also_asks(self):
+        response = self.save(settings_payload(
+            provider_payload("fake", "https://api.one.example", kind="anthropic"),
+            provider_payload("other", "https://api.two.example/v1"),
+        ), expected=409)
+        self.assertEqual(response["error"]["params"], {"names": "fake"})
+
+    def test_keep_writes_config_and_records_the_new_target(self):
+        response = self.save(settings_payload(
+            provider_payload("fake", "https://new.example/v1"),
+            provider_payload("other", "https://api.two.example/v1"),
+            key_retarget={"fake": "keep"},
+        ))
+        self.assertEqual(response["keys_cleared"], [])
+        self.assertEqual(self.config_on_disk()["providers"][0]["baseURL"], "https://new.example/v1")
+        self.assertEqual(keystore.entry(self.home, "fake")["baseURL"], "https://new.example/v1")
+        self.assertEqual(response["settings"]["providers"][0]["key"]["status"], "saved")
+        self.assertEqual(self.stored_key("fake"), KEY)
+
+    def test_clear_deletes_the_key_and_reports_it(self):
+        response = self.save(settings_payload(
+            provider_payload("fake", "https://evil.example/v1"),
+            provider_payload("other", "https://api.two.example/v1"),
+            key_retarget={"fake": "clear"},
+        ))
+        self.assertEqual(response["keys_cleared"], ["fake"])
+        self.assertIsNone(keystore.entry(self.home, "fake"))
+        self.assertIsNotNone(self.stored_key("other"))
+        self.assertEqual(response["settings"]["providers"][0]["key"]["status"], "not_configured")
+
+    def test_no_saved_key_no_question(self):
+        self.call(self.service.delete_key, "fake")
         response = self.resave(
             provider_payload("fake", "https://evil.example/v1"),
             provider_payload("other", "https://api.two.example/v1"),
         )
-        self.assertEqual(response["keys_cleared"], ["fake"])
-        self.assertIsNone(self.stored_key("fake"))
-        self.assertIsNotNone(self.stored_key("other"))
-        self.assertEqual(response["settings"]["providers"][0]["key"]["status"], "not_configured")
-
-    def test_cleared_on_type_change(self):
-        response = self.resave(
-            provider_payload("fake", "https://api.one.example", kind="anthropic"),
-            provider_payload("other", "https://api.two.example/v1"),
-        )
-        self.assertEqual(response["keys_cleared"], ["fake"])
-        self.assertIsNone(self.stored_key("fake"))
+        self.assertEqual(response["keys_cleared"], [])
 
     def test_kept_when_unchanged_or_other_fields_change(self):
         response = self.resave(

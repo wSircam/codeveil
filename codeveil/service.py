@@ -273,6 +273,12 @@ class CodeveilService:
         with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
             return settings_key.check_connection(self, data)
 
+    def confirm_key_target(self, name: str, choice: str) -> KeyResult:
+        """Keeps ("keep": records the provider's current type and baseURL)
+        or clears ("clear") a saved key whose target changed."""
+        with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
+            return settings_key.confirm_key_target(self, name, choice)
+
     def delete_key(self, name: str) -> KeyResult:
         """Deletes the saved API key of a provider."""
         with _write_errors(ErrorCode.API_KEY_DELETE_FAILED, "could not delete the saved key"):

@@ -65,6 +65,16 @@ def put_key(home, name, key, provider=None):
     keystore.write(home, None, name, key, target)
 
 
+def rebind_key(home, name, provider):
+    """Records a provider's current type and baseURL as the target of its
+    saved key (a test that points the provider at another fake server);
+    nothing happens when no key is saved."""
+    from codeveil.configuration.settings import _provider_target
+
+    if keystore.entry(home, name) is not None:
+        keystore.set_target(home, name, _provider_target(provider))
+
+
 def drop_key(home, name):
     """Deletes a saved key (key store + index)."""
     keystore.delete(home, name)

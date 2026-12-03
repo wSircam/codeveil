@@ -175,6 +175,8 @@ class BaseApi(unittest.TestCase):
     def provider(self, **kwargs):
         fake = FakeProvider(kind=kwargs.pop("kind", self.kind), **kwargs)
         self.addCleanup(fake.close)
+        # The key is bound to the provider's type and baseURL (port included).
+        put_key(self.home, "fake", KEY, config_for(fake)["providers"][0])
         return fake
 
     def send(self, fake, message=MESSAGE, fragments=None, timeout=5):

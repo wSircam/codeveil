@@ -424,3 +424,41 @@ def delete(home, name: str) -> bool:
         _write_index(home, index)
         _UNREADABLE.discard((_home_key(home), name.lower()))
     return True
+
+
+def set_target(home, name: str, target) -> dict:
+    """Records a new target ((type, baseURL)) for a saved key, without
+    touching the key ("keep" after a type or baseURL change). Raises
+    KeyStoreError when there is no saved key."""
+    with _LOCK:
+        index = _read_index(home)
+        found = index["keys"].get(name.lower())
+        if found is None:
+            raise KeyStoreError("there is no saved key for that provider")
+        found["type"] = str(target[0] or "")
+        found["baseURL"] = str(target[1] or "")
+        _write_index(home, index)
+    return status(home, name, target)
+
+
+def move(home, config, old: str, new: str, target) -> dict:
+    """Moves a saved key from one provider name to another (a rename), with
+    `target` recorded for the new name. The old entry is deleted only after
+    the new one is stored. Raises KeyUnreadable (the old key cannot be read;
+    nothing changes) or KeyStoreError (the new one cannot be stored; the old
+    one stays)."""
+    with _LOCK:
+        if old.lower() == new.lower():
+            return set_target(home, new, target)
+        value = read(home, old)
+        if value is None:
+            raise KeyStoreError("there is no saved key for that provider")
+        try:
+            write(home, config, new, value, target)
+        except OSError:
+            raise KeyStoreError("the key index cannot be written") from None
+        try:
+            delete(home, old)
+        except (KeyStoreError, OSError):
+            _log.warning("could not delete a moved key from its previous name")
+    return status(home, new, target)
