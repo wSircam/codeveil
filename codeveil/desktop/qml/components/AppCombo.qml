@@ -14,6 +14,8 @@ ComboBox {
     readonly property bool showsPlaceholder: root.currentIndex < 0 && root.placeholder !== ""
 
     implicitHeight: compact ? 28 : 32
+    // A disabled combo (e.g. a language locked by the file extension) looks it.
+    opacity: enabled ? 1 : 0.55
     implicitWidth: 160
     hoverEnabled: true
     leftPadding: compact ? 8 : 10
