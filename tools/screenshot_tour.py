@@ -199,7 +199,8 @@ class Tour:
 
         self.provider = ScriptedProvider()
         seed_home(self.work_dir / "home", self.provider.url)
-        self.service = start_service(self.work_dir / "home")
+        # A throwaway home, usually in Temp (rejected for a real home).
+        self.service = start_service(self.work_dir / "home", allow_temp=True)
         self.ids = seed_chats(self.service, self.provider)
         self.config_providers = list(self.service.config["providers"])
         self.shell = DesktopShell(language="en", service=self.service)

@@ -229,6 +229,14 @@ class TestShellClose(TempHome):
 @unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
 class TestStartup(TempHome):
 
+    def setUp(self):
+        super().setUp()
+        # The test home lives in Temp, which check_paths rejects as a home.
+        patcher = mock.patch("codeveil.chat.chats._temp_dir",
+                             return_value=os.path.join(self.home, "temp"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def _run(self, home):
         from codeveil.desktop import app
         from codeveil.i18n import load_language

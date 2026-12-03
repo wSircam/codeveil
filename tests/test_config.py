@@ -123,6 +123,14 @@ class TestStartup(_Home):
     """start_service reads the config and the maintenance days, checks the
     location of CODEVEIL_HOME and runs the maintenance at startup."""
 
+    def setUp(self):
+        super().setUp()
+        # The test home lives in Temp, which check_paths rejects as a home.
+        patcher = mock.patch("codeveil.chat.chats._temp_dir",
+                             return_value=os.path.join(self.home, "temp"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def start(self, data):
         self.write(dict(data))
         days = []

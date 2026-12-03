@@ -81,6 +81,14 @@ def startup_diagnosis(config, chosen=None) -> Diagnosis:
     return Diagnosis(True, "ready", provider.get("name"))
 
 
+def home_notice(loose: bool, path) -> Msg | None:
+    """Startup notice for a CODEVEIL_HOME that other accounts can read
+    (codeveil.home_perms.loose_permissions). None when it is private."""
+    if not loose:
+        return None
+    return msg("startup.homePermsLoose", path=str(path))
+
+
 def startup_settings_target(diagnosis: Diagnosis) -> dict:
     """Where Settings opens for each missing piece (startupSettingsTarget)."""
     if diagnosis.kind == "no_providers":
