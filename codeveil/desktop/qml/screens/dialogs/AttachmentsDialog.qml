@@ -170,8 +170,14 @@ Popup {
                                         id: check
                                         anchors.verticalCenter: parent.verticalCenter
                                         checked: rowItem.checked
+                                        objectName: "attachInclude"
                                         enabled: !rowItem.blocked
                                         padding: 0
+                                        // The style sizes a CheckBox by its content item and
+                                        // padding, not its indicator: with no text and no
+                                        // padding it would be 0 px wide and take no clicks.
+                                        implicitWidth: indicator.implicitWidth
+                                        implicitHeight: indicator.implicitHeight
                                         Accessible.name: I18n.tr("attach.includeLabel",
                                                                  { number: rowItem.index + 1, name: rowItem.name })
                                         onToggled: {

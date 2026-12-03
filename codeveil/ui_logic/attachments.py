@@ -501,6 +501,7 @@ class Row:
     checked: bool = False
     blocker: Msg | None = None
     notices: list = field(default_factory=list)
+    large: bool = False     # starts unchecked and is only checked one by one
 
 
 def classify(entries, extensions) -> dict:
@@ -565,7 +566,17 @@ def compute_notices(rows) -> None:
         if count[row.name.lower()] > 1:
             notices.append(msg("attach.sameName"))
         row.notices = [row.blocker] if row.blocker else notices
+        row.large = large
         row.checked = not large and not row.blocker
+
+
+def check_all(rows, checked: bool) -> None:
+    """"Check all" / "Uncheck all": blocked rows never change, and "Check
+    all" skips large files, so a big file in a folder is never sent by
+    mistake (they are checked one by one). "Uncheck all" unchecks them."""
+    for row in rows:
+        if row.blocker is None and not (checked and row.large):
+            row.checked = bool(checked)
 
 
 @dataclass

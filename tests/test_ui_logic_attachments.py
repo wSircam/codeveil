@@ -410,6 +410,23 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(big.notices[0].key, "attach.large")
         self.assertEqual(twin1.notices, [msg("attach.sameName")])
         self.assertEqual(blocked.notices, [msg("attach.notText")])
+        self.assertEqual([r.large for r in rows], [True, True, False, False, False, True])
+
+    def test_check_all_skips_large_files_and_uncheck_all_does_not(self):
+        big = att.Row("big.kt", lines=2001, bytes=10)
+        ok = att.Row("ok.kt", lines=5, bytes=10)
+        blocked = att.Row("bad.kt", lines=None, bytes=5, blocker=msg("attach.notText"))
+        rows = [big, ok, blocked]
+        att.compute_notices(rows)
+        att.check_all(rows, False)
+        self.assertEqual([r.checked for r in rows], [False, False, False])
+        att.check_all(rows, True)
+        self.assertEqual([r.checked for r in rows], [False, True, False])
+        big.checked = True  # checked one by one
+        att.check_all(rows, True)
+        self.assertEqual([r.checked for r in rows], [True, True, False])
+        att.check_all(rows, False)
+        self.assertEqual([r.checked for r in rows], [False, False, False])
 
     def test_name_errors(self):  # nameError
         def row(name):
