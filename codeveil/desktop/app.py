@@ -211,7 +211,7 @@ def self_test(wait_ms: int = 500) -> int:
     app = None
     try:
         try:
-            service = start_service(home)
+            service = start_service(home, allow_temp=True)
         except Exception as error:  # noqa: BLE001 - reported as a failure
             print("self-test: service failed (%s)" % type(error).__name__, file=sys.stderr)
             return 1

@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import Property, QObject, QRect, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QWindow
 
 from ... import VERSION
+from ...home_perms import loose_permissions
 from ...logs import log_event
 from ...ui_logic.settings import SETTINGS_SECTIONS
-from ...ui_logic.startup import GUIDE_STEPS, startup_diagnosis, startup_settings_target
+from ...ui_logic.startup import (
+    GUIDE_STEPS, home_notice, startup_diagnosis, startup_settings_target)
 
 ORGANIZATION = "codeveil"
 
@@ -46,6 +50,8 @@ class StartupBridge(QObject):
     needsSetup: a provider, a model or an API key is missing.
     diagnosis: dict from diagnosis_dict. guideSteps: i18n keys of the how-to.
     showGuide: ready and the open chat is a draft (the guide is for an empty draft).
+    homeNotice: {key, params} warning when other accounts can read
+    CODEVEIL_HOME (checked once at startup), or None.
     """
 
     needsSetupChanged = Signal()
@@ -60,6 +66,13 @@ class StartupBridge(QObject):
         self._diagnosis = diagnosis_dict(None)
         self._chosen = None
         self._generation = 0
+        self._home_notice = None
+        home = getattr(ctx.service, "home", None) if ctx is not None else None
+        if isinstance(home, (str, os.PathLike)):
+            notice = home_notice(loose_permissions(home), home)
+            if notice is not None:
+                log_event("warning: CODEVEIL_HOME can be read by other accounts")
+                self._home_notice = notice.as_dict()
         if ctx is not None:
             ctx.events.settingsChanged.connect(self.refresh)
             ctx.app_state.openChatIdChanged.connect(self.showGuideChanged)
@@ -77,6 +90,10 @@ class StartupBridge(QObject):
     @Property(str, constant=True)
     def version(self) -> str:
         return VERSION
+
+    @Property("QVariant", constant=True)
+    def homeNotice(self):
+        return self._home_notice
 
     @Property("QStringList", constant=True)
     def guideSteps(self) -> list:

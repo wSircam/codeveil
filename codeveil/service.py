@@ -568,15 +568,17 @@ class CodeveilService:
         return result
 
 
-def start_service(home=None) -> CodeveilService:
+def start_service(home=None, allow_temp: bool = False) -> CodeveilService:
     """Startup of a front end: reads CODEVEIL_HOME/config.json (home
     defaults to CODEVEIL_HOME or ~/.codeveil), checks the location of
     CODEVEIL_HOME (check_paths raises ChatError when it is the system
-    root, inside ai_root or inside a git repository) and runs the chat
-    maintenance once (archive and delete). Returns the service."""
+    root, inside ai_root, inside a git repository or, unless allow_temp,
+    inside the system Temp folder; it also creates a missing home readable
+    only by the user) and runs the chat maintenance once (archive and
+    delete). Returns the service."""
     home = Path(home) if home is not None else default_home()
     config = load_config(home)
-    check_paths(home, config.get("ai_root"))
+    check_paths(home, config.get("ai_root"), allow_temp=allow_temp)
     service = CodeveilService(home, config)
     service.maintain(force=True)
     return service

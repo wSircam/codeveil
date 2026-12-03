@@ -9,8 +9,9 @@ allows it. Reads, saves and deletes of the same chat file are serialized
 by a per-file lock shared by every store of the process, and retried
 while Windows reports the file as in use by another process.
 
-check_paths validates the location of CODEVEIL_HOME at startup and
-rejects the dangerous ones with ChatError.
+check_paths validates the location of CODEVEIL_HOME at startup, rejects
+the dangerous ones with ChatError and creates a missing home readable only
+by the current user (see codeveil.home_perms).
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from datetime import datetime, timedelta, timezone
 
 from ..configuration.config import REASONING_EFFORT
 from ..errors import AppError, ErrorCode
+from ..home_perms import ensure_home
 from ..core.mapping import Mapping
 
 CHAT_ID_RE = r"^\d{8}-\d{6}-[0-9a-f]{4}$"
@@ -570,11 +572,29 @@ def _inside_repo(path: str) -> bool:
         current = parent
 
 
-def check_paths(home, ai_root=None) -> None:
-    """Validates the location of CODEVEIL_HOME.
+def _temp_dir() -> str:
+    """The system Temp folder (a function so tests can move it)."""
+    return tempfile.gettempdir()
+
+
+def _inside_temp(path: str) -> bool:
+    """True if the path is the system Temp folder or inside it (symlinks
+    and letter case resolved, so /tmp matches /private/tmp)."""
+    def normal(value):
+        return os.path.normcase(os.path.realpath(value))
+
+    return _is_inside(normal(path), normal(_temp_dir()))
+
+
+def check_paths(home, ai_root=None, allow_temp: bool = False) -> None:
+    """Validates the location of CODEVEIL_HOME and creates it if missing.
 
     Rejects with ChatError: CODEVEIL_HOME equal to the system root,
-    inside ai_root (if defined) or inside a folder with .git.
+    inside ai_root (if defined), inside a folder with .git or inside the
+    system Temp folder (allow_temp=True skips this last check, for the
+    throwaway home of --self-test). A home that does not exist yet is then
+    created readable only by the current user (an existing one is never
+    changed; codeveil.home_perms.loose_permissions tells if it is loose).
     """
     home_path = os.path.abspath(os.path.expanduser(str(home)))
     if home_path == os.path.abspath(os.sep):
@@ -588,3 +608,9 @@ def check_paths(home, ai_root=None) -> None:
             ErrorCode.PATHS_INSIDE_GIT_REPO,
             "CODEVEIL_HOME cannot be inside a repository with .git",
         )
+    if not allow_temp and _inside_temp(home_path):
+        raise ChatError(
+            ErrorCode.PATHS_HOME_IN_TEMP,
+            "CODEVEIL_HOME cannot be inside the system Temp folder",
+        )
+    ensure_home(home_path)

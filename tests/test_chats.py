@@ -191,6 +191,11 @@ class TestCheckPaths(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = self._tmp.name
+        # The test folders live in Temp, which check_paths rejects as a home.
+        patcher = mock.patch("codeveil.chat.chats._temp_dir",
+                             return_value=os.path.join(self.base, "temp"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_home_is_system_root(self):
         with self.assertRaises(ChatError) as caught:

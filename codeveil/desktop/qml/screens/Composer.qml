@@ -305,6 +305,20 @@ Item {
             }
         }
 
+        // CODEVEIL_HOME can be read by other accounts (checked at startup).
+        Text {
+            objectName: "homePermsNotice"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: Msg.tr(startup.homeNotice)
+            wrapMode: Text.Wrap
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontSmall
+            color: Theme.error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
+
         // Reading files, or snippets dropped because of the chat profile.
         Text {
             Layout.fillWidth: true

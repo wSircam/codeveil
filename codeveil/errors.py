@@ -63,6 +63,7 @@ class ErrorCode:
     PATHS_HOME_IS_ROOT = "paths_home_is_root"
     PATHS_HOME_INSIDE_AI_ROOT = "paths_home_inside_ai_root"
     PATHS_INSIDE_GIT_REPO = "paths_inside_git_repo"
+    PATHS_HOME_IN_TEMP = "paths_home_in_temp"
     # Settings
     INVALID_SETTINGS = "invalid_settings"
     CONFIG_MALFORMED = "config_malformed"
