@@ -19,7 +19,6 @@ from .chats import (
     normalize_text,
 )
 from .. import languages
-from ..languages import profiles
 from ..core.lexer import TOKEN_IDENT, tokenize
 from ..core.report import MSG_NAME, MSG_TERM, NEW_WORD_RE, add_finding, add_network
 from ..core.textproc import Options, _shape_kind
@@ -156,7 +155,6 @@ def _validate_send(chat, message: str, fragments: list) -> str:
     if not message.strip() and not fragments:
         raise ChatError(
             ErrorCode.EMPTY_SEND, "empty send: the message and the fragments are missing")
-    profile = profiles.for_chat(chat)
     existing_keys = {
         (record.filename_real, record.label) for record in chat.blocks
         if not record.deleted
@@ -174,11 +172,6 @@ def _validate_send(chat, message: str, fragments: list) -> str:
                 ErrorCode.UNSUPPORTED_VARIANT,
                 languages.unsupported_variant_message(fragment.filename, fragment.variant),
                 {"filename": fragment.filename, "variant": str(fragment.variant)})
-        if not profile.accepts(fragment.filename):
-            raise ChatError(
-                ErrorCode.EXTENSION_NOT_IN_PROFILE,
-                profile.not_allowed_message(fragment.filename),
-                {"filename": fragment.filename, "profile": profile.id})
         _validate_name(fragment.label or "", "label", allow_empty=True)
         mode = fragment.mode or "auto"
         if mode not in ("auto", "update", "new"):

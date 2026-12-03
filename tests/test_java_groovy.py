@@ -1,4 +1,4 @@
-"""Java and Groovy (.gradle): languages of the Android profile. Fictional names."""
+"""Java and Groovy (.gradle): lexers, lists and registry. Fictional names."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from codeveil import languages
 from codeveil.core.checks import check_allowlist
-from codeveil.languages import profiles
 from codeveil.languages.groovy import tokenize
 from codeveil.core.obfuscate import Block, InputDoc, obfuscate
 from codeveil.core.restore import restore_code
@@ -36,12 +35,9 @@ class Registry(unittest.TestCase):
         self.assertEqual(languages.by_filename("build.gradle.kts").id, "kotlin")
         self.assertEqual(languages.by_filename("A.kt").id, "kotlin")
 
-    def test_android_profile_accepts(self):
-        self.assertEqual(
-            profiles.ANDROID.extensions(),
-            [".kt", ".kts", ".java", ".gradle", ".groovy", ".xml"],
-        )
-        self.assertFalse(profiles.IOS.accepts("A.java"))
+    def test_groovy_extensions(self):
+        self.assertEqual(languages.by_filename("A.groovy").id, "groovy")
+        self.assertEqual(languages.by_filename("settings.gradle").id, "groovy")
 
     def test_valid_lists(self):
         self.assertEqual(check_allowlist(), [])

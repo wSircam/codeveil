@@ -215,7 +215,7 @@ class UnknownExtension(unittest.TestCase):
 
     def test_api_swift_submission(self):
         with tempfile.TemporaryDirectory() as home:
-            chat = ChatStore(home).create("test", "goal", [], "ios")
+            chat = ChatStore(home).create("test", "goal", [])
             preview = preview_turn_api(
                 chat, "review", [Fragment("Book.swift", "struct Book { let bookTitle: String }")]
             )
@@ -313,6 +313,13 @@ class DetectVariant(unittest.TestCase):
     def test_resources_root(self):
         self.assertEqual(languages.detect_variant(
             "xml", '<resources>\n  <string name="ok">OK</string>\n</resources>'), "android")
+
+    def test_self_closing_resources_root(self):
+        for text in ("<resources/>", "<resources />",
+                     '<?xml version="1.0" encoding="utf-8"?>\n<resources/>\n'):
+            self.assertEqual(languages.detect_variant("xml", text), "android", text)
+        # Only the exact root name: a longer element name is not a marker.
+        self.assertEqual(languages.detect_variant("xml", "<resourcesList/>"), "")
 
     def test_generic_xml(self):
         self.assertEqual(languages.detect_variant("xml", POM), "")

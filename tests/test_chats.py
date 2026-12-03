@@ -149,7 +149,6 @@ class TestChatStore(ChatTestBase):
                 "id",
                 "n_blocks",
                 "n_turns",
-                "profile",
                 "status",
                 "title",
                 "title_auto",

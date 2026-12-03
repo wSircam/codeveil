@@ -32,7 +32,6 @@ from .turns import (
     chat_units,
 )
 from .. import languages
-from ..languages import profiles
 from ..errors import LEAKS_ERROR, ErrorCode
 from .chats import (
     BlockRecord,
