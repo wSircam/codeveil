@@ -399,11 +399,9 @@ class TimelineBridge(QObject):
 
     def _apply_block(self, turn: int, index: int, result) -> None:
         """Replaces the code part `index` of response `turn` with the
-        segment returned by set_block_language ({"segment": ...} or the
-        segment itself)."""
-        result = result if isinstance(result, dict) else {}
-        segment = result.get("segment") if isinstance(result.get("segment"), dict) else result
-        if segment.get("code") is None:
+        segment returned by set_block_language ({ok, segment, warnings})."""
+        segment = (result or {}).get("segment")
+        if not isinstance(segment, dict):
             return
         key = "t%d" % turn
         position = self._model.index_of(key)

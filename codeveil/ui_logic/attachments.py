@@ -126,49 +126,25 @@ LARGE_LINES = ATTACHMENT_LIMITS["warn_lines"]
 LARGE_BYTES = ATTACHMENT_LIMITS["warn_bytes"]
 
 
-def _variant_entries(language_id, variants) -> list:
-    out = []
-    for variant in variants or ():
-        identifier = variant.get("id") if isinstance(variant, dict) else variant.id
-        key = variant.get("name_key") if isinstance(variant, dict) else None
-        out.append({"id": str(identifier),
-                    "name_key": key or "variant.%s.%s" % (language_id, identifier)})
-    return out
-
-
 def language_entries(config_languages=None) -> list:
-    """Languages offered by the UI, from config_json()["languages"]
-    (LanguageView): [{id, name_key, extensions, tag, variants: [{id,
-    name_key}]}], sorted by id. Without config languages, the registry.
-
-    SHIM(PR B): PR B adds name_key, tag and variants to LanguageView. Until
-    then the missing fields are filled from the language registry; once B is
-    merged the config always carries them and this only normalizes.
-    """
-    source = list(config_languages or [])
-    if not source:
-        source = [{"id": language.id} for language in _languages.all_languages()]
+    """Languages offered by the UI: [{id, name_key, extensions, tag,
+    variants: [{id, name_key}]}], sorted by id. From
+    config_json()["languages"] (LanguageView); without it (a bridge with
+    no config at hand) the same view of the language registry."""
+    source = list(config_languages or []) or _languages.for_config()
     entries = []
     for item in source:
         identifier = str(item.get("id") or "")
-        registered = _languages.by_id(identifier)
         if not identifier:
             continue
-        extensions = item.get("extensions")
-        if extensions is None and registered is not None:
-            extensions = registered.extensions
-        variants = item.get("variants")
-        if variants is None and registered is not None:
-            variants = registered.variants
-        tag = item.get("tag")
-        if tag is None:
-            tag = registered.fence_tags[0] if registered is not None and registered.fence_tags else ""
         entries.append({
             "id": identifier,
             "name_key": item.get("name_key") or "language." + identifier,
-            "extensions": [str(ext).lower() for ext in extensions or ()],
-            "tag": str(tag or ""),
-            "variants": _variant_entries(identifier, variants),
+            "extensions": [str(ext).lower() for ext in item.get("extensions") or ()],
+            "tag": str(item.get("tag") or ""),
+            "variants": [{"id": str(v.get("id")),
+                          "name_key": v.get("name_key") or "variant.%s.%s" % (identifier, v.get("id"))}
+                         for v in item.get("variants") or ()],
         })
     entries.sort(key=lambda entry: entry["id"])
     return entries
@@ -807,24 +783,13 @@ def block_language_options(blocks, entries) -> dict:
 
 
 def block_language_state(segment, entries) -> dict:
-    """Language of an AI code block for its header: {language, variant,
-    source, auto (show the "auto" tag), unknown (plain text: warning)}.
-
-    SHIM(PR B): PR B adds language, variant, source and variant_auto to
-    the response segments. A segment without them (before B) gets the
-    language of its fence tag or file name, else plain text."""
-    language = segment.get("language")
-    if language is None:
-        found = _languages.by_fence_tag(segment.get("lang") or "")
-        source = "tag"
-        if found is None:
-            found = _languages.by_filename(segment.get("name") or "")
-            source = "name"
-        language = found.id if found is not None else ""
-        source = source if found is not None else UNKNOWN_SOURCE
-    else:
-        source = str(segment.get("source") or "")
-    language = str(language or "")
+    """Language of an AI code block for its header, from the response
+    segment (chat.response.block_language): {language ("" plain text),
+    variant, source, auto (show the "auto" tag: guessed for the user or a
+    detected variant), unknown (no language fit: plain text with a
+    warning)}."""
+    source = str(segment.get("source") or "")
+    language = str(segment.get("language") or "")
     entry = entry_by_id(entries, language)
     variant = str(segment.get("variant") or "")
     if entry is None or not valid_variant(entry, variant):

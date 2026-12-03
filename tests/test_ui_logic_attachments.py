@@ -6,6 +6,7 @@ import os
 import tempfile
 import unittest
 
+from codeveil import languages
 from codeveil.ui_logic import attachments as att
 from codeveil.ui_logic.messages import msg
 
@@ -65,15 +66,17 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(entry("xml")["variants"],
                          [{"id": "android", "name_key": "variant.xml.android"}])
 
-    def test_entries_keep_config_fields_and_fill_missing_ones(self):
-        config = [{"id": "xml", "extensions": [".xml"], "name_key": "language.xml", "tag": "xml",
+    def test_entries_come_from_the_config_languages(self):
+        config = [{"id": "xml", "extensions": [".XML"], "name_key": "language.xml", "tag": "xml",
                    "variants": [{"id": "android", "name_key": "variant.xml.android"}]},
-                  {"id": "kotlin", "extensions": [".kt", ".kts"]}]
+                  {"id": "kotlin", "extensions": [".kt", ".kts"], "name_key": "language.kotlin",
+                   "tag": "kotlin", "variants": []}]
         entries = att.language_entries(config)
         self.assertEqual([e["id"] for e in entries], ["kotlin", "xml"])
-        self.assertEqual(entries[0]["name_key"], "language.kotlin")
-        self.assertEqual(entries[0]["tag"], "kotlin")
+        self.assertEqual(entries[1]["extensions"], [".xml"])
         self.assertEqual(entries[1]["variants"][0]["id"], "android")
+        # Without config: the registry's LanguageView.
+        self.assertEqual(att.language_entries(), att.language_entries(languages.for_config()))
 
     def test_language_of_name_follows_the_extension(self):
         self.assertEqual(att.language_of_name("Main.KT", LANGS)["id"], "kotlin")
@@ -212,8 +215,8 @@ class BlockLanguageTests(unittest.TestCase):
                                           "source": "user", "variant_auto": False}, LANGS)
         self.assertFalse(state["auto"])
         self.assertTrue(att.block_language_state({"language": "", "source": "none"}, LANGS)["unknown"])
-        # Before PR B: no language fields, the tag decides.
-        self.assertEqual(att.block_language_state({"lang": "swift"}, LANGS)["language"], "swift")
+        # No language fields: plain text, no warning.
+        self.assertEqual(att.block_language_state({"lang": "swift"}, LANGS)["language"], "")
 
 
 class RangeTests(unittest.TestCase):
