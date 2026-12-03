@@ -18,7 +18,7 @@ from service_base import FakeProviderService  # noqa: E402
 from test_api import CODE, INPUT_DOC, BaseApi  # noqa: E402
 
 from codeveil.chat.api import preview_turn_api  # noqa: E402
-from codeveil.chat.chats import ChatError  # noqa: E402
+from codeveil.chat.chats import BlockRecord, ChatError  # noqa: E402
 from codeveil.errors import ErrorCode  # noqa: E402
 from codeveil.chat.turns import Fragment  # noqa: E402
 from codeveil.core.mapping import Mapping  # noqa: E402
@@ -26,6 +26,11 @@ from codeveil.core.naming import name_new, validate  # noqa: E402
 from codeveil.core.report import check_roundtrip  # noqa: E402
 from codeveil.core.restore import restore_filename, restore_prose  # noqa: E402
 from codeveil.chat.views import _changes, block_view, chat_view  # noqa: E402
+
+from codeveil import languages  # noqa: E402
+
+# There is no default language: the Kotlin lexer is named explicitly.
+KOTLIN = languages.by_id("kotlin")
 
 # The human already renamed NEW_age in their project and sends the new code.
 CODE_RENAMED = CODE.replace(
@@ -63,9 +68,9 @@ class TestMapping(unittest.TestCase):
     def test_round_trip_with_unnamed_new(self):
         mapping = Mapping()
         mapping.assign_new_name("minAge", "NEW_age", "prop")
-        self.assertIsNone(check_roundtrip("val x = NEW_age", "val x = NEW_age", mapping))
-        self.assertIsNone(check_roundtrip("val x = minAge", "val x = NEW_age", mapping))
-        self.assertIsNotNone(check_roundtrip("val x = other", "val x = NEW_age", mapping))
+        self.assertIsNone(check_roundtrip("val x = NEW_age", "val x = NEW_age", mapping, KOTLIN))
+        self.assertIsNone(check_roundtrip("val x = minAge", "val x = NEW_age", mapping, KOTLIN))
+        self.assertIsNotNone(check_roundtrip("val x = other", "val x = NEW_age", mapping, KOTLIN))
 
 
 class TestValidate(BaseApi):
@@ -73,6 +78,9 @@ class TestValidate(BaseApi):
         super().setUp()
         self.chat.mapping.ensure_symbol("Pet", "Cls")
         self.chat.terms = ["Acme"]
+        # A NEW_ is named in a chat with code: its Kotlin block decides
+        # which lists apply (there is no default language).
+        self.chat.blocks.append(BlockRecord(block_id="b1", filename_real="Pet.kt"))
 
     def error(self, new, real):
         with self.assertRaises(ChatError) as context:

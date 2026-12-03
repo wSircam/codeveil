@@ -10,7 +10,10 @@ QML reads: ``model``, ``chatId``, ``loading``, ``draft``, ``archived``,
 ``emptyKey``, ``loadError``, ``unarchiveError``, ``titleText`` / ``titleKey`` /
 ``titleTyping`` (the title with the typewriter effect, for the top bar) and ``animations``.
 Slots: ``unarchive()``, ``copyText(text)``, ``safeHref(url)``,
-``isExpanded(key)`` / ``setExpanded(key, open)``.
+``isExpanded(key)`` / ``setExpanded(key, open)`` and
+``setBlockLanguage(turn, index, language, variant)`` (the "Language
+[variant]" selector of an AI code block; its options are
+``blockLanguages``).
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from ...rendering.markdown import blocks_from_segments, parse_markdown, safe_href, to_rich_text
+from ...ui_logic import attachments as att
 from ...ui_logic import compose, menu
 from ...ui_logic.errors import error_display
 from ...ui_logic.server_texts import match_server_text
@@ -52,11 +56,31 @@ def error_view(error, retryable: bool = True) -> dict:
     return view
 
 
-def response_parts(turn) -> list:
+def code_part(segment, index: int, entries=None) -> dict:
+    """A code part of a response: the code, raw tag and file name, the
+    segment index (-1 when unknown: no language selector) and the block's
+    language for the header (ui_logic.attachments.block_language_state)."""
+    entries = entries if entries is not None else att.language_entries()
+    state = att.block_language_state(segment, entries)
+    return {"type": "code", "lang": str(segment.get("lang") or ""),
+            "name": str(segment.get("name") or ""), "code": str(segment.get("code") or ""),
+            "index": index, "language": state["language"], "variant": state["variant"],
+            "source": state["source"], "auto": state["auto"], "unknown": state["unknown"]}
+
+
+def response_parts(turn, entries=None) -> list:
     """Body of a response: consecutive non-code blocks joined into one rich
-    text part (to_rich_text, never raw input) and code blocks apart."""
+    text part (to_rich_text, never raw input) and code blocks apart. A code
+    block carries its segment index (the position in the turn's segments,
+    the key of set_block_language) and its language."""
+    entries = entries if entries is not None else att.language_entries()
     if turn.get("segments") is not None:
-        blocks = blocks_from_segments(turn.get("segments") or [])
+        blocks = []
+        for index, segment in enumerate(turn.get("segments") or []):
+            if segment.get("type") == "code":
+                blocks.append(dict(code_part(segment, index, entries), type="code_block"))
+            else:
+                blocks.extend(blocks_from_segments([segment]))
     else:
         blocks = parse_markdown(turn.get("text") or "")
     parts: list = []
@@ -70,8 +94,7 @@ def response_parts(turn) -> list:
     for block in blocks:
         if block.get("type") == "code_block":
             flush()
-            parts.append({"type": "code", "lang": block.get("lang", ""),
-                          "name": block.get("name", ""), "code": block.get("code", "")})
+            parts.append(dict(block, type="code"))
         else:
             pending.append(block)
     flush()
@@ -81,6 +104,7 @@ def response_parts(turn) -> list:
 def build_entries(chat, fragments=None) -> list:
     """Rows of TimelineModel for a ChatView. fragments: message turn n ->
     labels of the fragments sent with it."""
+    entries = att.language_entries()
     rows = []
     responses = 0
     for turn in (chat or {}).get("turns") or []:
@@ -92,7 +116,7 @@ def build_entries(chat, fragments=None) -> list:
                 "modelName": str(turn.get("model") or ""),
                 "reasoning": str(turn.get("reasoning") or ""),
                 "notices": [server_text(text) for text in turn.get("warnings") or []],
-                "parts": response_parts(turn),
+                "parts": response_parts(turn, entries),
             })
         else:
             summary = turn.get("summary") or ""
@@ -331,6 +355,64 @@ class TimelineBridge(QObject):
     @Slot(str, bool)
     def setExpanded(self, key: str, value: bool) -> None:
         self._expanded[self._chat_id + "/" + key] = bool(value)
+
+    # -- AI code blocks: language per block ------------------------------------------
+    @Property("QVariantMap", notify=stateChanged)
+    def blockLanguages(self) -> dict:
+        """Options of the "Language [variant]" selector of the AI code blocks
+        of the open chat: {items: [{language, variant, label (Msg dict)}],
+        dividers: [index]}: the chat's units, the other languages and
+        variants, Plain text."""
+        options = att.block_language_options((self._chat or {}).get("blocks"),
+                                             att.language_entries())
+        return {"items": [dict(item, label=item["label"].as_dict()) for item in options["items"]],
+                "dividers": list(options["dividers"])}
+
+    @Slot(int, int, str, str)
+    def setBlockLanguage(self, turn: int, index: int, language: str, variant: str) -> None:
+        """The user chose the language of an AI code block: the service
+        stores the choice in the turn and restores the block again from the
+        stored obfuscated text (no network). The block shows the returned
+        segment right away; the chat is then reloaded (warnings included).
+        A failure reloads the chat too, so the selector shows the stored
+        choice again."""
+        chat_id = self._chat_id
+        service = getattr(self.ctx, "service", None)
+        if not chat_id or service is None or index < 0:
+            return
+
+        def work():
+            return service.set_block_language(chat_id, int(turn), int(index),
+                                              str(language or ""), str(variant or ""))
+
+        def done(result):
+            if chat_id != self._chat_id:
+                return
+            self._apply_block(int(turn), int(index), result)
+            self.reload()
+
+        def failed(_error):
+            if chat_id == self._chat_id:
+                self.reload()
+
+        self.ctx.tasks.run(work, done, failed)
+
+    def _apply_block(self, turn: int, index: int, result) -> None:
+        """Replaces the code part `index` of response `turn` with the
+        segment returned by set_block_language ({ok, segment, warnings})."""
+        segment = (result or {}).get("segment")
+        if not isinstance(segment, dict):
+            return
+        key = "t%d" % turn
+        position = self._model.index_of(key)
+        if position < 0:
+            return
+        parts = []
+        for part in self._model.rows[position].get("parts") or []:
+            if part.get("type") == "code" and part.get("index") == index:
+                part = code_part(dict(segment, type="code"), index)
+            parts.append(part)
+        self._model.update(key, parts=parts)
 
     # -- loading -------------------------------------------------------------------
     def _loaded(self, seq: int, chat_id: str, result: dict) -> None:

@@ -7,9 +7,10 @@ Two provider types, both with urllib.request from the standard library:
 - "anthropic": POST {baseURL}/v1/messages with x-api-key and
   anthropic-version, body {model, max_tokens, system, messages}.
 
-The API key is read from CODEVEIL_HOME/api_key_<provider>.txt or from
-the environment variable CODEVEIL_API_KEY_<PROVIDER>. It is never saved
-in config.json, never logged and never appears in an error message:
+The API key is read through keystore.py (the system keychain, or a file
+in CODEVEIL_HOME when no keychain is usable; saved from Settings, with no
+environment-variable source). It is never saved in config.json, never
+logged and never appears in an error message:
 every urllib exception is translated to a ProviderError, without URL or
 headers and without chaining the original exception. When the provider
 itself answers with an HTTP error, the error carries the provider
@@ -20,7 +21,6 @@ every other failure has its own codeveil error code and English text.
 from __future__ import annotations
 
 import json
-import os
 import re
 import socket
 import urllib.error
@@ -30,6 +30,7 @@ from urllib.parse import urlparse
 
 from ..configuration.config import model_reasoning
 from ..errors import AppError, ErrorCode, provider_error_payload
+from . import keystore
 
 DEFAULT_TIMEOUT = 120
 DEFAULT_MAX_TOKENS = 4096
@@ -77,6 +78,9 @@ class Target:
     # Model reasoning (config.REASONING_DISPLAY / REASONING_EFFORT).
     reasoning_display: str = "final"
     reasoning_effort: str = "default"
+    # (type, normalized baseURL) of the provider entry: the target a saved
+    # key must have been recorded for (key_target).
+    key_target: tuple = None
 
 
 # Reasoning request: openai-compatible -> reasoning_effort;
@@ -177,23 +181,33 @@ def resolve(config: dict, provider: str = None, model: str = None) -> Target:
         max_tokens=max(1, max_tokens),
         reasoning_display=display,
         reasoning_effort=effort,
+        key_target=key_target(chosen),
     )
 
 
-def _variable_suffix(name: str) -> str:
-    return re.sub(r"[^A-Z0-9]", "_", name.upper())
+def key_target(item) -> tuple:
+    """(type, normalized baseURL) a saved key is bound to.
+
+    The type defaults to "openai" (as resolve does); a baseURL that does
+    not validate is only trimmed. Used when a key is saved (recorded in
+    keys.json) and when it is read (compared), so both always agree.
+    """
+    if not isinstance(item, dict):
+        return (None, None)
+    try:
+        url = _base_url(item.get("baseURL"))
+    except ProviderError:
+        url = str(item.get("baseURL") or "").strip().rstrip("/")
+    kind = str(item.get("type") or "").strip().lower() or "openai"
+    return (kind, url)
 
 
-def read_env_key(name: str) -> str:
-    """Value of CODEVEIL_API_KEY_<NAME>."""
-    return (os.environ.get("CODEVEIL_API_KEY_" + _variable_suffix(name)) or "").strip()
+def read_api_key(home, name: str, target=None) -> str:
+    """API key of a provider from the key store, the only key source.
 
-
-def read_api_key(home, name: str) -> str:
-    """API key from CODEVEIL_HOME/api_key_<name>.txt or from the environment.
-
-    The file first, then CODEVEIL_API_KEY_<NAME> (uppercase, with every
-    character that is not a letter or digit changed to _).
+    target: the provider's current (type, normalized baseURL), from
+    key_target. A key recorded for another target is never returned
+    (api_key_target_changed): it is not read from the backend at all.
     """
     if not NAME_RE.match(name or ""):
         raise ProviderError(
@@ -201,19 +215,26 @@ def read_api_key(home, name: str) -> str:
             "invalid provider name for the API key (use letters,"
             " digits, - or _)",
         )
-    path = os.path.join(str(home), "api_key_%s.txt" % name)
+    if target is not None:
+        found = keystore.entry(home, name)
+        if found is not None and tuple(target) != (found["type"], found["baseURL"]):
+            raise ProviderError(
+                ErrorCode.API_KEY_TARGET_CHANGED,
+                "the saved API key was saved for a different type or baseURL:"
+                " confirm it or clear it in Settings",
+            )
     try:
-        with open(path, "r", encoding="utf-8") as handle:
-            key = handle.read().strip()
-    except OSError:
-        key = ""
-    if not key:
-        key = read_env_key(name)
+        key = keystore.read(home, name)
+    except keystore.KeyUnreadable:
+        raise ProviderError(
+            ErrorCode.API_KEY_UNREADABLE,
+            "the saved API key cannot be read: paste it again in Settings or delete it",
+        ) from None
+    key = (key or "").strip()
     if not key:
         raise ProviderError(
             ErrorCode.API_KEY_MISSING,
-            "the provider API key is missing: create CODEVEIL_HOME/api_key_"
-            "<provider>.txt or the variable CODEVEIL_API_KEY_<PROVIDER>",
+            "the provider API key is missing: paste it in Settings",
         )
     if any(ord(ch) < 33 or ord(ch) > 126 for ch in key):
         raise ProviderError(

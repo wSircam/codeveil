@@ -4,7 +4,7 @@ Pure rules of the side menu, the archived list, the title and the
 timeline: which menu view to show, chat ordering, archived grouping,
 the menu options of each chat state and the display texts. Chats are the
 dicts of the service (`id`, `title`, `title_auto`, `status`, `updated`,
-`archived_at`, `profile`, `draft`). Strings come back as `Msg`.
+`archived_at`, `draft`). Strings come back as `Msg`.
 """
 
 from __future__ import annotations
@@ -100,22 +100,6 @@ def status_text(summary) -> StatusText:
         return StatusText(msg("chatList.archivedLine", date=summary.get("archived_at") or ""))
     return StatusText(msg("chat.status." + str(summary.get("status"))),
                       " - " + str(summary.get("updated")))
-
-
-def profile_name(profile_id, profiles=()) -> str:
-    """Visible profile name from the config profiles ({id, name}); the id
-    itself if unknown (profileName)."""
-    for profile in profiles or ():
-        if profile.get("id") == profile_id:
-            return profile.get("name")
-    return profile_id or ""
-
-
-def profile_short_name(name) -> str:
-    """Short name for the chat list: "Android (Kotlin + XML)" -> "Android"
-    (profileShortName)."""
-    cut = str(name).find(" (")
-    return name[:cut] if cut > 0 else name
 
 
 @dataclass(frozen=True)

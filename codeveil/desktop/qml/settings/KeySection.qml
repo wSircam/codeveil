@@ -10,13 +10,17 @@ ColumnLayout {
     id: root
     property string providerName: ""
     property string keyStatus: "not_configured"
-    property string keyVariable: ""
+    property string keyStorage: ""
     property var models: []
 
-    readonly property string status: keyStatus === "file" || keyStatus === "env" ? keyStatus : "not_configured"
+    readonly property string status: ["saved", "unreadable", "target_changed"].indexOf(keyStatus) >= 0
+                                     ? keyStatus : "not_configured"
+    readonly property string storage: root.status !== "not_configured"
+                                      && (keyStorage === "keyring" || keyStorage === "file") ? keyStorage : ""
     property string saveTag: ""
     property string deleteTag: ""
     property string testTag: ""
+    property string targetTag: ""
     property bool confirmingDelete: false
 
     function focusKey() { keyF.input.forceActiveFocus(); return keyF.input }
@@ -51,6 +55,14 @@ ColumnLayout {
                 root.deleteTag = ""
                 if (result.ok) message.notify(I18n.tr("settings.key.deleted"), "")
                 else message.notify(SettingsText.text(result.message), "error")
+            } else if (tag === root.targetTag) {
+                root.targetTag = ""
+                if (result.ok) {
+                    message.notify(I18n.tr(result.key.status === "not_configured"
+                                           ? "settings.key.deleted" : "settings.key.saved"), "")
+                } else {
+                    message.notify(SettingsText.text(result.message), "error")
+                }
             } else if (tag === root.testTag) {
                 root.testTag = ""
                 testButton.enabled = true
@@ -71,15 +83,50 @@ ColumnLayout {
 
     SectionTitle { text: I18n.tr("settings.key.title") }
     Note {
-        text: {
-            let status = I18n.tr("settings.key.status", { status: I18n.tr("settings.key.status." + root.status) })
-            if (root.status === "env")
-                status += I18n.tr("settings.key.envSuffix", { variable: root.keyVariable })
-            else if (root.status === "not_configured" && root.keyVariable !== "")
-                status += I18n.tr("settings.key.envHint", { variable: root.keyVariable })
-            return status
-        }
+        text: I18n.tr("settings.key.status", { status: I18n.tr("settings.key.status." + root.status) })
         Accessible.role: Accessible.StaticText
+    }
+    Note {
+        objectName: "key-storage"
+        visible: root.storage !== ""
+        text: root.storage === "" ? "" : I18n.tr("settings.key.storage." + root.storage)
+        Accessible.role: Accessible.StaticText
+    }
+    Note {
+        objectName: "key-unreadable"
+        visible: root.status === "unreadable"
+        text: I18n.tr("settings.key.unreadableNote")
+        Accessible.role: Accessible.StaticText
+    }
+    Note {
+        objectName: "key-target-changed"
+        visible: root.status === "target_changed"
+        text: I18n.tr("settings.key.targetChangedNote")
+        Accessible.role: Accessible.StaticText
+    }
+    RowLayout {
+        visible: root.status === "target_changed"
+        spacing: 8
+        AccentButton {
+            objectName: "key-keep"
+            text: I18n.tr("settings.key.keep")
+            enabled: root.targetTag === ""
+            onClicked: {
+                root.targetTag = SettingsText.newTag("key")
+                settings.confirmKeyTarget(root.targetTag, root.providerName, "keep")
+            }
+        }
+        AccentButton {
+            objectName: "key-clear"
+            outlined: true
+            text: I18n.tr("settings.key.clear")
+            enabled: root.targetTag === ""
+            onClicked: {
+                root.targetTag = SettingsText.newTag("key")
+                settings.confirmKeyTarget(root.targetTag, root.providerName, "clear")
+            }
+        }
+        Item { Layout.fillWidth: true }
     }
     LabeledField {
         id: keyF
@@ -117,7 +164,7 @@ ColumnLayout {
             objectName: "key-delete"
             outlined: true
             text: root.confirmingDelete ? I18n.tr("settings.key.confirmDelete") : I18n.tr("settings.key.delete")
-            enabled: root.status === "file" && root.deleteTag === ""
+            enabled: root.status !== "not_configured" && root.deleteTag === ""
             onClicked: {
                 if (!root.confirmingDelete) {
                     root.confirmingDelete = true

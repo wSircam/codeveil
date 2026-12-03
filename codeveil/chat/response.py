@@ -3,14 +3,18 @@
 The response is stored OBFUSCATED in the turn and served RESTORED. There
 is no strict format: it is split into text segments and code blocks
 fenced with ``` (or ~~~). The text is restored with restore_prose and
-each block with restore_code, using the lexer of the block language (tag
-```swift / ```kotlin or the extension of the alias file name; Kotlin by
-default). NEW_ names are left as they are and listed as pending naming.
+each block with restore_code, using the lexer of the block language
+(block_language: the user's stored choice, the tag ```swift, the
+extension of the alias file name, the only language of the chat or a
+lexer trial among the chat languages; otherwise plain text, never a
+default language). NEW_ names are left as they are and listed as pending
+naming.
 """
 
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 
 from .. import languages
 from ..core.report import NEW_WORD_RE
@@ -96,17 +100,199 @@ def _add_prose(segments: list, prose: list) -> None:
         segments.append({"type": "text", "text": text})
 
 
-def block_language(lang: str, name: str):
-    """Language of a fenced block: tag (```swift), then the extension of
-    the alias file name and Kotlin by default."""
-    by_tag = languages.by_fence_tag(lang)
-    if by_tag is not None:
-        return by_tag
-    if languages.extension(name):
-        by_name = languages.by_filename(name)
-        if by_name is not None:
-            return by_name
-    return languages.default()
+# Turn.meta key of the user's per-block language choices:
+# {"<segment index>": {"language": id or "", "variant": id or ""}}.
+BLOCK_LANGUAGES_KEY = "block_languages"
+
+# Where the language of an AI block came from.
+SOURCE_USER = "user"
+SOURCE_TAG = "tag"
+SOURCE_NAME = "name"
+SOURCE_SINGLE = "single"
+SOURCE_LEXER = "lexer"
+SOURCE_NONE = "none"
+
+
+@dataclass
+class BlockContext:
+    """What the layered block language rule knows about the chat.
+
+    units: unit keys of the chat (turns.chat_units); file_variants: real
+    file name -> stored variant of the chat block; choices: the user's
+    choices of the turn (Turn.meta["block_languages"]). Without a context
+    (live streaming) only the tag and the file name are used.
+    """
+
+    units: tuple = ()
+    file_variants: dict = field(default_factory=dict)
+    choices: dict = field(default_factory=dict)
+
+    @classmethod
+    def for_chat(cls, chat, turn=None) -> "BlockContext":
+        """Context of a chat (and of one response turn for its choices)."""
+        from .turns import chat_units
+
+        file_variants = {}
+        for record in chat.blocks:
+            if not record.deleted:
+                file_variants.setdefault(record.filename_real, record.variant or "")
+        choices = {}
+        if turn is not None:
+            stored = (turn.meta or {}).get(BLOCK_LANGUAGES_KEY)
+            if isinstance(stored, dict):
+                choices = stored
+        return cls(tuple(chat_units(chat)), file_variants, choices)
+
+    def languages(self) -> list:
+        """Registered languages of the chat units, without repeats."""
+        found = []
+        for key in self.units:
+            language = languages.by_id(languages.parse_unit(key)[0])
+            if language is not None and language not in found:
+                found.append(language)
+        return found
+
+    def choice(self, index):
+        """Valid stored choice (language id or "", variant id or "") of a
+        segment, or None."""
+        if index is None:
+            return None
+        stored = self.choices.get(str(index))
+        if not isinstance(stored, dict):
+            return None
+        language_id = stored.get("language")
+        variant_id = stored.get("variant") or ""
+        if not valid_choice(language_id, variant_id):
+            return None
+        return language_id, variant_id
+
+
+def valid_choice(language_id, variant_id) -> bool:
+    """True for "" (plain text, no variant) or a registered language with
+    "" or one of its declared variants."""
+    if not isinstance(language_id, str) or not isinstance(variant_id, str):
+        return False
+    if language_id == "":
+        return variant_id == ""
+    language = languages.by_id(language_id)
+    if language is None or language.id != language_id:
+        return False
+    return variant_id == "" or language.variant(variant_id) is not None
+
+
+@dataclass
+class BlockLanguage:
+    """Language of an AI block: ids ("" = plain text), where the language
+    came from (SOURCE_*), whether the variant was auto-detected, and the
+    restoration already computed by the lexer trial (if any)."""
+
+    language: str = ""
+    variant: str = ""
+    source: str = SOURCE_NONE
+    variant_auto: bool = False
+    restored: object = None
+
+
+def _lexer_trial(code: str, mapping, candidates: list):
+    """(language, restored) of the clean candidate whose own restore path
+    restores the most distinct known aliases; None on a tie, with no clean
+    candidate or when every score is 0."""
+    best = []
+    best_score = 0
+    for language in candidates:
+        try:
+            if language.parses_cleanly is not None and not language.parses_cleanly(code):
+                continue
+            restored = restore_code(code, mapping, language)
+        except Exception:  # a lexer that fails on the text is no candidate
+            continue
+        score = len(restored.restored_aliases)
+        if score > best_score:
+            best, best_score = [(language, restored)], score
+        elif score == best_score and score > 0:
+            best.append((language, restored))
+    return best[0] if len(best) == 1 else None
+
+
+def _block_variant(language, real_name: str, code: str, context) -> tuple:
+    """(variant, auto) of an AI block: the variant of the chat block with
+    the same real file name, else detection on the obfuscated text (the
+    markers survive obfuscation), else the generic variant."""
+    if context is not None and real_name and real_name in context.file_variants:
+        if languages.by_filename(real_name) is language:
+            return context.file_variants[real_name], False
+    detected = languages.detect_variant(language.id, code)
+    return detected, bool(detected)
+
+
+def block_language(lang: str, name: str, context=None, code: str = "",
+                   index=None, mapping=None, real_name: str = "") -> BlockLanguage:
+    """Language of a fenced AI block, first hit wins:
+
+    0. the user's stored choice for this segment ("user"; "" = plain text);
+    1. the fence tag ```swift ("tag");
+    2. the extension of the block's file name ("name");
+    3. the only language of the chat ("single");
+    4. lexer trial among the chat languages ("lexer", see _lexer_trial);
+    5. otherwise plain text ("none"): there is no default language.
+
+    Layers 0, 3 and 4 need a context (BlockContext). The variant is for
+    display only: restoration depends on the language.
+    """
+    if context is not None:
+        chosen = context.choice(index)
+        if chosen is not None:
+            return BlockLanguage(chosen[0], chosen[1], SOURCE_USER)
+    language = languages.by_fence_tag(lang)
+    source = SOURCE_TAG
+    restored = None
+    if language is None and languages.extension(name):
+        language = languages.by_filename(name)
+        source = SOURCE_NAME
+    if language is None and context is not None:
+        candidates = context.languages()
+        if len(candidates) == 1:
+            language, source = candidates[0], SOURCE_SINGLE
+        elif candidates and mapping is not None:
+            winner = _lexer_trial(code, mapping, candidates)
+            if winner is not None:
+                (language, restored), source = winner, SOURCE_LEXER
+    if language is None:
+        return BlockLanguage()
+    variant, auto = _block_variant(language, real_name, code, context)
+    return BlockLanguage(language.id, variant, source, auto, restored)
+
+
+def restore_block(segment: dict, index: int, mapping, context=None) -> tuple:
+    """(code segment view, NEW_ counts, warnings) of one split code segment."""
+    warnings = []
+    name = segment["name"]
+    real_name = restore_filename(name, mapping) if name else None
+    choice = block_language(segment["lang"], name, context, segment["code"],
+                            index, mapping, real_name or "")
+    restored = choice.restored
+    if restored is None:
+        language = languages.by_id(choice.language) if choice.language else None
+        restored = restore_code(segment["code"], mapping, language)
+    if name:
+        name_warnings = []
+        real = restore_filename(name, mapping, name_warnings)
+        name = real if real else restore_prose(name, mapping).text
+        for warning in name_warnings:
+            if warning not in warnings:
+                warnings.append(warning)
+    _warnings_from(restored, warnings, name or "code block")
+    view = {
+        "type": "code",
+        "lang": segment["lang"],
+        "name": name,
+        "code": restored.text,
+        "language": choice.language,
+        "variant": choice.variant,
+        "source": choice.source,
+        "variant_auto": choice.variant_auto,
+    }
+    return view, restored.new_names, warnings
 
 
 def _warnings_from(restored, warnings: list, where: str = "") -> None:
@@ -127,39 +313,28 @@ def _warnings_from(restored, warnings: list, where: str = "") -> None:
             warnings.append(prefix + text)
 
 
-def restore_response(text: str, mapping) -> dict:
+def restore_response(text: str, mapping, context=None) -> dict:
     """Restored response: segments, full text, NEW_ names seen and
-    restoration warnings (unknown aliases, compounds, warnings)."""
+    restoration warnings (unknown aliases, compounds, warnings).
+
+    context (BlockContext) enables the chat-aware layers of
+    block_language; without it only the tag and the file name count."""
     segments = []
     new_names = {}
     warnings = []
-    for segment in split_segments(text):
+    for index, segment in enumerate(split_segments(text)):
         if segment["type"] == "text":
             restored = restore_prose(segment["text"], mapping)
             segments.append({"type": "text", "text": restored.text})
             _add_counts(new_names, restored.new_names)
             _warnings_from(restored, warnings)
             continue
-        language = block_language(segment["lang"], segment["name"])
-        restored = restore_code(segment["code"], mapping, language)
-        _add_counts(new_names, restored.new_names)
-        name = segment["name"]
-        if name:
-            name_warnings = []
-            real = restore_filename(name, mapping, name_warnings)
-            name = real if real else restore_prose(name, mapping).text
-            for warning in name_warnings:
-                if warning not in warnings:
-                    warnings.append(warning)
-        _warnings_from(restored, warnings, name or "code block")
-        segments.append(
-            {
-                "type": "code",
-                "lang": segment["lang"],
-                "name": name,
-                "code": restored.text,
-            }
-        )
+        view, counts, block_warnings = restore_block(segment, index, mapping, context)
+        _add_counts(new_names, counts)
+        for warning in block_warnings:
+            if warning not in warnings:
+                warnings.append(warning)
+        segments.append(view)
     parts = []
     for segment in segments:
         if segment["type"] == "text":

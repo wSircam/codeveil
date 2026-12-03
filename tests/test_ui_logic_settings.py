@@ -14,7 +14,7 @@ def confirmed():
         "providers": [
             {"name": "a", "type": "openai", "baseURL": "https://a.example/v1",
              "models": [{"id": "m1", "name": "M1"}, {"id": "m2", "reasoning_effort": "high"}],
-             "max_tokens": 100, "key": {"status": "file"}},
+             "max_tokens": 100, "key": {"status": "saved", "storage": "keyring"}},
             {"name": "b", "type": "anthropic", "baseURL": "https://b.example",
              "models": [{"id": "x1"}]},
         ],
@@ -216,8 +216,9 @@ class CardTests(unittest.TestCase):
         self.assertEqual(st.url_host(None), "")
 
     def test_key_placeholder(self):  # keyPlaceholder
-        self.assertEqual(st.key_placeholder_key("file"), "settings.key.placeholderFile")
-        self.assertEqual(st.key_placeholder_key("env"), "settings.key.placeholderEnv")
+        self.assertEqual(st.key_placeholder_key("saved"), "settings.key.placeholderSaved")
+        self.assertIsNone(st.key_placeholder_key("file"))
+        self.assertIsNone(st.key_placeholder_key("unreadable"))
         self.assertIsNone(st.key_placeholder_key("not_configured"))
 
     def test_provider_rows(self):  # providerRows
@@ -225,12 +226,24 @@ class CardTests(unittest.TestCase):
         self.assertEqual([r["id"] for r in rows], ["type", "url", "models", "key"])
         self.assertEqual(rows[2]["values"], ["M1", "m2"])
         self.assertEqual(rows[3]["values"], [msg("settings.provider.keyConfigured")])
-        self.assertEqual(rows[3]["status"], "file")
+        self.assertEqual(rows[3]["status"], "saved")
         rows = st.provider_rows({"key": {"status": "weird"}})
         self.assertEqual((rows[0]["values"], rows[3]["status"], rows[3]["values"]),
                          (["openai"], "not_configured", [msg("settings.provider.noKey")]))
         self.assertEqual(st.provider_rows({"key": {"status": "env"}})[3]["values"],
-                         [msg("settings.provider.keyEnv")])
+                         [msg("settings.provider.noKey")])
+        for status in ("unreadable", "target_changed"):
+            row = st.provider_rows({"key": {"status": status}})[3]
+            self.assertEqual((row["status"], row["values"]),
+                             (status, [msg("settings.key.status." + status)]))
+
+    def test_key_status_and_storage_values(self):
+        for value in ("saved", "not_configured", "unreadable", "target_changed"):
+            self.assertEqual(st.key_status_value(value), value)
+        for value in ("file", "env", None, ""):
+            self.assertEqual(st.key_status_value(value), "not_configured")
+        self.assertEqual([st.key_storage_value(v) for v in ("keyring", "file", "x", None)],
+                         ["keyring", "file", "", ""])
 
     def test_model_summary(self):  # modelSummary
         self.assertEqual(st.model_summary({"id": "m"}), ["m"])

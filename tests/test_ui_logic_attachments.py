@@ -1,11 +1,12 @@
 """Tests of codeveil.ui_logic.attachments (ports of web/attachments.js,
-ranges.js, snippets.js, images.js and the extension helpers of profiles.js)."""
+ranges.js, snippets.js and images.js, plus the language and variant rules
+of the snippet dialog, the attachment pill and the AI code blocks)."""
 
 import os
 import tempfile
 import unittest
 
-from codeveil.languages import profiles
+from codeveil import languages
 from codeveil.ui_logic import attachments as att
 from codeveil.ui_logic.messages import msg
 
@@ -47,31 +48,175 @@ class TextHelperTests(unittest.TestCase):
         self.assertEqual(att.line_segment("a\nb", 2, 2), "b")
 
 
-class ExtensionTests(unittest.TestCase):
-    def test_profile_extensions_reuse_registry(self):  # supportedExtensions
-        self.assertEqual(att.profile_extensions("android"), profiles.by_id("android").extensions())
-        self.assertEqual(att.profile_extensions("ios"), [".swift"])
-        self.assertEqual(att.profile_extensions("nope"), profiles.default().extensions())
+ANDROID_XML = '<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"/>'
+LANGS = att.language_entries()
 
-    def test_sort_by_usage_is_stable(self):  # sortByUsage
-        self.assertEqual(att.sort_by_usage([".a", ".b", ".c"], {".c": 2, ".b": 1}), [".c", ".b", ".a"])
-        self.assertEqual(att.sort_by_usage([".a", ".b"], {}), [".a", ".b"])
+
+def entry(language_id):
+    return att.entry_by_id(LANGS, language_id)
+
+
+class LanguageTests(unittest.TestCase):
+    def test_entries_come_from_the_registry_sorted_by_id(self):
+        ids = [e["id"] for e in LANGS]
+        self.assertEqual(ids, sorted(ids))
+        self.assertIn("kotlin", ids)
+        self.assertEqual(entry("kotlin")["name_key"], "language.kotlin")
+        self.assertEqual(entry("kotlin")["variants"], [])
+        self.assertEqual(entry("xml")["variants"],
+                         [{"id": "android", "name_key": "variant.xml.android"}])
+
+    def test_entries_come_from_the_config_languages(self):
+        config = [{"id": "xml", "extensions": [".XML"], "name_key": "language.xml", "tag": "xml",
+                   "variants": [{"id": "android", "name_key": "variant.xml.android"}]},
+                  {"id": "kotlin", "extensions": [".kt", ".kts"], "name_key": "language.kotlin",
+                   "tag": "kotlin", "variants": []}]
+        entries = att.language_entries(config)
+        self.assertEqual([e["id"] for e in entries], ["kotlin", "xml"])
+        self.assertEqual(entries[1]["extensions"], [".xml"])
+        self.assertEqual(entries[1]["variants"][0]["id"], "android")
+        # Without config: the registry's LanguageView.
+        self.assertEqual(att.language_entries(), att.language_entries(languages.for_config()))
+
+    def test_language_of_name_follows_the_extension(self):
+        self.assertEqual(att.language_of_name("Main.KT", LANGS)["id"], "kotlin")
+        self.assertEqual(att.language_of_name("pom.xml", LANGS)["id"], "xml")
+        self.assertIsNone(att.language_of_name("noext", LANGS))
+        self.assertIsNone(att.language_of_name("a.py", LANGS))
+
+    def test_order_by_usage(self):  # D9
+        self.assertEqual(att.order_by_usage(["b", "a", "c"], {}), ([], ["a", "b", "c"]))
+        self.assertEqual(att.order_by_usage(["b", "a", "c", "d"], {"c": 1, "d": 3, "b": 1}),
+                         (["d", "b", "c"], ["a"]))
 
     def test_usage_counts_blocks_and_fragments(self):  # usageByExtension
         usage = att.usage_by_extension(
             [{"filename_real": "A.xml"}, {"filename_real": "B.kt", "deleted": True}],
             [{"filename": "C.xml"}, {"filename": "noext"}])
         self.assertEqual(usage, {".xml": 2})
+        self.assertEqual(att.usage_by_language([{"filename_real": "A.kts"}],
+                                               [{"filename": "B.kt"}, {"filename": "c.xml"}], LANGS),
+                         {"kotlin": 2, "xml": 1})
 
-    def test_supported_extensions_fallback_and_order(self):
-        self.assertEqual(att.supported_extensions([]), [".kt", ".kts"])
-        self.assertEqual(att.supported_extensions(EXTS, fragments=[{"filename": "a.xml"}]),
-                         [".xml", ".kt", ".kts"])
+    def test_language_combo_alphabetical_in_a_new_chat(self):
+        options = att.language_options(LANGS)
+        ids = [e["id"] for e in options["items"]]
+        self.assertEqual(ids, sorted(ids))
+        self.assertEqual(options["divider"], -1)
 
-    def test_fit_fragments_to_profile(self):  # fitFragmentsToProfile
-        frags = [{"filename": "a.kt"}, {"filename": "b.swift"}]
-        kept, removed = att.fit_fragments_to_profile(frags, EXTS)
-        self.assertEqual(([f["filename"] for f in kept], removed), (["a.kt"], ["b.swift"]))
+    def test_language_combo_used_first_then_divider_then_rest(self):
+        blocks = [{"filename_real": "a.xml"}, {"filename_real": "b.swift", "deleted": True}]
+        fragments = [{"filename": "B.kt"}, {"filename": "C.kt"}]
+        options = att.language_options(LANGS, blocks, fragments)
+        ids = [e["id"] for e in options["items"]]
+        self.assertEqual(ids[:2], ["kotlin", "xml"])
+        self.assertEqual(ids[2:], sorted(ids[2:]))
+        self.assertEqual(options["divider"], 2)
+        # Every language used: no divider.
+        every = [{"filename": "x" + e["extensions"][0]} for e in LANGS]
+        self.assertEqual(att.language_options(LANGS, [], every)["divider"], -1)
+
+    def test_file_filter_extensions_used_first(self):
+        exts = att.supported_extensions(LANGS, fragments=[{"filename": "a.xml"}])
+        self.assertEqual(exts[0], ".xml")
+        self.assertEqual(exts[1:], sorted(exts[1:]))
+        self.assertEqual(att.supported_extensions(LANGS), att.all_extensions(LANGS))
+
+    def test_last_language_preselection(self):  # D12
+        self.assertEqual(att.last_language([], [], LANGS), "")
+        self.assertEqual(att.last_language([{"filename_real": "a.xml"}], [], LANGS), "xml")
+        self.assertEqual(att.last_language([{"filename_real": "a.xml"}], [{"filename": "B.kt"}], LANGS),
+                         "kotlin")
+        self.assertEqual(att.last_language([{"filename_real": "a.xml", "deleted": True}], [], LANGS), "")
+
+    def test_variant_options_only_for_languages_with_variants(self):
+        self.assertEqual(att.variant_options(entry("kotlin")), [])
+        self.assertEqual(att.variant_options(None), [])
+        self.assertEqual([v["id"] for v in att.variant_options(entry("xml"))], ["", "android"])
+        self.assertEqual(att.variant_options(entry("xml"))[0]["name_key"], "variant.generic")
+
+    def test_rename_for_language(self):
+        self.assertEqual(att.rename_for_language("Main.kt", entry("xml")), "Main.xml")
+        self.assertEqual(att.rename_for_language("Main.kts", entry("kotlin")), "Main.kts")
+        self.assertEqual(att.rename_for_language("Main", entry("xml")), "Main")
+        self.assertEqual(att.rename_for_language("a.txt", entry("kotlin")), "a.kt")
+        self.assertEqual(att.rename_for_language("Main.kt", None), "Main.kt")
+
+    def test_detection_sets_auto_and_stops_after_a_manual_choice(self):
+        self.assertEqual(att.detect_variant(entry("xml"), ANDROID_XML), "android")
+        self.assertEqual(att.detect_variant(entry("xml"), "<project/>"), "")
+        self.assertEqual(att.detect_variant(entry("kotlin"), ANDROID_XML), "")
+        state = att.variant_after_detection(False, "", "android")
+        self.assertEqual(state, {"variant": "android", "auto": True, "glow": True})
+        # The same detection again: no new glow, the tag stays.
+        self.assertEqual(att.variant_after_detection(False, "android", "android"),
+                         {"variant": "android", "auto": True, "glow": False})
+        self.assertEqual(att.variant_after_detection(False, "android", ""),
+                         {"variant": "", "auto": False, "glow": False})
+        # Touched: the user's choice is final.
+        self.assertEqual(att.variant_after_detection(True, "", "android"),
+                         {"variant": "", "auto": False, "glow": False})
+
+    def test_auto_tag(self):
+        self.assertTrue(att.auto_tag({"variant": "android", "variant_auto": True}))
+        self.assertFalse(att.auto_tag({"variant": "android", "variant_auto": False}))
+        self.assertFalse(att.auto_tag({"variant": "", "variant_auto": True}))
+        self.assertFalse(att.auto_tag({}))
+
+    def test_large_text_threshold(self):
+        self.assertFalse(att.is_large_text(""))
+        self.assertFalse(att.is_large_text("x\n" * att.LARGE_LINES))
+        self.assertTrue(att.is_large_text("x\n" * (att.LARGE_LINES + 1)))
+        self.assertTrue(att.is_large_text("x" * (att.LARGE_BYTES + 1)))
+        # Bytes, not characters.
+        self.assertTrue(att.is_large_text("\u00e9" * (att.LARGE_BYTES // 2 + 1)))
+
+    def test_pill_label_with_and_without_variant(self):
+        plain = att.pill_label({"filename": "A.kt"}, LANGS)
+        self.assertEqual(plain.as_dict(), {"key": "attachment.pill", "params": {
+            "name": "A.kt", "language": {"key": "language.kotlin", "params": {}}}})
+        generic = att.pill_label({"filename": "pom.xml", "variant": ""}, LANGS)
+        self.assertEqual(generic.key, "attachment.pill")
+        android = att.pill_label({"filename": "a.xml", "variant": "android"}, LANGS)
+        self.assertEqual(android.as_dict(), {"key": "attachment.pillVariant", "params": {
+            "name": "a.xml", "language": {"key": "language.xml", "params": {}},
+            "variant": {"key": "variant.xml.android", "params": {}}}})
+
+
+class BlockLanguageTests(unittest.TestCase):
+    def test_options_chat_units_first_then_rest_then_plain_text(self):
+        blocks = [{"filename_real": "a.xml", "variant": "android"}, {"filename_real": "B.kt"},
+                  {"filename_real": "c.swift", "deleted": True}]
+        options = att.block_language_options(blocks, LANGS)
+        units = [(i["language"], i["variant"]) for i in options["items"]]
+        self.assertEqual(units[:2], [("kotlin", ""), ("xml", "android")])
+        self.assertEqual(units[-1], ("", ""))
+        rest = units[2:-1]
+        self.assertEqual(rest, sorted(rest))
+        self.assertIn(("xml", ""), rest)
+        self.assertEqual(options["dividers"], [2, len(units) - 1])
+        self.assertEqual(options["items"][1]["label"].as_dict(), {
+            "key": "language.withVariant", "params": {
+                "language": {"key": "language.xml", "params": {}},
+                "variant": {"key": "variant.xml.android", "params": {}}}})
+        self.assertEqual(options["items"][-1]["label"], msg("timeline.plainText"))
+
+    def test_options_in_a_chat_without_blocks(self):
+        options = att.block_language_options([], LANGS)
+        self.assertEqual(options["dividers"], [len(options["items"]) - 1])
+
+    def test_block_state(self):
+        state = att.block_language_state({"language": "kotlin", "source": "single"}, LANGS)
+        self.assertEqual((state["language"], state["auto"], state["unknown"]), ("kotlin", True, False))
+        state = att.block_language_state({"language": "xml", "variant": "android",
+                                          "source": "tag", "variant_auto": True}, LANGS)
+        self.assertTrue(state["auto"])
+        state = att.block_language_state({"language": "xml", "variant": "android",
+                                          "source": "user", "variant_auto": False}, LANGS)
+        self.assertFalse(state["auto"])
+        self.assertTrue(att.block_language_state({"language": "", "source": "none"}, LANGS)["unknown"])
+        # No language fields: plain text, no warning.
+        self.assertEqual(att.block_language_state({"lang": "swift"}, LANGS)["language"], "")
 
 
 class RangeTests(unittest.TestCase):
@@ -110,24 +255,51 @@ class RangeTests(unittest.TestCase):
 
 
 class SnippetTests(unittest.TestCase):
-    def test_new_snippet_gets_default_extension(self):  # saveFragment
+    def test_new_snippet_gets_the_language_main_extension(self):  # saveFragment
         frags = []
-        self.assertIsNone(att.save_fragment(frags, " Main ", "code", ".kt", EXTS))
-        self.assertEqual(frags, [{"filename": "Main.kt", "label": "", "code": "code", "mode": "auto"}])
+        self.assertIsNone(att.save_fragment(frags, " Main ", "code", entry("kotlin"), LANGS))
+        self.assertEqual(frags, [{"filename": "Main.kt", "label": "", "code": "code", "mode": "auto",
+                                  "variant": "", "variant_auto": False}])
 
-    def test_name_required_and_extension_checked(self):
+    def test_any_supported_extension_is_accepted_in_one_chat(self):
         frags = []
-        self.assertEqual(att.save_fragment(frags, "  ", "x", ".kt", EXTS), msg("snippet.nameRequired"))
-        error = att.save_fragment(frags, "a.py", "x", ".kt", EXTS)
-        self.assertEqual(error, msg("snippet.onlyExtensions", list=".kt, .kts, .xml"))
-        # A name with a dot only at the start gets the default extension appended.
-        self.assertIsNone(att.save_fragment(frags, ".hidden", "x", ".kt", EXTS))
+        for name in ("A.kt", "b.swift", "C.java", "d.xml", "build.gradle"):
+            self.assertIsNone(att.save_fragment(frags, name, "x", None, LANGS), name)
+        self.assertEqual(len(frags), 5)
+
+    def test_name_required_language_required_and_extension_checked(self):
+        frags = []
+        self.assertEqual(att.save_fragment(frags, "  ", "x", entry("kotlin"), LANGS),
+                         msg("snippet.nameRequired"))
+        error = att.save_fragment(frags, "a.py", "x", entry("kotlin"), LANGS)
+        self.assertEqual(error, msg("snippet.onlyExtensions", list=", ".join(att.all_extensions(LANGS))))
+        # No language chosen and no extension: nothing decides the language.
+        self.assertEqual(att.save_fragment(frags, "Main", "x", None, LANGS).key, "snippet.onlyExtensions")
+        # A name with a dot only at the start gets the main extension appended.
+        self.assertIsNone(att.save_fragment(frags, ".hidden", "x", entry("kotlin"), LANGS))
         self.assertEqual(frags[0]["filename"], ".hidden.kt")
+
+    def test_the_extension_decides_over_the_combo(self):
+        frags = []
+        self.assertIsNone(att.save_fragment(frags, "a.xml", ANDROID_XML, entry("kotlin"), LANGS,
+                                            variant="nope", variant_auto=False))
+        # An unknown variant for the language is replaced by detection.
+        self.assertEqual((frags[0]["variant"], frags[0]["variant_auto"]), ("android", True))
+
+    def test_variant_is_stored_with_its_auto_state(self):
+        frags = []
+        att.save_fragment(frags, "a", ANDROID_XML, entry("xml"), LANGS, variant="android",
+                          variant_auto=True)
+        att.save_fragment(frags, "b", ANDROID_XML, entry("xml"), LANGS, variant="", variant_auto=False)
+        self.assertEqual([(f["filename"], f["variant"], f["variant_auto"]) for f in frags],
+                         [("a.xml", "android", True), ("b.xml", "", False)])
+        self.assertEqual(att.fragments_payload(frags)[0]["variant"], "android")
+        self.assertEqual(att.fragments_payload(frags)[1]["variant"], "")
 
     def test_same_name_merges_and_becomes_fixed_text(self):
         frags = [{"filename": "A.kt", "label": "", "code": "one", "mode": "auto",
                   "full": "one", "from": None, "to": None}]
-        self.assertIsNone(att.save_fragment(frags, "a.KT", "two", ".kt", EXTS))
+        self.assertIsNone(att.save_fragment(frags, "a.KT", "two", entry("kotlin"), LANGS))
         self.assertEqual(len(frags), 1)
         self.assertEqual(frags[0]["code"], "one\n\ntwo")
         self.assertNotIn("full", frags[0])
@@ -135,36 +307,41 @@ class SnippetTests(unittest.TestCase):
 
     def test_merge_into_empty_existing(self):
         frags = [{"filename": "A.kt", "label": "", "code": "", "mode": "auto"}]
-        att.save_fragment(frags, "A.kt", "two", ".kt", EXTS)
+        att.save_fragment(frags, "A.kt", "two", entry("kotlin"), LANGS)
         self.assertEqual(frags[0]["code"], "two")
 
     def test_edit_rename_and_duplicate(self):
         a = {"filename": "A.kt", "label": "", "code": "a", "mode": "auto"}
         b = {"filename": "B.kt", "label": "", "code": "b", "mode": "auto"}
         frags = [a, b]
-        self.assertEqual(att.save_fragment(frags, "b.kt", "x", ".kt", EXTS, editing=a),
+        self.assertEqual(att.save_fragment(frags, "b.kt", "x", entry("kotlin"), LANGS, editing=a),
                          msg("snippet.duplicateName"))
         self.assertEqual(a["filename"], "A.kt")
-        self.assertIsNone(att.save_fragment(frags, "A.kt", "new", ".kt", EXTS, editing=a))
+        self.assertIsNone(att.save_fragment(frags, "A.kt", "new", entry("kotlin"), LANGS, editing=a))
         self.assertEqual(a["code"], "new")
 
-    def test_edit_attachment_applies_range_and_reports_error(self):
-        a = {"filename": "A.kt", "label": "", "code": "1\n2\n3", "mode": "auto", "full": "1\n2\n3",
-             "from": None, "to": None}
+    def test_edit_attachment_applies_range_variant_and_reports_error(self):
+        a = {"filename": "A.xml", "label": "", "code": "1\n2\n3", "mode": "auto",
+             "full": "1\n2\n3", "from": None, "to": None, "variant": "", "variant_auto": True}
         frags = [a]
-        error = att.save_fragment(frags, "A.kt", "ignored", ".kt", EXTS, editing=a,
+        error = att.save_fragment(frags, "A.xml", "ignored", entry("xml"), LANGS, editing=a,
                                   from_text="2", to_text="9")
         self.assertEqual(error, msg("range.bounds", total=3))
         self.assertEqual(a["code"], "1\n2\n3")
-        self.assertIsNone(att.save_fragment(frags, "A.kt", "ignored", ".kt", EXTS, editing=a,
-                                            from_text="2", to_text="3"))
+        self.assertIsNone(att.save_fragment(frags, "A.xml", "ignored", entry("xml"), LANGS, editing=a,
+                                            from_text="2", to_text="3", variant="android"))
         self.assertEqual((a["code"], a["from"], a["to"]), ("2\n3", 2, 3))
+        self.assertEqual((a["variant"], a["variant_auto"]), ("android", False))
 
-    def test_payload_sends_only_name_and_code(self):  # fragmentsPayload
+    def test_payload_sends_only_name_code_and_variant(self):  # fragmentsPayload
         frag = {"filename": "A.kt", "label": "", "code": "2", "mode": "auto",
-                "full": "1\n2", "from": 2, "to": 2, "extra": "secret"}
+                "full": "1\n2", "from": 2, "to": 2, "extra": "secret", "variant": "",
+                "variant_auto": False}
         self.assertEqual(att.fragments_payload([frag]),
-                         [{"filename": "A.kt", "label": "", "code": "2", "mode": "auto"}])
+                         [{"filename": "A.kt", "label": "", "code": "2", "mode": "auto",
+                           "variant": ""}])
+        # A fragment that never got a variant asks the service to detect it.
+        self.assertEqual(att.fragments_payload([{"filename": "A.kt"}])[0]["variant"], "auto")
 
 
 class SelectionTests(unittest.TestCase):
@@ -233,6 +410,23 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(big.notices[0].key, "attach.large")
         self.assertEqual(twin1.notices, [msg("attach.sameName")])
         self.assertEqual(blocked.notices, [msg("attach.notText")])
+        self.assertEqual([r.large for r in rows], [True, True, False, False, False, True])
+
+    def test_check_all_skips_large_files_and_uncheck_all_does_not(self):
+        big = att.Row("big.kt", lines=2001, bytes=10)
+        ok = att.Row("ok.kt", lines=5, bytes=10)
+        blocked = att.Row("bad.kt", lines=None, bytes=5, blocker=msg("attach.notText"))
+        rows = [big, ok, blocked]
+        att.compute_notices(rows)
+        att.check_all(rows, False)
+        self.assertEqual([r.checked for r in rows], [False, False, False])
+        att.check_all(rows, True)
+        self.assertEqual([r.checked for r in rows], [False, True, False])
+        big.checked = True  # checked one by one
+        att.check_all(rows, True)
+        self.assertEqual([r.checked for r in rows], [True, True, False])
+        att.check_all(rows, False)
+        self.assertEqual([r.checked for r in rows], [False, False, False])
 
     def test_name_errors(self):  # nameError
         def row(name):
@@ -275,9 +469,16 @@ class SelectionTests(unittest.TestCase):
         r2 = att.Row("b.kt", text="x", lines=1, bytes=1, checked=False)
         new = att.add_selected([r1, r2], [], EXTS)
         self.assertEqual(new, [{"filename": "a.kt", "label": "", "code": "1\n2", "mode": "auto",
-                                "full": "1\n2", "from": None, "to": None}])
+                                "full": "1\n2", "from": None, "to": None,
+                                "variant": "", "variant_auto": True}])
         r1.name = "a.png"
         self.assertIsNone(att.add_selected([r1, r2], [], EXTS))
+
+    def test_add_selected_detects_the_variant_on_the_whole_text(self):
+        row = att.Row("main.xml", text=ANDROID_XML, lines=1, bytes=10, checked=True)
+        new = att.add_selected([row], [], EXTS)
+        self.assertEqual((new[0]["variant"], new[0]["variant_auto"]), ("android", True))
+        self.assertTrue(att.auto_tag(new[0]))
 
     def test_read_local_text(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -4,6 +4,7 @@ PySide6."""
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import unittest
@@ -30,6 +31,7 @@ from service_base import FakeProviderService, ServiceHome  # noqa: E402
 from test_api import KEY, FakeProvider  # noqa: E402
 
 from codeveil.desktop.appstate import AppState  # noqa: E402
+from codeveil.providers import keystore  # noqa: E402
 from codeveil.desktop.bridge.context import AppEvents, BridgeContext  # noqa: E402
 from codeveil.desktop.bridge.settings import (  # noqa: E402
     SettingsBridge,
@@ -156,7 +158,7 @@ def view_provider(name, models=("m1",), key=None, url="https://x.example/v1"):
         "models": [{"id": m, "name": m, "reasoning_display": "final",
                     "reasoning_effort": "default"} for m in models],
         "max_tokens": None, "timeout": None,
-        "key": key or {"status": "not_configured", "variable": "CODEVEIL_API_KEY_" + name.upper()},
+        "key": key or {"status": "not_configured"},
     }
 
 
@@ -173,17 +175,18 @@ class TestProvidersModel(unittest.TestCase):
 
     def test_rows_expose_the_card_data(self):
         providers = ProvidersModel()
-        providers.set_providers([view_provider("acme", ("m1", "m2"),
-                                               {"status": "env", "variable": "CODEVEIL_API_KEY_ACME"})])
+        providers.set_providers([view_provider(
+            "acme", ("m1", "m2"), {"status": "saved", "storage": "keyring"})])
         row = self.roles(providers, 0)
         self.assertEqual(
-            (row["name"], row["type"], row["host"], row["modelCount"], row["keyStatus"], row["hasKey"]),
-            ("acme", "openai", "x.example", 2, "env", True))
+            (row["name"], row["type"], row["host"], row["modelCount"], row["keyStatus"],
+             row["keyStorage"], row["hasKey"]),
+            ("acme", "openai", "x.example", 2, "saved", "keyring", True))
         self.assertEqual([m["id"] for m in row["models"]], ["m1", "m2"])
         self.assertEqual({r["id"] for r in row["rows"]}, {"type", "url", "models", "key"})
         key_row = next(r for r in row["rows"] if r["id"] == "key")
-        self.assertEqual(key_row["status"], "env")
-        self.assertEqual(key_row["values"][0]["key"], "settings.provider.keyEnv")
+        self.assertEqual(key_row["status"], "saved")
+        self.assertEqual(key_row["values"][0]["key"], "settings.provider.keyConfigured")
 
     def test_model_summary_parts_are_text_or_messages(self):
         item = view_provider("acme")
@@ -227,13 +230,21 @@ class TestProvidersModel(unittest.TestCase):
     def test_update_key_changes_the_status_and_the_key_row(self):
         providers = ProvidersModel()
         providers.set_providers([view_provider("acme")])
-        providers.update_key("acme", {"status": "file", "variable": "CODEVEIL_API_KEY_ACME"})
+        providers.update_key("acme", {"status": "saved", "storage": "file"})
         row = self.roles(providers, 0)
-        self.assertEqual((row["keyStatus"], row["hasKey"]), ("file", True))
+        self.assertEqual((row["keyStatus"], row["keyStorage"], row["hasKey"]), ("saved", "file", True))
         key_rows = [r for r in row["rows"] if r["id"] == "key"]
         self.assertEqual(len(key_rows), 1)
         self.assertEqual(key_rows[0]["values"][0]["key"], "settings.provider.keyConfigured")
-        providers.update_key("acme", {"status": "not_configured", "variable": ""})
+        providers.update_key("acme", {"status": "unreadable", "storage": "keyring"})
+        row = self.roles(providers, 0)
+        self.assertEqual((row["keyStatus"], row["hasKey"]), ("unreadable", True))
+        key_row = next(r for r in row["rows"] if r["id"] == "key")
+        self.assertEqual(key_row["values"][0]["key"], "settings.key.status.unreadable")
+        providers.update_key("acme", {"status": "weird", "storage": "elsewhere"})
+        row = self.roles(providers, 0)
+        self.assertEqual((row["keyStatus"], row["keyStorage"]), ("not_configured", ""))
+        providers.update_key("acme", {"status": "not_configured", "storage": ""})
         self.assertFalse(self.roles(providers, 0)["hasKey"])
 
 
@@ -562,7 +573,7 @@ class TestBridgeFields(BridgeCase, ServiceHome):
         self.assertEqual(bridge.fitSize(700, 500), {"width": 684, "height": 484})
         self.assertEqual(bridge.fitSize(400, 300), {"width": 384, "height": 284})
         self.assertEqual(bridge.daysNoteParams("", " 9 "), {"archive": "7", "delete": "9"})
-        self.assertEqual(bridge.keyPlaceholderKey("file"), "settings.key.placeholderFile")
+        self.assertEqual(bridge.keyPlaceholderKey("saved"), "settings.key.placeholderSaved")
         self.assertEqual(bridge.keyPlaceholderKey("not_configured"), "")
 
 
@@ -579,12 +590,12 @@ class TestBridgeKeys(BridgeCase, ServiceHome):
     def test_key_is_written_and_never_comes_back(self):
         result = self.run_op("k", self.bridge.saveKey, "acme", KEY)
         self.assertTrue(result["ok"], result)
-        self.assertEqual(result["key"]["status"], "file")
-        self.assertEqual(self.key_status(), "file")
+        self.assertEqual(result["key"], {"status": "saved", "storage": "keyring"})
+        self.assertEqual(self.key_status(), "saved")
+        self.assertEqual(self.bridge.providers.item("acme")["keyStorage"], "keyring")
         self.assertTrue(self.bridge.providers.item("acme")["hasKey"])
         self.assertEqual(self.saved_events, 2)
-        with open(os.path.join(self.home, "api_key_acme.txt"), encoding="utf-8") as handle:
-            self.assertEqual(handle.read().strip(), KEY)
+        self.assertEqual(keystore.read(self.home, "acme"), KEY)
         everything = repr((self.results, self.fields, self.bridge.providers._items,
                            self.bridge._view, self.bridge.defaultChoices))
         self.assertNotIn(KEY, everything)
@@ -607,7 +618,7 @@ class TestBridgeKeys(BridgeCase, ServiceHome):
         deleted = self.run_op("d", self.bridge.deleteKey, "acme")
         self.assertTrue(deleted["ok"], deleted)
         self.assertEqual(self.key_status(), "not_configured")
-        self.assertFalse(os.path.exists(os.path.join(self.home, "api_key_acme.txt")))
+        self.assertIsNone(keystore.read(self.home, "acme"))
         again = self.run_op("d2", self.bridge.deleteKey, "acme")
         self.assertEqual(again["error"]["code"], "api_key_not_found")
 
@@ -621,15 +632,97 @@ class TestBridgeKeys(BridgeCase, ServiceHome):
         self.assertEqual(self.bridge.orphanKeys, [])
         self.assertEqual(self.view()["orphan_keys"], [])
 
-    def test_changing_the_base_url_clears_the_key_and_says_so(self):
+    def retarget(self, tag, choice, data=None, original="acme"):
+        """Saves a provider change that needs the key question and answers it."""
+        asked = []
+        self.bridge.retargetAsked.connect(lambda token, names: asked.append((token, list(names))))
+        data = data or {"name": "acme", "type": "openai", "baseURL": "https://other.example/v1",
+                        "max_tokens": "", "timeout": ""}
+        self.results.pop(tag, None)
+        self.bridge.saveProvider(tag, original, data)
+        self.assertTrue(spin_until(lambda: asked))
+        self.assertNotIn(tag, self.results)  # nothing saved while the question is open
+        token, names = asked[0]
+        self.bridge.answerRetarget(token, choice)
+        self.assertTrue(spin_until(lambda: tag in self.results), tag)
+        return names, self.results[tag]
+
+    def test_changing_the_base_url_asks_and_cancel_keeps_everything(self):
         self.run_op("k", self.bridge.saveKey, "acme", KEY)
-        data = {"name": "acme", "type": "openai", "baseURL": "https://other.example/v1",
-                "max_tokens": "", "timeout": ""}
-        result = self.run_op("e", self.bridge.saveProvider, "acme", data)
+        names, result = self.retarget("e", "cancel")
+        self.assertEqual(names, ["acme"])
+        self.assertEqual(result, {"ok": False, "cancelled": True, "message": "", "field": ""})
+        self.assertEqual(self.key_status(), "saved")
+        self.assertEqual(self.view()["providers"][0]["baseURL"], "https://api.acme.example/v1")
+
+    def test_keep_saves_the_change_and_keeps_the_key(self):
+        self.run_op("k", self.bridge.saveKey, "acme", KEY)
+        _names, result = self.retarget("e", "keep")
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["notices"], [])
+        self.assertEqual(self.key_status(), "saved")
+        self.assertEqual(self.view()["providers"][0]["baseURL"], "https://other.example/v1")
+        self.assertEqual(keystore.read(self.home, "acme"), KEY)
+
+    def test_clear_saves_the_change_and_says_so(self):
+        self.run_op("k", self.bridge.saveKey, "acme", KEY)
+        _names, result = self.retarget("e", "clear")
         self.assertTrue(result["ok"], result)
         self.assertEqual([n["key"] for n in result["notices"]], ["settings.key.clearedOnChange"])
         self.assertEqual(result["notices"][0]["params"], {"names": "acme"})
         self.assertEqual(self.key_status(), "not_configured")
+
+    def test_no_key_no_question(self):
+        data = {"name": "acme", "type": "anthropic", "baseURL": "https://other.example",
+                "max_tokens": "", "timeout": ""}
+        result = self.run_op("e", self.bridge.saveProvider, "acme", data)
+        self.assertTrue(result["ok"], result)
+
+    def test_rename_moves_the_key(self):
+        self.run_op("k", self.bridge.saveKey, "acme", KEY)
+        data = {"name": "renamed", "type": "openai", "baseURL": "https://api.acme.example/v1",
+                "max_tokens": "", "timeout": ""}
+        result = self.run_op("e", self.bridge.saveProvider, "acme", data)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(self.bridge.providers.item("renamed")["keyStatus"], "saved")
+        self.assertEqual(self.bridge.orphanKeys, [])
+
+    def test_closing_the_settings_cancels_the_question(self):
+        self.run_op("k", self.bridge.saveKey, "acme", KEY)
+        asked, dropped = [], []
+        self.bridge.retargetAsked.connect(lambda token, names: asked.append(token))
+        self.bridge.retargetDropped.connect(dropped.append)
+        self.state.openSettings(0)
+        spin(50)
+        self.bridge.saveProvider("e", "acme", {"name": "acme", "type": "openai",
+                                               "baseURL": "https://other.example/v1",
+                                               "max_tokens": "", "timeout": ""})
+        self.assertTrue(spin_until(lambda: asked))
+        self.state.closeSettings()
+        self.assertTrue(spin_until(lambda: "e" in self.results))
+        self.assertTrue(self.results["e"]["cancelled"])
+        self.assertEqual(dropped, asked)
+
+    def test_confirm_key_target_keep_and_clear(self):
+        self.run_op("k", self.bridge.saveKey, "acme", KEY)
+        config = json.loads(json.dumps(self.service.config))
+        config["providers"][0]["baseURL"] = "https://hand.example/v1"
+        self.service.config = config
+        self.bridge.reload()
+        self.assertTrue(spin_until(lambda: self.key_status() == "target_changed"))
+        kept = self.run_op("t", self.bridge.confirmKeyTarget, "acme", "keep")
+        self.assertEqual(kept["key"]["status"], "saved")
+        self.assertEqual(self.key_status(), "saved")
+        config = json.loads(json.dumps(self.service.config))
+        config["providers"][0]["type"] = "anthropic"
+        config["providers"][0]["baseURL"] = "https://hand.example"
+        self.service.config = config
+        self.bridge.reload()
+        self.assertTrue(spin_until(lambda: self.key_status() == "target_changed"))
+        cleared = self.run_op("t", self.bridge.confirmKeyTarget, "acme", "clear")
+        self.assertEqual(cleared["key"]["status"], "not_configured")
+        self.assertEqual(self.key_status(), "not_configured")
+        self.assertNotIn(KEY, repr(self.results))
 
 
 class TestBridgeConnection(BridgeCase, FakeProviderService):
@@ -789,15 +882,17 @@ class TestDialogQml(QmlCase, FakeProviderService):
         self.assertEqual(self.js("return get('key-field', 'text')"), "")
         self.js("return setText('key-field', '%s')" % KEY)
         self.js("return click('key-save')")
-        self.assertTrue(spin_until(lambda: self.bridge.providers.item("acme")["keyStatus"] == "file"))
+        self.assertTrue(spin_until(lambda: self.bridge.providers.item("acme")["keyStatus"] == "saved"))
         spin(200)
         self.assertEqual(self.js("return get('key-field', 'text')"), "")  # emptied after saving
         self.assertEqual(self.js("return get('key-message', 'text')"), "Key saved.")
+        self.assertEqual(self.js("return get('key-storage', 'text')"), "Stored in the system keychain.")
+        self.assertEqual(self.js("return get('key-storage', 'visible')"), True)
         self.assertNotIn(KEY, repr(self.results))
         # Delete the key: first click asks, second deletes.
         self.js("return click('key-delete')")
         spin(100)
-        self.assertEqual(self.bridge.providers.item("acme")["keyStatus"], "file")
+        self.assertEqual(self.bridge.providers.item("acme")["keyStatus"], "saved")
         self.assertEqual(self.js("return get('key-delete', 'text')"), "Confirm deletion")
         self.js("return click('key-delete')")
         self.assertTrue(spin_until(lambda: self.bridge.providers.item("acme")["keyStatus"] == "not_configured"))
@@ -809,6 +904,61 @@ class TestDialogQml(QmlCase, FakeProviderService):
         spin(100)
         self.assertEqual(self.js("return click('confirm-yes-acme')"), "ok")
         self.assertTrue(spin_until(lambda: "acme" not in self.bridge.providers.names()))
+        self.assertQuiet()
+
+    def test_retarget_dialog_cancel_keep_and_clear(self):
+        self.open_window()
+        self.open_settings(0)
+        self.js("return click('edit-fake')")
+        spin(200)
+        self.js("return setText('prov-url', 'https://other.example/v1')")
+        self.assertEqual(self.js("return click('provider-save-button')"), "ok")
+        self.assertTrue(self.wait_for("return find('retarget-text') !== null"),
+                        (self.results, self.qt_messages, self.shell.warnings))
+        self.assertEqual(self.js("return get('retarget-text', 'text')"),
+                         "Your API key is the same and you changed the base URL. Are you sure?")
+        self.assertEqual(self.js("return get('retarget-keep', 'text')"), "Keep key")
+        self.assertEqual(self.js("return get('retarget-clear', 'text')"), "Clear key")
+        self.assertEqual(self.js("return get('retarget-cancel', 'text')"), "Cancel")
+        # Cancel: nothing saved, the card keeps the edit.
+        self.js("return click('retarget-cancel')")
+        self.assertTrue(self.wait_for("return find('retarget-text') === null"))
+        spin(150)
+        self.assertEqual(self.js("return get('prov-url', 'text')"), "https://other.example/v1")
+        self.assertEqual(self.service.config["providers"][0]["baseURL"], self.fake.base_url())
+        # Keep: saved, the key stays and is bound to the new URL.
+        self.js("return click('provider-save-button')")
+        self.assertTrue(self.wait_for("return find('retarget-keep') !== null"))
+        self.js("return click('retarget-keep')")
+        self.assertTrue(spin_until(
+            lambda: self.service.config["providers"][0]["baseURL"] == "https://other.example/v1"))
+        self.assertEqual(self.bridge.providers.item("fake")["keyStatus"], "saved")
+        # Clear: the type changes and the key is deleted.
+        spin(200)
+        self.js("return click('edit-fake')")
+        spin(200)
+        self.js("return setText('prov-url', '%s')" % self.fake.base_url())
+        self.js("return click('provider-save-button')")
+        self.assertTrue(self.wait_for("return find('retarget-clear') !== null"))
+        self.js("return click('retarget-clear')")
+        self.assertTrue(spin_until(
+            lambda: self.bridge.providers.item("fake")["keyStatus"] == "not_configured"))
+        self.assertQuiet()
+
+    def test_target_changed_key_section_offers_keep_and_clear(self):
+        config = json.loads(json.dumps(self.service.config))
+        config["providers"][0]["baseURL"] = "https://hand.example/v1"
+        self.service.config = config
+        self.open_window()
+        self.open_settings(0)
+        self.js("return click('edit-fake')")
+        spin(200)
+        self.assertEqual(self.js("return get('key-target-changed', 'visible')"), True)
+        self.assertEqual(self.js("return get('key-keep', 'text')"), "Keep key")
+        self.js("return click('key-keep')")
+        self.assertTrue(spin_until(lambda: self.bridge.providers.item("fake")["keyStatus"] == "saved"))
+        spin(150)
+        self.assertEqual(self.js("return find('key-target-changed') === null"), True)
         self.assertQuiet()
 
     def test_test_connection_shows_the_result(self):
@@ -946,7 +1096,7 @@ class TestInstructionsBlock(QmlCase, FakeProviderService):
         self.assertEqual(self.js("return click('instructions-save')"), "ok")
         self.assertTrue(spin_until(lambda: any(tag == "instructions" for tag, _r in self.results)))
         self.assertEqual(self.results[-1][1]["missing"],
-                         ["{{EXTRA}}", "{{EXAMPLE}}", "{{TAGS}}", "{{EXTENSION}}"])
+                         ["{{EXTRA}}", "{{EXAMPLE}}", "{{TAGS}}", "{{FILE_EXAMPLE}}"])
         self.assertEqual(self.service.system_instructions_view()["es"]["custom"], "Only {{LANGUAGES}} here")
         self.assertTrue(self.wait_for("return find('instructions-missing') !== null"))
         self.assertEqual(self.js("return click('instructions-reset')"), "ok")

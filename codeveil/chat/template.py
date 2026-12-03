@@ -19,16 +19,29 @@ TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__fi
 SYSTEM_API_KEY = "prompt.systemApi"
 
 # Fallback of the API mode system message (used when the i18n key is missing),
-# with the same gaps as the template (filled in according to the profile).
+# with the same gaps as the template (filled in from the units of the chat).
 SYSTEM_API_FALLBACK = (
     "You are a programming assistant that works with obfuscated code."
-    " This chat is about {{LANGUAGES}}. Names are aliases (Cls1, fn1,"
-    " prop1, CONST_1, STR_1, TERM_1): use them exactly as they are.\n{{EXTRA}}Every new"
-    " name, id or resource starts with NEW_ (for example {{EXAMPLE}})."
-    " Answer in markdown and put code in ``` blocks with the correct"
-    " language ({{TAGS}}); if it is a file, write before it File:"
-    " <alias name>, for example File: Cls1{{EXTENSION}}."
+    " {{LANGUAGES}} Names are aliases (Cls1, fn1, prop1, CONST_1, STR_1,"
+    " TERM_1): use them exactly as they are.\n{{EXTRA}}Every new name, id or"
+    " resource starts with NEW_ (for example {{EXAMPLE}}). Answer in markdown"
+    " and always tag every ``` code block with its language id{{TAGS}}, even"
+    " short or partial code; if it is a file, write before it File:"
+    " <alias name>, for example File: {{FILE_EXAMPLE}}."
 )
+
+# English texts of the header fills, used when an i18n key is missing.
+FILL_FALLBACKS = {
+    "prompt.languagesSome": "The code in this chat is {list}.",
+    "prompt.languagesNone": "This chat has no code yet.",
+    "prompt.listAnd": "{items} and {last}",
+    "prompt.listOr": "{items} or {last}",
+    "language.withVariant": "{language} ({variant})",
+}
+
+# Example of a new name and of an alias file name that fit any language.
+GENERIC_NEW_EXAMPLE = "NEW_Name"
+GENERIC_FILE_EXAMPLE = "File1"
 
 # Fallback of the automatic title instruction of a new chat
 # (templates/title_api.md).
@@ -57,7 +70,7 @@ def _fill(text: str, replacements: dict) -> str:
 
 
 DEFAULT_LANGUAGE = "en"
-PLACEHOLDER = re.compile(r"\{\{[A-Z]+\}\}")
+PLACEHOLDER = re.compile(r"\{\{[A-Z_]+\}\}")
 
 
 def normalize_language(language) -> str:
@@ -99,24 +112,118 @@ def missing_placeholders(language, text) -> list:
     return [item for item in dict.fromkeys(wanted) if item not in found]
 
 
-def load_api_system(profile=None, language=None, home=None) -> str:
-    """API mode system message (the i18n default of the language, or the
-    override in config.json of `home`) with the gaps filled in
-    according to the chat profile (None: the default)."""
-    from ..languages import profiles
+def _catalog(language):
+    from ..i18n import load_language
 
-    profile = profile or profiles.default()
+    return load_language(normalize_language(language))
+
+
+def _message(catalog, key: str, params=None, default=None):
+    """Text of an i18n key with its {placeholders} filled; the English
+    fallback (FILL_FALLBACKS, else `default`) when the key is missing."""
+    from ..i18n.catalog import interpolate
+
+    text = catalog.raw(key)
+    if text is None:
+        text = FILL_FALLBACKS.get(key, default)
+    if text is None:
+        return None
+    return interpolate(text, params)
+
+
+def join_list(catalog, items: list, key: str) -> str:
+    """Items joined as "a, b and c" (key prompt.listAnd or prompt.listOr)."""
+    items = [item for item in items if item]
+    if len(items) <= 1:
+        return items[0] if items else ""
+    return _message(catalog, key, {"items": ", ".join(items[:-1]), "last": items[-1]})
+
+
+def unit_name(catalog, language, variant_id: str = "") -> str:
+    """Display name of a unit: "Kotlin", or "XML (Android)" for a variant
+    (language.<id>, variant.<language>.<id>, language.withVariant)."""
+    name = _message(catalog, language.name_key, default=language.id)
+    if not variant_id:
+        return name
+    from ..languages import variant_name_key
+
+    declared = language.variant(variant_id)
+    key = variant_name_key(language, declared) if declared else "variant.%s.%s" % (language.id, variant_id)
+    variant = _message(catalog, key, default=variant_id)
+    return _message(catalog, "language.withVariant", {"language": name, "variant": variant})
+
+
+def header_fills(units=(), language=None, mapping=None) -> dict:
+    """Values of the {{X}} gaps for the chat units (unit keys, see
+    languages.unit_key) in the UI language. Everything specific to a
+    language or variant comes from the language modules and the i18n
+    files; unknown units are skipped. mapping (the chat mapping, or
+    None) feeds the optional Language.prompt_extra_when conditions."""
+    from .. import languages
+
+    catalog = _catalog(language)
+    present = []
+    for key in languages.sorted_units(units or ()):
+        language_id, variant_id = languages.parse_unit(key)
+        found = languages.by_id(language_id)
+        if found is None:
+            continue
+        variant = found.variant(variant_id) if variant_id else None
+        if variant_id and variant is None:
+            variant_id = ""
+        present.append((found, variant_id, variant))
+    names = []
+    tags = []
+    news = [GENERIC_NEW_EXAMPLE]
+    files = []
+    extra_keys = []
+    seen = set()
+    for found, variant_id, variant in present:
+        names.append(unit_name(catalog, found, variant_id))
+        keys = list(variant.prompt_extra_keys if variant else ())
+        if found.prompt_extra_when is None or found.prompt_extra_when(mapping):
+            keys = list(found.prompt_extra_keys) + keys
+        for key in keys:
+            if key not in extra_keys:
+                extra_keys.append(key)
+        if found.id in seen:
+            continue
+        seen.add(found.id)
+        tags.append(languages.tag_id(found))
+        if found.prompt_new_example:
+            news.append(found.prompt_new_example)
+        if found.prompt_file_example:
+            files.append(found.prompt_file_example)
+    if names:
+        sentence = _message(catalog, "prompt.languagesSome",
+                            {"list": join_list(catalog, names, "prompt.listAnd")})
+    else:
+        sentence = _message(catalog, "prompt.languagesNone")
+    tags_text = (" (%s)" % join_list(catalog, tags, "prompt.listOr")) if tags else ""
+    extra = ""
+    for key in extra_keys:
+        line = _message(catalog, key)
+        if line:
+            extra += line + "\n"
+    return {
+        "LANGUAGES": sentence,
+        "TAGS": tags_text,
+        "EXAMPLE": join_list(catalog, list(dict.fromkeys(news)), "prompt.listOr"),
+        "FILE_EXAMPLE": join_list(catalog, files, "prompt.listOr") or GENERIC_FILE_EXAMPLE,
+        "EXTRA": extra,
+    }
+
+
+def load_api_system(units=(), language=None, home=None, mapping=None) -> str:
+    """API mode system message (the i18n default of the language, or the
+    override in config.json of `home`) with the gaps filled in from the
+    chat units (unit keys such as "kotlin" or "xml/android"; none: the
+    generic wording that names no language) and the chat mapping (for
+    conditional header lines, see Language.prompt_extra_when)."""
     text = custom_system_text(home, language)
     if text is None:
         text = default_system_text(language)
-    extra = "".join(line + "\n" for line in profile.system_extra)
-    text = _fill(text.replace("\r\n", "\n"), {
-        "LANGUAGES": profile.system_languages,
-        "TAGS": profile.system_tags,
-        "EXAMPLE": profile.system_example,
-        "EXTENSION": profile.extensions()[0],
-        "EXTRA": extra,
-    })
+    text = _fill(text.replace("\r\n", "\n"), header_fills(units, language, mapping))
     return text.rstrip("\n")
 
 

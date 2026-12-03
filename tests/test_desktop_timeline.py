@@ -64,7 +64,8 @@ class TestPureHelpers(unittest.TestCase):
     def test_response_parts_split_code_and_never_pass_raw_html(self):
         turn = {"segments": [
             {"type": "text", "text": "# Title\n\n<img src=http://x/a.png> [x](javascript:alert(1))"},
-            {"type": "code", "lang": "kotlin", "name": "A.kt", "code": "val a = \"<b>\""},
+            {"type": "code", "lang": "kotlin", "name": "A.kt", "code": "val a = \"<b>\"",
+             "language": "kotlin", "variant": "", "source": "tag", "variant_auto": False},
             {"type": "text", "text": "see [docs](https://example.com)"},
         ]}
         parts = response_parts(turn)
@@ -74,8 +75,34 @@ class TestPureHelpers(unittest.TestCase):
         self.assertNotIn("javascript:", parts[0]["html"].replace("[x](javascript:", ""))
         self.assertNotIn('href="javascript', parts[0]["html"])
         self.assertEqual(parts[1], {"type": "code", "lang": "kotlin", "name": "A.kt",
-                                    "code": "val a = \"<b>\""})
+                                    "code": "val a = \"<b>\"", "index": 1,
+                                    "language": "kotlin", "variant": "", "source": "tag",
+                                    "auto": False, "unknown": False})
         self.assertIn('<a href="https://example.com">docs</a>', parts[2]["html"])
+
+    def test_code_parts_carry_the_block_language_of_the_segment(self):
+        turn = {"segments": [
+            {"type": "code", "lang": "", "name": "", "code": "<a/>", "language": "xml",
+             "variant": "android", "source": "lexer", "variant_auto": True},
+            {"type": "text", "text": "and"},
+            {"type": "code", "lang": "", "name": "", "code": "x y", "language": "",
+             "variant": "", "source": "none", "variant_auto": False},
+            {"type": "code", "lang": "", "name": "", "code": "z", "language": "",
+             "variant": "", "source": "user", "variant_auto": False},
+            {"type": "code", "lang": "", "name": "", "code": "w", "language": "kotlin",
+             "variant": "android", "source": "user", "variant_auto": False},
+        ]}
+        parts = [p for p in response_parts(turn) if p["type"] == "code"]
+        self.assertEqual([p["index"] for p in parts], [0, 2, 3, 4])
+        self.assertEqual((parts[0]["language"], parts[0]["variant"], parts[0]["auto"]),
+                         ("xml", "android", True))
+        self.assertTrue(parts[1]["unknown"])
+        self.assertFalse(parts[1]["auto"])
+        # Plain text chosen by the user: no warning, no tag.
+        self.assertEqual((parts[2]["language"], parts[2]["unknown"], parts[2]["auto"]),
+                         ("", False, False))
+        # A variant the language does not declare is dropped.
+        self.assertEqual(parts[3]["variant"], "")
 
     def test_build_entries_numbers_responses_and_attaches_fragments(self):
         chat = {"turns": [
@@ -314,6 +341,79 @@ class TestTimelineBridge(BridgeCase):
         # Opening another chat drops it.
         self.events.chatOpened.emit("")
         self.assertEqual(self.kinds(), [])
+
+    def test_block_language_options_follow_the_chat(self):
+        chat_id = self.sent_chat()
+        self.open(chat_id)
+        options = self.bridge.blockLanguages
+        items = [(item["language"], item["variant"]) for item in options["items"]]
+        # The chat's units first (Kotlin only), then the others, then plain text.
+        self.assertEqual(items[0], ("kotlin", ""))
+        self.assertEqual(items[-1], ("", ""))
+        self.assertIn(("xml", "android"), items)
+        self.assertEqual(options["dividers"], [1, len(items) - 1])
+        self.assertEqual(options["items"][-1]["label"], {"key": "timeline.plainText", "params": {}})
+        self.assertEqual(options["items"][0]["label"], {"key": "language.kotlin", "params": {}})
+
+    def test_set_block_language_calls_the_service_and_replaces_the_block(self):
+        chat_id = self.sent_chat()
+        self.open(chat_id)
+        response = self.bridge.model.rows[1]
+        code = [part for part in response["parts"] if part["type"] == "code"][0]
+        calls = []
+
+        def set_block_language(cid, turn, index, language, variant):
+            # Stub of service.set_block_language: checks the call and the immediate update.
+            calls.append((cid, turn, index, language, variant))
+            return {"ok": True, "segment": {"type": "code", "lang": "", "name": code["name"],
+                                "code": "restored again", "language": language,
+                                "variant": variant, "source": "user", "variant_auto": False},
+                    "warnings": []}
+
+        self.service.set_block_language = set_block_language
+        reloads = []
+        self.bridge.reload = lambda: reloads.append(True)
+        self.bridge.setBlockLanguage(response["turn"], code["index"], "", "")
+        self.assertTrue(spin_until(lambda: reloads))
+        self.assertEqual(calls, [(chat_id, response["turn"], code["index"], "", "")])
+        replaced = [part for part in self.bridge.model.rows[1]["parts"]
+                    if part["type"] == "code" and part["index"] == code["index"]][0]
+        self.assertEqual((replaced["code"], replaced["language"], replaced["source"]),
+                         ("restored again", "", "user"))
+
+    def test_block_language_choice_is_stored_by_the_service(self):
+        chat_id = self.sent_chat()
+        self.open(chat_id)
+        response = self.bridge.model.rows[1]
+        code = [part for part in response["parts"] if part["type"] == "code"][0]
+        self.assertEqual(code["language"], "kotlin")
+        self.bridge.setBlockLanguage(response["turn"], code["index"], "", "")
+
+        def plain():
+            rows = self.bridge.model.rows
+            parts = [p for p in rows[1]["parts"] if p["type"] == "code"] if len(rows) > 1 else []
+            return bool(parts) and parts[0]["language"] == "" and parts[0]["source"] == "user"
+
+        self.assertTrue(spin_until(plain, 5000))
+        self.assertTrue(spin_until(lambda: not self.bridge.loading))
+        self.assertTrue(plain())
+
+    def test_failed_block_language_change_reloads_the_chat(self):
+        chat_id = self.sent_chat()
+        self.open(chat_id)
+
+        def refuse(*_args):
+            raise ValueError("invalid block language")
+
+        self.service.set_block_language = refuse
+        reloads = []
+        self.bridge.reload = lambda: reloads.append(True)
+        self.bridge.setBlockLanguage(2, 1, "nope", "")
+        self.assertTrue(spin_until(lambda: reloads))
+        # No selector without a segment index.
+        self.bridge.setBlockLanguage(2, -1, "kotlin", "")
+        spin_until(lambda: False, 100)
+        self.assertEqual(len(reloads), 1)
 
     def test_expanded_state_is_kept_per_chat_and_turn(self):
         self.bridge.setExpanded("reasoning/2", True)

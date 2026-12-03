@@ -3,11 +3,19 @@ import QtQuick.Controls
 import "../theme"
 
 // Fully styled combo box. `compact` gives the borderless toolbar look.
+// `dividers`: indices of items drawn with a divider line above them (groups;
+// the divider itself is not an item, so it can never be selected).
+// `placeholder`: text shown while no item is selected (currentIndex -1).
 ComboBox {
     id: root
     property bool compact: false
+    property var dividers: []
+    property string placeholder: ""
+    readonly property bool showsPlaceholder: root.currentIndex < 0 && root.placeholder !== ""
 
     implicitHeight: compact ? 28 : 32
+    // A disabled combo (e.g. a language locked by the file extension) looks it.
+    opacity: enabled ? 1 : 0.55
     implicitWidth: 160
     hoverEnabled: true
     leftPadding: compact ? 8 : 10
@@ -36,12 +44,12 @@ ComboBox {
         border.color: root.activeFocus ? Theme.accent : Theme.border
     }
     contentItem: Text {
-        text: root.displayText
+        text: root.showsPlaceholder ? root.placeholder : root.displayText
         elide: Text.ElideRight
         verticalAlignment: Text.AlignVCenter
         font.family: Theme.sans
         font.pixelSize: root.compact ? Theme.fontSmall : Theme.fontBody
-        color: root.compact ? Theme.subtle : Theme.text
+        color: root.compact || root.showsPlaceholder ? Theme.subtle : Theme.text
     }
     indicator: Icon {
         x: root.width - width - 8
@@ -54,17 +62,33 @@ ComboBox {
         id: item
         required property var modelData
         required property int index
+        readonly property bool dividerAbove: (root.dividers || []).indexOf(item.index) >= 0
+        readonly property int dividerSpace: item.dividerAbove ? 9 : 0
         width: ListView.view ? ListView.view.width : root.width
-        height: 30
+        height: 30 + item.dividerSpace
+        topPadding: item.dividerSpace
         hoverEnabled: true
         ToolTip.visible: hovered && itemText.truncated
         ToolTip.text: item.modelData
         ToolTip.delay: 400
         padding: 0
         leftPadding: 10
-        background: Rectangle {
-            radius: 4
-            color: item.hovered || item.highlighted ? Theme.sunken : "transparent"
+        background: Item {
+            Rectangle {
+                visible: item.dividerAbove
+                x: 4
+                y: 4
+                width: parent.width - 8
+                height: 1
+                color: Theme.border
+            }
+            Rectangle {
+                y: item.dividerSpace
+                width: parent.width
+                height: parent.height - item.dividerSpace
+                radius: 4
+                color: item.hovered || item.highlighted ? Theme.sunken : "transparent"
+            }
         }
         contentItem: Text {
             id: itemText

@@ -19,6 +19,8 @@ ROLE_NAMES = (
     "lines",
     "range",
     "detail",
+    "pill",
+    "auto",
 )
 _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 
@@ -41,17 +43,23 @@ def _role_names(names) -> dict:
     }
 
 
-def chip_item(fragment: dict) -> dict:
+def chip_item(fragment: dict, languages=None) -> dict:
     """What a chip shows for a snippet: name, kind ("snippet" or "file"
-    when it keeps the whole file text), line count, range text and the
-    chip detail as a Msg dict (`range.lines`, prefixed by the range)."""
+    when it keeps the whole file text), line count, range text, the chip
+    detail as a Msg dict (`range.lines`, prefixed by the range), the pill
+    text ("name - Language - Variant", a Msg dict) and whether the variant
+    was auto-detected (the "auto" tag). `languages` are the language
+    entries (ui_logic.attachments.language_entries)."""
     detail = rules.chip_detail(fragment)
+    entries = languages if languages is not None else rules.language_entries()
     return {
         "name": fragment.get("filename") or "",
         "kind": "file" if rules.is_attachment(fragment) else "snippet",
         "lines": rules.count_lines(fragment.get("code") or ""),
         "range": detail["range"],
         "detail": detail["lines"].as_dict(),
+        "pill": rules.pill_label(fragment, entries).as_dict(),
+        "auto": rules.auto_tag(fragment),
     }
 
 
@@ -63,6 +71,8 @@ def image_item(image: dict) -> dict:
         "lines": 0,
         "range": "",
         "detail": {"key": "", "params": {}, "verbatim": rules.format_size(image.get("bytes") or 0)},
+        "pill": {"key": "", "params": {}, "verbatim": image.get("name") or ""},
+        "auto": False,
     }
 
 
@@ -70,7 +80,8 @@ class AttachmentsModel(QAbstractListModel):
     """Chips of the composer: snippets first, then images.
 
     Roles: name, kind ("snippet", "file" or "image"), lines, range
-    ("120-160" or ""), detail (Msg dict for the small text).
+    ("120-160" or ""), detail (Msg dict for the small text), pill (Msg dict
+    of the chip text) and auto (show the "auto" tag).
     """
 
     countChanged = Signal()
@@ -100,10 +111,11 @@ class AttachmentsModel(QAbstractListModel):
     def items(self) -> list:
         return [dict(item) for item in self._items]
 
-    def reset_items(self, fragments, images) -> None:
+    def reset_items(self, fragments, images, languages=None) -> None:
         """Shows the given snippets and images."""
+        entries = languages if languages is not None else rules.language_entries()
         self.beginResetModel()
-        self._items = [chip_item(f) for f in fragments] + [image_item(i) for i in images]
+        self._items = [chip_item(f, entries) for f in fragments] + [image_item(i) for i in images]
         self.endResetModel()
         self.countChanged.emit()
 

@@ -9,8 +9,9 @@ allows it. Reads, saves and deletes of the same chat file are serialized
 by a per-file lock shared by every store of the process, and retried
 while Windows reports the file as in use by another process.
 
-check_paths validates the location of CODEVEIL_HOME at startup and
-rejects the dangerous ones with ChatError.
+check_paths validates the location of CODEVEIL_HOME at startup, rejects
+the dangerous ones with ChatError and creates a missing home readable only
+by the current user (see codeveil.home_perms).
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from datetime import datetime, timedelta, timezone
 
 from ..configuration.config import REASONING_EFFORT
 from ..errors import AppError, ErrorCode
+from ..home_perms import ensure_home
 from ..core.mapping import Mapping
 
 CHAT_ID_RE = r"^\d{8}-\d{6}-[0-9a-f]{4}$"
@@ -169,6 +171,9 @@ class BlockRecord:
     is_new: bool = False
     deleted: bool = False
     versions: list = field(default_factory=list)
+    # Variant of the block's language ("" = generic); the language itself
+    # always comes from the extension of filename_real.
+    variant: str = ""
 
     def last_version(self):
         """Last saved version, or None if it has none."""
@@ -215,9 +220,6 @@ class Chat:
     resolved_new: list = field(default_factory=list)
     created: str = field(default_factory=now_iso)
     updated: str = field(default_factory=now_iso)
-    # Language profile (languages/profiles.py): set when the chat is
-    # created and never changes. A chat without the field is "android".
-    profile: str = "android"
     # Moment it was archived (ISO UTC) or None if it is active.
     archived_at: str = None
     # True while the title is the provisional one and waits for the
@@ -250,7 +252,6 @@ class Chat:
             "title": self.title,
             "title_auto": bool(self.title_auto),
             "goal": self.goal,
-            "profile": self.profile,
             "status": self.status,
             "archived_at": self.archived_at,
             "terms": list(self.terms),
@@ -263,6 +264,7 @@ class Chat:
                     "file_alias": block.file_alias,
                     "is_new": block.is_new,
                     "deleted": block.deleted,
+                    "variant": block.variant,
                     "versions": [
                         {
                             "n": version.n,
@@ -326,6 +328,7 @@ class Chat:
                     is_new=bool(item.get("is_new", False)),
                     deleted=bool(item.get("deleted", False)),
                     versions=versions,
+                    variant=str(item.get("variant") or ""),
                 )
             )
         turns = [
@@ -345,7 +348,6 @@ class Chat:
             title=str(data.get("title", "")),
             title_auto=data.get("title_auto") is True,
             goal=str(data.get("goal", "")),
-            profile=str(data.get("profile") or "android"),
             status=status,
             archived_at=archived_at,
             terms=[str(term) for term in data.get("terms", [])],
@@ -404,17 +406,8 @@ class ChatStore:
         """Path of a chat JSON, with the id validated."""
         return os.path.join(self.chats_dir, validate_id(chat_id) + ".json")
 
-    def create(self, title: str, goal: str, terms=(), profile=None) -> Chat:
-        """Creates a new chat (not saved); the id has a random suffix.
-
-        profile: id in the profile registry (None: the default); an
-        unknown one is a ChatError.
-        """
-        from ..languages import profiles
-
-        chosen = profiles.default() if profile is None else profiles.by_id(profile)
-        if chosen is None:
-            raise ChatError(ErrorCode.INVALID_CHAT_PROFILE, "invalid chat profile")
+    def create(self, title: str, goal: str, terms=()) -> Chat:
+        """Creates a new chat (not saved); the id has a random suffix."""
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
         chat_id = "%s-%s" % (stamp, uuid.uuid4().hex[:4])
         return Chat(
@@ -424,7 +417,6 @@ class ChatStore:
             status=STATUS_ACTIVE,
             terms=[str(term) for term in (terms or [])],
             mapping=Mapping(),
-            profile=chosen.id,
         )
 
     def save(self, chat: Chat, touch: bool = True) -> None:
@@ -472,7 +464,6 @@ class ChatStore:
                     "id": chat.id,
                     "title": chat.title,
                     "title_auto": bool(chat.title_auto),
-                    "profile": chat.profile,
                     "status": chat.status,
                     "archived_at": chat.archived_at,
                     "updated": chat.updated,
@@ -570,11 +561,29 @@ def _inside_repo(path: str) -> bool:
         current = parent
 
 
-def check_paths(home, ai_root=None) -> None:
-    """Validates the location of CODEVEIL_HOME.
+def _temp_dir() -> str:
+    """The system Temp folder (a function so tests can move it)."""
+    return tempfile.gettempdir()
+
+
+def _inside_temp(path: str) -> bool:
+    """True if the path is the system Temp folder or inside it (symlinks
+    and letter case resolved, so /tmp matches /private/tmp)."""
+    def normal(value):
+        return os.path.normcase(os.path.realpath(value))
+
+    return _is_inside(normal(path), normal(_temp_dir()))
+
+
+def check_paths(home, ai_root=None, allow_temp: bool = False) -> None:
+    """Validates the location of CODEVEIL_HOME and creates it if missing.
 
     Rejects with ChatError: CODEVEIL_HOME equal to the system root,
-    inside ai_root (if defined) or inside a folder with .git.
+    inside ai_root (if defined), inside a folder with .git or inside the
+    system Temp folder (allow_temp=True skips this last check, for the
+    throwaway home of --self-test). A home that does not exist yet is then
+    created readable only by the current user (an existing one is never
+    changed; codeveil.home_perms.loose_permissions tells if it is loose).
     """
     home_path = os.path.abspath(os.path.expanduser(str(home)))
     if home_path == os.path.abspath(os.sep):
@@ -588,3 +597,9 @@ def check_paths(home, ai_root=None) -> None:
             ErrorCode.PATHS_INSIDE_GIT_REPO,
             "CODEVEIL_HOME cannot be inside a repository with .git",
         )
+    if not allow_temp and _inside_temp(home_path):
+        raise ChatError(
+            ErrorCode.PATHS_HOME_IN_TEMP,
+            "CODEVEIL_HOME cannot be inside the system Temp folder",
+        )
+    ensure_home(home_path)

@@ -13,6 +13,12 @@ import re
 from . import Language
 from .swift_lexer import tokenize
 from .swift_symbols import IMPORT_KINDS, scan_symbols
+from .clean_parse import parses_cleanly as _clean
+
+
+def _parses_cleanly(text: str) -> bool:
+    return _clean(tokenize(text))
+
 
 SWIFT = Language(
     id="swift",
@@ -36,4 +42,9 @@ SWIFT = Language(
     block_comment=("/*", "*/"),
     # \( or \#( (raw string) opens an interpolation.
     interpolation=re.compile(r"\\#*\("),
+    parses_cleanly=_parses_cleanly,
+    prompt_new_example="NEW_Cls.swift",
+    prompt_file_example="Cls1.swift",
 )
+
+LANGUAGE = SWIFT

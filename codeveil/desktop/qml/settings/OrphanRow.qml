@@ -48,7 +48,7 @@ ColumnLayout {
         spacing: 10
         Text {
             Layout.fillWidth: true
-            text: "api_key_" + root.keyName + ".txt"
+            text: root.keyName
             elide: Text.ElideMiddle
             font.family: Theme.mono
             font.pixelSize: Theme.fontBody

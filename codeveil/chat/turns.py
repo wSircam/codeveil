@@ -19,7 +19,6 @@ from .chats import (
     normalize_text,
 )
 from .. import languages
-from ..languages import profiles
 from ..core.lexer import TOKEN_IDENT, tokenize
 from ..core.report import MSG_NAME, MSG_TERM, NEW_WORD_RE, add_finding, add_network
 from ..core.textproc import Options, _shape_kind
@@ -31,12 +30,25 @@ BLOCK_ID_RE = re.compile(r"^b(\d+)$")
 
 @dataclass
 class Fragment:
-    """Code fragment the human sends."""
+    """Code fragment the human sends.
+
+    variant: "" (generic), a variant declared by the language of the
+    file name or "auto" (detected from the code when it is accepted).
+    """
 
     filename: str
     code: str
     label: str = ""
     mode: str = "auto"
+    variant: str = languages.AUTO_VARIANT
+
+
+def fragment_variant(fragment) -> str:
+    """Resolved variant of an accepted fragment ("auto" is detected)."""
+    language = languages.by_filename(fragment.filename)
+    if language is None:
+        return ""
+    return languages.resolve_variant(language, fragment.variant, fragment.code or "")
 
 
 def _add_once(items: list, value) -> None:
@@ -59,20 +71,12 @@ def _validate_name(value: str, kind: str, allow_empty: bool = False) -> str:
     return name
 
 
-def _split_filename(filename: str):
-    """Splits Stem.ext; without an extension the ext is .kt."""
-    index = filename.rfind(".")
-    if index <= 0:
-        return filename, ".kt"
-    return filename[:index], filename[index:]
-
-
 def _file_alias(filename_real: str, mapping, allowlist) -> str:
     """Base alias name of a real file."""
     known = mapping.files.get(filename_real)
     if known:
         return known
-    stem, ext = _split_filename(filename_real)
+    stem, ext = languages.split_filename(filename_real)
     if allowlist.keeps(stem):
         mapping.ensure_file(filename_real, filename_real)
         return filename_real
@@ -84,29 +88,47 @@ def _file_alias(filename_real: str, mapping, allowlist) -> str:
     return obfuscated
 
 
-def _build_allowlist(chat, options: Options, fragments=()):
-    """Allowlist of the chat with its terms (the same one obfuscate uses).
+def chat_units(chat, fragments=()) -> list:
+    """Unit keys (languages.unit_key) of the chat: its non-deleted blocks
+    plus the given fragments, without repeats, sorted by (language id,
+    variant id). Derived, never stored. A block that a fragment replaces
+    (same file name and label) counts with the fragment's variant."""
+    replaced = {
+        (fragment.filename, fragment.label or "") for fragment in fragments or ()
+    }
+    keys = []
+    for record in chat.blocks:
+        if record.deleted or (record.filename_real, record.label) in replaced:
+            continue
+        language = languages.by_filename(record.filename_real)
+        if language is not None:
+            keys.append(languages.unit_key(language.id, record.variant))
+    for fragment in fragments or ():
+        language = languages.by_filename(fragment.filename)
+        if language is not None:
+            keys.append(languages.unit_key(language.id, fragment_variant(fragment)))
+    return languages.sorted_units(keys)
 
-    Activates the languages of the chat blocks and of the new fragments,
-    but only those of the chat profile: an Android chat never keeps names
-    through the Swift lists or the other way around. It does not activate
-    the whole profile: a Kotlin-only send does not add the XML lists
-    (attributes and styles), which would leave names such as `title` or
-    `destination` unobfuscated in the code. With none, Kotlin remains.
+
+def _build_allowlist(chat, options: Options, fragments=()):
+    """Union allowlist of the chat with its terms.
+
+    Activates the units of the chat blocks and of the new fragments. It is
+    the allowlist of the prose (message, goal and history) and of the
+    leak scan of the outgoing text; obfuscate still obfuscates each block
+    with the lists of its own unit only, so a Kotlin block never keeps
+    names through the XML or Swift lists. With no blocks only the
+    language-independent lists count.
     """
     from ..core.allowlist import Allowlist
 
-    profile = profiles.for_chat(chat)
-    names = [r.filename_real for r in chat.blocks if not r.deleted]
-    names += [fragment.filename for fragment in fragments or ()]
-    names = [name for name in names if profile.accepts(name)]
     return Allowlist.load_default(
         terms=tuple(chat.terms),
         extra_keep=options.extra_keep,
         force_obfuscate=options.force_obfuscate,
         keep_short_names=options.keep_short_names,
         max_short_len=options.max_short_len,
-        active_languages=languages.ids_for_files(names),
+        active_units=chat_units(chat, fragments),
     )
 
 
@@ -133,23 +155,23 @@ def _validate_send(chat, message: str, fragments: list) -> str:
     if not message.strip() and not fragments:
         raise ChatError(
             ErrorCode.EMPTY_SEND, "empty send: the message and the fragments are missing")
-    profile = profiles.for_chat(chat)
     existing_keys = {
         (record.filename_real, record.label) for record in chat.blocks
         if not record.deleted
     }
     for fragment in fragments or []:
         _validate_name(fragment.filename, "file name")
-        if languages.by_filename(fragment.filename) is None:
+        language = languages.by_filename(fragment.filename)
+        if language is None:
             raise ChatError(
                 ErrorCode.UNSUPPORTED_EXTENSION,
                 languages.unsupported_message(fragment.filename),
                 {"filename": fragment.filename})
-        if not profile.accepts(fragment.filename):
+        if not languages.is_variant(language, fragment.variant):
             raise ChatError(
-                ErrorCode.EXTENSION_NOT_IN_PROFILE,
-                profile.not_allowed_message(fragment.filename),
-                {"filename": fragment.filename, "profile": profile.id})
+                ErrorCode.UNSUPPORTED_VARIANT,
+                languages.unsupported_variant_message(fragment.filename, fragment.variant),
+                {"filename": fragment.filename, "variant": str(fragment.variant)})
         _validate_name(fragment.label or "", "label", allow_empty=True)
         mode = fragment.mode or "auto"
         if mode not in ("auto", "update", "new"):

@@ -44,6 +44,7 @@ from ...ui_logic.settings import (
     provider_error_field,
     read_field_value,
     section_for_error,
+    with_retarget_choice,
     valid_settings_size,
     validate_model_local,
     validate_provider_local,
@@ -111,6 +112,12 @@ class SettingsBridge(QObject):
     fieldStatus = Signal(str, str, "QVariant")
     # The system instructions (per language) were read or changed.
     instructionsChanged = Signal()
+    # A save changes the type or baseURL of providers with a saved key:
+    # (token, names). QML asks Keep key / Clear key / Cancel and answers
+    # with answerRetarget(token, choice).
+    retargetAsked = Signal(int, "QVariantList")
+    # A pending retarget question was dropped (the settings were closed).
+    retargetDropped = Signal(int)
 
     def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
@@ -130,6 +137,8 @@ class SettingsBridge(QObject):
         self._invalid = set()
         self._catalogs = {}
         self._instructions = {}
+        self._retargets = {}  # token -> (change, confirm, on_result)
+        self._retarget_ids = 0
         if ctx is not None and ctx.app_state is not None:
             ctx.app_state.settingsOpenChanged.connect(self._on_open_changed)
 
@@ -150,6 +159,10 @@ class SettingsBridge(QObject):
     def _on_open_changed(self) -> None:
         if self.ctx.app_state.settingsOpen:
             self.reload()
+        else:
+            for token in list(self._retargets):
+                self.answerRetarget(token, "cancel")
+                self.retargetDropped.emit(token)
 
     # -- state read by QML -----------------------------------------------------
     @Property(QObject, constant=True)
@@ -422,9 +435,10 @@ class SettingsBridge(QObject):
 
         def work():
             try:
-                return {"ok": True, "notices": queue.save(change)["notice"]}
+                saved = queue.save(change)
             except SaveError as error:
                 return {"ok": False, "local": error.message}
+            return {"ok": True, "notices": saved["notice"], "confirm": saved.get("confirm")}
 
         def finish(result):
             self._saving = False
@@ -433,7 +447,13 @@ class SettingsBridge(QObject):
             self._reload_if_idle()
 
         def on_ok(outcome):
-            if outcome["ok"]:
+            if outcome["ok"] and outcome.get("confirm"):
+                # Nothing was written: the answer to the question resends it.
+                self._saving = False
+                self._ask_retarget(change, outcome["confirm"], on_result)
+                self._pump()
+                self._reload_if_idle()
+            elif outcome["ok"]:
                 self._apply(queue.confirmed)
                 self._emit_saved()
                 finish({"ok": True, "notices": [m.as_dict() for m in outcome["notices"]]})
@@ -450,6 +470,26 @@ class SettingsBridge(QObject):
             })
 
         self.ctx.tasks.run(work, on_ok, on_error)
+
+    def _ask_retarget(self, change, confirm, on_result) -> None:
+        self._retarget_ids += 1
+        token = self._retarget_ids
+        self._retargets[token] = (change, confirm, on_result)
+        self.retargetAsked.emit(token, list(confirm.get("names") or []))
+
+    @Slot(int, str)
+    def answerRetarget(self, token: int, choice: str) -> None:
+        """Answer to retargetAsked: "keep" or "clear" resends the change
+        with that choice; anything else ("cancel") drops it, and the card
+        gets {ok: False, cancelled: True} so it keeps its edits."""
+        pending = self._retargets.pop(token, None)
+        if pending is None:
+            return
+        change, confirm, on_result = pending
+        if choice in ("keep", "clear"):
+            self._run_change(with_retarget_choice(change, confirm, choice), on_result)
+        else:
+            on_result({"ok": False, "cancelled": True, "message": "", "field": ""})
 
     def _reload_if_idle(self) -> None:
         if self._reload_pending and not self._saving and not self._changes:
@@ -551,6 +591,9 @@ class SettingsBridge(QObject):
         def finished(result) -> None:
             self._sending[field_id] = max(0, self._sending.get(field_id, 0) - 1)
             self._last_sent[field_id] = None
+            if result.get("cancelled"):
+                self.fieldStatus.emit(field_id, "clear", {})
+                return
             if result["ok"]:
                 self.fieldStatus.emit(field_id, "ok", {})
                 return
@@ -600,11 +643,21 @@ class SettingsBridge(QObject):
 
     @Slot(str, str)
     def deleteKey(self, tag: str, provider: str) -> None:
-        """Deletes the saved key file of a provider (also of a removed one)."""
+        """Deletes the saved key of a provider (also of a removed one)."""
         service = self._service()
         if service is None or self._queue is None:
             return
         self._key_task(tag, provider, lambda: service.delete_key(provider))
+
+    @Slot(str, str, str)
+    def confirmKeyTarget(self, tag: str, provider: str, choice: str) -> None:
+        """A key saved for another type or baseURL: "keep" binds it to the
+        provider's current one, "clear" deletes it."""
+        service = self._service()
+        if service is None or self._queue is None:
+            return
+        self._key_task(tag, provider,
+                       lambda: service.confirm_key_target(provider, choice))
 
     @Slot(str, str, str)
     def testConnection(self, tag: str, provider: str, model: str) -> None:

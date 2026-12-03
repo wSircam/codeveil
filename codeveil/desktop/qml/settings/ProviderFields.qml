@@ -9,7 +9,7 @@ import "../components"
 ColumnLayout {
     id: root
     property var info: ({})       // provider data; the fields start from it
-    property bool saved: false    // a saved provider (renaming keeps its key under the old name)
+    property bool saved: false    // a saved provider (renaming moves its saved key to the new name)
     property string invalidField: ""
     readonly property var types: ["openai", "anthropic"]
 
@@ -78,7 +78,7 @@ ColumnLayout {
         }
     }
     Note {
-        visible: root.saved && root.info.keyStatus === "file" && nameF.text.trim() !== root.info.name
+        visible: root.saved && root.info.keyStatus !== "not_configured" && nameF.text.trim() !== root.info.name
         text: I18n.tr("settings.provider.renameNote")
     }
     LabeledField {

@@ -72,6 +72,7 @@ from .contract import (
     ResolveNewResult,
     SaveKeyRequest,
     SaveSettingsResult,
+    SegmentView,
     SendResult,
     SettingsRequest,
     SettingsView,
@@ -80,11 +81,13 @@ from .contract import (
     TurnRequest,
 )
 from .errors import AppError, ErrorCode, error_payload
-from .languages import profiles
 from .core.naming import name_new
 from .configuration.settings import SettingsError
 from .core.textproc import Options
 from .chat.turns import Fragment
+from .chat.response import (
+    BLOCK_LANGUAGES_KEY, BlockContext, restore_block, split_segments, valid_choice,
+)
 from .chat.views import (
     api_preview_view,
     api_result_view,
@@ -184,10 +187,12 @@ class CodeveilService:
         return _read_list(Path(self.home) / "user.txt")
 
     def key_configured(self, name: str) -> bool:
-        """True if there is a key (file or environment variable) for the provider."""
+        """True only if the provider's key is saved, readable as far as
+        known and bound to the provider's current type and baseURL."""
         if not settings_key.NAME_RE.match(name or ""):
             return False
-        return settings_key.key_status(self.home, name)["status"] != "not_configured"
+        provider = settings_key._provider(self.config, name)
+        return settings_key.key_status(self.home, name, provider)["status"] == "saved"
 
     # ------------------------------------------------------------------
     # Configuration and settings
@@ -199,8 +204,6 @@ class CodeveilService:
         data["terms_txt"] = self.preloaded_terms()
         data["user_txt"] = self.user_names()
         data["languages"] = languages.for_config()
-        data["profiles"] = profiles.for_config()
-        data["default_profile"] = profiles.DEFAULT
         for provider in data["providers"]:
             # Only a boolean: the key never leaves (not even part of it).
             provider["key_configured"] = self.key_configured(provider["name"])
@@ -271,9 +274,15 @@ class CodeveilService:
         with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
             return settings_key.check_connection(self, data)
 
+    def confirm_key_target(self, name: str, choice: str) -> KeyResult:
+        """Keeps ("keep": records the provider's current type and baseURL)
+        or clears ("clear") a saved key whose target changed."""
+        with _write_errors(ErrorCode.SETTINGS_WRITE_FAILED, "could not write to CODEVEIL_HOME"):
+            return settings_key.confirm_key_target(self, name, choice)
+
     def delete_key(self, name: str) -> KeyResult:
-        """Deletes the saved API key file of a provider."""
-        with _write_errors(ErrorCode.API_KEY_DELETE_FAILED, "could not delete the key file"):
+        """Deletes the saved API key of a provider."""
+        with _write_errors(ErrorCode.API_KEY_DELETE_FAILED, "could not delete the saved key"):
             return settings_key.delete_key(self, name)
 
     # ------------------------------------------------------------------
@@ -290,7 +299,7 @@ class CodeveilService:
         return chat_view(self.store.load(validate_id(chat_id)), self.config)
 
     def create_chat(self, data: CreateChatRequest) -> ChatView:
-        """Creates and saves a chat ({title?, goal?, terms?, profile?,
+        """Creates and saves a chat ({title?, goal?, terms?,
         reasoning_effort?})."""
         chat = self._new_chat(data)
         self.store.save(chat)
@@ -361,6 +370,43 @@ class CodeveilService:
             chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
             self.store.save(chat, touch=False)
             return {"ok": True, "reasoning_effort": chat.reasoning_effort}
+
+    def set_block_language(self, chat_id: str, turn_n: int, index: int,
+                           language: str, variant: str) -> SegmentView:
+        """Language (and variant) chosen by the user for one code block of
+        an AI response: "" is plain text. Stored per block in the turn
+        (Turn.meta["block_languages"]) and applied on every view; the
+        block is restored again from the stored obfuscated text (no
+        network). A display setting, not activity: `updated` does not
+        move. Under the lock (CHAT_BUSY during a send); an archived chat
+        is read-only. INVALID_BLOCK_LANGUAGE for an unknown language or
+        variant, or a turn/index that is not an AI code block."""
+        language = language if isinstance(language, str) else None
+        variant = variant if isinstance(variant, str) else None
+        if not valid_choice(language, variant):
+            raise RequestError(ErrorCode.INVALID_BLOCK_LANGUAGE,
+                               "invalid block language: %r / %r" % (language, variant))
+        with self._short_lock(chat_id):
+            chat = self.store.load(validate_id(chat_id))
+            if chat.archived:
+                raise archived_error()
+            turn = next((item for item in chat.turns
+                         if item.n == turn_n and item.role == "response"), None)
+            segments = split_segments(turn.text or "") if turn is not None else []
+            if (isinstance(index, bool) or not isinstance(index, int)
+                    or not 0 <= index < len(segments) or segments[index]["type"] != "code"):
+                raise RequestError(ErrorCode.INVALID_BLOCK_LANGUAGE,
+                                   "no AI code block %r in turn %r" % (index, turn_n))
+            meta = turn.meta if isinstance(turn.meta, dict) else {}
+            choices = meta.get(BLOCK_LANGUAGES_KEY)
+            choices = dict(choices) if isinstance(choices, dict) else {}
+            choices[str(index)] = {"language": language, "variant": variant}
+            meta[BLOCK_LANGUAGES_KEY] = choices
+            turn.meta = meta
+            self.store.save(chat, touch=False)
+            segment, _, warnings = restore_block(
+                segments[index], index, chat.mapping, BlockContext.for_chat(chat, turn))
+            return {"ok": True, "segment": segment, "warnings": warnings}
 
     def preview(self, chat_id: str, data: TurnRequest) -> PreviewResult:
         """What would be sent ({message, fragments}), without sending."""
@@ -434,22 +480,19 @@ class CodeveilService:
         terms = data.get("terms")
         if terms is not None and not isinstance(terms, list):
             raise RequestError(ErrorCode.INVALID_TERMS, "invalid terms")
-        # Unknown profile: ChatError from store.create (400).
-        profile = data.get("profile")
         title = str(data.get("title") or "").strip()
         auto = not title
         chat = self.store.create(
             NEW_CHAT_TITLE if auto else title,
             str(data.get("goal") or ""),
             [str(t) for t in (terms or [])],
-            None if profile is None else str(profile),
         )
         chat.title_auto = auto
         chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
         return chat
 
     def _draft_chat(self, data: dict):
-        """Draft chat: profile and terms of the body, provisional and
+        """Draft chat: terms and reasoning level of the body, provisional and
         automatic title (title and goal of the body are ignored)."""
         data = dict(data)
         data.pop("title", None)
@@ -568,15 +611,17 @@ class CodeveilService:
         return result
 
 
-def start_service(home=None) -> CodeveilService:
+def start_service(home=None, allow_temp: bool = False) -> CodeveilService:
     """Startup of a front end: reads CODEVEIL_HOME/config.json (home
     defaults to CODEVEIL_HOME or ~/.codeveil), checks the location of
     CODEVEIL_HOME (check_paths raises ChatError when it is the system
-    root, inside ai_root or inside a git repository) and runs the chat
-    maintenance once (archive and delete). Returns the service."""
+    root, inside ai_root, inside a git repository or, unless allow_temp,
+    inside the system Temp folder; it also creates a missing home readable
+    only by the user) and runs the chat maintenance once (archive and
+    delete). Returns the service."""
     home = Path(home) if home is not None else default_home()
     config = load_config(home)
-    check_paths(home, config.get("ai_root"))
+    check_paths(home, config.get("ai_root"), allow_temp=allow_temp)
     service = CodeveilService(home, config)
     service.maintain(force=True)
     return service
@@ -604,6 +649,7 @@ def _fragments(data: dict) -> list:
                 code=str(item.get("code") or ""),
                 label=str(item.get("label") or ""),
                 mode=str(item.get("mode") or "auto"),
+                variant=str(item.get("variant") if item.get("variant") is not None else "auto"),
             )
         )
     return fragments

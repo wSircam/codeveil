@@ -9,9 +9,16 @@ from __future__ import annotations
 
 import re
 
+from ..android.resources import in_mapping as _android_resources_used
 from ..core.lexer import tokenize
 from ..core.symbols import scan_symbols
 from . import Language
+from .clean_parse import parses_cleanly as _clean
+
+
+def _parses_cleanly(text: str) -> bool:
+    return _clean(tokenize(text))
+
 
 KOTLIN = Language(
     id="kotlin",
@@ -44,4 +51,12 @@ KOTLIN = Language(
     interpolation=re.compile(r"\$[A-Za-z{]"),
     # R.<type>.<name> and view access.
     android=True,
+    parses_cleanly=_parses_cleanly,
+    prompt_new_example="NEW_Cls.kt",
+    prompt_file_example="Cls1.kt",
+    prompt_extra_keys=("prompt.extra.androidResources",),
+    # Only when the obfuscation produced Android resource aliases.
+    prompt_extra_when=_android_resources_used,
 )
+
+LANGUAGE = KOTLIN

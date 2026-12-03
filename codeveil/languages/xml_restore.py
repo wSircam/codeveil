@@ -52,6 +52,7 @@ class _Tables:
 
 def _word(word, tables, result, line) -> str:
     if word in tables.by_word:
+        result.note_restored(word)
         return tables.by_word[word]
     if word.startswith(NEW_PREFIX):
         result.new_names[word] = result.new_names.get(word, 0) + 1
@@ -61,6 +62,7 @@ def _word(word, tables, result, line) -> str:
         if literal is None:
             _add_once(result.unknown_aliases, word)
             return word
+        result.note_restored(word)
         return _body(literal)
     if _alias_shape(word) is not None:
         _add_once(result.unknown_aliases, word)

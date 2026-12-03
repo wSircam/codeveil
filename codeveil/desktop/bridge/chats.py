@@ -43,13 +43,7 @@ def place_view(text: str) -> dict:
     return {"text": text}
 
 
-def profile_label(profile_id: str, profiles) -> str:
-    """Short visible name of a profile ("Android (Kotlin + XML)" -> "Android")."""
-    name = menu_rules.profile_name(profile_id, profiles)
-    return menu_rules.profile_short_name(name)
-
-
-def list_rows(chats, profiles) -> tuple:
+def list_rows(chats) -> tuple:
     """(active rows, archived rows, empty key) for the two list models."""
     built = menu_rules.build_chat_list(chats)
 
@@ -59,7 +53,6 @@ def list_rows(chats, profiles) -> tuple:
             "chatId": chat.get("id") or "",
             "title": title.text,
             "isNew": title.key == "chat.new",
-            "profile": profile_label(chat.get("profile"), profiles),
             "archived": menu_rules.is_archived(chat),
             "updatedAt": chat.get("updated") or "",
             "archivedAt": chat.get("archived_at") or "",
@@ -77,7 +70,7 @@ def menu_items_view(chat) -> list:
     ]
 
 
-def chat_context(view, profiles) -> dict:
+def chat_context(view) -> dict:
     """Plain map of the open chat for the top bar and the context view.
 
     ``view`` is a ChatView of the service, or None for the draft chat.
@@ -85,7 +78,7 @@ def chat_context(view, profiles) -> dict:
     if view is None:
         return {
             "chatId": "", "isDraft": True, "isArchived": False, "title": "",
-            "isNew": True, "profile": "", "profileName": "", "goal": "",
+            "isNew": True, "goal": "",
             "titleEditable": False,
             "menuItems": [], "blocks": [], "newPending": [], "newNamed": [],
         }
@@ -97,8 +90,6 @@ def chat_context(view, profiles) -> dict:
         "isArchived": menu_rules.is_archived(chat),
         "title": title.text,
         "isNew": title.key == "chat.new",
-        "profile": profile_label(chat.get("profile"), profiles),
-        "profileName": menu_rules.profile_name(chat.get("profile"), profiles),
         "goal": chat.get("goal") or "",
         "titleEditable": menu_rules.title_editable(chat),
         "menuItems": menu_items_view(chat),
@@ -147,9 +138,8 @@ class ChatsBridge(QObject):
         self._model = ChatListModel(self)
         self._archived_model = ChatListModel(self)
         self._empty_key = ""
-        self._profiles: list = []
         self._view = None  # ChatView of the open chat (None: draft or not loaded)
-        self._current = chat_context(None, [])
+        self._current = chat_context(None)
         self._requested_view = "list"
         self._menu_view = "list"
         self._archived_expanded = False  # remembered across restarts (startup.save_state)
@@ -261,14 +251,14 @@ class ChatsBridge(QObject):
 
     def _set_current(self, view) -> None:
         self._view = view
-        self._current = chat_context(view, self._profiles)
+        self._current = chat_context(view)
         self.currentChanged.emit()
         self._set_menu_view()
 
     # -- list ---------------------------------------------------------------------
     @Slot()
     def refresh(self) -> None:
-        """Reloads the chat list (and the profile names). list_chats also runs
+        """Reloads the chat list. list_chats also runs
         the hourly maintenance, so this stays off the GUI thread."""
         service = self.ctx.service if self.ctx is not None else None
         if service is None:
@@ -277,13 +267,12 @@ class ChatsBridge(QObject):
         token = self._list_token
 
         def work():
-            return service.list_chats(), service.config_json().get("profiles") or []
+            return service.list_chats()
 
         def done(result):
             if token != self._list_token:
                 return
-            chats, profiles = result
-            self._apply_list(chats, profiles)
+            self._apply_list(result)
 
         def failed(error):
             if token == self._list_token:
@@ -291,10 +280,8 @@ class ChatsBridge(QObject):
 
         self._run(work, done, failed)
 
-    def _apply_list(self, chats, profiles) -> None:
-        profiles_changed = profiles != self._profiles
-        self._profiles = profiles
-        active, archived, empty = list_rows(chats, profiles)
+    def _apply_list(self, chats) -> None:
+        active, archived, empty = list_rows(chats)
         self._model.set_rows(active)
         self._archived_model.set_rows(archived)
         self._empty_key = empty
@@ -302,8 +289,6 @@ class ChatsBridge(QObject):
         if self._focus_hint:
             hint, self._focus_hint = self._focus_hint, []
             self.focusChatRequested.emit(hint)
-        if profiles_changed and self._view is not None:
-            self._set_current(self._view)
 
     def _tick(self) -> None:
         self._model.refresh_times()
@@ -431,7 +416,7 @@ class ChatsBridge(QObject):
             return
 
         def done(view):
-            context = chat_context(view, self._profiles)
+            context = chat_context(view)
             self.detailsLoaded.emit({
                 "chatId": chat_id, "title": context["title"],
                 "isNew": context["isNew"], "goal": context["goal"],

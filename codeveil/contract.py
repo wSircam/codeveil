@@ -88,15 +88,21 @@ class ProviderView(TypedDict):
     key_configured: bool
 
 
+class VariantView(TypedDict):
+    id: str
+    # i18n key of the display name: variant.<language>.<id>.
+    name_key: str
+
+
 class LanguageView(TypedDict):
     id: str
     extensions: List[str]
-
-
-class ProfileView(TypedDict):
-    id: str
-    name: str
-    extensions: List[str]
+    # i18n key of the display name: language.<id>.
+    name_key: str
+    # Fence tag id the AI is asked to use (```kotlin).
+    tag: str
+    # Declared variants besides the generic one (variant.generic).
+    variants: List[VariantView]
 
 
 class ConfigView(TypedDict):
@@ -109,19 +115,17 @@ class ConfigView(TypedDict):
     terms_txt: List[str]
     user_txt: List[str]
     languages: List[LanguageView]
-    profiles: List[ProfileView]
-    default_profile: str
 
 
-KeyStatusValue = Literal["file", "env", "not_configured"]
+KeyStatusValue = Literal["saved", "not_configured", "unreadable", "target_changed"]
+KeyStorage = Literal["keyring", "file", ""]
 
 
 class KeyStatus(TypedDict):
-    """Where the API key of a provider comes from; never the key."""
+    """Whether the API key of a provider is saved, and where; never the key."""
 
     status: KeyStatusValue
-    # Environment variable that would be read ("" for an invalid name).
-    variable: str
+    storage: KeyStorage
 
 
 class SettingsProviderView(TypedDict):
@@ -188,12 +192,18 @@ class SettingsRequest(TypedDict, total=False):
     auto_title: bool
     terms: List[str]
     user: List[str]
+    # Required for each provider with a saved key whose type or baseURL
+    # changes (else api_key_retarget_confirm): {name: "keep" | "clear"}.
+    key_retarget: Dict[str, str]
+    # A provider renamed by this save: its saved key moves to the new name.
+    renamed: Dict[str, str]
 
 
 class SaveSettingsResult(TypedDict):
     ok: bool
     settings: SettingsView
-    # Providers whose saved key was deleted (type or baseURL changed).
+    # Providers whose saved key was cleared because their type or baseURL
+    # changed and the request chose "clear" (key_retarget).
     keys_cleared: List[str]
 
 
@@ -203,7 +213,7 @@ class SaveKeyRequest(TypedDict, total=False):
 
 
 class KeyResult(TypedDict):
-    """save_key() and delete_key()."""
+    """save_key(), confirm_key_target() and delete_key()."""
 
     ok: bool
     key: KeyStatus
@@ -238,7 +248,6 @@ class ChatListItem(TypedDict):
     id: str
     title: str
     title_auto: bool
-    profile: str
     status: str
     archived_at: Optional[str]
     updated: str
@@ -262,11 +271,23 @@ class TextSegment(TypedDict):
     text: str
 
 
+# Where the language of an AI code block came from (response.block_language).
+BlockLanguageSource = Literal["user", "tag", "name", "single", "lexer", "none"]
+
+
 class CodeSegment(TypedDict):
     type: Literal["code"]
+    # Raw fence tag as the model wrote it.
     lang: str
     name: str
     code: str
+    # Language id used to restore the block; "" = plain text.
+    language: str
+    # Variant id ("" = generic); display only.
+    variant: str
+    source: BlockLanguageSource
+    # True when the variant was auto-detected from the block text.
+    variant_auto: bool
 
 
 Segment = Union[TextSegment, CodeSegment]
@@ -322,7 +343,6 @@ class ChatView(TypedDict):
     id: str
     title: str
     title_auto: bool
-    profile: str
     status: str
     archived_at: Optional[str]
     # None: the model's default level.
@@ -391,6 +411,15 @@ class ResolveNewResult(_ResolveNewResultOptional):
     ok: bool
 
 
+class SegmentView(TypedDict):
+    """set_block_language(): the code segment restored again with the
+    chosen language, and the warnings of that block only."""
+
+    ok: bool
+    segment: CodeSegment
+    warnings: List[str]
+
+
 class ArchiveResult(TypedDict):
     """archive() and unarchive()."""
 
@@ -417,13 +446,15 @@ class FragmentInput(TypedDict, total=False):
     label: str
     # "auto" by default.
     mode: str
+    # "" (generic), a variant declared by the file's language or "auto"
+    # (detected from the code; the default).
+    variant: str
 
 
 class CreateChatRequest(TypedDict, total=False):
     title: str
     goal: str
     terms: List[str]
-    profile: Optional[str]
     reasoning_effort: Optional[str]
 
 
@@ -435,6 +466,19 @@ class EditChatRequest(TypedDict, total=False):
 class ReasoningRequest(TypedDict, total=False):
     # low, medium or high; None, "" or "default": the model's default.
     reasoning_effort: Optional[str]
+
+
+class BlockLanguageRequest(TypedDict):
+    """Arguments of set_block_language (after the chat id)."""
+
+    # Response turn number (TurnView.n).
+    turn: int
+    # Index of the code segment in TurnView.segments.
+    index: int
+    # Registered language id, or "" for plain text.
+    language: str
+    # "" (generic) or a variant declared by the language; "" with plain text.
+    variant: str
 
 
 class TurnRequest(TypedDict, total=False):
@@ -462,7 +506,6 @@ class DraftTurnRequest(TurnRequest, total=False):
     settings of the draft (title and goal are ignored)."""
 
     terms: List[str]
-    profile: Optional[str]
     reasoning_effort: Optional[str]
 
 
@@ -605,6 +648,8 @@ class CodeveilApi(Protocol):
 
     def test_connection(self, data: ConnectionTestRequest) -> ConnectionResult: ...
 
+    def confirm_key_target(self, name: str, choice: str) -> KeyResult: ...
+
     def delete_key(self, name: str) -> KeyResult: ...
 
     # Chats
@@ -630,6 +675,9 @@ class CodeveilApi(Protocol):
     def edit_chat(self, chat_id: str, data: EditChatRequest) -> ChatView: ...
 
     def set_reasoning(self, chat_id: str, data: ReasoningRequest) -> ReasoningResult: ...
+
+    def set_block_language(self, chat_id: str, turn_n: int, index: int,
+                           language: str, variant: str) -> SegmentView: ...
 
     def preview(self, chat_id: str, data: TurnRequest) -> PreviewResult: ...
 

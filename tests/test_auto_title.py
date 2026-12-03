@@ -21,7 +21,8 @@ from test_api import (  # noqa: E402
     AI_RESPONSE, CODE, MESSAGE, REAL_NAMES, BaseApi, FakeProvider, config_for,
 )
 from service_base import FakeProviderService  # noqa: E402
-from test_api import INPUT_DOC  # noqa: E402
+from test_api import INPUT_DOC, KEY  # noqa: E402
+from keyring_stub import put_key  # noqa: E402
 
 from codeveil.chat import auto_title as title_module  # noqa: E402
 from codeveil.chat.api import send_turn_api  # noqa: E402
@@ -86,6 +87,7 @@ class BaseTitle(BaseApi):
     def fake(self, **kwargs):
         fake = FakeTitleProvider(kind=kwargs.pop("kind", self.kind), **kwargs)
         self.addCleanup(fake.close)
+        put_key(self.home, "fake", KEY, config_for(fake)["providers"][0])
         return fake
 
     def send_with_title(self, fake, message=MESSAGE, force=False, finish=True):

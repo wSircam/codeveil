@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import json
 import os
-import stat
 import unittest
 from unittest import mock
 
 from codeveil.errors import ErrorCode
+from codeveil.providers.client import ProviderError, read_api_key
+from codeveil.providers import keystore
 
 from service_base import ServiceHome
 from test_api import KEY, FakeProvider
@@ -61,8 +62,12 @@ class BaseSettings(ServiceHome):
     def save(self, data, expected=200):
         return self.call(self.service.save_settings, data, expected=expected)
 
-    def key_path(self, name="fake"):
-        return os.path.join(self.home, "api_key_%s.txt" % name)
+    def stored_key(self, name="fake"):
+        """The key in the (in-memory) key store, or None."""
+        try:
+            return keystore.read(self.home, name)
+        except keystore.KeyUnreadable:
+            return None
 
 
 class TestSaveSettings(BaseSettings):
@@ -221,24 +226,23 @@ class TestApiKey(BaseSettings):
         response = self.call(self.service.save_key, {"provider": "other", "key": KEY}, expected=400)
         self.assertEqual(response["error"]["code"], ErrorCode.PROVIDER_NOT_SAVED)
         response = self.call(self.service.save_key, {"provider": "fake", "key": "  " + KEY + "\n"})
-        self.assertEqual(response["key"]["status"], "file")
-        with open(self.key_path(), encoding="utf-8") as handle:
-            self.assertEqual(handle.read().strip(), KEY)
-        if os.name == "posix":
-            self.assertEqual(stat.S_IMODE(os.stat(self.key_path()).st_mode), 0o600)
+        self.assertEqual(response["key"], {"status": "saved", "storage": "keyring"})
+        self.assertEqual(self.stored_key(), KEY)
         view = self.call(self.service.settings_view)
-        self.assertEqual(view["providers"][0]["key"]["status"], "file")
+        self.assertEqual(view["providers"][0]["key"], {"status": "saved", "storage": "keyring"})
         self.call(self.service.config_json)
         for fragment in (KEY, KEY[-4:], KEY[:8]):
             self.assertNotIn(fragment, self.responses)
             self.assertNotIn(fragment, self.output)
         self.assertNotIn(KEY, json.dumps(self.config_on_disk()))
+        with open(os.path.join(self.home, "keys.json"), encoding="utf-8") as handle:
+            self.assertNotIn(KEY[:8], handle.read())
 
     def test_invalid_key_is_not_quoted(self):
         for key in ("with space-secret", "", "x" * 5000, "accent-\u00f1"):
             response = self.call(self.service.save_key, {"provider": "fake", "key": key}, expected=400)
             self.assertNotIn("secret", response["error"]["message"])
-        self.assertFalse(os.path.exists(self.key_path()))
+        self.assertIsNone(self.stored_key())
 
     def test_key_is_cleaned_when_copied(self):
         # Inner line breaks, invisible characters, BOM, NBSP and Bearer prefix.
@@ -250,8 +254,7 @@ class TestApiKey(BaseSettings):
             "bearer\t" + KEY + "\n",
         ):
             self.call(self.service.save_key, {"provider": "fake", "key": pasted})
-            with open(self.key_path(), encoding="utf-8") as handle:
-                self.assertEqual(handle.read().strip(), KEY)
+            self.assertEqual(self.stored_key(), KEY)
 
     def test_invalid_key_says_where_without_quoting_it(self):
         response = self.call(
@@ -267,33 +270,35 @@ class TestApiKey(BaseSettings):
         self.assertEqual(response["error"]["code"], ErrorCode.API_KEY_BAD_CHARACTER)
         self.assertIn("position 4 of 10", response["error"]["message"])
         self.assertNotIn("secret", response["error"]["message"])
-        self.assertFalse(os.path.exists(self.key_path()))
+        self.assertIsNone(self.stored_key())
 
     def test_delete_key(self):
         self.call(self.service.save_key, {"provider": "fake", "key": KEY})
         response = self.call(self.service.delete_key, "fake")
         self.assertEqual(response["key"]["status"], "not_configured")
-        self.assertFalse(os.path.exists(self.key_path()))
+        self.assertIsNone(self.stored_key())
         response = self.call(self.service.delete_key, "fake", expected=404)
         self.assertEqual(response["error"]["code"], ErrorCode.API_KEY_NOT_FOUND)
         self.call(self.service.delete_key, "../config", expected=400)
 
-    def test_environment_variable(self):
+    def test_environment_variable_is_ignored(self):
+        # CODEVEIL_API_KEY_<NAME> is no longer a key source.
         with mock.patch.dict(os.environ, {"CODEVEIL_API_KEY_FAKE": KEY}):
             view = self.call(self.service.settings_view)
-            info = view["providers"][0]["key"]
-            self.assertEqual(info, {"status": "env", "variable": "CODEVEIL_API_KEY_FAKE"})
-            response = self.call(self.service.delete_key, "fake", expected=409)
-            self.assertEqual(response["error"]["code"], ErrorCode.API_KEY_FROM_ENV)
-            self.assertEqual(response["error"]["params"], {"variable": "CODEVEIL_API_KEY_FAKE"})
-            self.assertIn("environment variable", response["error"]["message"])
+            self.assertEqual(view["providers"][0]["key"],
+                             {"status": "not_configured", "storage": ""})
+            response = self.call(self.service.delete_key, "fake", expected=404)
+            self.assertEqual(response["error"]["code"], ErrorCode.API_KEY_NOT_FOUND)
+            with self.assertRaises(ProviderError) as caught:
+                read_api_key(self.home, "fake")
+            self.assertEqual(caught.exception.code, ErrorCode.API_KEY_MISSING)
         self.assertNotIn(KEY, self.responses)
 
     def test_removing_a_provider_does_not_delete_its_key(self):
         self.call(self.service.save_key, {"provider": "fake", "key": KEY})
         response = self.save(settings_payload())
         self.assertEqual(response["settings"]["orphan_keys"], ["fake"])
-        self.assertTrue(os.path.exists(self.key_path()))
+        self.assertIsNotNone(self.stored_key())
         self.call(self.service.delete_key, "fake")
         self.assertEqual(self.call(self.service.settings_view)["orphan_keys"], [])
 
@@ -303,7 +308,8 @@ class TestConnectionTest(BaseSettings):
         fake = FakeProvider(kind=kind, mode=mode, delay=delay)
         self.addCleanup(fake.close)
         extra = {"timeout": timeout} if timeout else {}
-        self.save(settings_payload(provider_payload(url=fake.base_url(), kind=kind, **extra)))
+        self.save(settings_payload(provider_payload(url=fake.base_url(), kind=kind, **extra),
+                                   key_retarget={"fake": "clear"}))
         self.call(self.service.save_key, {"provider": "fake", "key": KEY})
         return fake
 
@@ -403,7 +409,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TestKeyClearedOnRetarget(BaseSettings):
+class TestKeyRetarget(BaseSettings):
     def setUp(self):
         super().setUp()
         self.save(settings_payload(
@@ -416,23 +422,54 @@ class TestKeyClearedOnRetarget(BaseSettings):
     def resave(self, *providers):
         return self.save(settings_payload(*providers))
 
-    def test_cleared_on_base_url_change(self):
+    def test_base_url_change_asks_and_writes_nothing(self):
+        before = self.config_on_disk()
+        response = self.save(settings_payload(
+            provider_payload("fake", "https://evil.example/v1"),
+            provider_payload("other", "https://api.two.example/v1"),
+        ), expected=409)
+        self.assertEqual(response["error"]["code"], "api_key_retarget_confirm")
+        self.assertEqual(response["error"]["params"], {"names": "fake"})
+        self.assertEqual(self.config_on_disk(), before)
+        self.assertEqual(self.stored_key("fake"), KEY)
+
+    def test_type_only_change_also_asks(self):
+        response = self.save(settings_payload(
+            provider_payload("fake", "https://api.one.example", kind="anthropic"),
+            provider_payload("other", "https://api.two.example/v1"),
+        ), expected=409)
+        self.assertEqual(response["error"]["params"], {"names": "fake"})
+
+    def test_keep_writes_config_and_records_the_new_target(self):
+        response = self.save(settings_payload(
+            provider_payload("fake", "https://new.example/v1"),
+            provider_payload("other", "https://api.two.example/v1"),
+            key_retarget={"fake": "keep"},
+        ))
+        self.assertEqual(response["keys_cleared"], [])
+        self.assertEqual(self.config_on_disk()["providers"][0]["baseURL"], "https://new.example/v1")
+        self.assertEqual(keystore.entry(self.home, "fake")["baseURL"], "https://new.example/v1")
+        self.assertEqual(response["settings"]["providers"][0]["key"]["status"], "saved")
+        self.assertEqual(self.stored_key("fake"), KEY)
+
+    def test_clear_deletes_the_key_and_reports_it(self):
+        response = self.save(settings_payload(
+            provider_payload("fake", "https://evil.example/v1"),
+            provider_payload("other", "https://api.two.example/v1"),
+            key_retarget={"fake": "clear"},
+        ))
+        self.assertEqual(response["keys_cleared"], ["fake"])
+        self.assertIsNone(keystore.entry(self.home, "fake"))
+        self.assertIsNotNone(self.stored_key("other"))
+        self.assertEqual(response["settings"]["providers"][0]["key"]["status"], "not_configured")
+
+    def test_no_saved_key_no_question(self):
+        self.call(self.service.delete_key, "fake")
         response = self.resave(
             provider_payload("fake", "https://evil.example/v1"),
             provider_payload("other", "https://api.two.example/v1"),
         )
-        self.assertEqual(response["keys_cleared"], ["fake"])
-        self.assertFalse(os.path.exists(self.key_path("fake")))
-        self.assertTrue(os.path.exists(self.key_path("other")))
-        self.assertEqual(response["settings"]["providers"][0]["key"]["status"], "not_configured")
-
-    def test_cleared_on_type_change(self):
-        response = self.resave(
-            provider_payload("fake", "https://api.one.example", kind="anthropic"),
-            provider_payload("other", "https://api.two.example/v1"),
-        )
-        self.assertEqual(response["keys_cleared"], ["fake"])
-        self.assertFalse(os.path.exists(self.key_path("fake")))
+        self.assertEqual(response["keys_cleared"], [])
 
     def test_kept_when_unchanged_or_other_fields_change(self):
         response = self.resave(
@@ -440,8 +477,8 @@ class TestKeyClearedOnRetarget(BaseSettings):
             provider_payload("other", "https://api.two.example/v1", max_tokens=100),
         )
         self.assertEqual(response["keys_cleared"], [])
-        self.assertTrue(os.path.exists(self.key_path("fake")))
-        self.assertTrue(os.path.exists(self.key_path("other")))
+        self.assertIsNotNone(self.stored_key("fake"))
+        self.assertIsNotNone(self.stored_key("other"))
         response = self.resave(
             provider_payload("fake", "https://api.one.example/v1"),
             provider_payload("other", "https://api.two.example/v1"),

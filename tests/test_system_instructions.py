@@ -13,7 +13,7 @@ from service_base import GOLDEN_INPUT_DOC, FakeProviderService  # noqa: E402
 
 from codeveil.chat.template import default_system_text, load_api_system  # noqa: E402
 
-REQUIRED = ["{{LANGUAGES}}", "{{EXTRA}}", "{{EXAMPLE}}", "{{TAGS}}", "{{EXTENSION}}"]
+REQUIRED = ["{{LANGUAGES}}", "{{EXTRA}}", "{{EXAMPLE}}", "{{TAGS}}", "{{FILE_EXAMPLE}}"]
 
 
 class TestSystemInstructions(FakeProviderService):
@@ -52,7 +52,7 @@ class TestSystemInstructions(FakeProviderService):
         self.assertEqual(view["es"]["default"], default_system_text("es"))
 
     def test_override_is_saved_used_and_reset(self):
-        text = "Custom header for {{LANGUAGES}}. {{EXTRA}}{{EXAMPLE}} {{TAGS}} {{EXTENSION}}"
+        text = "Custom header for {{LANGUAGES}}. {{EXTRA}}{{EXAMPLE}} {{TAGS}} {{FILE_EXAMPLE}}"
         result = self.call(self.service.save_system_instructions, "es", text)
         self.assertEqual(result, {"ok": True, "missing": []})
         with open(os.path.join(self.home, "config.json"), encoding="utf-8") as handle:
@@ -71,7 +71,7 @@ class TestSystemInstructions(FakeProviderService):
     def test_missing_placeholders_warn_but_do_not_block(self):
         result = self.call(self.service.save_system_instructions, "en", "Only {{LANGUAGES}} here")
         self.assertEqual(result["ok"], True)
-        self.assertEqual(result["missing"], ["{{EXTRA}}", "{{EXAMPLE}}", "{{TAGS}}", "{{EXTENSION}}"])
+        self.assertEqual(result["missing"], ["{{EXTRA}}", "{{EXAMPLE}}", "{{TAGS}}", "{{FILE_EXAMPLE}}"])
         self.assertEqual(self.service.system_instructions_view()["en"]["missing"], result["missing"])
         self.assertIn("Only", self.preview_system("en"))
 

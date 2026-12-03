@@ -15,6 +15,7 @@ import threading
 from dataclasses import dataclass
 from typing import Callable
 
+from ..errors import ErrorCode
 from ..providers.client import NAME_RE as PROVIDER_NAME_RE  # same rule as the service
 from .messages import Msg, msg
 
@@ -116,6 +117,9 @@ def _change_provider(body, change):
         return msg("settings.providerGone")
     new["models"] = body["providers"][index]["models"]
     body["providers"][index] = new
+    if data.get("name") != original:
+        # The service moves the saved key to the new name.
+        body["renamed"] = {"from": original, "to": data.get("name")}
     fallback = body["default_model"]
     if fallback and fallback["provider"] == original:
         fallback["provider"] = data.get("name")
@@ -237,6 +241,11 @@ class SaveQueue:
     change is applied when it is sent, not when it is queued, two saves in
     a row never overwrite each other. A failed save does not block the
     next ones.
+
+    When the service answers api_key_retarget_confirm (a provider with a
+    saved key changes type or baseURL), save returns a pending
+    confirmation instead of raising; the caller asks the user and resends
+    the change with with_retarget_choice(change, confirm, "keep" | "clear").
     """
 
     def __init__(self, confirmed, send: Callable[[dict], dict]):
@@ -246,18 +255,54 @@ class SaveQueue:
 
     def save(self, change) -> dict:
         """Runs the change; returns {"notice": [Msg, ...]} (the notices to
-        show, in order). Raises SaveError."""
+        show, in order) or {"notice": [], "confirm": {"names": [...]}} when
+        the key choice is needed. Raises SaveError."""
         with self._lock:
             plan = apply_settings_change(self.confirmed, change)
             if plan.error:
                 raise SaveError(plan.error)
-            data = self._send(plan.body)
+            if change.get("key_retarget"):
+                plan.body["key_retarget"] = dict(change["key_retarget"])
+            try:
+                data = self._send(plan.body)
+            except Exception as error:  # noqa: BLE001 - only the confirm code is handled
+                confirm = retarget_confirmation(error)
+                if confirm is None:
+                    raise
+                return {"notice": [], "confirm": confirm}
             self.confirmed = data["settings"]
             notices = [plan.notice] if plan.notice else []
             cleared = data.get("keys_cleared") or []
             if cleared:
                 notices.append(msg("settings.key.clearedOnChange", names=", ".join(cleared)))
             return {"notice": notices}
+
+
+RETARGET_CHOICES = ("keep", "clear")
+
+
+def retarget_confirmation(error):
+    """{"names": [...]} when a save error asks to keep or clear the saved key
+    of providers whose type or baseURL changed; None for any other error."""
+    code = getattr(error, "code", None)
+    params = getattr(error, "params", None)
+    if isinstance(error, dict):
+        code, params = error.get("code"), error.get("params")
+    if code != ErrorCode.API_KEY_RETARGET_CONFIRM:
+        return None
+    names = (params or {}).get("names") or ""
+    if isinstance(names, str):
+        names = [name.strip() for name in names.split(",") if name.strip()]
+    return {"names": [str(name) for name in names]}
+
+
+def with_retarget_choice(change: dict, confirm: dict, choice: str) -> dict:
+    """The change to resend after the user chose "keep" or "clear"."""
+    if choice not in RETARGET_CHOICES:
+        raise ValueError("choice must be keep or clear")
+    resent = dict(change)
+    resent["key_retarget"] = {name: choice for name in confirm.get("names") or []}
+    return resent
 
 
 # ---------------------------------------------------------------------------
@@ -324,12 +369,24 @@ def field_needs_save(definition: dict, value, confirmed) -> bool:
 # Provider and model cards
 # ---------------------------------------------------------------------------
 
+KEY_STATUSES = ("saved", "not_configured", "unreadable", "target_changed")
+KEY_STORAGES = ("keyring", "file")
+
+
+def key_status_value(status) -> str:
+    """A key status from the service; anything unknown is "not_configured"."""
+    return status if status in KEY_STATUSES else "not_configured"
+
+
+def key_storage_value(storage) -> str:
+    """"keyring", "file" or "" (unknown or not configured)."""
+    return storage if storage in KEY_STORAGES else ""
+
+
 def key_placeholder_key(status):
     """Dictionary key of the API key field placeholder, or None (keyPlaceholder)."""
-    if status == "file":
-        return "settings.key.placeholderFile"
-    if status == "env":
-        return "settings.key.placeholderEnv"
+    if status == "saved":
+        return "settings.key.placeholderSaved"
     return None
 
 
@@ -343,13 +400,16 @@ def url_host(url) -> str:
 def provider_rows(provider: dict) -> list:
     """Rows of a provider summary (providerRows): [{id, label: Msg, values,
     status}]. `values` are the text lines (one per model for "models");
-    `status` (file, env or not_configured) is only set on the key row, whose
-    single value is a Msg."""
+    `status` (a key status: saved, not_configured, unreadable or
+    target_changed) is only set on the key row, whose single value is a Msg."""
     key = provider.get("key") or {}
-    status = key.get("status")
-    status = status if status in ("file", "env") else "not_configured"
-    key_text = msg("settings.provider.keyConfigured") if status == "file" else \
-        msg("settings.provider.keyEnv") if status == "env" else msg("settings.provider.noKey")
+    status = key_status_value(key.get("status"))
+    if status == "saved":
+        key_text = msg("settings.provider.keyConfigured")
+    elif status == "not_configured":
+        key_text = msg("settings.provider.noKey")
+    else:
+        key_text = msg("settings.key.status." + status)
     models = [m.get("name") or m.get("id") or "" for m in provider.get("models") or []]
     return [
         {"id": "type", "label": msg("settings.provider.type"),

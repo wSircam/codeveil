@@ -17,6 +17,14 @@ from codeveil.core.obfuscate import Block, InputDoc, obfuscate
 from codeveil.core.report import check_roundtrip, scan_leaks
 from codeveil.core.textproc import Options, Report
 
+from codeveil import languages  # noqa: E402
+
+# There is no default language: the Kotlin lexer is named explicitly.
+KOTLIN = languages.by_id("kotlin")
+
+# The tests check the Kotlin lists: there is no default language.
+KOTLIN_UNITS = ("kotlin",)
+
 
 def _fixture_code(name: str) -> str:
     path = os.path.join(
@@ -96,7 +104,7 @@ class TestPlainWordsConsistency(unittest.TestCase):
         mapping.ensure_symbol("amount", "prop")
         report = Report()
         report.plain_words_matching.extend(plain)
-        scan_leaks(original, obfuscated, mapping, Allowlist.load_default(), report)
+        scan_leaks(original, obfuscated, mapping, Allowlist.load_default(active_units=KOTLIN_UNITS), report)
         return report
 
     def test_lowercase_in_plain_is_not_an_error(self):
@@ -312,16 +320,16 @@ class TestRoundTrip(unittest.TestCase):
         result = obfuscate(doc, Options())
         for original, obfuscated in zip(doc.blocks, result.doc.blocks):
             self.assertIsNone(
-                check_roundtrip(original.code, obfuscated.code, result.mapping),
+                check_roundtrip(original.code, obfuscated.code, result.mapping, KOTLIN),
                 "block %s" % obfuscated.filename,
             )
 
     def test_empty_text_returns_none(self):
-        self.assertIsNone(check_roundtrip("", "", Mapping()))
+        self.assertIsNone(check_roundtrip("", "", Mapping(), KOTLIN))
 
     def test_new_is_restored_the_same(self):
         code = "val x = NEW_amount\n"
-        self.assertIsNone(check_roundtrip(code, code, Mapping()))
+        self.assertIsNone(check_roundtrip(code, code, Mapping(), KOTLIN))
 
     def test_corruption_gives_a_message_with_an_index(self):
         doc = self._docs()
@@ -329,7 +337,7 @@ class TestRoundTrip(unittest.TestCase):
         corrupted = result.doc.blocks[0].code.replace("fn1", "fn2")
         message = check_roundtrip(
             doc.blocks[0].code, corrupted, result.mapping
-        )
+        , KOTLIN)
         self.assertIsNotNone(message)
         self.assertIn("position", message)
         self.assertRegex(message, r"position \d+")
@@ -350,7 +358,7 @@ class TestRoundTrip(unittest.TestCase):
         corrupted = result.doc.blocks[0].code.replace("STR_1", "STR_9")
         message = check_roundtrip(
             'val a = "hello"\n', corrupted, result.mapping
-        )
+        , KOTLIN)
         self.assertIsNotNone(message)
         self.assertIn("STRING", message)
 
@@ -360,7 +368,7 @@ class TestRoundTrip(unittest.TestCase):
             Options(),
         )
         corrupted = result.doc.blocks[0].code.replace("val x = 1", "val = 1")
-        message = check_roundtrip("val x = 1\n", corrupted, result.mapping)
+        message = check_roundtrip("val x = 1\n", corrupted, result.mapping, KOTLIN)
         self.assertIsNotNone(message)
         self.assertIn("IDENT", message)
 
@@ -407,7 +415,7 @@ class TestKeptPackageSegment(unittest.TestCase):
             blocks=[Block("Cls1.kt", "import android.view.View\nfun fn1(view: View) {}\n")],
         )
         report = Report()
-        scan_leaks(original, leaked, mapping, Allowlist.load_default(), report)
+        scan_leaks(original, leaked, mapping, Allowlist.load_default(active_units=KOTLIN_UNITS), report)
         self.assertTrue(any("leak" in error for error in report.errors))
 
     def test_name_in_the_prompt_is_still_a_leak(self):
@@ -421,7 +429,7 @@ class TestKeptPackageSegment(unittest.TestCase):
             blocks=[Block("Cls1.kt", "import android.view.View\nfun fn1(prop1: View) {}\n")],
         )
         report = Report()
-        scan_leaks(original, leaked, mapping, Allowlist.load_default(), report)
+        scan_leaks(original, leaked, mapping, Allowlist.load_default(active_units=KOTLIN_UNITS), report)
         self.assertTrue(any("leak" in error for error in report.errors))
 
 

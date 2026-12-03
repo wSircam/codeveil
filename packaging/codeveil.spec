@@ -14,12 +14,51 @@ PyInstaller's PySide6 hooks bundle the Qt plugins and QML modules that the code 
 import os
 import sys
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, os.pardir))
 
 datas = collect_data_files("codeveil")
 hiddenimports = collect_submodules("codeveil")
+
+# keyring (API keys in the system keychain). codeveil imports the backend of
+# each OS explicitly (codeveil/providers/keystore.py), but keyring itself finds
+# backends through entry points, so its metadata is bundled too.
+# Release check on Windows, macOS and a desktop Linux session: the bundled
+# `codeveil-cli --self-test` must print "keychain: <backend>" (WinVaultKeyring,
+# Keyring), not "keychain: none, file fallback".
+datas += copy_metadata("keyring")
+hiddenimports += [
+    "keyring.backends",
+    "keyring.backends.fail",
+    "keyring.backends.null",
+    "keyring.backends.chainer",
+    "jaraco.classes",
+    "jaraco.functools",
+    "jaraco.context",
+]
+if sys.version_info < (3, 12):
+    hiddenimports.append("importlib_metadata")
+if sys.platform == "win32":
+    hiddenimports += [
+        "keyring.backends.Windows",
+        "win32ctypes.pywin32",
+        "win32ctypes.pywin32.win32cred",
+        "win32ctypes.core",
+    ]
+    # win32ctypes picks its ctypes or cffi implementation at runtime.
+    hiddenimports += collect_submodules("win32ctypes.core")
+elif sys.platform == "darwin":
+    hiddenimports += ["keyring.backends.macOS", "keyring.backends.macOS.api"]
+elif sys.platform.startswith("linux"):
+    hiddenimports += [
+        "keyring.backends.SecretService",
+        "secretstorage",
+        "jeepney",
+        "jeepney.io.blocking",
+    ]
+    hiddenimports += collect_submodules("secretstorage")
+    hiddenimports += collect_submodules("jeepney")
 excludes = ["tests", "bench", "tkinter", "unittest", "pydoc", "test", "lib2to3", "turtle"]
 
 # CODE SIGNING (placeholder): set CODEVEIL_CODESIGN_IDENTITY in the release workflow once

@@ -92,6 +92,18 @@ class TestRoundTrip(unittest.TestCase):
         with self.assertRaises(ChatError):
             Chat.from_json("{not json")
 
+    def test_block_variant_roundtrip(self):
+        chat = build_chat()
+        chat.blocks[0].variant = "android"
+        copy = Chat.from_json(chat.to_json())
+        self.assertEqual(copy.blocks[0].variant, "android")
+
+    def test_missing_block_variant_is_generic(self):
+        data = json.loads(build_chat().to_json())
+        self.assertEqual(data["blocks"][0]["variant"], "")
+        del data["blocks"][0]["variant"]
+        self.assertEqual(Chat.from_json(json.dumps(data)).blocks[0].variant, "")
+
 
 class ChatTestBase(unittest.TestCase):
     """Temporary directory for home."""
@@ -137,7 +149,6 @@ class TestChatStore(ChatTestBase):
                 "id",
                 "n_blocks",
                 "n_turns",
-                "profile",
                 "status",
                 "title",
                 "title_auto",
@@ -191,6 +202,11 @@ class TestCheckPaths(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.base = self._tmp.name
+        # The test folders live in Temp, which check_paths rejects as a home.
+        patcher = mock.patch("codeveil.chat.chats._temp_dir",
+                             return_value=os.path.join(self.base, "temp"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_home_is_system_root(self):
         with self.assertRaises(ChatError) as caught:

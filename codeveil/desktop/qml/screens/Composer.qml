@@ -7,7 +7,7 @@ import "../components"
 import "../composer"
 import "dialogs"
 
-// Draft profile row, the rounded message box (chips, field, toolbar) and the
+// The rounded message box (chips, field, toolbar) and the
 // notice and error lines under it. All state lives in the `composer` bridge.
 Item {
     id: root
@@ -56,37 +56,6 @@ Item {
         y: 8
         width: Math.min(920, parent.width - 48)
         spacing: 6
-
-        // Draft only: the profile becomes fixed when the first send creates the chat.
-        RowLayout {
-            Layout.fillWidth: true
-            visible: composer.isDraft && composer.profiles.length > 0
-            spacing: 8
-            Text {
-                text: I18n.tr("profile.label")
-                font.family: Theme.sans
-                font.pixelSize: Theme.fontSmall
-                font.weight: Font.Medium
-                color: Theme.subtle
-            }
-            AppCombo {
-                compact: true
-                implicitWidth: 230
-                model: composer.profiles.map(p => p.name)
-                currentIndex: composer.profileIndex
-                enabled: composer.inputEnabled
-                onActivated: (index) => composer.setDraftProfile(index)
-                Accessible.name: I18n.tr("profile.label")
-            }
-            Text {
-                Layout.fillWidth: true
-                text: I18n.tr("profile.draftNote")
-                elide: Text.ElideRight
-                font.family: Theme.sans
-                font.pixelSize: Theme.fontSmall
-                color: Theme.subtle
-            }
-        }
 
         Rectangle {
             id: box
@@ -305,7 +274,21 @@ Item {
             }
         }
 
-        // Reading files, or snippets dropped because of the chat profile.
+        // CODEVEIL_HOME can be read by other accounts (checked at startup).
+        Text {
+            objectName: "homePermsNotice"
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: Msg.tr(startup.homeNotice)
+            wrapMode: Text.Wrap
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontSmall
+            color: Theme.error
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
+
+        // Reading files, or a composer notice.
         Text {
             Layout.fillWidth: true
             visible: text !== ""

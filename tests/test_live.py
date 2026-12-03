@@ -21,6 +21,7 @@ from test_api import (  # noqa: E402
     CODE, KEY, REAL_NAMES, AI_RESPONSE, BaseApi, FakeProvider, config_for,
 )
 from service_base import FakeProviderService  # noqa: E402
+from keyring_stub import rebind_key  # noqa: E402
 from test_api import INPUT_DOC  # noqa: E402
 
 from codeveil.providers import client as prov  # noqa: E402
@@ -329,6 +330,7 @@ class BaseLiveService(FakeProviderService):
         config = live_config(fake, display)
         config["auto_title"] = False
         self.service.config = config
+        rebind_key(self.home, "fake", config["providers"][0])
 
     def chat(self):
         return self.call(self.service.create_chat,

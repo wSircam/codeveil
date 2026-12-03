@@ -4,15 +4,40 @@ import QtQuick.Layouts
 import "../theme"
 import "../components"
 
-// Code block of a response: name or language, Copy, monospace plain text.
+// Code block of a response: file name, "Language [variant]" selector, Copy
+// and the restored code as monospace plain text. The selector's options come
+// from timeline.blockLanguages; choosing one restores the block again with
+// that language (timeline.setBlockLanguage, stored in the turn). A language
+// guessed for the user (single chat language, lexer trial, detected variant)
+// shows the "auto" tag; a block restored as plain text because no language
+// fit shows a warning.
 Rectangle {
     id: root
     property string code: ""
     property string lang: ""
     property string name: ""
     property bool copied: false
+    // Response turn and segment index (-1: no selector).
+    property int turn: 0
+    property int index: -1
+    property string language: ""
+    property string variant: ""
+    property bool auto: false
+    property bool unknown: false
 
-    readonly property string label: name || lang || I18n.tr("timeline.code")
+    readonly property var options: timeline.blockLanguages || ({})
+    readonly property var items: root.options.items || []
+    readonly property bool selectable: root.index >= 0 && root.items.length > 0
+    readonly property int selectedIndex: {
+        for (let i = 0; i < root.items.length; i++) {
+            const item = root.items[i]
+            if (item.language === root.language && item.variant === root.variant)
+                return i
+        }
+        return -1
+    }
+    readonly property string label: root.selectable ? root.name
+                                    : (root.name || root.lang || I18n.tr("timeline.code"))
 
     color: Theme.sunken
     radius: 8
@@ -29,8 +54,10 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
+            spacing: 6
             Text {
-                Layout.fillWidth: true
+                visible: text !== ""
+                Layout.maximumWidth: Math.max(80, col.width * 0.45)
                 text: root.label
                 elide: Text.ElideMiddle
                 textFormat: Text.PlainText
@@ -38,6 +65,44 @@ Rectangle {
                 font.pixelSize: 11
                 color: Theme.subtle
             }
+            AppCombo {
+                id: languageCombo
+                visible: root.selectable
+                compact: true
+                implicitWidth: 150
+                implicitHeight: 24
+                model: root.items.map(item => Msg.tr(item.label))
+                dividers: root.options.dividers || []
+                currentIndex: root.selectedIndex
+                Accessible.name: I18n.tr("timeline.blockLanguage")
+                onActivated: (i) => {
+                    const item = root.items[i]
+                    if (item && (item.language !== root.language || item.variant !== root.variant))
+                        timeline.setBlockLanguage(root.turn, root.index, item.language, item.variant)
+                }
+            }
+            Badge {
+                visible: root.selectable && root.auto
+                text: I18n.tr("language.auto")
+            }
+            Item {
+                visible: root.selectable && root.unknown
+                implicitWidth: 16
+                implicitHeight: 16
+                Accessible.role: Accessible.StaticText
+                Accessible.name: I18n.tr("timeline.blockLanguageUnknown")
+                Icon {
+                    anchors.centerIn: parent
+                    name: "warning"
+                    size: 14
+                    color: Theme.error
+                }
+                HoverHandler { id: unknownHover }
+                ToolTip.visible: unknownHover.hovered
+                ToolTip.text: I18n.tr("timeline.blockLanguageUnknown")
+                ToolTip.delay: 300
+            }
+            Item { Layout.fillWidth: true }
             AbstractButton {
                 id: copyButton
                 implicitWidth: copyRow.implicitWidth + 14

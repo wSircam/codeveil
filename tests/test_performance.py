@@ -16,6 +16,7 @@ import types
 import time
 import unittest
 
+from codeveil import languages
 from codeveil.core import report as report_mod
 from codeveil.core.mapping import Mapping
 from codeveil.core.obfuscate import Block, InputDoc, obfuscate
@@ -28,6 +29,9 @@ from codeveil.core.restore import (
     restore_prose,
 )
 from codeveil.core.textproc import Options, Report
+
+# There is no default language: the Kotlin lexer is named explicitly.
+KOTLIN = languages.by_id("kotlin")
 
 
 def embedded_original(name: str, by_lower: dict):
@@ -69,12 +73,12 @@ class TestAliasPrefixOfAnother(unittest.TestCase):
         self.mapping = alias_map(*names)  # fn1 .. fn11
 
     def suggestion(self, text):
-        result = restore_code("val %s = 1" % text, self.mapping)
+        result = restore_code("val %s = 1" % text, self.mapping, KOTLIN)
         return [(s["token"], s["suggestion"]) for s in result.suspicious]
 
     def test_exact_alias_is_restored(self):
-        self.assertEqual(restore_code("fn1", self.mapping).text, "f1Outer")
-        self.assertEqual(restore_code("fn10", self.mapping).text, "f10Outer")
+        self.assertEqual(restore_code("fn1", self.mapping, KOTLIN).text, "f1Outer")
+        self.assertEqual(restore_code("fn10", self.mapping, KOTLIN).text, "f10Outer")
 
     def test_does_not_bite_inside_a_longer_number(self):
         self.assertEqual(self.suggestion("fn100"), [])
@@ -106,13 +110,13 @@ class TestEmbeddedNew(unittest.TestCase):
         self.mapping = alias_map("alpha", "beta")
 
     def test_new_with_alias_inside_is_not_suspicious(self):
-        result = restore_code("val NEW_fn1 = NEW_fn1x", self.mapping)
+        result = restore_code("val NEW_fn1 = NEW_fn1x", self.mapping, KOTLIN)
         self.assertEqual(result.new_names, {"NEW_fn1": 1, "NEW_fn1x": 1})
         self.assertEqual(result.suspicious, [])
         self.assertEqual(result.text, "val NEW_fn1 = NEW_fn1x")
 
     def test_new_in_the_middle_is_suspicious(self):
-        result = restore_code("val xNEW_fn1 = 1", self.mapping)
+        result = restore_code("val xNEW_fn1 = 1", self.mapping, KOTLIN)
         self.assertEqual(result.new_names, {})
         self.assertEqual(
             [(s["token"], s["suggestion"]) for s in result.suspicious],
@@ -135,7 +139,7 @@ class TestEmptyAndEmptyMap(unittest.TestCase):
             self.assertEqual(result.suspicious, [])
 
     def test_empty_map_suggests_nothing(self):
-        result = restore_code("val fn1x = Cls2Impl(STR_1, fn1)", Mapping())
+        result = restore_code("val fn1x = Cls2Impl(STR_1, fn1)", Mapping(), KOTLIN)
         self.assertEqual(result.suspicious, [])
         self.assertEqual(result.unknown_aliases, ["STR_1", "fn1"])
         self.assertEqual(result.text, "val fn1x = Cls2Impl(STR_1, fn1)")
@@ -146,8 +150,8 @@ class TestEmptyAndEmptyMap(unittest.TestCase):
         self.assertEqual(result.unknown_aliases, ["Cls1"])
 
     def test_check_roundtrip_with_empty_map(self):
-        self.assertIsNone(check_roundtrip("val a = 1", "val a = 1", Mapping()))
-        self.assertIsNone(check_roundtrip("", "", Mapping()))
+        self.assertIsNone(check_roundtrip("val a = 1", "val a = 1", Mapping(), KOTLIN))
+        self.assertIsNone(check_roundtrip("", "", Mapping(), KOTLIN))
 
 
 class TestBackticks(unittest.TestCase):
@@ -157,11 +161,11 @@ class TestBackticks(unittest.TestCase):
         self.mapping = alias_map("name with space", "other name")
 
     def test_alias_restored_with_backticks(self):
-        result = restore_code("fun fn1() = fn2", self.mapping)
+        result = restore_code("fun fn1() = fn2", self.mapping, KOTLIN)
         self.assertEqual(result.text, "fun `name with space`() = `other name`")
 
     def test_alias_with_backticks_in_the_text(self):
-        result = restore_code("val `fn1` = `fn2x`", self.mapping)
+        result = restore_code("val `fn1` = `fn2x`", self.mapping, KOTLIN)
         self.assertEqual(result.text, "val `name with space` = `fn2x`")
         self.assertEqual(
             [(s["token"], s["suggestion"]) for s in result.suspicious],
@@ -169,7 +173,7 @@ class TestBackticks(unittest.TestCase):
         )
 
     def test_empty_and_unclosed_backticks(self):
-        result = restore_code("val `` = `fn1", self.mapping)
+        result = restore_code("val `` = `fn1", self.mapping, KOTLIN)
         self.assertEqual(result.suspicious, [])
 
     def test_roundtrip_with_names_with_spaces(self):
@@ -180,7 +184,7 @@ class TestBackticks(unittest.TestCase):
         result = obfuscate(doc, Options())
         failure = check_roundtrip(
             doc.blocks[0].code, result.doc.blocks[0].code, result.mapping
-        )
+        , KOTLIN)
         self.assertIsNone(failure)
 
 
@@ -189,21 +193,21 @@ class TestMapChanges(unittest.TestCase):
 
     def test_new_alias_is_seen_in_the_next_call(self):
         mapping = alias_map("alpha")
-        before = restore_code("val fn2x = 1", mapping)
+        before = restore_code("val fn2x = 1", mapping, KOTLIN)
         self.assertEqual(before.suspicious, [])
         mapping.ensure_symbol("beta", "fn")
-        after = restore_code("val fn2x = 1", mapping)
+        after = restore_code("val fn2x = 1", mapping, KOTLIN)
         self.assertEqual(after.suspicious[0]["suggestion"], "betax")
 
     def test_two_maps_do_not_share_results(self):
         one = alias_map("alpha")
         other = alias_map("beta")
-        self.assertEqual(restore_code("fn1x", one).suspicious[0]["suggestion"], "alphax")
-        self.assertEqual(restore_code("fn1x", other).suspicious[0]["suggestion"], "betax")
+        self.assertEqual(restore_code("fn1x", one, KOTLIN).suspicious[0]["suggestion"], "alphax")
+        self.assertEqual(restore_code("fn1x", other, KOTLIN).suspicious[0]["suggestion"], "betax")
 
     def test_embedded_term(self):
         mapping = alias_map("alpha", terms=["shop"])
-        result = restore_code("val myTERM_1 = 1", mapping)
+        result = restore_code("val myTERM_1 = 1", mapping, KOTLIN)
         self.assertEqual(result.suspicious[0]["suggestion"], "myshop")
 
 
@@ -354,7 +358,7 @@ class TestScanLeaksWithTokens(unittest.TestCase):
         )
         result = obfuscate(doc, Options())
         allowlist = Allowlist.load_default(
-            terms=("shop",), active_languages=("kotlin", "swift")
+            terms=("shop",), active_units=("kotlin", "swift")
         )
         tokens = [
             languages.by_filename(b.filename).tokenize(b.code) for b in doc.blocks

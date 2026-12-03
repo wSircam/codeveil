@@ -22,6 +22,7 @@ from test_api import INPUT_DOC  # noqa: E402
 from test_live import SSEProvider, live_config  # noqa: E402
 
 from codeveil.errors import AppError, ErrorCode  # noqa: E402
+from keyring_stub import put_key, rebind_key  # noqa: E402
 from codeveil.service import CodeveilService  # noqa: E402
 
 
@@ -33,9 +34,8 @@ class BaseService(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.home = os.path.join(tmp.name, "home")
         os.makedirs(self.home)
-        with open(os.path.join(self.home, "api_key_fake.txt"), "w", encoding="utf-8") as handle:
-            handle.write(KEY)
         self.use(FakeProvider())
+        put_key(self.home, "fake", KEY, self.service.config["providers"][0])
 
     def use(self, fake, config=None):
         self.fake = fake
@@ -47,6 +47,7 @@ class BaseService(unittest.TestCase):
             self.service = CodeveilService(self.home, config)
         else:
             self.service.config = config
+        rebind_key(self.home, "fake", config["providers"][0])
 
     def chat(self, **extra):
         data = {"title": "t", "goal": "improve findPets", "terms": []}
@@ -68,8 +69,10 @@ class TestConfigAndChats(BaseService):
         self.assertIs(data["providers"][0]["key_configured"], True)
         self.assertNotIn("baseURL", json.dumps(data))
         self.assertNotIn(KEY, json.dumps(data))
-        for key in ("terms_txt", "user_txt", "languages", "profiles", "default_profile"):
+        for key in ("terms_txt", "user_txt", "languages"):
             self.assertIn(key, data)
+        for key in ("profiles", "default_profile"):
+            self.assertNotIn(key, data)
 
     def test_create_list_load_delete(self):
         self.assertEqual(self.service.list_chats(), [])
@@ -113,8 +116,6 @@ class TestConfigAndChats(BaseService):
         self.assertAppError(ErrorCode.INVALID_CHAT_ID, 400, service.load_chat, "../x")
         self.assertAppError(ErrorCode.INVALID_CHAT_ID, 400, service.delete_chat, "not valid")
         self.assertAppError(ErrorCode.INVALID_TERMS, 400, service.create_chat, {"terms": "x"})
-        self.assertAppError(ErrorCode.INVALID_CHAT_PROFILE, 400, service.create_chat,
-                            {"profile": "nope"})
         chat = self.chat()
         self.assertAppError(ErrorCode.INVALID_FRAGMENT, 400, service.preview, chat["id"],
                             {"message": "m", "fragments": ["not a dict"]})
@@ -296,7 +297,7 @@ class TestLiveEvents(BaseService):
 class TestSettings(BaseService):
     def test_view_post_round_trip(self):
         view = self.service.settings_view()
-        self.assertEqual(view["providers"][0]["key"]["status"], "file")
+        self.assertEqual(view["providers"][0]["key"], {"status": "saved", "storage": "keyring"})
         self.assertNotIn(KEY, json.dumps(view))
         body = {
             "providers": [{k: v for k, v in p.items() if k != "key"} for p in view["providers"]],
@@ -329,8 +330,7 @@ class TestSettings(BaseService):
         self.assertAppError(ErrorCode.PROVIDER_NOT_SAVED, 400, self.service.save_key,
                             {"provider": "other", "key": "sk-x"})
         saved = self.service.save_key({"provider": "fake", "key": " Bearer sk-new\n"})
-        self.assertEqual(saved, {"ok": True, "key": {
-            "status": "file", "variable": "CODEVEIL_API_KEY_FAKE"}})
+        self.assertEqual(saved, {"ok": True, "key": {"status": "saved", "storage": "keyring"}})
         self.assertNotIn("sk-new", json.dumps(saved))
         self.assertEqual(self.service.delete_key("fake")["key"]["status"], "not_configured")
         self.assertAppError(ErrorCode.API_KEY_NOT_FOUND, 404, self.service.delete_key, "fake")
