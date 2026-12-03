@@ -1,24 +1,23 @@
 """API keys, the settings view and the settings operations of the service.
 
 The UI only WRITES the key: the service never returns it, neither whole
-nor in part. The status it reports is "file" or "not_configured". The
-key is stored in
-CODEVEIL_HOME/api_key_<name>.txt with an atomic write and 0o600, and
-never in config.json. "Test connection" makes a minimal call with the
+nor in part. It reports {status, storage}: status "saved",
+"not_configured", "unreadable" or "target_changed", storage "keyring",
+"file" or "". The key is stored through providers/keystore.py (system
+keychain, or CODEVEIL_HOME/keys/ when no keychain is usable) and never in
+config.json; the status comes from the keys.json index only. "Test connection" makes a minimal call with the
 saved config and returns ok or the generic provider error of provider.py.
 """
 
 from __future__ import annotations
 
 import json
-import os
-import re
 
 from . import settings
-from .settings import SettingsError
-from ..chat.chats import atomic_write_text
+from .settings import SettingsError, _provider_target
 from ..errors import ErrorCode, error_payload
 from .config import auto_title_enabled, model_for_page
+from ..providers import keystore
 from ..providers.client import (
     NAME_RE,
     ProviderError,
@@ -28,48 +27,44 @@ from ..providers.client import (
     resolve,
 )
 
-MAX_KEY = 4096
+# Windows Credential Manager holds at most 2560 bytes (1280 UTF-16 chars):
+# the same cap on every OS and backend, with margin.
+MAX_KEY = 1024
 # Invisible characters that sneak in when copying from documents or chats.
 INVISIBLE = frozenset("\u200b\u200c\u200d\u2060\ufeff\u00a0\u00ad")
-FILE_RE = re.compile(r"^api_key_([A-Za-z0-9_-]{1,64})\.txt$")
 TEST_TIMEOUT = 30
 TEST_MAX_TOKENS = 16
 
 
-def _key_path(home, name: str) -> str:
+def _check_name(name: str) -> str:
     if not NAME_RE.match(name or ""):
         raise SettingsError(ErrorCode.INVALID_PROVIDER_NAME, "invalid provider name")
-    return os.path.join(str(home), "api_key_%s.txt" % name)
+    return name
 
 
-def _file_has_key(path: str) -> bool:
-    """True if the file exists and has something (the content is not returned)."""
-    try:
-        with open(path, "r", encoding="utf-8") as handle:
-            return bool(handle.read(MAX_KEY + 1).strip())
-    except (OSError, UnicodeDecodeError):
-        return False
+def _provider(config, name: str):
+    """The provider entry of config.json with that name, or None."""
+    for item in (config or {}).get("providers") or []:
+        if isinstance(item, dict) and str(item.get("name") or "") == name:
+            return item
+    return None
 
 
-def key_status(home, name: str) -> dict:
-    """{status}: "file" if a key is saved for the provider, else "not_configured"."""
-    status = "file" if _file_has_key(_key_path(home, name)) else "not_configured"
-    return {"status": status}
+def key_status(home, name: str, provider=None) -> dict:
+    """{status, storage} of a provider's key, from the index only.
+
+    With the provider's config entry, a key saved for another type or
+    baseURL reports "target_changed".
+    """
+    _check_name(name)
+    target = _provider_target(provider) if isinstance(provider, dict) else None
+    return keystore.status(home, name, target)
 
 
 def orphan_keys(home, names) -> list:
-    """api_key_<x>.txt files of providers that are no longer configured."""
+    """Index names of saved keys whose provider is no longer configured."""
     used = {n.lower() for n in names}
-    try:
-        entries = sorted(os.listdir(str(home)))
-    except OSError:
-        return []
-    orphans = []
-    for entry in entries:
-        match = FILE_RE.match(entry)
-        if match and match.group(1).lower() not in used:
-            orphans.append(match.group(1))
-    return orphans
+    return [name for name in keystore.saved_names(home) if name not in used]
 
 
 def view(app) -> dict:
@@ -93,9 +88,9 @@ def view(app) -> dict:
             "timeout": item.get("timeout") if _is_number(item.get("timeout")) else None,
         }
         if NAME_RE.match(name):
-            data["key"] = key_status(app.home, name)
+            data["key"] = key_status(app.home, name, item)
         else:
-            data["key"] = {"status": "not_configured"}
+            data["key"] = {"status": "not_configured", "storage": ""}
         providers.append(data)
     return {
         "providers": providers,
@@ -122,10 +117,7 @@ def _is_number(value) -> bool:
 
 
 def _is_configured(app, name: str) -> bool:
-    return any(
-        isinstance(p, dict) and str(p.get("name") or "") == name
-        for p in app.config.get("providers") or []
-    )
+    return _provider(app.config, name) is not None
 
 
 def clean_key(key: str) -> str:
@@ -144,10 +136,11 @@ def clean_key(key: str) -> str:
 
 
 def save_key(app, data: dict) -> dict:
-    """Writes api_key_<name>.txt (only for providers that are already saved)."""
-    name = str(data.get("provider") or "")
-    path = _key_path(app.home, name)
-    if not _is_configured(app, name):
+    """Saves the key in the key store (only for providers that are already
+    saved) and records the provider's current type and baseURL with it."""
+    name = _check_name(str(data.get("provider") or ""))
+    provider = _provider(app.config, name)
+    if provider is None:
         raise SettingsError(
             ErrorCode.PROVIDER_NOT_SAVED, "save the provider before configuring its key")
     key = data.get("key")
@@ -178,20 +171,32 @@ def save_key(app, data: dict) -> dict:
                 {"position": position, "length": len(key)},
             )
     with settings.LOCK:
-        atomic_write_text(path, key + "\n", restricted=True)
-    return {"ok": True, "key": key_status(app.home, name)}
+        try:
+            status = keystore.write(
+                app.home, app.config, name, key, _provider_target(provider))
+        except keystore.KeyStoreError:
+            raise SettingsError(
+                ErrorCode.API_KEY_STORE_FAILED, "could not store the API key",
+                status=500) from None
+    return {"ok": True, "key": status}
 
 
 def delete_key(app, name: str) -> dict:
-    """Deletes api_key_<name>.txt."""
-    path = _key_path(app.home, name)
+    """Deletes the saved key of a provider (configured or orphan) and its
+    index entry."""
+    _check_name(name)
     with settings.LOCK:
-        if not os.path.isfile(path):
+        try:
+            found = keystore.delete(app.home, name)
+        except keystore.KeyStoreError:
+            raise SettingsError(
+                ErrorCode.API_KEY_DELETE_FAILED, "could not delete the saved key",
+                status=500) from None
+        if not found:
             raise SettingsError(
                 ErrorCode.API_KEY_NOT_FOUND,
                 "there is no saved key for that provider", status=404)
-        os.remove(path)
-    return {"ok": True, "key": key_status(app.home, name)}
+    return {"ok": True, "key": key_status(app.home, name, _provider(app.config, name))}
 
 
 def check_connection(app, data: dict) -> dict:

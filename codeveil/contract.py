@@ -113,13 +113,15 @@ class ConfigView(TypedDict):
     default_profile: str
 
 
-KeyStatusValue = Literal["file", "not_configured"]
+KeyStatusValue = Literal["saved", "not_configured", "unreadable", "target_changed"]
+KeyStorage = Literal["keyring", "file", ""]
 
 
 class KeyStatus(TypedDict):
-    """Whether the API key of a provider is saved; never the key."""
+    """Whether the API key of a provider is saved, and where; never the key."""
 
     status: KeyStatusValue
+    storage: KeyStorage
 
 
 class SettingsProviderView(TypedDict):

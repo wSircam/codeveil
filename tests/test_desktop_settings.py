@@ -30,6 +30,7 @@ from service_base import FakeProviderService, ServiceHome  # noqa: E402
 from test_api import KEY, FakeProvider  # noqa: E402
 
 from codeveil.desktop.appstate import AppState  # noqa: E402
+from codeveil.providers import keystore  # noqa: E402
 from codeveil.desktop.bridge.context import AppEvents, BridgeContext  # noqa: E402
 from codeveil.desktop.bridge.settings import (  # noqa: E402
     SettingsBridge,
@@ -173,15 +174,17 @@ class TestProvidersModel(unittest.TestCase):
 
     def test_rows_expose_the_card_data(self):
         providers = ProvidersModel()
-        providers.set_providers([view_provider("acme", ("m1", "m2"), {"status": "file"})])
+        providers.set_providers([view_provider(
+            "acme", ("m1", "m2"), {"status": "saved", "storage": "keyring"})])
         row = self.roles(providers, 0)
         self.assertEqual(
-            (row["name"], row["type"], row["host"], row["modelCount"], row["keyStatus"], row["hasKey"]),
-            ("acme", "openai", "x.example", 2, "file", True))
+            (row["name"], row["type"], row["host"], row["modelCount"], row["keyStatus"],
+             row["keyStorage"], row["hasKey"]),
+            ("acme", "openai", "x.example", 2, "saved", "keyring", True))
         self.assertEqual([m["id"] for m in row["models"]], ["m1", "m2"])
         self.assertEqual({r["id"] for r in row["rows"]}, {"type", "url", "models", "key"})
         key_row = next(r for r in row["rows"] if r["id"] == "key")
-        self.assertEqual(key_row["status"], "file")
+        self.assertEqual(key_row["status"], "saved")
         self.assertEqual(key_row["values"][0]["key"], "settings.provider.keyConfigured")
 
     def test_model_summary_parts_are_text_or_messages(self):
@@ -226,13 +229,21 @@ class TestProvidersModel(unittest.TestCase):
     def test_update_key_changes_the_status_and_the_key_row(self):
         providers = ProvidersModel()
         providers.set_providers([view_provider("acme")])
-        providers.update_key("acme", {"status": "file"})
+        providers.update_key("acme", {"status": "saved", "storage": "file"})
         row = self.roles(providers, 0)
-        self.assertEqual((row["keyStatus"], row["hasKey"]), ("file", True))
+        self.assertEqual((row["keyStatus"], row["keyStorage"], row["hasKey"]), ("saved", "file", True))
         key_rows = [r for r in row["rows"] if r["id"] == "key"]
         self.assertEqual(len(key_rows), 1)
         self.assertEqual(key_rows[0]["values"][0]["key"], "settings.provider.keyConfigured")
-        providers.update_key("acme", {"status": "not_configured"})
+        providers.update_key("acme", {"status": "unreadable", "storage": "keyring"})
+        row = self.roles(providers, 0)
+        self.assertEqual((row["keyStatus"], row["hasKey"]), ("unreadable", True))
+        key_row = next(r for r in row["rows"] if r["id"] == "key")
+        self.assertEqual(key_row["values"][0]["key"], "settings.key.status.unreadable")
+        providers.update_key("acme", {"status": "weird", "storage": "elsewhere"})
+        row = self.roles(providers, 0)
+        self.assertEqual((row["keyStatus"], row["keyStorage"]), ("not_configured", ""))
+        providers.update_key("acme", {"status": "not_configured", "storage": ""})
         self.assertFalse(self.roles(providers, 0)["hasKey"])
 
 
@@ -561,7 +572,7 @@ class TestBridgeFields(BridgeCase, ServiceHome):
         self.assertEqual(bridge.fitSize(700, 500), {"width": 684, "height": 484})
         self.assertEqual(bridge.fitSize(400, 300), {"width": 384, "height": 284})
         self.assertEqual(bridge.daysNoteParams("", " 9 "), {"archive": "7", "delete": "9"})
-        self.assertEqual(bridge.keyPlaceholderKey("file"), "settings.key.placeholderFile")
+        self.assertEqual(bridge.keyPlaceholderKey("saved"), "settings.key.placeholderSaved")
         self.assertEqual(bridge.keyPlaceholderKey("not_configured"), "")
 
 
@@ -578,12 +589,12 @@ class TestBridgeKeys(BridgeCase, ServiceHome):
     def test_key_is_written_and_never_comes_back(self):
         result = self.run_op("k", self.bridge.saveKey, "acme", KEY)
         self.assertTrue(result["ok"], result)
-        self.assertEqual(result["key"]["status"], "file")
-        self.assertEqual(self.key_status(), "file")
+        self.assertEqual(result["key"], {"status": "saved", "storage": "keyring"})
+        self.assertEqual(self.key_status(), "saved")
+        self.assertEqual(self.bridge.providers.item("acme")["keyStorage"], "keyring")
         self.assertTrue(self.bridge.providers.item("acme")["hasKey"])
         self.assertEqual(self.saved_events, 2)
-        with open(os.path.join(self.home, "api_key_acme.txt"), encoding="utf-8") as handle:
-            self.assertEqual(handle.read().strip(), KEY)
+        self.assertEqual(keystore.read(self.home, "acme"), KEY)
         everything = repr((self.results, self.fields, self.bridge.providers._items,
                            self.bridge._view, self.bridge.defaultChoices))
         self.assertNotIn(KEY, everything)
@@ -606,7 +617,7 @@ class TestBridgeKeys(BridgeCase, ServiceHome):
         deleted = self.run_op("d", self.bridge.deleteKey, "acme")
         self.assertTrue(deleted["ok"], deleted)
         self.assertEqual(self.key_status(), "not_configured")
-        self.assertFalse(os.path.exists(os.path.join(self.home, "api_key_acme.txt")))
+        self.assertIsNone(keystore.read(self.home, "acme"))
         again = self.run_op("d2", self.bridge.deleteKey, "acme")
         self.assertEqual(again["error"]["code"], "api_key_not_found")
 
@@ -788,15 +799,17 @@ class TestDialogQml(QmlCase, FakeProviderService):
         self.assertEqual(self.js("return get('key-field', 'text')"), "")
         self.js("return setText('key-field', '%s')" % KEY)
         self.js("return click('key-save')")
-        self.assertTrue(spin_until(lambda: self.bridge.providers.item("acme")["keyStatus"] == "file"))
+        self.assertTrue(spin_until(lambda: self.bridge.providers.item("acme")["keyStatus"] == "saved"))
         spin(200)
         self.assertEqual(self.js("return get('key-field', 'text')"), "")  # emptied after saving
         self.assertEqual(self.js("return get('key-message', 'text')"), "Key saved.")
+        self.assertEqual(self.js("return get('key-storage', 'text')"), "Stored in the system keychain.")
+        self.assertEqual(self.js("return get('key-storage', 'visible')"), True)
         self.assertNotIn(KEY, repr(self.results))
         # Delete the key: first click asks, second deletes.
         self.js("return click('key-delete')")
         spin(100)
-        self.assertEqual(self.bridge.providers.item("acme")["keyStatus"], "file")
+        self.assertEqual(self.bridge.providers.item("acme")["keyStatus"], "saved")
         self.assertEqual(self.js("return get('key-delete', 'text')"), "Confirm deletion")
         self.js("return click('key-delete')")
         self.assertTrue(spin_until(lambda: self.bridge.providers.item("acme")["keyStatus"] == "not_configured"))

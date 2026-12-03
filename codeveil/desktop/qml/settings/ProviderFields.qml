@@ -78,7 +78,7 @@ ColumnLayout {
         }
     }
     Note {
-        visible: root.saved && root.info.keyStatus === "file" && nameF.text.trim() !== root.info.name
+        visible: root.saved && root.info.keyStatus !== "not_configured" && nameF.text.trim() !== root.info.name
         text: I18n.tr("settings.provider.renameNote")
     }
     LabeledField {

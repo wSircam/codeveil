@@ -25,6 +25,7 @@ except ImportError:  # pragma: no cover - depends on the environment
 
 from service_base import FakeProviderService, ServiceHome  # noqa: E402
 from test_api import CODE, KEY, MESSAGE, REAL_NAMES, FakeProvider, config_for  # noqa: E402
+from keyring_stub import put_key  # noqa: E402
 
 if HAVE_QT:
     from PySide6.QtCore import QUrl  # noqa: E402
@@ -703,6 +704,7 @@ class TestComposerLive(BridgeMixin, FakeProviderService):
         config = live_config(self.fake)
         config["auto_title"] = False
         self.service.config = config
+        put_key(self.home, "fake", KEY, config["providers"][0])
 
     def test_live_events_are_forwarded_then_the_result(self):
         bridge = self.make_bridge()
@@ -739,6 +741,7 @@ class TestComposerLive(BridgeMixin, FakeProviderService):
         config = live_config(self.fake)
         config["auto_title"] = False
         self.service.config = config
+        put_key(self.home, "fake", KEY, config["providers"][0])
         bridge = self.make_bridge()
         bridge.text = MESSAGE
         bridge.send()
@@ -764,9 +767,8 @@ class TestComposerStartup(BridgeMixin, ServiceHome):
         bridge = self.make_bridge()
         fake = FakeProvider()
         self.addCleanup(fake.close)
-        with open(os.path.join(self.home, "api_key_fake.txt"), "w", encoding="utf-8") as handle:
-            handle.write(KEY)
         self.service.config = config_for(fake)
+        put_key(self.home, "fake", KEY, self.service.config["providers"][0])
         self.events.settingsChanged.emit()
         self.assertTrue(spin_until(lambda: not bridge.blocked))
         self.assertTrue(bridge.canSend)

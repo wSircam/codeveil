@@ -199,17 +199,16 @@ Rectangle {
                                         width: badgeText.implicitWidth + 14
                                         height: 20
                                         radius: 4
-                                        color: detail.modelData.status === "not_configured" ? "transparent"
-                                               : (detail.modelData.status === "file" ? Theme.accentSoft : Theme.sunken)
-                                        border.color: detail.modelData.status === "not_configured" ? Theme.error : Theme.border
+                                        color: detail.modelData.status === "saved" ? Theme.accentSoft : "transparent"
+                                        border.color: detail.modelData.status === "saved" ? Theme.border : Theme.error
                                         Text {
                                             id: badgeText
                                             anchors.centerIn: parent
                                             text: SettingsText.text(valueItem.modelData)
                                             font.family: Theme.sans
                                             font.pixelSize: Theme.fontSmall
-                                            font.weight: detail.modelData.status === "not_configured" ? Font.DemiBold : Font.Medium
-                                            color: detail.modelData.status === "not_configured" ? Theme.error : Theme.text
+                                            font.weight: detail.modelData.status === "saved" ? Font.Medium : Font.DemiBold
+                                            color: detail.modelData.status === "saved" ? Theme.text : Theme.error
                                         }
                                     }
                                 }
@@ -338,6 +337,7 @@ Rectangle {
             visible: root.open && !root.isNew
             providerName: root.name
             keyStatus: root.info.keyStatus || "not_configured"
+            keyStorage: root.info.keyStorage || ""
             models: root.modelsList
         }
         Note {

@@ -18,6 +18,7 @@ except ImportError:  # pragma: no cover - depends on the environment
 
 from PySide6.QtCore import QObject, QSettings, qInstallMessageHandler  # noqa: E402
 
+from keyring_stub import drop_key  # noqa: E402
 from codeveil.desktop.appstate import AppState  # noqa: E402
 from codeveil.desktop.bridge.context import AppEvents, BridgeContext  # noqa: E402
 from codeveil.desktop.bridge.startup import (  # noqa: E402
@@ -183,7 +184,7 @@ class TestSetupNoticeInComposer(QmlCase, ServiceHome):
 class TestStartupQmlMissingKey(QmlCase, FakeProviderService):
 
     def test_button_opens_the_provider_card_with_the_key_field(self):
-        os.remove(os.path.join(self.home, "api_key_fake.txt"))
+        drop_key(self.home, "fake")
         self.open_window()
         startup = self.shell.bridges["startup"]
         self.assertTrue(spin_until(lambda: startup.diagnosis["kind"] == "no_key"))
@@ -194,7 +195,7 @@ class TestStartupQmlMissingKey(QmlCase, FakeProviderService):
         self.assertTrue(self.wait_for("return find('key-field').input.activeFocus === true"))
 
     def test_focus_goes_to_the_empty_state_button_after_settings_closes(self):
-        os.remove(os.path.join(self.home, "api_key_fake.txt"))
+        drop_key(self.home, "fake")
         self.open_window()
         startup = self.shell.bridges["startup"]
         self.assertTrue(spin_until(lambda: startup.needsSetup))

@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from PySide6.QtCore import QAbstractListModel, QByteArray, QModelIndex, Qt
 
-from ...ui_logic.settings import model_summary, provider_rows, url_host
+from ...ui_logic.settings import (
+    key_status_value,
+    key_storage_value,
+    model_summary,
+    provider_rows,
+    url_host,
+)
 
 ROLE_NAMES = (
     "name",
@@ -18,6 +24,7 @@ ROLE_NAMES = (
     "rows",
     "keyStatus",
     "modelCount",
+    "keyStorage",
 )
 _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 
@@ -51,8 +58,7 @@ def model_item(model: dict) -> dict:
 def provider_item(provider: dict) -> dict:
     """The row of a SettingsProviderView, ready for QML."""
     key = provider.get("key") or {}
-    status = key.get("status")
-    status = status if status == "file" else "not_configured"
+    status = key_status_value(key.get("status"))
     rows = [{
         "id": row["id"],
         "label": row["label"].as_dict(),
@@ -71,6 +77,7 @@ def provider_item(provider: dict) -> dict:
         "modelCount": len(models),
         "rows": rows,
         "keyStatus": status,
+        "keyStorage": key_storage_value(key.get("storage")),
         "hasKey": status != "not_configured",
     }
 
@@ -148,8 +155,7 @@ class ProvidersModel(QAbstractListModel):
         for position, item in enumerate(self._items):
             if item["name"] != name:
                 continue
-            status = info.get("status")
-            status = status if status == "file" else "not_configured"
+            status = key_status_value(info.get("status"))
             provider = {
                 "name": name, "type": item["type"], "baseURL": item["baseUrl"],
                 "models": [], "key": info,
@@ -158,6 +164,7 @@ class ProvidersModel(QAbstractListModel):
             item["rows"] = [row for row in item["rows"] if row["id"] != "key"]
             item["rows"].append(next(row for row in rows if row["id"] == "key"))
             item["keyStatus"] = status
+            item["keyStorage"] = key_storage_value(info.get("storage"))
             item["hasKey"] = status != "not_configured"
             index = self.index(position)
             self.dataChanged.emit(index, index)

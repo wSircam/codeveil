@@ -8,8 +8,8 @@ unknown keys) is kept as is: the UI cannot move folders. The UI uses
 the same key names as config.json.
 Writes are atomic, with 0o600 permissions when the system allows it.
 
-The API key NEVER goes through here: it lives in api_key_<name>.txt and
-is handled by settings_key.py. No error message quotes received values.
+The API key NEVER goes through here: it lives in the key store
+(providers/keystore.py) and is handled by settings_key.py. No error message quotes received values.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from .config import (
     REASONING_DISPLAY,
     REASONING_EFFORT,
 )
+from ..providers import keystore
 from ..providers.client import NAME_RE, TYPES, ProviderError, _base_url
 
 EDITABLE = (
@@ -332,9 +333,9 @@ def _provider_target(item) -> tuple:
 def _clear_keys_of_retargeted(home, old_providers, new_providers) -> list:
     """Deletes the stored key of every provider whose type or baseURL changed.
 
-    The key file is tied to the provider NAME: without this, editing the
+    The saved key is tied to the provider NAME: without this, editing the
     baseURL would send the old key to a new host. Returns the names whose
-    key file was deleted (sorted). Must be called with LOCK held.
+    saved key was deleted (sorted). Must be called with LOCK held.
     """
     old = {}
     for item in old_providers if isinstance(old_providers, list) else []:
@@ -348,9 +349,13 @@ def _clear_keys_of_retargeted(home, old_providers, new_providers) -> list:
         name = str(before["name"]).strip()
         if not NAME_RE.match(name):
             continue
-        path = os.path.join(str(home), "api_key_%s.txt" % name)
-        if os.path.isfile(path):
-            os.remove(path)
+        try:
+            deleted = keystore.delete(home, name)
+        except keystore.KeyStoreError:
+            raise SettingsError(
+                ErrorCode.API_KEY_DELETE_FAILED, "could not delete the saved key",
+                status=500) from None
+        if deleted:
             cleared.append(item["name"])
     return sorted(cleared)
 

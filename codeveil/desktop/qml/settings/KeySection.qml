@@ -10,9 +10,13 @@ ColumnLayout {
     id: root
     property string providerName: ""
     property string keyStatus: "not_configured"
+    property string keyStorage: ""
     property var models: []
 
-    readonly property string status: keyStatus === "file" ? keyStatus : "not_configured"
+    readonly property string status: ["saved", "unreadable", "target_changed"].indexOf(keyStatus) >= 0
+                                     ? keyStatus : "not_configured"
+    readonly property string storage: root.status !== "not_configured"
+                                      && (keyStorage === "keyring" || keyStorage === "file") ? keyStorage : ""
     property string saveTag: ""
     property string deleteTag: ""
     property string testTag: ""
@@ -73,6 +77,18 @@ ColumnLayout {
         text: I18n.tr("settings.key.status", { status: I18n.tr("settings.key.status." + root.status) })
         Accessible.role: Accessible.StaticText
     }
+    Note {
+        objectName: "key-storage"
+        visible: root.storage !== ""
+        text: root.storage === "" ? "" : I18n.tr("settings.key.storage." + root.storage)
+        Accessible.role: Accessible.StaticText
+    }
+    Note {
+        objectName: "key-unreadable"
+        visible: root.status === "unreadable"
+        text: I18n.tr("settings.key.unreadableNote")
+        Accessible.role: Accessible.StaticText
+    }
     LabeledField {
         id: keyF
         objectName: "key-field"
@@ -109,7 +125,7 @@ ColumnLayout {
             objectName: "key-delete"
             outlined: true
             text: root.confirmingDelete ? I18n.tr("settings.key.confirmDelete") : I18n.tr("settings.key.delete")
-            enabled: root.status === "file" && root.deleteTag === ""
+            enabled: root.status !== "not_configured" && root.deleteTag === ""
             onClicked: {
                 if (!root.confirmingDelete) {
                     root.confirmingDelete = true

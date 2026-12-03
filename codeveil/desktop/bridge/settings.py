@@ -600,7 +600,7 @@ class SettingsBridge(QObject):
 
     @Slot(str, str)
     def deleteKey(self, tag: str, provider: str) -> None:
-        """Deletes the saved key file of a provider (also of a removed one)."""
+        """Deletes the saved key of a provider (also of a removed one)."""
         service = self._service()
         if service is None or self._queue is None:
             return

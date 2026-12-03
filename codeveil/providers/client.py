@@ -7,9 +7,10 @@ Two provider types, both with urllib.request from the standard library:
 - "anthropic": POST {baseURL}/v1/messages with x-api-key and
   anthropic-version, body {model, max_tokens, system, messages}.
 
-The API key is read from CODEVEIL_HOME/api_key_<provider>.txt (saved
-from Settings; there is no environment-variable source). It is never saved
-in config.json, never logged and never appears in an error message:
+The API key is read through keystore.py (the system keychain, or a file
+in CODEVEIL_HOME when no keychain is usable; saved from Settings, with no
+environment-variable source). It is never saved in config.json, never
+logged and never appears in an error message:
 every urllib exception is translated to a ProviderError, without URL or
 headers and without chaining the original exception. When the provider
 itself answers with an HTTP error, the error carries the provider
@@ -20,7 +21,6 @@ every other failure has its own codeveil error code and English text.
 from __future__ import annotations
 
 import json
-import os
 import re
 import socket
 import urllib.error
@@ -30,6 +30,7 @@ from urllib.parse import urlparse
 
 from ..configuration.config import model_reasoning
 from ..errors import AppError, ErrorCode, provider_error_payload
+from . import keystore
 
 DEFAULT_TIMEOUT = 120
 DEFAULT_MAX_TOKENS = 4096
@@ -181,19 +182,21 @@ def resolve(config: dict, provider: str = None, model: str = None) -> Target:
 
 
 def read_api_key(home, name: str) -> str:
-    """API key from CODEVEIL_HOME/api_key_<name>.txt, the only key source."""
+    """API key of a provider from the key store, the only key source."""
     if not NAME_RE.match(name or ""):
         raise ProviderError(
             ErrorCode.INVALID_PROVIDER_NAME,
             "invalid provider name for the API key (use letters,"
             " digits, - or _)",
         )
-    path = os.path.join(str(home), "api_key_%s.txt" % name)
     try:
-        with open(path, "r", encoding="utf-8") as handle:
-            key = handle.read().strip()
-    except OSError:
-        key = ""
+        key = keystore.read(home, name)
+    except keystore.KeyUnreadable:
+        raise ProviderError(
+            ErrorCode.API_KEY_UNREADABLE,
+            "the saved API key cannot be read: paste it again in Settings or delete it",
+        ) from None
+    key = (key or "").strip()
     if not key:
         raise ProviderError(
             ErrorCode.API_KEY_MISSING,

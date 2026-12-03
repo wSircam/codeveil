@@ -21,6 +21,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_api import KEY, FakeProvider, config_for  # noqa: E402
+from keyring_stub import put_key  # noqa: E402
 
 from codeveil.errors import AppError  # noqa: E402
 from codeveil.service import CodeveilService  # noqa: E402
@@ -141,10 +142,9 @@ class FakeProviderService(ServiceCase):
 
     def setUp(self):
         super().setUp()
-        with open(os.path.join(self.home, "api_key_fake.txt"), "w", encoding="utf-8") as handle:
-            handle.write(KEY)
         self.fake = FakeProvider()
         self.addCleanup(self.fake.close)
         config = config_for(self.fake)
+        put_key(self.home, "fake", KEY, config["providers"][0])
         config["auto_title"] = self.auto_title
         self.service = CodeveilService(self.home, config)
