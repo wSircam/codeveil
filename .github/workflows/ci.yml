@@ -1,12 +1,12 @@
-# Test suite on every push to main and every pull request.
+# Test suite, run on demand (Actions > CI > Run workflow).
 # The desktop UI runs headless through Qt's offscreen platform plugin.
 
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  # Manual only while the repository is private (Actions minutes are
+  # limited). Restore the push to main and pull_request triggers when it
+  # goes public.
   workflow_dispatch:
 
 concurrency:
