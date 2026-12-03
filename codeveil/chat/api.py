@@ -322,7 +322,7 @@ def send_turn_api(chat, message, fragments, options, config, home,
     message = _validate_send(chat, message, fragments)
     try:
         target = resolve(config, provider, model)
-        key = read_api_key(home, target.name)
+        key = read_api_key(home, target.name, target.key_target)
     except ProviderError as error:
         return ApiResult(ok=False, report=Report(), error=error.payload())
     override = getattr(chat, "reasoning_effort", None)

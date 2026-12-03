@@ -30,7 +30,7 @@ from .config import (
     REASONING_EFFORT,
 )
 from ..providers import keystore
-from ..providers.client import NAME_RE, TYPES, ProviderError, _base_url
+from ..providers.client import NAME_RE, TYPES, ProviderError, _base_url, key_target
 
 EDITABLE = (
     "providers",
@@ -321,42 +321,106 @@ def _save_list(home, name: str, lines: list, current: list) -> None:
 
 def _provider_target(item) -> tuple:
     """(type, normalized baseURL) a stored key would be sent to."""
-    if not isinstance(item, dict):
-        return (None, None)
-    try:
-        url = _base_url(item.get("baseURL"))
-    except ProviderError:
-        url = str(item.get("baseURL") or "").strip().rstrip("/")
-    return (str(item.get("type") or "").strip().lower(), url)
+    return key_target(item)
 
 
-def _clear_keys_of_retargeted(home, old_providers, new_providers) -> list:
-    """Deletes the stored key of every provider whose type or baseURL changed.
-
-    The saved key is tied to the provider NAME: without this, editing the
-    baseURL would send the old key to a new host. Returns the names whose
-    saved key was deleted (sorted). Must be called with LOCK held.
-    """
+def _old_providers(raw_providers) -> dict:
+    """Providers of config.json on disk by lowercase name."""
     old = {}
-    for item in old_providers if isinstance(old_providers, list) else []:
+    for item in raw_providers if isinstance(raw_providers, list) else []:
         if isinstance(item, dict) and isinstance(item.get("name"), str):
             old[item["name"].strip().lower()] = item
-    cleared = []
+    return old
+
+
+def _rename_of(data, old: dict, new_providers) -> tuple:
+    """(old name, new name) of the provider renamed by this save, or None.
+
+    The UI sends renamed: {"from", "to"}; it is only taken when "from" is a
+    provider on disk that is no longer in the new list and "to" is in it.
+    """
+    renamed = data.get("renamed") if isinstance(data, dict) else None
+    if not isinstance(renamed, dict):
+        return None
+    source = renamed.get("from")
+    dest = renamed.get("to")
+    if not isinstance(source, str) or not isinstance(dest, str):
+        return None
+    source, dest = source.strip(), dest.strip()
+    new_names = {item["name"].lower(): item["name"] for item in new_providers}
+    if (source.lower() not in old or source.lower() in new_names
+            or dest.lower() not in new_names or not NAME_RE.match(source)):
+        return None
+    return (str(old[source.lower()].get("name") or source).strip(), new_names[dest.lower()])
+
+
+def _retarget_keys(home, config, old_providers, new_providers, choices, rename=None) -> list:
+    """Applies the key side of a settings save. Must be called with LOCK held,
+    before config.json is written.
+
+    A provider whose type or baseURL changed and that has a saved key (an
+    index entry: saved, unreadable or target_changed) needs a choice in
+    `choices` ({new name: "keep" | "clear"}); if any is missing, raises
+    api_key_retarget_confirm (409) before anything is changed. "keep"
+    records the new target, "clear" deletes the key. `rename` (old, new)
+    moves the key to the new name (with "keep" also to the new target;
+    with "clear" the old entry is deleted). Returns the names whose key was
+    cleared (sorted).
+    """
+    old = _old_providers(old_providers)
+    choices = choices if isinstance(choices, dict) else {}
+    plan, missing = [], []
     for item in new_providers:
-        before = old.get(item["name"].lower())
-        if before is None or _provider_target(before) == _provider_target(item):
+        source = item["name"]
+        if rename is not None and item["name"] == rename[1]:
+            source = rename[0]
+        before = old.get(source.lower())
+        if before is None:
             continue
-        name = str(before["name"]).strip()
-        if not NAME_RE.match(name):
+        source = str(before.get("name") or source).strip()
+        if not NAME_RE.match(source) or keystore.entry(home, source) is None:
             continue
+        moved = source.lower() != item["name"].lower()
+        if _provider_target(before) == _provider_target(item):
+            if moved:
+                plan.append((source, item, "move"))
+            continue
+        choice = choices.get(item["name"])
+        if choice not in ("keep", "clear"):
+            missing.append(item["name"])
+            continue
+        plan.append((source, item, choice))
+    if missing:
+        raise SettingsError(
+            ErrorCode.API_KEY_RETARGET_CONFIRM,
+            "the type or baseURL of a provider with a saved key changed: keep or clear the key",
+            {"names": ", ".join(sorted(missing))}, status=409)
+    cleared = []
+    for source, item, action in plan:
+        name = item["name"]
         try:
-            deleted = keystore.delete(home, name)
+            if action == "clear":
+                keystore.delete(home, source)
+                cleared.append(name)
+            elif source.lower() == name.lower():
+                keystore.set_target(home, name, _provider_target(item))
+            else:
+                found = keystore.entry(home, source)
+                target = (_provider_target(item) if action == "keep"
+                          else (found["type"], found["baseURL"]))
+                keystore.move(home, config, source, name, target)
+        except keystore.KeyUnreadable:
+            # The old key cannot be read: it stays under the old name (an
+            # orphan the user can delete) and the new name has no key.
+            continue
         except keystore.KeyStoreError:
+            if action == "clear":
+                raise SettingsError(
+                    ErrorCode.API_KEY_DELETE_FAILED, "could not delete the saved key",
+                    status=500) from None
             raise SettingsError(
-                ErrorCode.API_KEY_DELETE_FAILED, "could not delete the saved key",
+                ErrorCode.API_KEY_STORE_FAILED, "could not store the API key",
                 status=500) from None
-        if deleted:
-            cleared.append(item["name"])
     return sorted(cleared)
 
 
@@ -385,8 +449,14 @@ def save_system_instruction(app, language: str, text) -> None:
 def save(app, data: dict) -> list:
     """Validates, writes config.json and the lists, and reloads app.config.
 
-    Returns the names of the providers whose stored key was deleted because
-    their type or baseURL changed.
+    Returns the names of the providers whose stored key was cleared because
+    their type or baseURL changed and the body chose "clear".
+
+    The body may carry key_retarget ({provider name: "keep" | "clear"}),
+    required for every provider with a saved key whose type or baseURL
+    changes (otherwise api_key_retarget_confirm, 409, and nothing is
+    written), and renamed ({"from", "to"}): the saved key moves to the new
+    name (_retarget_keys).
 
     The reload replaces the dict (it does not mutate it): a send in
     progress keeps the configuration it started with.
@@ -394,7 +464,13 @@ def save(app, data: dict) -> list:
     clean = validate(data)
     with LOCK:
         raw = read_raw_config(app.home)
-        cleared = _clear_keys_of_retargeted(app.home, raw.get("providers"), clean["providers"])
+        # The providers being replaced: config.json on disk, or the loaded
+        # config when the file has none yet.
+        previous = raw["providers"] if "providers" in raw else (app.config or {}).get("providers")
+        rename = _rename_of(data, _old_providers(previous), clean["providers"])
+        cleared = _retarget_keys(
+            app.home, app.config, previous, clean["providers"],
+            data.get("key_retarget"), rename)
         for key in EDITABLE:
             raw[key] = clean[key]
         write_config(app.home, raw)

@@ -188,12 +188,18 @@ class SettingsRequest(TypedDict, total=False):
     auto_title: bool
     terms: List[str]
     user: List[str]
+    # Required for each provider with a saved key whose type or baseURL
+    # changes (else api_key_retarget_confirm): {name: "keep" | "clear"}.
+    key_retarget: Dict[str, str]
+    # A provider renamed by this save: its saved key moves to the new name.
+    renamed: Dict[str, str]
 
 
 class SaveSettingsResult(TypedDict):
     ok: bool
     settings: SettingsView
-    # Providers whose saved key was deleted (type or baseURL changed).
+    # Providers whose saved key was cleared because their type or baseURL
+    # changed and the request chose "clear" (key_retarget).
     keys_cleared: List[str]
 
 
@@ -203,7 +209,7 @@ class SaveKeyRequest(TypedDict, total=False):
 
 
 class KeyResult(TypedDict):
-    """save_key() and delete_key()."""
+    """save_key(), confirm_key_target() and delete_key()."""
 
     ok: bool
     key: KeyStatus
@@ -607,6 +613,8 @@ class CodeveilApi(Protocol):
     def save_key(self, data: SaveKeyRequest) -> KeyResult: ...
 
     def test_connection(self, data: ConnectionTestRequest) -> ConnectionResult: ...
+
+    def confirm_key_target(self, name: str, choice: str) -> KeyResult: ...
 
     def delete_key(self, name: str) -> KeyResult: ...
 
