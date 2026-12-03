@@ -5,8 +5,7 @@ import "../theme"
 import "../components"
 import "dialogs"
 
-// Top bar: side menu toggle, chat title (click to rename), profile badge,
-// Panel toggle and the "..." menu of the open chat. Data comes from `chats`.
+// Top bar: side menu toggle, chat title (click to rename), panel toggle and the "..." menu of the open chat. Data comes from `chats`.
 Rectangle {
     id: root
     color: Theme.bg
@@ -139,16 +138,6 @@ Rectangle {
                 Keys.onEscapePressed: root.finishRename(false)
                 onActiveFocusChanged: if (!activeFocus) root.finishRename(true)
             }
-        }
-
-        Badge {
-            id: profileBadge
-            visible: root.chat.profile !== undefined && root.chat.profile !== ""
-            text: root.chat.profile || ""
-            HoverHandler { id: badgeHover }
-            ToolTip.visible: badgeHover.hovered && root.chat.profileName !== ""
-            ToolTip.text: I18n.tr("profile.fixedTitle", {name: root.chat.profileName})
-            ToolTip.delay: 500
         }
 
         // Panel toggle

@@ -4,7 +4,9 @@ import "../theme"
 import "../components"
 
 // One chip of the composer: a snippet, an attached file (with its line
-// range) or an image. A click opens the snippet dialog; x removes it.
+// range) or an image. A snippet shows "name - Language - Variant" (the
+// variant only when not generic) and the "auto" tag when the variant was
+// detected. A click opens the snippet dialog; x removes it.
 Rectangle {
     id: chip
     // Filled by the Repeater from the composer.attachments model roles.
@@ -13,6 +15,8 @@ Rectangle {
     required property string kind
     required property string range
     required property var detail
+    required property var pill
+    required property bool auto
     property bool removable: true
     signal openRequested()
     signal removeRequested()
@@ -21,6 +25,7 @@ Rectangle {
         const lines = Msg.tr(chip.detail)
         return chip.range !== "" ? chip.range + " (" + lines + ")" : lines
     }
+    readonly property string pillText: chip.kind === "image" ? chip.name : Msg.tr(chip.pill)
 
     height: 26
     width: chipRow.implicitWidth + 14
@@ -38,7 +43,8 @@ Rectangle {
     Accessible.onPressAction: if (chip.kind !== "image") chip.openRequested()
 
     Accessible.role: Accessible.Button
-    Accessible.name: chip.name + " " + chip.detailText
+    Accessible.name: chip.pillText + " " + chip.detailText
+                     + (chip.auto ? " " + I18n.tr("language.auto") : "")
 
     HoverHandler {
         id: openArea
@@ -62,10 +68,16 @@ Rectangle {
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter
-            text: chip.name
+            text: chip.pillText
+            textFormat: Text.PlainText
             font.family: Theme.mono
             font.pixelSize: 12
             color: Theme.text
+        }
+        Badge {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: chip.auto
+            text: I18n.tr("language.auto")
         }
         Text {
             anchors.verticalCenter: parent.verticalCenter

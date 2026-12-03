@@ -9,7 +9,6 @@ Rectangle {
     required property string chatId
     required property string title
     required property bool isNew
-    required property string profile
     required property bool archived
     required property string archivedAt
     required property string updatedAt
@@ -67,7 +66,6 @@ Rectangle {
         }
         RowLayout {
             spacing: 6
-            Badge { visible: root.profile !== ""; text: root.profile }
             Text {
                 text: root.timeText
                 font.family: Theme.sans

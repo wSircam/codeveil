@@ -98,15 +98,6 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual((archived.message, archived.suffix),
                          (msg("chatList.archivedLine", date="2026-03-03"), ""))
 
-    def test_profile_names(self):  # profileName, profileShortName
-        profiles = [{"id": "android", "name": "Android (Kotlin + XML)"}]
-        self.assertEqual(menu.profile_name("android", profiles), "Android (Kotlin + XML)")
-        self.assertEqual(menu.profile_name("zzz", profiles), "zzz")
-        self.assertEqual(menu.profile_name(None, profiles), "")
-        self.assertEqual(menu.profile_short_name("Android (Kotlin + XML)"), "Android")
-        self.assertEqual(menu.profile_short_name("Swift"), "Swift")
-        self.assertEqual(menu.profile_short_name(" (x"), " (x")
-
     def test_fragment_labels(self):  # renderChatBlocks
         self.assertEqual(menu.fragment_label({"filename_real": "A.kt", "label": "v2"}), "A.kt [v2]")
         self.assertEqual(menu.fragment_label({"filename_real": "A.kt", "label": ""}), "A.kt")

@@ -11,7 +11,6 @@ ROLE_NAMES = (
     "chatId",
     "title",
     "isNew",
-    "profile",
     "archived",
     "updatedAt",
     "archivedAt",
@@ -52,7 +51,7 @@ class ChatListModel(QAbstractListModel):
     """Rows of one section of the chat list.
 
     Each row is a dict: chatId, title (literal text), isNew (show the translated
-    "New chat" instead), profile (short visible name), archived, updatedAt,
+    "New chat" instead), archived, updatedAt,
     archivedAt. The roles timeKey and timeN are derived from updatedAt (or
     archivedAt for archived chats) every time they are read.
     """

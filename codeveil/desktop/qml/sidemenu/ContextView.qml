@@ -75,7 +75,6 @@ Flickable {
                 font.weight: Font.DemiBold
                 color: Theme.text
             }
-            Badge { visible: !!root.chat.profile; text: root.chat.profile || "" }
         }
 
         Text {
