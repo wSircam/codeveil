@@ -62,6 +62,13 @@ def parse(text: str):
     return found.group(1), int(found.group(2))
 
 
+def in_mapping(mapping) -> bool:
+    """True if the chat mapping holds resource aliases (res_<type>_<n>),
+    i.e. the obfuscation produced them; False for None. Header condition
+    of the Android resources line for code languages."""
+    return mapping is not None and not mapping.resources.is_empty()
+
+
 def key(name: str) -> str:
     """R form of a resource name (dots -> underscore)."""
     return name.replace(".", "_")

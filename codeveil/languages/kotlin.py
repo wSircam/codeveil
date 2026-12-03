@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+from ..android.resources import in_mapping as _android_resources_used
 from ..core.lexer import tokenize
 from ..core.symbols import scan_symbols
 from . import Language
@@ -54,6 +55,8 @@ KOTLIN = Language(
     prompt_new_example="NEW_Cls.kt",
     prompt_file_example="Cls1.kt",
     prompt_extra_keys=("prompt.extra.androidResources",),
+    # Only when the obfuscation produced Android resource aliases.
+    prompt_extra_when=_android_resources_used,
 )
 
 LANGUAGE = KOTLIN

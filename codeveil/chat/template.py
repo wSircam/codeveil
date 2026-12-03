@@ -153,11 +153,12 @@ def unit_name(catalog, language, variant_id: str = "") -> str:
     return _message(catalog, "language.withVariant", {"language": name, "variant": variant})
 
 
-def header_fills(units=(), language=None) -> dict:
+def header_fills(units=(), language=None, mapping=None) -> dict:
     """Values of the {{X}} gaps for the chat units (unit keys, see
     languages.unit_key) in the UI language. Everything specific to a
     language or variant comes from the language modules and the i18n
-    files; unknown units are skipped."""
+    files; unknown units are skipped. mapping (the chat mapping, or
+    None) feeds the optional Language.prompt_extra_when conditions."""
     from .. import languages
 
     catalog = _catalog(language)
@@ -179,7 +180,9 @@ def header_fills(units=(), language=None) -> dict:
     seen = set()
     for found, variant_id, variant in present:
         names.append(unit_name(catalog, found, variant_id))
-        keys = list(found.prompt_extra_keys) + list(variant.prompt_extra_keys if variant else ())
+        keys = list(variant.prompt_extra_keys if variant else ())
+        if found.prompt_extra_when is None or found.prompt_extra_when(mapping):
+            keys = list(found.prompt_extra_keys) + keys
         for key in keys:
             if key not in extra_keys:
                 extra_keys.append(key)
@@ -211,15 +214,16 @@ def header_fills(units=(), language=None) -> dict:
     }
 
 
-def load_api_system(units=(), language=None, home=None) -> str:
+def load_api_system(units=(), language=None, home=None, mapping=None) -> str:
     """API mode system message (the i18n default of the language, or the
     override in config.json of `home`) with the gaps filled in from the
     chat units (unit keys such as "kotlin" or "xml/android"; none: the
-    generic wording that names no language)."""
+    generic wording that names no language) and the chat mapping (for
+    conditional header lines, see Language.prompt_extra_when)."""
     text = custom_system_text(home, language)
     if text is None:
         text = default_system_text(language)
-    text = _fill(text.replace("\r\n", "\n"), header_fills(units, language))
+    text = _fill(text.replace("\r\n", "\n"), header_fills(units, language, mapping))
     return text.rstrip("\n")
 
 
