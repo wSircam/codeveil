@@ -337,3 +337,77 @@ class TestChatBusy(FakeProviderService):
         self.assertEqual(self.read_chat(chat_id)["status"], "archived")
         self.assertTrue(self.call(self.service.delete_chat, chat_id)["ok"])
         self.assertEqual(self.chats_on_disk(), [])
+
+
+UNTAGGED_RESPONSE = (
+    "Try this:\n\n"
+    "```\n"
+    "class Cls1(private val prop1: Cls2) {\n"
+    "    fun fn1(prop2: String): List<Cls3> = prop1.fn2(prop2)\n"
+    "}\n"
+    "```\n"
+)
+
+
+class TestBlockLanguage(FakeProviderService):
+    """set_block_language: stored per block, applied on every view, the
+    block restored again from the stored text; invalid input rejected."""
+
+    def send_untagged(self):
+        self.fake.response = lambda: (200, {"choices": [
+            {"message": {"role": "assistant", "content": UNTAGGED_RESPONSE}}]})
+        chat = self.create_chat()
+        sent = self.call(self.service.send, chat["id"], INPUT_DOC)
+        self.assertTrue(sent["ok"], sent)
+        return chat["id"]
+
+    def code_segment(self, chat_id):
+        turn = self.call(self.service.load_chat, chat_id)["turns"][1]
+        return turn["segments"][1]
+
+    def test_choice_is_stored_and_restores_again(self):
+        chat_id = self.send_untagged()
+        segment = self.code_segment(chat_id)
+        self.assertEqual((segment["language"], segment["source"]), ("kotlin", "single"))
+        self.assertIn("PetRepository", segment["code"])
+        updated = self.read_chat(chat_id)["updated"]
+
+        result = self.call(self.service.set_block_language, chat_id, 2, 1, "", "")
+        self.assertTrue(result["ok"])
+        self.assertEqual((result["segment"]["language"], result["segment"]["source"]),
+                         ("", "user"))
+        self.assertIn("PetRepository", result["segment"]["code"])
+        self.assertIsInstance(result["warnings"], list)
+        stored = self.read_chat(chat_id)
+        self.assertEqual(stored["turns"][1]["meta"]["block_languages"],
+                         {"1": {"language": "", "variant": ""}})
+        self.assertEqual(stored["turns"][1]["text"], UNTAGGED_RESPONSE)
+        self.assertEqual(stored["updated"], updated)
+        self.assertEqual(self.code_segment(chat_id), result["segment"])
+
+        result = self.call(self.service.set_block_language, chat_id, 2, 1, "xml", "android")
+        self.assertEqual((result["segment"]["language"], result["segment"]["variant"],
+                          result["segment"]["source"], result["segment"]["variant_auto"]),
+                         ("xml", "android", "user", False))
+        self.assertEqual(self.code_segment(chat_id)["language"], "xml")
+
+    def test_invalid_choices_are_rejected(self):
+        chat_id = self.send_untagged()
+        for turn, index, language, variant in (
+            (2, 1, "cobol", ""), (2, 1, "kotlin", "android"), (2, 1, "", "android"),
+            (2, 1, "xml", "auto"), (2, 1, None, ""), (2, 0, "kotlin", ""),
+            (2, 5, "kotlin", ""), (1, 1, "kotlin", ""), (9, 1, "kotlin", ""),
+            (2, "1", "kotlin", ""),
+        ):
+            with self.subTest(turn=turn, index=index, language=language, variant=variant):
+                result = self.call(self.service.set_block_language, chat_id, turn, index,
+                                   language, variant, expected=400)
+                self.assertEqual(result["error"]["code"], ErrorCode.INVALID_BLOCK_LANGUAGE)
+        self.assertNotIn("block_languages", self.read_chat(chat_id)["turns"][1]["meta"])
+
+    def test_archived_chat_is_read_only(self):
+        chat_id = self.send_untagged()
+        self.call(self.service.archive, chat_id)
+        result = self.call(self.service.set_block_language, chat_id, 2, 1, "", "",
+                           expected=400)
+        self.assertEqual(result["error"]["code"], ErrorCode.CHAT_ARCHIVED)

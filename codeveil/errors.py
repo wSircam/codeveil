@@ -37,6 +37,8 @@ class ErrorCode:
     # Another operation (usually a send) holds the chat: try again later.
     CHAT_BUSY = "chat_busy"
     BLOCK_NOT_FOUND = "block_not_found"
+    # Language or variant chosen for an AI code block (set_block_language).
+    INVALID_BLOCK_LANGUAGE = "invalid_block_language"
     # Sending
     EMPTY_SEND = "empty_send"
     NAME_EMPTY = "name_empty"

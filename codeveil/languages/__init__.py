@@ -305,10 +305,30 @@ def string_body(literal: str) -> str:
     return literal
 
 
+def variant_name_key(language: Language, variant: Variant) -> str:
+    """i18n key of a variant's display name: variant.<language>.<id>."""
+    return "variant.%s.%s" % (language.id, variant.id)
+
+
+def tag_id(language: Language) -> str:
+    """Fence tag the AI is asked to use for the language (the first one)."""
+    return language.fence_tags[0] if language.fence_tags else language.id
+
+
 def for_config() -> list:
-    """List for the configuration view: [{id, extensions}]."""
+    """List for the configuration view (contract.LanguageView): [{id,
+    extensions, name_key, tag, variants: [{id, name_key}]}]."""
     return [
-        {"id": language.id, "extensions": list(language.extensions)}
+        {
+            "id": language.id,
+            "extensions": list(language.extensions),
+            "name_key": language.name_key,
+            "tag": tag_id(language),
+            "variants": [
+                {"id": variant.id, "name_key": variant_name_key(language, variant)}
+                for variant in language.variants
+            ],
+        }
         for language in _registry().values()
     ]
 

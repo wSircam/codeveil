@@ -958,7 +958,7 @@ class TestInstructionsBlock(QmlCase, FakeProviderService):
         self.assertEqual(self.js("return click('instructions-save')"), "ok")
         self.assertTrue(spin_until(lambda: any(tag == "instructions" for tag, _r in self.results)))
         self.assertEqual(self.results[-1][1]["missing"],
-                         ["{{EXTRA}}", "{{EXAMPLE}}", "{{TAGS}}", "{{EXTENSION}}"])
+                         ["{{EXTRA}}", "{{EXAMPLE}}", "{{TAGS}}", "{{FILE_EXAMPLE}}"])
         self.assertEqual(self.service.system_instructions_view()["es"]["custom"], "Only {{LANGUAGES}} here")
         self.assertTrue(self.wait_for("return find('instructions-missing') !== null"))
         self.assertEqual(self.js("return click('instructions-reset')"), "ok")
