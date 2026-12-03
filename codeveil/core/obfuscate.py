@@ -16,6 +16,7 @@ lines that only had sentinels disappear.
 
 from __future__ import annotations
 
+import copy
 import re
 from dataclasses import dataclass, field
 
@@ -47,10 +48,16 @@ ESCAPE_RE = re.compile(r"\\.")
 
 @dataclass
 class Block:
-    """A code fragment with its file name."""
+    """A code fragment with its file name.
+
+    variant: "" (generic), a variant declared by the block's language or
+    "auto" (detected from the code). obfuscate resolves it and the
+    obfuscated blocks carry the resolved value.
+    """
 
     filename: str
     code: str
+    variant: str = languages.AUTO_VARIANT
 
 
 @dataclass
@@ -87,14 +94,6 @@ def _strip_backticks(text: str) -> str:
 def _is_identifier(text: str) -> bool:
     """True if text is a valid simple identifier."""
     return IDENT_RE.match(text) is not None
-
-
-def _split_filename(filename: str):
-    """Split Stem.ext; without an extension the ext is .kt."""
-    index = filename.rfind(".")
-    if index <= 0:
-        return filename, ".kt"
-    return filename[:index], filename[index:]
 
 
 def _string_keep(body: str) -> bool:
@@ -237,7 +236,7 @@ def _obfuscate_code(tokens, mapping, allowlist, options, report, symbols, langua
 
 def _obfuscate_filename(filename, mapping, allowlist, symbols) -> str:
     """Obfuscated file name: alias.ext or File_n.ext."""
-    stem, ext = _split_filename(filename)
+    stem, ext = languages.split_filename(filename)
     # An existing map already stored the name: it is respected as is.
     existing = mapping.files.get(filename)
     if existing is not None:
@@ -293,10 +292,12 @@ def _valid_terms(terms, mapping, report) -> list:
 
 
 def _validate_blocks(doc, report):
-    """Normalize and validate the blocks; assign a language to each.
+    """Normalize and validate the blocks; assign a language to each and
+    resolve its variant.
 
-    An invalid name or an extension without a language gives an error and
-    the block is not obfuscated (never blindly).
+    An invalid name, an extension without a language or a variant its
+    language does not declare gives an error and the block is not
+    obfuscated (never blindly).
     """
     valid_blocks = []
     langs = []
@@ -309,20 +310,51 @@ def _validate_blocks(doc, report):
         if language is None:
             _add_once(report.errors, languages.unsupported_message(filename))
             continue
-        valid_blocks.append(Block(filename, _normalize(block.code or "")))
+        variant = getattr(block, "variant", languages.AUTO_VARIANT)
+        if not languages.is_variant(language, variant):
+            _add_once(report.errors, languages.unsupported_variant_message(filename, variant))
+            continue
+        code = _normalize(block.code or "")
+        variant = languages.resolve_variant(language, variant, code)
+        valid_blocks.append(Block(filename, code, variant))
         langs.append(language)
     return valid_blocks, langs
 
 
-def _activate(allowlist, langs):
-    """Allowlist with the languages of the submission active (plus the explicit ones)."""
-    ids = list(allowlist.explicit_languages)
-    for language in langs:
-        if language.id not in ids:
-            ids.append(language.id)
-    if not ids:
+def _activate(allowlist, valid_blocks, langs):
+    """Union allowlist: the units of the submission active (plus the
+    explicit ones the caller gave, e.g. the chat units)."""
+    keys = list(allowlist.units)
+    for block, language in zip(valid_blocks, langs):
+        key = languages.unit_key(language.id, block.variant)
+        if key not in keys:
+            keys.append(key)
+    if keys == list(allowlist.units):
         return allowlist
-    return allowlist.with_languages(ids)
+    return allowlist.with_units(keys)
+
+
+def _block_allowlists(allowlist, valid_blocks, langs) -> list:
+    """Per-block allowlists: each block keeps only the lists of its own
+    unit (plus the language-independent lists and the extras of the
+    union allowlist)."""
+    cache = {}
+    result = []
+    for block, language in zip(valid_blocks, langs):
+        key = languages.unit_key(language.id, block.variant)
+        if key not in cache:
+            cache[key] = allowlist.for_unit(language.id, block.variant)
+        result.append(cache[key])
+    return result
+
+
+def _block_context(ctx, allowlist):
+    """Copy of the Android context with the block's own allowlist."""
+    if ctx is None or ctx.allowlist is allowlist:
+        return ctx
+    clone = copy.copy(ctx)
+    clone.allowlist = allowlist
+    return clone
 
 
 def _scan_blocks(valid_blocks, langs, all_tokens) -> dict:
@@ -331,24 +363,28 @@ def _scan_blocks(valid_blocks, langs, all_tokens) -> dict:
     for block, language, tokens in zip(valid_blocks, langs, all_tokens):
         found = language.scan_symbols(tokens)
         symbols = merge_symbols(symbols, found)
-        stem, _ = _split_filename(block.filename)
+        stem, _ = languages.split_filename(block.filename)
         if _is_identifier(stem):
             symbols = merge_symbols(symbols, {stem: (1, _shape_kind(stem))})
     return symbols
 
 
-def _reserve(mapping, allowlist, symbols, valid_blocks, all_tokens, prompt) -> None:
-    """Reservation: IDENTs that are kept, original names and kept words of the prompt."""
+def _reserve(mapping, allowlist, symbols, valid_blocks, all_tokens, prompt,
+             block_allowlists) -> None:
+    """Reservation: IDENTs that are kept (each by its own block's
+    allowlist), original names and kept words of the prompt (union
+    allowlist). The reserved set is the union: an alias must never equal
+    a name left plain anywhere."""
     reserved = set(symbols.keys())
-    for block, tokens in zip(valid_blocks, all_tokens):
+    for block, tokens, block_allow in zip(valid_blocks, all_tokens, block_allowlists):
         for token in tokens:
             if token.type != TOKEN_IDENT:
                 continue
             name = _strip_backticks(token.text)
-            if allowlist.keeps(name):
+            if block_allow.keeps(name):
                 reserved.add(name)
-        stem, _ = _split_filename(block.filename)
-        if allowlist.keeps(stem):
+        stem, _ = languages.split_filename(block.filename)
+        if block_allow.keeps(stem):
             reserved.add(stem)
     for word in WORD_RE.findall(prompt):
         if allowlist.keeps(word):
@@ -380,7 +416,10 @@ def obfuscate(doc, options, mapping=None, allowlist=None):
     passed, the existing aliases are kept and the counters continue. If
     allowlist is None the default one is loaded with the given options.
     Each block uses the lexer and classification of the language of its
-    extension; the allowlist activates the languages of all the blocks.
+    extension and is obfuscated with the allowlist of its own unit
+    (language + variant); the prompt, the reservation and the leak scan
+    use the union allowlist of all the units (plus the explicit units of
+    the given allowlist).
     """
     if mapping is None:
         mapping = Mapping()
@@ -401,7 +440,7 @@ def obfuscate(doc, options, mapping=None, allowlist=None):
     # 1. Normalize line breaks and validate block names.
     prompt = _normalize(doc.prompt or "")
     valid_blocks, langs = _validate_blocks(doc, report)
-    allowlist = _activate(allowlist, langs)
+    allowlist = _activate(allowlist, valid_blocks, langs)
 
     # 2 and 3. Pre-scan and name reservation.
     # Each block is tokenized once and the tokens are reused.
@@ -414,7 +453,9 @@ def obfuscate(doc, options, mapping=None, allowlist=None):
         "import", imported_kept_names(all_tokens, langs, allowlist)
     )
     symbols = _scan_blocks(valid_blocks, langs, all_tokens)
-    _reserve(mapping, allowlist, symbols, valid_blocks, all_tokens, prompt)
+    block_allowlists = _block_allowlists(allowlist, valid_blocks, langs)
+    _reserve(mapping, allowlist, symbols, valid_blocks, all_tokens, prompt,
+             block_allowlists)
     ctx = android_code.create_context(
         mapping, allowlist, symbols, options, report, valid_blocks, langs, all_tokens
     )
@@ -426,21 +467,25 @@ def obfuscate(doc, options, mapping=None, allowlist=None):
     # 4 to 6. For each block: file name and then tokens.
     obfuscated_blocks = []
     seen_filenames = {}
-    for block, language, tokens in zip(valid_blocks, langs, all_tokens):
+    for block, language, tokens, block_allow in zip(
+        valid_blocks, langs, all_tokens, block_allowlists
+    ):
+        block_ctx = _block_context(ctx, block_allow)
         obfuscated_name = _block_filename(
-            block, language, tokens, ctx, mapping, allowlist, symbols
+            block, language, tokens, block_ctx, mapping, block_allow, symbols
         )
         seen = seen_filenames.get(block.filename, 0) + 1
         seen_filenames[block.filename] = seen
         if seen > 1:
             obfuscated_name = "%s #%d" % (obfuscated_name, seen)
         obfuscated_code = (
-            language.obfuscate_block(tokens, ctx) if language.obfuscate_block
+            language.obfuscate_block(tokens, block_ctx) if language.obfuscate_block
             else _obfuscate_code(
-                tokens, mapping, allowlist, options, report, symbols, language, ctx
+                tokens, mapping, block_allow, options, report, symbols, language,
+                block_ctx,
             )
         )
-        obfuscated_blocks.append(Block(obfuscated_name, obfuscated_code))
+        obfuscated_blocks.append(Block(obfuscated_name, obfuscated_code, block.variant))
 
     # Last in the traversal order: the prompt.
     obfuscated_prompt = transform_prose(
@@ -465,7 +510,8 @@ def obfuscate(doc, options, mapping=None, allowlist=None):
     original_doc = InputDoc(
         prompt=prompt, blocks=valid_blocks, terms=list(doc.terms)
     )
-    scan_leaks(original_doc, result_doc, mapping, allowlist, report, all_tokens)
+    scan_leaks(original_doc, result_doc, mapping, allowlist, report, all_tokens,
+               block_allowlists)
 
     return ObfuscationResult(
         doc=result_doc, markdown="", mapping=mapping, report=report

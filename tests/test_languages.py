@@ -48,13 +48,14 @@ class Registry(unittest.TestCase):
         self.assertEqual(languages.by_filename("A.kt").id, "kotlin")
         self.assertEqual(languages.by_filename("build.KTS").id, "kotlin")
         self.assertEqual(languages.by_filename("Book.swift").id, "swift")
-        self.assertEqual(languages.by_filename("NoExtension").id, "kotlin")
+        # There is no default language: a name without an extension has none.
+        self.assertIsNone(languages.by_filename("NoExtension"))
         self.assertIsNone(languages.by_filename("script.py"))
         self.assertIsNone(languages.by_filename("View.m"))
 
     def test_for_config(self):
         config = languages.for_config()
-        self.assertEqual(config[0], {"id": "kotlin", "extensions": [".kt", ".kts"]})
+        self.assertIn({"id": "kotlin", "extensions": [".kt", ".kts"]}, config)
         self.assertIn({"id": "swift", "extensions": [".swift"]}, config)
 
     def test_service_config_delivers_languages(self):
@@ -66,15 +67,15 @@ class Registry(unittest.TestCase):
         self.assertEqual(check_allowlist(), [])
 
     def test_kotlin_log_and_big(self):
-        base = Allowlist.load_default()
+        base = Allowlist.load_default(active_units=("kotlin",))
         self.assertEqual(base.category_of("Log"), "android")
         self.assertEqual(base.category_of("BigDecimal"), "kotlin")
         self.assertEqual(base.category_of("BigInteger"), "kotlin")
 
     def test_allowlist_per_language(self):
-        base = Allowlist.load_default()
+        base = Allowlist.load_default(active_units=("kotlin",))
         self.assertFalse(base.keeps("guard"))
-        swift = base.with_languages(("swift",))
+        swift = base.with_units(("swift",))
         self.assertTrue(swift.keeps("guard"))
         self.assertTrue(swift.keeps("URLSession"))
         self.assertEqual(swift.category_of("UIViewController"), "apple")
@@ -108,7 +109,7 @@ class SwiftObfuscation(unittest.TestCase):
                         self.assertRegex(output, r"\b%s\b" % keyword)
 
     def test_no_disallowed_declared_name_in_the_output(self):
-        allow = Allowlist.load_default(active_languages=("swift",))
+        allow = Allowlist.load_default(active_units=("swift",))
         for name in _swift_fixtures():
             code = _fixture(name)
             result = _obfuscate([Block(name, code)])
@@ -171,7 +172,7 @@ class Mixed(unittest.TestCase):
         self.assertIn("fun %s()" % fn, kotlin.code)
         self.assertIn("func %s()" % fn, swift.code)
         self.assertEqual(result.doc.prompt, "Review %s" % alias)
-        self.assertIsNone(check_roundtrip(self.KOTLIN, kotlin.code, result.mapping))
+        self.assertIsNone(check_roundtrip(self.KOTLIN, kotlin.code, result.mapping, languages.by_id("kotlin")))
         self.assertIsNone(
             check_roundtrip(self.SWIFT, swift.code, result.mapping, languages.by_id("swift"))
         )
@@ -194,7 +195,8 @@ class UnknownExtension(unittest.TestCase):
         self.assertEqual(len(result.doc.blocks), 1)
         self.assertEqual(
             result.report.errors,
-            ["unsupported extension: .py (supported: .kt, .kts, .java, .gradle, .groovy, .swift, .xml)"],
+            ["unsupported extension: .py (supported: %s)"
+             % ", ".join(languages.supported_extensions())],
         )
         self.assertNotIn("secret", result.doc.blocks[0].code)
 

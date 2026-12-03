@@ -1,5 +1,5 @@
-"""Restoration and deobfuscation: restore_code, restore_prose and
-restore_filename.
+"""Restoration and deobfuscation: restore_code, restore_plain,
+restore_prose and restore_filename.
 
 restore_code tokenizes the AI text and restores token by token: symbol
 aliases -> original name (with backticks if it is not a simple
@@ -9,6 +9,10 @@ shape of an alias that is not in the map goes to unknown_aliases; a
 longer identifier that contains a known alias goes to suspicious with a
 suggestion (it is not applied automatically). It never raises because of
 the AI content and whitespace is kept exactly.
+
+restore_plain is the language-neutral fallback for a code block whose
+language is unknown: no lexer, whole-word aliases, quoted "STR_n" and
+NEW_ counting only.
 """
 
 from __future__ import annotations
@@ -45,6 +49,19 @@ class RestoreResult:
     unknown_aliases: list = field(default_factory=list)
     suspicious: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
+
+    def __post_init__(self):
+        # Distinct known aliases restored (first-seen order), used to
+        # score which language restores an unknown block best. Not a
+        # dataclass field: it stays out of asdict and of the views.
+        self.restored_aliases = []
+        self._restored_seen = set()
+
+    def note_restored(self, alias: str) -> None:
+        """Record a known alias that was restored (once)."""
+        if alias not in self._restored_seen:
+            self._restored_seen.add(alias)
+            self.restored_aliases.append(alias)
 
 
 def _normalize(text: str) -> str:
@@ -216,6 +233,7 @@ def _restore_ident(token, by_word: dict, index, result, line: int) -> str:
     if not name:
         return token.text
     if name in by_word:
+        result.note_restored(name)
         return _display(by_word[name])
     if name.startswith(NEW_PREFIX):
         result.new_names[name] = result.new_names.get(name, 0) + 1
@@ -268,6 +286,7 @@ def _restore_string(token, strings: dict, result, language) -> str:
         if literal is None:
             _add_once(result.unknown_aliases, alias)
             return text
+        result.note_restored(alias)
         return literal
     if "STR_" not in text:
         return text
@@ -299,7 +318,8 @@ def _scan_incomplete(text: str, warnings: list, line_comment: str = "//") -> Non
         if stripped == "...":
             _add_once(warnings, "incomplete code (line %d): ..." % number)
         elif (
-            stripped.startswith(line_comment)
+            line_comment
+            and stripped.startswith(line_comment)
             and stripped[len(line_comment):].strip() in INCOMPLETE_COMMENTS
         ):
             _add_once(
@@ -313,12 +333,15 @@ def _scan_incomplete(text: str, warnings: list, line_comment: str = "//") -> Non
 def restore_code(text: str, mapping: Mapping, language=None) -> RestoreResult:
     """Restore the AI code token by token.
 
-    language (Language object; Kotlin by default) chooses the lexer.
+    language (Language object) chooses the lexer. Without one (unknown
+    language) the block is restored with restore_plain: there is no
+    default language.
     """
     result = RestoreResult()
     if not text:
         return result
-    language = language or languages.default()
+    if language is None:
+        return restore_plain(text, mapping)
     if language.restore_block is not None:
         return language.restore_block(text, mapping)
     symbols, terms, strings = _alias_tables(mapping)
@@ -339,6 +362,47 @@ def restore_code(text: str, mapping: Mapping, language=None) -> RestoreResult:
         line += token.text.count("\n")
     result.text = "".join(out)
     _scan_incomplete(result.text, result.warnings, language.line_comment)
+    return result
+
+
+# A whole quoted STR_n, or a word.
+_PLAIN_RE = re.compile(r'"STR_\d+"|[A-Za-z_][A-Za-z0-9_]*')
+
+
+def restore_plain(text: str, mapping: Mapping) -> RestoreResult:
+    """Language-neutral restoration of a code block whose language is
+    unknown: no lexer. A quoted "STR_n" becomes the whole original literal;
+    every other word goes through the prose rules (alias -> original,
+    NEW_ counted, unknown aliases and suspicious compounds noted). Only
+    the language-neutral incomplete code markers are checked."""
+    result = RestoreResult()
+    if not text:
+        return result
+    symbols, terms, strings = _alias_tables(mapping)
+    by_word = dict(symbols)
+    by_word.update(terms)
+    index = _embedded_index(_by_lower(symbols, terms))
+    out_lines = []
+    for number, line_text in enumerate(_normalize(text).split("\n"), 1):
+        counter = {"line": number}
+
+        def repl(match):
+            word = match.group(0)
+            if word.startswith('"'):
+                alias = word[1:-1]
+                literal = strings.get(alias)
+                if literal is None:
+                    _add_once(result.unknown_aliases, alias)
+                    return word
+                result.note_restored(alias)
+                return literal
+            if word in by_word or word in strings:
+                result.note_restored(word)
+            return _prose_word(word, counter, by_word, index, strings, result)
+
+        out_lines.append(_PLAIN_RE.sub(repl, line_text))
+    result.text = "\n".join(out_lines)
+    _scan_incomplete(result.text, result.warnings, None)
     return result
 
 

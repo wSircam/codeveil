@@ -98,7 +98,8 @@ def _add_prose(segments: list, prose: list) -> None:
 
 def block_language(lang: str, name: str):
     """Language of a fenced block: tag (```swift), then the extension of
-    the alias file name and Kotlin by default."""
+    the alias file name; None if neither gives one (restore_code then
+    restores the block as plain text: there is no default language)."""
     by_tag = languages.by_fence_tag(lang)
     if by_tag is not None:
         return by_tag
@@ -106,7 +107,7 @@ def block_language(lang: str, name: str):
         by_name = languages.by_filename(name)
         if by_name is not None:
             return by_name
-    return languages.default()
+    return None
 
 
 def _warnings_from(restored, warnings: list, where: str = "") -> None:

@@ -417,6 +417,9 @@ class FragmentInput(TypedDict, total=False):
     label: str
     # "auto" by default.
     mode: str
+    # "" (generic), a variant declared by the file's language or "auto"
+    # (detected from the code; the default).
+    variant: str
 
 
 class CreateChatRequest(TypedDict, total=False):

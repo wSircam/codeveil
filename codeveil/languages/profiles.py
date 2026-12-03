@@ -94,17 +94,17 @@ def register(profile: Profile) -> None:
 
 def all_profiles() -> list:
     """Registered profiles in stable order."""
-    return list(_REGISTRY.values())
+    return list(_registry().values())
 
 
 def by_id(identifier: str):
     """Profile by id, or None."""
-    return _REGISTRY.get((identifier or "").strip().lower())
+    return _registry().get((identifier or "").strip().lower())
 
 
 def default() -> Profile:
     """The default profile (Android)."""
-    return _REGISTRY[DEFAULT]
+    return _registry()[DEFAULT]
 
 
 def for_chat(chat) -> Profile:
@@ -116,7 +116,7 @@ def for_config() -> list:
     """List for the configuration view: [{id, name, extensions}]."""
     return [
         {"id": profile.id, "name": profile.name, "extensions": profile.extensions()}
-        for profile in _REGISTRY.values()
+        for profile in _registry().values()
     ]
 
 
@@ -126,4 +126,9 @@ def _load() -> None:
     register(IOS)
 
 
-_load()
+def _registry() -> dict:
+    """The registry, loaded on first use: language discovery imports
+    this module before every language is registered."""
+    if not _REGISTRY:
+        _load()
+    return _REGISTRY

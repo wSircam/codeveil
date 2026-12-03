@@ -14,6 +14,7 @@ import re
 from ..core import lexer as _kotlin
 from ..core.symbols import scan_symbols
 from . import Language
+from .clean_parse import parses_cleanly as _clean
 
 
 def _skip_single(source: str, start: int) -> int:
@@ -76,4 +77,9 @@ GROOVY = Language(
     line_comment="//",
     block_comment=("/*", "*/"),
     interpolation=re.compile(r"\$[A-Za-z{]"),
+    parses_cleanly=lambda text: _clean(tokenize(text)),
+    prompt_new_example="NEW_Cls.groovy",
+    prompt_file_example="File1.gradle",
 )
+
+LANGUAGE = GROOVY

@@ -8,10 +8,13 @@ from codeveil.core.allowlist import Allowlist
 from codeveil.core.mapping import Mapping
 from codeveil.core.textproc import Options, Report, transform_prose
 
+# The tests check the Kotlin lists: there is no default language.
+KOTLIN_UNITS = ("kotlin",)
+
 
 def build_allowlist(terms=()):
     """Allowlist with the repo base lists and the given terms."""
-    return Allowlist.load_default(terms=terms)
+    return Allowlist.load_default(active_units=KOTLIN_UNITS, terms=terms)
 
 
 def build_mapping():
@@ -30,7 +33,7 @@ class TestPromptWords(unittest.TestCase):
 
     def setUp(self):
         self.mapping = build_mapping()
-        self.allowlist = Allowlist.load_default()
+        self.allowlist = Allowlist.load_default(active_units=KOTLIN_UNITS)
         self.report = Report()
         self.options = Options()
 
@@ -128,7 +131,7 @@ class TestTerms(unittest.TestCase):
         self.options = Options()
 
     def test_term_in_prompt_with_different_case(self):
-        allowlist = Allowlist.load_default(terms=("shop",))
+        allowlist = Allowlist.load_default(active_units=KOTLIN_UNITS, terms=("shop",))
         report = Report()
         result = transform_prose(
             "the Shop and the SHOP sell", self.mapping, allowlist,
@@ -138,7 +141,7 @@ class TestTerms(unittest.TestCase):
         self.assertEqual(self.mapping.terms.get("shop"), "TERM_1")
 
     def test_short_term_gives_a_clear_error(self):
-        allowlist = Allowlist.load_default(terms=("ab",))
+        allowlist = Allowlist.load_default(active_units=KOTLIN_UNITS, terms=("ab",))
         report = Report()
         result = transform_prose(
             "text with ab inside", self.mapping, allowlist,
@@ -149,7 +152,7 @@ class TestTerms(unittest.TestCase):
         self.assertIn("length 2", report.errors[0])
 
     def test_term_with_alias_shape_gives_an_error(self):
-        allowlist = Allowlist.load_default(terms=("Cls1",))
+        allowlist = Allowlist.load_default(active_units=KOTLIN_UNITS, terms=("Cls1",))
         report = Report()
         result = transform_prose(
             "mentions Cls1 in the text", self.mapping, allowlist,
@@ -159,7 +162,7 @@ class TestTerms(unittest.TestCase):
         self.assertEqual(len(report.errors), 1)
 
     def test_longest_term_wins(self):
-        allowlist = Allowlist.load_default(terms=("shop", "shop pets"))
+        allowlist = Allowlist.load_default(active_units=KOTLIN_UNITS, terms=("shop", "shop pets"))
         report = Report()
         result = transform_prose(
             "visit Shop Pets today", self.mapping, allowlist,
@@ -169,7 +172,7 @@ class TestTerms(unittest.TestCase):
         self.assertNotIn("TERM_1", result)
 
     def test_error_does_not_quote_the_term(self):
-        allowlist = Allowlist.load_default(terms=("xy",))
+        allowlist = Allowlist.load_default(active_units=KOTLIN_UNITS, terms=("xy",))
         report = Report()
         transform_prose("hello", self.mapping, allowlist, self.options, report)
         for message in report.errors:
@@ -183,7 +186,7 @@ class TestCapitalInMap(unittest.TestCase):
         self.mapping = Mapping()
         self.mapping.ensure_symbol("Payment", "Cls")
         self.mapping.ensure_symbol("amount", "prop")
-        self.allowlist = Allowlist.load_default()
+        self.allowlist = Allowlist.load_default(active_units=KOTLIN_UNITS)
         self.options = Options()
 
     def test_simple_pascal_in_map_is_replaced(self):
@@ -241,7 +244,7 @@ class TestTermsBeforeWords(unittest.TestCase):
         self.options = Options()
 
     def test_camelcase_term_goes_to_term(self):
-        allowlist = Allowlist.load_default(terms=("AcmeBank", "SPEI"))
+        allowlist = Allowlist.load_default(active_units=KOTLIN_UNITS, terms=("AcmeBank", "SPEI"))
         report = Report()
         self.mapping.ensure_term("AcmeBank")
         self.mapping.ensure_term("SPEI")
@@ -254,7 +257,7 @@ class TestTermsBeforeWords(unittest.TestCase):
         self.assertEqual(self.mapping.symbols, {})
 
     def test_term_in_backticks(self):
-        allowlist = Allowlist.load_default(terms=("AcmeBank",))
+        allowlist = Allowlist.load_default(active_units=KOTLIN_UNITS, terms=("AcmeBank",))
         report = Report()
         result = transform_prose(
             "review `AcmeBank` and acmebank", self.mapping, allowlist,
@@ -264,7 +267,7 @@ class TestTermsBeforeWords(unittest.TestCase):
         self.assertEqual(report.new_in_prompt, [])
 
     def test_identifier_containing_a_term_is_obfuscated(self):
-        allowlist = Allowlist.load_default(terms=("AcmeBank",))
+        allowlist = Allowlist.load_default(active_units=KOTLIN_UNITS, terms=("AcmeBank",))
         self.mapping.ensure_term("AcmeBank")
         self.mapping.ensure_symbol("AcmeBankClient", "Cls")
         report = Report()
@@ -275,7 +278,7 @@ class TestTermsBeforeWords(unittest.TestCase):
         self.assertEqual(result, "Cls1 calls TERM_1")
 
     def test_term_that_matches_a_map_symbol(self):
-        allowlist = Allowlist.load_default(terms=("Payment",))
+        allowlist = Allowlist.load_default(active_units=KOTLIN_UNITS, terms=("Payment",))
         self.mapping.ensure_term("Payment")
         self.mapping.ensure_symbol("Payment", "Cls")
         report = Report()
@@ -290,7 +293,7 @@ class TestNewInProse(unittest.TestCase):
 
     def setUp(self):
         self.mapping = Mapping()
-        self.allowlist = Allowlist.load_default()
+        self.allowlist = Allowlist.load_default(active_units=KOTLIN_UNITS)
         self.options = Options()
 
     def test_new_in_prompt_stays_the_same(self):
@@ -309,7 +312,7 @@ class TestRobustness(unittest.TestCase):
 
     def setUp(self):
         self.mapping = Mapping()
-        self.allowlist = Allowlist.load_default()
+        self.allowlist = Allowlist.load_default(active_units=KOTLIN_UNITS)
         self.options = Options()
 
     def test_empty_text(self):

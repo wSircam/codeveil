@@ -12,6 +12,11 @@ from codeveil.core.obfuscate import Block, InputDoc, obfuscate
 from codeveil.core.restore import restore_code, restore_filename, restore_prose
 from codeveil.core.textproc import Options
 
+from codeveil import languages  # noqa: E402
+
+# There is no default language: the Kotlin lexer is named explicitly.
+KOTLIN = languages.by_id("kotlin")
+
 IGNORED_TOKENS = ("WS", "COMMENT")
 
 
@@ -87,7 +92,7 @@ class TestRoundTrip(unittest.TestCase):
 
     def test_blocks(self):
         for original, obfuscated in zip(self.doc.blocks, self.result.doc.blocks):
-            restored = restore_code(obfuscated.code, self.result.mapping)
+            restored = restore_code(obfuscated.code, self.result.mapping, KOTLIN)
             self.assertEqual(
                 tokens_without_noise(original.code),
                 tokens_without_noise(restored.text),
@@ -105,7 +110,7 @@ class TestNew(unittest.TestCase):
     def test_new_in_code(self):
         result = restore_code(
             "val NEW_language = NEW_language\nNEW_language()",
-            build_mapping(),
+            build_mapping(), KOTLIN,
         )
         self.assertEqual(result.new_names, {"NEW_language": 3})
         self.assertIn("NEW_language", result.text)
@@ -120,7 +125,7 @@ class TestUnknown(unittest.TestCase):
     """An unknown alias goes to unknown_aliases unchanged."""
 
     def test_in_code(self):
-        result = restore_code("val x = fn99(x)", build_mapping())
+        result = restore_code("val x = fn99(x)", build_mapping(), KOTLIN)
         self.assertEqual(result.text, "val x = fn99(x)")
         self.assertEqual(result.unknown_aliases, ["fn99"])
 
@@ -129,7 +134,7 @@ class TestUnknown(unittest.TestCase):
         self.assertEqual(result.unknown_aliases, ["fn99"])
 
     def test_unknown_str(self):
-        result = restore_code('val s = "STR_9"', build_mapping())
+        result = restore_code('val s = "STR_9"', build_mapping(), KOTLIN)
         self.assertEqual(result.text, 'val s = "STR_9"')
         self.assertEqual(result.unknown_aliases, ["STR_9"])
 
@@ -138,7 +143,7 @@ class TestCompounds(unittest.TestCase):
     """Suspicious compounds with a suggestion; fn1 vs fn10."""
 
     def test_suspicious(self):
-        result = restore_code("Cls2Impl getFn3 mockCls2", build_mapping())
+        result = restore_code("Cls2Impl getFn3 mockCls2", build_mapping(), KOTLIN)
         tokens = [entry["token"] for entry in result.suspicious]
         self.assertEqual(tokens, ["Cls2Impl", "getFn3", "mockCls2"])
         suggestions = {entry["token"]: entry["suggestion"] for entry in result.suspicious}
@@ -148,7 +153,7 @@ class TestCompounds(unittest.TestCase):
         self.assertEqual(result.text, "Cls2Impl getFn3 mockCls2")
 
     def test_fn1_and_fn10(self):
-        result = restore_code("fn1 fn10 fn1", build_mapping())
+        result = restore_code("fn1 fn10 fn1", build_mapping(), KOTLIN)
         self.assertEqual(result.text, "method1 method10 method1")
         self.assertEqual(result.suspicious, [])
 
@@ -160,26 +165,26 @@ class TestStrings(unittest.TestCase):
         self.mapping = build_mapping()
 
     def test_whole(self):
-        result = restore_code('val s = "STR_1"', self.mapping)
+        result = restore_code('val s = "STR_1"', self.mapping, KOTLIN)
         self.assertEqual(result.text, 'val s = "hello world"')
 
     def test_whole_raw(self):
-        result = restore_code('val s = "STR_2"', self.mapping)
+        result = restore_code('val s = "STR_2"', self.mapping, KOTLIN)
         self.assertEqual(result.text, 'val s = """line 1\nline 2"""')
 
     def test_inside_another(self):
-        result = restore_code('val s = "x STR_1 y"', self.mapping)
+        result = restore_code('val s = "x STR_1 y"', self.mapping, KOTLIN)
         self.assertEqual(result.text, 'val s = "x hello world y"')
         self.assertEqual(result.warnings, [])
 
     def test_interpolated_inside_another(self):
-        result = restore_code('val s = "a STR_3 b"', self.mapping)
+        result = restore_code('val s = "a STR_3 b"', self.mapping, KOTLIN)
         self.assertEqual(result.text, 'val s = "a total: $amount b"')
         self.assertEqual(len(result.warnings), 1)
         self.assertIn("interpolation", result.warnings[0])
 
     def test_in_comment(self):
-        result = restore_code("//@ai review STR_1 and Cls1", self.mapping)
+        result = restore_code("//@ai review STR_1 and Cls1", self.mapping, KOTLIN)
         self.assertEqual(result.text, '//@ai review "hello world" and BookRepository')
 
 
@@ -187,7 +192,7 @@ class TestNamesWithSpaces(unittest.TestCase):
     """Names with spaces are restored between backticks."""
 
     def test_backticks(self):
-        result = restore_code("val x = `prop1`", build_mapping())
+        result = restore_code("val x = `prop1`", build_mapping(), KOTLIN)
         self.assertEqual(result.text, "val x = `name with space`")
 
 
@@ -204,7 +209,7 @@ class TestIncompleteCode(unittest.TestCase):
             "// no changes\n"
             'val x = println("...")\n'
         )
-        result = restore_code(code, build_mapping())
+        result = restore_code(code, build_mapping(), KOTLIN)
         flagged = [warning for warning in result.warnings if "line" in warning]
         self.assertEqual(len(flagged), 5)
         self.assertFalse(any("line 7" in warning for warning in result.warnings))
@@ -215,12 +220,12 @@ class TestExactWhitespace(unittest.TestCase):
 
     def test_spaces(self):
         original = "fn1 (  x,\n\t y )  \n\n  z"
-        result = restore_code(original, build_mapping())
+        result = restore_code(original, build_mapping(), KOTLIN)
         self.assertEqual(result.text, "method1 (  x,\n\t y )  \n\n  z")
 
     def test_unchanged_without_aliases(self):
         original = "  a  +  b\n\tc"
-        result = restore_code(original, build_mapping())
+        result = restore_code(original, build_mapping(), KOTLIN)
         self.assertEqual(result.text, original)
 
 

@@ -48,6 +48,7 @@ class ErrorCode:
     BLOCK_TO_UPDATE_MISSING = "block_to_update_missing"
     ROUNDTRIP_FAILED = "roundtrip_failed"
     LEAKS_DETECTED = "leaks_detected"
+    UNSUPPORTED_VARIANT = "unsupported_variant"
     # Naming NEW_ names
     INVALID_NEW_NAME = "invalid_new_name"
     NEW_NAME_ALREADY_NAMED = "new_name_already_named"
