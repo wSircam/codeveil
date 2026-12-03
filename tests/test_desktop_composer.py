@@ -39,6 +39,11 @@ if HAVE_QT:
     from test_desktop_shell import gui_app, spin_until  # noqa: E402
 
 LINES = "".join("line %d\n" % n for n in range(1, 11))
+BIG = "".join("line %d\n" % n for n in range(1, 2502))  # over warn_lines
+
+
+def checked_rows(bridge):
+    return [row["checked"] for row in bridge.selection.items()]
 
 
 class Recorder:
@@ -408,6 +413,25 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         bridge.saveSnippet(-1, "Small", "kotlin", "", True, "class S", "", "")
         self.assertFalse(bridge.snippetInfo(1)["large"])
         self.assertEqual(lines.count, 0)
+
+    def test_large_file_is_checked_one_by_one_never_by_check_all(self):
+        bridge = self.make_bridge()
+        folder = self.files([("Big.kt", BIG), ("Small.kt", "class S\n")])
+        self.assertTrue(self.attach_folder(folder))
+        self.assertEqual(checked_rows(bridge), [False, True])
+        self.assertEqual(bridge.selection.items()[0]["notices"][0]["key"], "attach.large")
+        bridge.checkAll(True)
+        self.assertEqual(checked_rows(bridge), [False, True])
+        bridge.setRowChecked(0, True)
+        self.assertEqual(checked_rows(bridge), [True, True])
+        self.assertEqual(bridge.selectionStatus["params"]["checked"], 2)
+        bridge.setRowChecked(0, False)
+        self.assertEqual(checked_rows(bridge), [False, True])
+        self.assertEqual(bridge.selectionStatus["params"]["checked"], 1)
+        bridge.setRowChecked(0, True)
+        bridge.checkAll(False)
+        self.assertEqual(checked_rows(bridge), [False, False])
+        self.assertEqual(bridge.selectionStatus["params"]["checked"], 0)
 
     def test_images_block_the_send(self):
         bridge = self.make_bridge()
@@ -1004,6 +1028,71 @@ class TestComposerQml(FakeProviderService):
             qInstallMessageHandler(previous)
         messages = [m for m in messages if not m.startswith("QFontDatabase")]
         self.assertEqual(messages, [])
+
+    def test_include_checkbox_toggles_its_row_with_a_click(self):
+        """A click on a row's Include box toggles that file, a large one
+        too (the box once had no width and took no clicks)."""
+        gui_app()
+        from PySide6.QtCore import QPoint, QPointF, Qt
+        from PySide6.QtTest import QTest
+
+        from codeveil.desktop.app import DesktopShell
+
+        folder = tempfile.mkdtemp(dir=self.base)
+        for name, text in (("Big.kt", BIG), ("Small.kt", "class S\n")):
+            with open(os.path.join(folder, name), "w", encoding="utf-8") as handle:
+                handle.write(text)
+        shell = DesktopShell("en", service=self.service)
+        self.assertTrue(shell.load(), shell.warnings)
+        window = shell.window
+        window.show()
+        composer = shell.bridges["composer"]
+        self.assertTrue(spin_until(lambda: composer.ready))
+        composer.attachFolder(QUrl.fromLocalFile(folder))
+        self.assertTrue(spin_until(lambda: composer.selection.count == 2))
+
+        def boxes():
+            root = window.contentItem()
+            while root.parentItem() is not None:
+                root = root.parentItem()
+            found, stack = [], [root]
+            while stack:
+                item = stack.pop()
+                if item.objectName() == "attachInclude" and item.isVisible():
+                    found.append(item)
+                stack.extend(item.childItems())
+            return sorted(found, key=lambda box: box.mapToScene(QPointF(0, 0)).y())
+
+        self.assertTrue(spin_until(lambda: len(boxes()) == 2))
+        spin_until(lambda: False, 300)  # the popup's enter transition
+
+        def click(row):
+            box = boxes()[row]
+            self.assertGreater(box.width(), 0)
+            center = box.mapToScene(QPointF(box.width() / 2, box.height() / 2))
+            QTest.mouseClick(window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                             QPoint(round(center.x()), round(center.y())))
+            spin_until(lambda: False, 50)
+
+        try:
+            self.assertEqual(checked_rows(composer), [False, True])  # Big.kt first
+            click(0)
+            self.assertEqual(checked_rows(composer), [True, True])
+            self.assertTrue(boxes()[0].property("checked"))
+            self.assertEqual(composer.selectionStatus["params"]["checked"], 2)
+            click(0)
+            self.assertEqual(checked_rows(composer), [False, True])
+            self.assertFalse(boxes()[0].property("checked"))
+            click(1)
+            self.assertEqual(checked_rows(composer), [False, False])
+            self.assertEqual(composer.selectionStatus["params"]["checked"], 0)
+            # The box follows the model after a toggle ("Check all").
+            composer.checkAll(True)
+            spin_until(lambda: False, 50)
+            self.assertEqual([box.property("checked") for box in boxes()], [False, True])
+        finally:
+            shell.close()
+        self.assertEqual(shell.warnings, [])
 
 
 if __name__ == "__main__":

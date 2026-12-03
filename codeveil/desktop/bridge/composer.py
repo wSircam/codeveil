@@ -715,9 +715,7 @@ class ComposerBridge(QObject):
 
     @Slot(bool)
     def checkAll(self, checked: bool) -> None:
-        for row in self._rows:
-            if row.blocker is None:
-                row.checked = bool(checked)
+        att.check_all(self._rows, checked)
         self._evaluate()
 
     @Slot(result=bool)
