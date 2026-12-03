@@ -88,9 +88,21 @@ class ProviderView(TypedDict):
     key_configured: bool
 
 
+class VariantView(TypedDict):
+    id: str
+    # i18n key of the display name: variant.<language>.<id>.
+    name_key: str
+
+
 class LanguageView(TypedDict):
     id: str
     extensions: List[str]
+    # i18n key of the display name: language.<id>.
+    name_key: str
+    # Fence tag id the AI is asked to use (```kotlin).
+    tag: str
+    # Declared variants besides the generic one (variant.generic).
+    variants: List[VariantView]
 
 
 class ProfileView(TypedDict):
@@ -268,11 +280,23 @@ class TextSegment(TypedDict):
     text: str
 
 
+# Where the language of an AI code block came from (response.block_language).
+BlockLanguageSource = Literal["user", "tag", "name", "single", "lexer", "none"]
+
+
 class CodeSegment(TypedDict):
     type: Literal["code"]
+    # Raw fence tag as the model wrote it.
     lang: str
     name: str
     code: str
+    # Language id used to restore the block; "" = plain text.
+    language: str
+    # Variant id ("" = generic); display only.
+    variant: str
+    source: BlockLanguageSource
+    # True when the variant was auto-detected from the block text.
+    variant_auto: bool
 
 
 Segment = Union[TextSegment, CodeSegment]
@@ -397,6 +421,15 @@ class ResolveNewResult(_ResolveNewResultOptional):
     ok: bool
 
 
+class SegmentView(TypedDict):
+    """set_block_language(): the code segment restored again with the
+    chosen language, and the warnings of that block only."""
+
+    ok: bool
+    segment: CodeSegment
+    warnings: List[str]
+
+
 class ArchiveResult(TypedDict):
     """archive() and unarchive()."""
 
@@ -444,6 +477,19 @@ class EditChatRequest(TypedDict, total=False):
 class ReasoningRequest(TypedDict, total=False):
     # low, medium or high; None, "" or "default": the model's default.
     reasoning_effort: Optional[str]
+
+
+class BlockLanguageRequest(TypedDict):
+    """Arguments of set_block_language (after the chat id)."""
+
+    # Response turn number (TurnView.n).
+    turn: int
+    # Index of the code segment in TurnView.segments.
+    index: int
+    # Registered language id, or "" for plain text.
+    language: str
+    # "" (generic) or a variant declared by the language; "" with plain text.
+    variant: str
 
 
 class TurnRequest(TypedDict, total=False):
@@ -641,6 +687,9 @@ class CodeveilApi(Protocol):
     def edit_chat(self, chat_id: str, data: EditChatRequest) -> ChatView: ...
 
     def set_reasoning(self, chat_id: str, data: ReasoningRequest) -> ReasoningResult: ...
+
+    def set_block_language(self, chat_id: str, turn_n: int, index: int,
+                           language: str, variant: str) -> SegmentView: ...
 
     def preview(self, chat_id: str, data: TurnRequest) -> PreviewResult: ...
 

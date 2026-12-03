@@ -72,6 +72,7 @@ from .contract import (
     ResolveNewResult,
     SaveKeyRequest,
     SaveSettingsResult,
+    SegmentView,
     SendResult,
     SettingsRequest,
     SettingsView,
@@ -85,6 +86,9 @@ from .core.naming import name_new
 from .configuration.settings import SettingsError
 from .core.textproc import Options
 from .chat.turns import Fragment
+from .chat.response import (
+    BLOCK_LANGUAGES_KEY, BlockContext, restore_block, split_segments, valid_choice,
+)
 from .chat.views import (
     api_preview_view,
     api_result_view,
@@ -369,6 +373,43 @@ class CodeveilService:
             chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
             self.store.save(chat, touch=False)
             return {"ok": True, "reasoning_effort": chat.reasoning_effort}
+
+    def set_block_language(self, chat_id: str, turn_n: int, index: int,
+                           language: str, variant: str) -> SegmentView:
+        """Language (and variant) chosen by the user for one code block of
+        an AI response: "" is plain text. Stored per block in the turn
+        (Turn.meta["block_languages"]) and applied on every view; the
+        block is restored again from the stored obfuscated text (no
+        network). A display setting, not activity: `updated` does not
+        move. Under the lock (CHAT_BUSY during a send); an archived chat
+        is read-only. INVALID_BLOCK_LANGUAGE for an unknown language or
+        variant, or a turn/index that is not an AI code block."""
+        language = language if isinstance(language, str) else None
+        variant = variant if isinstance(variant, str) else None
+        if not valid_choice(language, variant):
+            raise RequestError(ErrorCode.INVALID_BLOCK_LANGUAGE,
+                               "invalid block language: %r / %r" % (language, variant))
+        with self._short_lock(chat_id):
+            chat = self.store.load(validate_id(chat_id))
+            if chat.archived:
+                raise archived_error()
+            turn = next((item for item in chat.turns
+                         if item.n == turn_n and item.role == "response"), None)
+            segments = split_segments(turn.text or "") if turn is not None else []
+            if (isinstance(index, bool) or not isinstance(index, int)
+                    or not 0 <= index < len(segments) or segments[index]["type"] != "code"):
+                raise RequestError(ErrorCode.INVALID_BLOCK_LANGUAGE,
+                                   "no AI code block %r in turn %r" % (index, turn_n))
+            meta = turn.meta if isinstance(turn.meta, dict) else {}
+            choices = meta.get(BLOCK_LANGUAGES_KEY)
+            choices = dict(choices) if isinstance(choices, dict) else {}
+            choices[str(index)] = {"language": language, "variant": variant}
+            meta[BLOCK_LANGUAGES_KEY] = choices
+            turn.meta = meta
+            self.store.save(chat, touch=False)
+            segment, _, warnings = restore_block(
+                segments[index], index, chat.mapping, BlockContext.for_chat(chat, turn))
+            return {"ok": True, "segment": segment, "warnings": warnings}
 
     def preview(self, chat_id: str, data: TurnRequest) -> PreviewResult:
         """What would be sent ({message, fragments}), without sending."""

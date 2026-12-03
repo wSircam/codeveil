@@ -18,7 +18,7 @@ from .. import languages
 from .chats import ChatError
 from ..configuration.config import auto_title_enabled, find_model, model_for_page, model_reasoning
 from ..errors import ErrorCode
-from .response import new_in_responses, restore_response
+from .response import BlockContext, new_in_responses, restore_response
 from ..core.restore import restore_code, restore_prose
 from .turns import new_names_pending
 
@@ -138,14 +138,18 @@ def _turn_view(chat, turn, config=None) -> dict:
 
     The response is split into text segments and code blocks, each one
     restored (response.py), with the restoration warnings (unknown
-    aliases, compound names, warnings).
+    aliases, compound names, warnings). Each code segment carries its
+    language, variant, where the language came from (source) and whether
+    the variant was auto-detected (response.block_language), honoring the
+    user's per-block choices stored in the turn.
     """
     view = {"n": turn.n, "role": turn.role, "text": "", "summary": ""}
     if turn.role == "message":
         view["text"] = turn.text
         view["summary"] = _meta_summary(turn.meta)
     else:
-        restored = restore_response(turn.text or "", chat.mapping)
+        restored = restore_response(turn.text or "", chat.mapping,
+                                    BlockContext.for_chat(chat, turn))
         view["text"] = restored["text"]
         view["segments"] = restored["segments"]
         view["warnings"] = restored["warnings"]
