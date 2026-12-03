@@ -62,6 +62,52 @@ class TestSendWalkthrough(FakeProviderService):
         })
 
 
+
+LAYOUT = (
+    '<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"\n'
+    '    android:layout_width="match_parent" />'
+)
+
+
+class TestVariants(FakeProviderService):
+    """The variant of each block: "auto" resolved on accept, stored, and
+    replaced by a new version; an undeclared one is rejected."""
+
+    def body(self, variant=None, code=LAYOUT):
+        fragment = {"filename": "activity_main.xml", "code": code, "mode": "auto"}
+        if variant is not None:
+            fragment["variant"] = variant
+        return {"message": "review", "fragments": [fragment]}
+
+    def test_auto_is_resolved_and_a_new_version_replaces_it(self):
+        chat = self.create_chat()
+        sent = self.call(self.service.send, chat["id"], self.body())
+        self.assertTrue(sent["ok"], sent)
+        self.assertEqual(self.read_chat(chat["id"])["blocks"][0]["variant"], "android")
+        sent = self.call(self.service.send, chat["id"], self.body(""))
+        self.assertTrue(sent["ok"], sent)
+        blocks = self.read_chat(chat["id"])["blocks"]
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(blocks[0]["variant"], "")
+
+    def test_unknown_variant_is_rejected(self):
+        chat = self.create_chat()
+        for variant in ("maven", "AUTO"):
+            with self.subTest(variant=variant):
+                result = self.call(self.service.preview, chat["id"], self.body(variant),
+                                   expected=400)
+                self.assertEqual(result["error"]["code"], ErrorCode.UNSUPPORTED_VARIANT)
+                self.assertEqual(result["error"]["params"],
+                                 {"filename": "activity_main.xml", "variant": variant})
+
+    def test_no_extension_is_rejected(self):
+        chat = self.create_chat()
+        body = {"message": "review", "fragments": [
+            {"filename": "Payment", "code": "class Payment", "mode": "auto"}]}
+        result = self.call(self.service.preview, chat["id"], body, expected=400)
+        self.assertEqual(result["error"]["code"], ErrorCode.UNSUPPORTED_EXTENSION)
+
+
 class TestChatLifecycle(ServiceHome):
     """Edit, preview without effects, listing and deletion."""
 

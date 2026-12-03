@@ -217,5 +217,158 @@ class UnknownExtension(unittest.TestCase):
             self.assertIn("```swift\nstruct Cls1 { let prop1: String }\n```", preview.text)
 
 
+
+class Discovery(unittest.TestCase):
+    def test_bundled_modules_are_registered(self):
+        ids = sorted(language.id for language in languages.all_languages())
+        self.assertEqual(ids, ["groovy", "java", "kotlin", "swift", "xml"])
+
+    def test_every_bundled_module_exports_language(self):
+        import importlib
+
+        for language in languages.all_languages():
+            module = importlib.import_module("codeveil.languages." + language.id)
+            self.assertIs(module.LANGUAGE, language)
+
+    def test_no_default_language(self):
+        self.assertFalse(hasattr(languages, "DEFAULT"))
+        self.assertFalse(hasattr(languages, "default"))
+        self.assertIsNone(languages.by_filename("Makefile"))
+        self.assertIsNone(languages.by_filename(".kt"))
+        with self.assertRaises(ValueError):
+            languages.for_file("NoExtension")
+        self.assertEqual(languages.for_file("A.KT").id, "kotlin")
+
+    def test_name_without_extension_is_rejected_by_obfuscate(self):
+        result = _obfuscate([Block("Payment", "class Payment")])
+        self.assertEqual(result.doc.blocks, [])
+        self.assertEqual(result.report.errors, [languages.unsupported_message("Payment")])
+
+    def test_split_filename(self):
+        self.assertEqual(languages.split_filename("Foo.kt"), ("Foo", ".kt"))
+        self.assertEqual(languages.split_filename("build.gradle.kts"), ("build.gradle", ".kts"))
+        self.assertEqual(languages.split_filename("Foo.KT"), ("Foo", ".KT"))
+        self.assertEqual(languages.split_filename("Foo"), ("Foo", ""))
+        self.assertEqual(languages.split_filename(".hidden"), (".hidden", ""))
+
+    def test_unit_keys(self):
+        self.assertEqual(languages.unit_key("kotlin"), "kotlin")
+        self.assertEqual(languages.unit_key("kotlin", ""), "kotlin")
+        self.assertEqual(languages.unit_key("xml", "android"), "xml/android")
+        self.assertEqual(languages.parse_unit("xml/android"), ("xml", "android"))
+        self.assertEqual(languages.parse_unit("swift"), ("swift", ""))
+        self.assertEqual(
+            languages.sorted_units(["xml/android", "swift", "kotlin", "xml", "swift"]),
+            ["kotlin", "swift", "xml", "xml/android"],
+        )
+
+    def test_variants_and_prompt_data(self):
+        xml = languages.by_id("xml")
+        self.assertEqual([variant.id for variant in xml.variants], ["android"])
+        self.assertEqual(xml.variant("android").prompt_extra_keys,
+                         ("prompt.extra.androidResources",))
+        self.assertEqual(xml.prompt_extra_keys, ())
+        for language in languages.all_languages():
+            self.assertEqual(language.name_key, "language." + language.id)
+            self.assertTrue(language.prompt_new_example.startswith(("NEW_", "@+id/NEW_")))
+            self.assertTrue(language.prompt_file_example)
+            if language.id != "xml":
+                self.assertEqual(language.variants, ())
+        self.assertTrue(languages.is_variant(xml, "android"))
+        self.assertTrue(languages.is_variant(xml, ""))
+        self.assertTrue(languages.is_variant(xml, "auto"))
+        self.assertFalse(languages.is_variant(xml, "maven"))
+        self.assertFalse(languages.is_variant(languages.by_id("kotlin"), "android"))
+
+
+LAYOUT = (
+    '<?xml version="1.0" encoding="utf-8"?>\n'
+    '<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"\n'
+    '    android:layout_width="match_parent">\n'
+    '    <TextView android:id="@+id/tv_title" />\n'
+    "</LinearLayout>\n"
+)
+POM = (
+    '<?xml version="1.0"?>\n'
+    '<project xmlns="http://maven.apache.org/POM/4.0.0">\n'
+    "  <groupId>com.example</groupId>\n"
+    "</project>\n"
+)
+
+
+class DetectVariant(unittest.TestCase):
+    def test_full_layout(self):
+        self.assertEqual(languages.detect_variant("xml", LAYOUT), "android")
+
+    def test_partial_snippet_with_one_android_attribute(self):
+        self.assertEqual(
+            languages.detect_variant("xml", '<Button android:text="@string/ok"/>'), "android")
+
+    def test_resources_root(self):
+        self.assertEqual(languages.detect_variant(
+            "xml", '<resources>\n  <string name="ok">OK</string>\n</resources>'), "android")
+
+    def test_generic_xml(self):
+        self.assertEqual(languages.detect_variant("xml", POM), "")
+        self.assertEqual(languages.detect_variant("xml", "<TextView />"), "")
+        # A namespaced attribute whose prefix only ends in android is not a marker.
+        self.assertEqual(languages.detect_variant("xml", '<a notandroid:x="1"/>'), "")
+
+    def test_language_without_variants(self):
+        self.assertEqual(languages.detect_variant("kotlin", 'val x = "android:text"'), "")
+        self.assertEqual(languages.detect_variant("cobol", LAYOUT), "")
+
+    def test_only_the_start_of_the_text_is_searched(self):
+        filler = "<a/>\n" * (languages.DETECT_LIMIT // 5 + 1)
+        self.assertEqual(languages.detect_variant("xml", filler + LAYOUT), "")
+        self.assertEqual(languages.detect_variant("xml", LAYOUT + filler), "android")
+
+    def test_two_matching_variants_give_the_generic_one(self):
+        import dataclasses
+
+        fake = dataclasses.replace(
+            languages.by_id("xml"), id="zzmarkup", extensions=(".zzmarkup",),
+            variants=(
+                languages.Variant(id="one", markers=(r"<shared",)),
+                languages.Variant(id="two", markers=(r"<shared", r"<two")),
+            ),
+        )
+        languages.register(fake)
+        self.addCleanup(languages._REGISTRY.pop, "zzmarkup", None)
+        self.addCleanup(languages._MARKERS.pop, "zzmarkup", None)
+        self.assertEqual(languages.detect_variant("zzmarkup", "<shared/>"), "")
+        self.assertEqual(languages.detect_variant("zzmarkup", "<two/>"), "two")
+        self.assertEqual(languages.detect_variant("zzmarkup", "<other/>"), "")
+
+
+class ParsesCleanly(unittest.TestCase):
+    CASES = {
+        "kotlin": ('fun a() { val s = "x" /* c */ }', 'fun a() { val s = "x }', "fun a() { (", "/* open"),
+        "java": ('class A { char c = \'x\'; String s = "a\\\\"; }', 'class A { String s = "a\\"; }',
+                 "class A { ]", "int x; /* open"),
+        "groovy": ("dependencies { implementation 'a:b:1.0' }", "dependencies { 'open }",
+                   "dependencies {", "x /* open"),
+        "swift": ('func a() { let s = #"q"# }', 'let s = "open', "func a() { [ }", "/* open"),
+        "xml": (LAYOUT, "<LinearLayout><TextView></LinearLayout>", "<a b=\"1>", "<a/><!-- open"),
+    }
+
+    def test_every_bundled_language_has_the_hook(self):
+        for language in languages.all_languages():
+            self.assertIsNotNone(language.parses_cleanly, language.id)
+
+    def test_clean_and_broken_samples(self):
+        for language_id, (clean, *broken) in self.CASES.items():
+            check = languages.by_id(language_id).parses_cleanly
+            with self.subTest(language=language_id):
+                self.assertTrue(check(clean))
+                for text in broken:
+                    self.assertFalse(check(text), text)
+
+    def test_xml_fragment_with_several_roots_and_undeclared_prefix(self):
+        check = languages.by_id("xml").parses_cleanly
+        self.assertTrue(check('<Button android:text="a"/>\n<Button android:text="b"/>'))
+        self.assertFalse(check('<!DOCTYPE x [<!ENTITY e "boom">]><x>&e;</x>'))
+
+
 if __name__ == "__main__":
     unittest.main()

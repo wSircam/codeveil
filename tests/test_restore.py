@@ -9,7 +9,7 @@ import unittest
 from codeveil.core.lexer import tokenize
 from codeveil.core.mapping import Mapping
 from codeveil.core.obfuscate import Block, InputDoc, obfuscate
-from codeveil.core.restore import restore_code, restore_filename, restore_prose
+from codeveil.core.restore import restore_code, restore_filename, restore_plain, restore_prose
 from codeveil.core.textproc import Options
 
 from codeveil import languages  # noqa: E402
@@ -283,6 +283,37 @@ class TestRestoreFilename(unittest.TestCase):
         self.assertIsNone(restore_filename("Odd.txt", self.mapping, notes))
         self.assertEqual(len(notes), 1)
         self.assertIn("unknown", notes[0])
+
+
+class TestPlainRestore(unittest.TestCase):
+    """Language-neutral restoration (unknown language): no lexer."""
+
+    def setUp(self):
+        self.mapping = Mapping()
+        self.mapping.ensure_symbol("BookRepository", "Cls")
+        self.mapping.ensure_symbol("searchBooks", "fn")
+        self.mapping.ensure_string('"hello"')
+
+    def test_aliases_strings_and_new_names(self):
+        result = restore_plain('Cls1.fn1("STR_1") then NEW_x and fn9', self.mapping)
+        self.assertEqual(result.text, 'BookRepository.searchBooks("hello") then NEW_x and fn9')
+        self.assertEqual(result.new_names, {"NEW_x": 1})
+        self.assertEqual(result.unknown_aliases, ["fn9"])
+        self.assertEqual(result.restored_aliases, ["Cls1", "fn1", "STR_1"])
+
+    def test_restore_code_without_language_is_plain(self):
+        text = "Cls1 // fn1\n..."
+        self.assertEqual(restore_code(text, self.mapping).text,
+                         restore_plain(text, self.mapping).text)
+        self.assertTrue(restore_plain(text, self.mapping).warnings)
+
+    def test_restored_aliases_with_a_language(self):
+        result = restore_code("Cls1.fn1(Cls1)", self.mapping, KOTLIN)
+        self.assertEqual(result.restored_aliases, ["Cls1", "fn1"])
+        # Not a dataclass field: it stays out of asdict and the views.
+        import dataclasses
+
+        self.assertNotIn("restored_aliases", dataclasses.asdict(result))
 
 
 if __name__ == "__main__":
