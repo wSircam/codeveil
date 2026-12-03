@@ -201,15 +201,34 @@ def _exit_now(code: int) -> None:
 
 # -- entry points ----------------------------------------------------------------
 
+def key_storage_report(home) -> str:
+    """Where a key saved now would go, for --self-test: "keychain: <backend
+    class>" or "keychain: none, file fallback". Only reports (never fails):
+    the keychain probe writes and deletes one probe entry, keys.json is not
+    created."""
+    from ..providers import keystore
+
+    try:
+        if keystore.storage_kind(home) == keystore.KEYRING:
+            backend = keystore._keyring_backend(home)
+            return "keychain: %s" % type(backend).__name__
+    except Exception as error:  # noqa: BLE001 - reported, not fatal
+        return "keychain: none, file fallback (%s)" % type(error).__name__
+    return "keychain: none, file fallback"
+
+
 def self_test(wait_ms: int = 500) -> int:
     """Hidden --self-test (release smoke test): loads Main.qml offscreen in a
-    temporary CODEVEIL_HOME. 0 when the window loads without QML errors."""
+    temporary CODEVEIL_HOME. 0 when the window loads without QML errors.
+    Also reports the key storage (keychain backend or file fallback); a
+    missing keychain does not fail the test."""
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     home = tempfile.mkdtemp(prefix="codeveil-selftest-")
     previous_home = os.environ.get("CODEVEIL_HOME")
     os.environ["CODEVEIL_HOME"] = home
     app = None
     try:
+        print("self-test: " + key_storage_report(home), flush=True)
         try:
             service = start_service(home, allow_temp=True)
         except Exception as error:  # noqa: BLE001 - reported as a failure
