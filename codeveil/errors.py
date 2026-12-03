@@ -31,7 +31,6 @@ class ErrorCode:
     CHAT_CORRUPT = "chat_corrupt"
     CHAT_CORRUPT_JSON = "chat_corrupt_json"
     CHAT_CORRUPT_MAP = "chat_corrupt_map"
-    INVALID_CHAT_PROFILE = "invalid_chat_profile"
     INVALID_CHAT_REASONING = "invalid_chat_reasoning"
     CHAT_ARCHIVED = "chat_archived"
     # Another operation (usually a send) holds the chat: try again later.
@@ -44,7 +43,6 @@ class ErrorCode:
     NAME_EMPTY = "name_empty"
     NAME_HAS_SEPARATORS = "name_has_separators"
     UNSUPPORTED_EXTENSION = "unsupported_extension"
-    EXTENSION_NOT_IN_PROFILE = "extension_not_in_profile"
     INVALID_FRAGMENT_MODE = "invalid_fragment_mode"
     LABEL_EXISTS = "label_exists"
     BLOCK_TO_UPDATE_MISSING = "block_to_update_missing"

@@ -166,11 +166,11 @@ class TestIdsAndViews(ServiceHome):
         data = self.call(self.service.config_json)
         for key in ("workspace_root", "default_mode", "cli_instructions_filename"):
             self.assertNotIn(key, data)
-        for key in ("terms_txt", "user_txt", "languages", "profiles", "default_profile",
+        for key in ("terms_txt", "user_txt", "languages",
                     "providers", "default_model", "teams"):
             self.assertIn(key, data)
         view = self.call(self.service.load_chat, chat["id"])
-        for key in ("mode", "workspace_path", "starter_message"):
+        for key in ("mode", "workspace_path", "starter_message", "profile"):
             self.assertNotIn(key, view)
 
     def test_mode_in_the_request_is_ignored(self):

@@ -2,8 +2,7 @@
 
 The UI opens a draft chat; Review calls service.draft_preview and Send
 service.draft_send. The service builds the chat in memory with the
-profile and the terms of the request and saves it only if the send goes
-well.
+terms of the request and saves it only if the send goes well.
 """
 
 from __future__ import annotations
@@ -21,6 +20,9 @@ from codeveil.errors import ErrorCode  # noqa: E402
 
 SWIFT = {"filename": "Shop.swift", "label": "", "code": "struct Shop { let owner: String }",
          "mode": "auto"}
+XML = {"filename": "activity_shop.xml", "label": "", "mode": "auto",
+       "code": ('<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"\n'
+                '    android:id="@+id/shopPanel" android:layout_width="match_parent" />')}
 
 
 class TestDraft(FakeProviderService):
@@ -34,33 +36,43 @@ class TestDraft(FakeProviderService):
         self.assertEqual(self.call(self.service.list_chats), [])
         self.assertEqual(self.fake.received, [])
 
-    def test_send_creates_the_chat_with_its_profile(self):
-        data = self.call(self.service.draft_send, dict(INPUT_DOC, profile="android"))
+    def test_send_creates_the_chat(self):
+        data = self.call(self.service.draft_send, dict(INPUT_DOC))
         self.assertTrue(data["ok"], data)
         chat_id = data["chat_id"]
         self.assertEqual(self.chats_on_disk(), [chat_id + ".json"])
         chat = self.call(self.service.load_chat, chat_id)
-        self.assertEqual((chat["profile"], chat["status"]), ("android", "active"))
+        self.assertEqual(chat["status"], "active")
+        self.assertNotIn("profile", chat)
         self.assertEqual([t["role"] for t in chat["turns"]], ["message", "response"])
         self.assertEqual(chat["goal"], "")
         # A second send goes to the created chat, not to another draft.
         self.call(self.service.send, chat_id, dict(INPUT_DOC))
         self.assertEqual(len(self.chats_on_disk()), 1)
 
-    def test_ios_profile_and_extension_outside_the_profile(self):
-        bad = self.call(self.service.draft_send, dict(INPUT_DOC, profile="ios"), expected=400)
-        self.assertEqual(bad["error"]["code"], ErrorCode.EXTENSION_NOT_IN_PROFILE)
-        self.assertIn("this chat is iOS (Swift)", bad["error"]["message"])
-        self.assertEqual(self.chats_on_disk(), [])
+    def test_mixed_chat_swift_kotlin_xml_sends(self):
+        # A chat has no profile: any supported file type goes in one chat.
+        fragments = [SWIFT, dict(INPUT_DOC["fragments"][0]), XML]
         data = self.call(self.service.draft_send, dict(
-            INPUT_DOC, profile="ios", message="review Shop", fragments=[SWIFT]))
+            INPUT_DOC, message="review Shop and the layout", fragments=fragments))
         self.assertTrue(data["ok"], data)
-        self.assertEqual(self.call(self.service.load_chat, data["chat_id"])["profile"], "ios")
+        sent = "\n".join(str(item) for item in self.fake.received)
+        for name in REAL_NAMES + ("Shop", "owner", "shopPanel"):
+            self.assertNotIn(name, sent)
+        # The XML block is detected as Android XML: its attribute names stay plain.
+        self.assertIn("android:layout_width", sent)
+        chat = self.call(self.service.load_chat, data["chat_id"])
+        self.assertNotIn("profile", chat)
+        self.assertEqual(sorted(block["filename_real"] for block in chat["blocks"]),
+                         ["PetRepository.kt", "Shop.swift", "activity_shop.xml"])
+        # A second mixed send goes to the same chat.
+        again = self.call(self.service.send, data["chat_id"], dict(
+            INPUT_DOC, message="and now Shop again", fragments=[SWIFT, XML]))
+        self.assertTrue(again["ok"], again)
 
-    def test_unknown_profile_creates_nothing(self):
-        data = self.call(self.service.draft_send, dict(INPUT_DOC, profile="cobol"), expected=400)
-        self.assertEqual(data["error"]["code"], ErrorCode.INVALID_CHAT_PROFILE)
-        self.assertEqual(self.chats_on_disk(), [])
+    def test_stray_profile_in_the_body_is_ignored(self):
+        data = self.call(self.service.draft_send, dict(INPUT_DOC, profile="cobol"))
+        self.assertTrue(data["ok"], data)
 
     def test_failed_send_creates_nothing(self):
         self.fake.mode = "500"

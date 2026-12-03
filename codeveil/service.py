@@ -81,7 +81,6 @@ from .contract import (
     TurnRequest,
 )
 from .errors import AppError, ErrorCode, error_payload
-from .languages import profiles
 from .core.naming import name_new
 from .configuration.settings import SettingsError
 from .core.textproc import Options
@@ -205,8 +204,6 @@ class CodeveilService:
         data["terms_txt"] = self.preloaded_terms()
         data["user_txt"] = self.user_names()
         data["languages"] = languages.for_config()
-        data["profiles"] = profiles.for_config()
-        data["default_profile"] = profiles.DEFAULT
         for provider in data["providers"]:
             # Only a boolean: the key never leaves (not even part of it).
             provider["key_configured"] = self.key_configured(provider["name"])
@@ -302,7 +299,7 @@ class CodeveilService:
         return chat_view(self.store.load(validate_id(chat_id)), self.config)
 
     def create_chat(self, data: CreateChatRequest) -> ChatView:
-        """Creates and saves a chat ({title?, goal?, terms?, profile?,
+        """Creates and saves a chat ({title?, goal?, terms?,
         reasoning_effort?})."""
         chat = self._new_chat(data)
         self.store.save(chat)
@@ -483,22 +480,19 @@ class CodeveilService:
         terms = data.get("terms")
         if terms is not None and not isinstance(terms, list):
             raise RequestError(ErrorCode.INVALID_TERMS, "invalid terms")
-        # Unknown profile: ChatError from store.create (400).
-        profile = data.get("profile")
         title = str(data.get("title") or "").strip()
         auto = not title
         chat = self.store.create(
             NEW_CHAT_TITLE if auto else title,
             str(data.get("goal") or ""),
             [str(t) for t in (terms or [])],
-            None if profile is None else str(profile),
         )
         chat.title_auto = auto
         chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
         return chat
 
     def _draft_chat(self, data: dict):
-        """Draft chat: profile and terms of the body, provisional and
+        """Draft chat: terms and reasoning level of the body, provisional and
         automatic title (title and goal of the body are ignored)."""
         data = dict(data)
         data.pop("title", None)

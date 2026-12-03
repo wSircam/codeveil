@@ -69,8 +69,10 @@ class TestConfigAndChats(BaseService):
         self.assertIs(data["providers"][0]["key_configured"], True)
         self.assertNotIn("baseURL", json.dumps(data))
         self.assertNotIn(KEY, json.dumps(data))
-        for key in ("terms_txt", "user_txt", "languages", "profiles", "default_profile"):
+        for key in ("terms_txt", "user_txt", "languages"):
             self.assertIn(key, data)
+        for key in ("profiles", "default_profile"):
+            self.assertNotIn(key, data)
 
     def test_create_list_load_delete(self):
         self.assertEqual(self.service.list_chats(), [])
@@ -114,8 +116,6 @@ class TestConfigAndChats(BaseService):
         self.assertAppError(ErrorCode.INVALID_CHAT_ID, 400, service.load_chat, "../x")
         self.assertAppError(ErrorCode.INVALID_CHAT_ID, 400, service.delete_chat, "not valid")
         self.assertAppError(ErrorCode.INVALID_TERMS, 400, service.create_chat, {"terms": "x"})
-        self.assertAppError(ErrorCode.INVALID_CHAT_PROFILE, 400, service.create_chat,
-                            {"profile": "nope"})
         chat = self.chat()
         self.assertAppError(ErrorCode.INVALID_FRAGMENT, 400, service.preview, chat["id"],
                             {"message": "m", "fragments": ["not a dict"]})

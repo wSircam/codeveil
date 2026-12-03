@@ -8,6 +8,10 @@ and over ~300 random inputs with a fixed seed (several blocks, Kotlin
 and Swift, deliberately mutated aliases). It prints one sha256 per
 section and a total one: an optimization that does not change the
 behavior leaves the fingerprint intact. All the names are fictional.
+
+Leak findings are keyed with a random per-process HMAC key in production
+(core/report.py); the bench pins that key in this process only, so the
+fingerprint is the same on every run.
 """
 
 from __future__ import annotations
@@ -27,9 +31,14 @@ from codeveil.chat.chats import ChatStore
 from codeveil.chat.turns import Fragment
 from codeveil.core.mapping import Mapping
 from codeveil.core.obfuscate import Block, InputDoc, obfuscate
+from codeveil.core import report as _report
 from codeveil.core.report import check_roundtrip
 from codeveil.core.restore import restore_code, restore_filename, restore_prose
 from codeveil.core.textproc import Options, Report, transform_prose
+
+# Fixed finding key for this bench process only (production keeps its
+# random per-process key): finding ids become reproducible across runs.
+BENCH_FINDING_KEY = b"codeveil-bench-fingerprint-key-0"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURES = os.path.join(HERE, "..", "tests", "fixtures")
@@ -278,11 +287,9 @@ def api_section():
     acc = Accumulator()
     for number in range(12):
         rng = random.Random(777 + number)
-        doc, swift = _input(rng)
+        doc, _ = _input(rng)
         with tempfile.TemporaryDirectory() as home:
-            # Chat profile according to the input language (Swift: ios).
-            chat = ChatStore(home).create("t", "goal " + doc.prompt, list(doc.terms),
-                                          "ios" if swift else "android")
+            chat = ChatStore(home).create("t", "goal " + doc.prompt, list(doc.terms))
             fragments = [Fragment(b.filename, b.code) for b in doc.blocks]
             try:
                 res = preview_turn_api(chat, doc.prompt, fragments)
@@ -296,6 +303,7 @@ def api_section():
 
 
 def main() -> None:
+    _report._FINDING_KEY = BENCH_FINDING_KEY
     sections = (
         ("fixtures", fixtures_section),
         ("random", random_section),

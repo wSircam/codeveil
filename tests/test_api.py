@@ -486,7 +486,7 @@ class TestApiSystem(unittest.TestCase):
 
     def test_preview_uses_the_chat_units(self):
         with tempfile.TemporaryDirectory() as home:
-            chat = ChatStore(home).create("t", "goal", [], "ios")
+            chat = ChatStore(home).create("t", "goal", [])
             preview = preview_turn_api(chat, "review", [Fragment("A.swift", "struct A {}")])
         self.assertTrue(preview.ok, preview.error)
         self.assertIn("The code in this chat is Swift.", preview.text)

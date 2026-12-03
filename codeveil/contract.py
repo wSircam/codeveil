@@ -105,12 +105,6 @@ class LanguageView(TypedDict):
     variants: List[VariantView]
 
 
-class ProfileView(TypedDict):
-    id: str
-    name: str
-    extensions: List[str]
-
-
 class ConfigView(TypedDict):
     """config_json(): the configuration visible to the UI."""
 
@@ -121,8 +115,6 @@ class ConfigView(TypedDict):
     terms_txt: List[str]
     user_txt: List[str]
     languages: List[LanguageView]
-    profiles: List[ProfileView]
-    default_profile: str
 
 
 KeyStatusValue = Literal["saved", "not_configured", "unreadable", "target_changed"]
@@ -256,7 +248,6 @@ class ChatListItem(TypedDict):
     id: str
     title: str
     title_auto: bool
-    profile: str
     status: str
     archived_at: Optional[str]
     updated: str
@@ -352,7 +343,6 @@ class ChatView(TypedDict):
     id: str
     title: str
     title_auto: bool
-    profile: str
     status: str
     archived_at: Optional[str]
     # None: the model's default level.
@@ -465,7 +455,6 @@ class CreateChatRequest(TypedDict, total=False):
     title: str
     goal: str
     terms: List[str]
-    profile: Optional[str]
     reasoning_effort: Optional[str]
 
 
@@ -517,7 +506,6 @@ class DraftTurnRequest(TurnRequest, total=False):
     settings of the draft (title and goal are ignored)."""
 
     terms: List[str]
-    profile: Optional[str]
     reasoning_effort: Optional[str]
 
 

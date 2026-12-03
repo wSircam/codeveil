@@ -220,9 +220,6 @@ class Chat:
     resolved_new: list = field(default_factory=list)
     created: str = field(default_factory=now_iso)
     updated: str = field(default_factory=now_iso)
-    # Language profile (languages/profiles.py): set when the chat is
-    # created and never changes. A chat without the field is "android".
-    profile: str = "android"
     # Moment it was archived (ISO UTC) or None if it is active.
     archived_at: str = None
     # True while the title is the provisional one and waits for the
@@ -255,7 +252,6 @@ class Chat:
             "title": self.title,
             "title_auto": bool(self.title_auto),
             "goal": self.goal,
-            "profile": self.profile,
             "status": self.status,
             "archived_at": self.archived_at,
             "terms": list(self.terms),
@@ -352,7 +348,6 @@ class Chat:
             title=str(data.get("title", "")),
             title_auto=data.get("title_auto") is True,
             goal=str(data.get("goal", "")),
-            profile=str(data.get("profile") or "android"),
             status=status,
             archived_at=archived_at,
             terms=[str(term) for term in data.get("terms", [])],
@@ -411,17 +406,8 @@ class ChatStore:
         """Path of a chat JSON, with the id validated."""
         return os.path.join(self.chats_dir, validate_id(chat_id) + ".json")
 
-    def create(self, title: str, goal: str, terms=(), profile=None) -> Chat:
-        """Creates a new chat (not saved); the id has a random suffix.
-
-        profile: id in the profile registry (None: the default); an
-        unknown one is a ChatError.
-        """
-        from ..languages import profiles
-
-        chosen = profiles.default() if profile is None else profiles.by_id(profile)
-        if chosen is None:
-            raise ChatError(ErrorCode.INVALID_CHAT_PROFILE, "invalid chat profile")
+    def create(self, title: str, goal: str, terms=()) -> Chat:
+        """Creates a new chat (not saved); the id has a random suffix."""
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
         chat_id = "%s-%s" % (stamp, uuid.uuid4().hex[:4])
         return Chat(
@@ -431,7 +417,6 @@ class ChatStore:
             status=STATUS_ACTIVE,
             terms=[str(term) for term in (terms or [])],
             mapping=Mapping(),
-            profile=chosen.id,
         )
 
     def save(self, chat: Chat, touch: bool = True) -> None:
@@ -479,7 +464,6 @@ class ChatStore:
                     "id": chat.id,
                     "title": chat.title,
                     "title_auto": bool(chat.title_auto),
-                    "profile": chat.profile,
                     "status": chat.status,
                     "archived_at": chat.archived_at,
                     "updated": chat.updated,
