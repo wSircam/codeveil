@@ -377,18 +377,31 @@ class TestBlocks(BridgeCase, FakeProviderService):
         block = self.bridge.current["blocks"][0]
         self.assertTrue(block["name"].endswith(".kt"))
         loaded = []
-        self.bridge.blockLoaded.connect(loaded.append)
+        self.bridge.blockLoaded.connect(lambda block_id, view: loaded.append((block_id, view)))
         self.bridge.loadBlock(block["blockId"])
         self.settle(lambda: bool(loaded))
-        version = loaded[0]["versions"][-1]
+        self.assertEqual(loaded[0][0], block["blockId"])
+        version = loaded[0][1]["versions"][-1]
         lines = self.bridge.blockLines(version, "code")
         self.assertEqual(lines[0]["kind"], "")
         self.assertIn("class", lines[0]["text"])
         self.assertEqual(self.bridge.blockViewText(version, "sent"), version["sent"])
         failed = []
-        self.bridge.blockFailed.connect(failed.append)
+        self.bridge.blockFailed.connect(lambda block_id, error: failed.append((block_id, error)))
         self.bridge.loadBlock("missing")
         self.settle(lambda: bool(failed))
+        self.assertEqual(failed[0][0], "missing")
+        self.assertEqual(failed[0][1]["code"], "block_not_found")
+
+    def test_load_block_without_an_open_chat_fails_instead_of_staying_silent(self):
+        self.make_bridge()
+        self.assertEqual(self.app_state.openChatId, "")
+        failed = []
+        self.bridge.blockFailed.connect(lambda block_id, error: failed.append((block_id, error)))
+        self.bridge.loadBlock("b1")
+        self.assertEqual(len(failed), 1)
+        self.assertEqual(failed[0][0], "b1")
+        self.assertEqual(failed[0][1]["code"], "chat_not_found")
 
     def test_changes_view_marks_added_and_skipped_lines(self):
         self.make_bridge()
@@ -400,6 +413,61 @@ class TestBlocks(BridgeCase, FakeProviderService):
         self.assertEqual(lines[1]["text"], "+ b")
         self.assertEqual(lines[3]["count"], 12)
         self.assertEqual(self.bridge.blockLines({"n": 1, "code": "x", "changes": None}, "changes")[0]["text"], "x")
+
+
+class TestBlockDialogQml(FakeProviderService):
+    """The fragment dialog of the side menu, on the real QML."""
+
+    @classmethod
+    def setUpClass(cls):
+        gui_app()
+
+    def _open_dialog(self, block_id=None):
+        from PySide6.QtCore import Q_ARG, QMetaObject
+
+        from codeveil.desktop.app import DesktopShell
+
+        chat_id = self.create_chat()["id"]
+        self.call(self.service.send, chat_id, dict(GOLDEN_INPUT_DOC))
+        shell = DesktopShell("en", service=self.service)
+        self.assertTrue(shell.load())
+        self.addCleanup(shell.close)
+        chats = shell.bridges["chats"]
+        chats.openChat(chat_id)
+        self.assertTrue(spin_until(lambda: len(chats.current.get("blocks", [])) == 2))
+        block = chats.current["blocks"][0]
+        # Keep the window wrapper alive: a dropped temporary takes the QML tree with it.
+        self.window = shell.window
+        dialog = self.window.findChild(QObject, "blockVersionsDialog")
+        self.assertIsNotNone(dialog)
+        QMetaObject.invokeMethod(dialog, "show", Q_ARG("QVariant", block_id or block["blockId"]),
+                                 Q_ARG("QVariant", block["name"]))
+        return shell, dialog
+
+    def test_dialog_shows_the_versions_of_the_fragment(self):
+        _shell, dialog = self._open_dialog()
+        self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000),
+                        "the fragment dialog stays on loading")
+        self.assertIsNone(dialog.property("error"))
+        self.assertIsNotNone(dialog.property("current"))
+
+    def test_dialog_shows_an_error_when_the_fragment_cannot_be_loaded(self):
+        _shell, dialog = self._open_dialog(block_id="missing")
+        self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000),
+                        "the fragment dialog stays on loading")
+        self.assertIsNotNone(dialog.property("error"))
+
+    def test_dialog_shows_an_error_without_an_open_chat(self):
+        shell, dialog = self._open_dialog()
+        spin_until(lambda: not dialog.property("loading"), 3000)
+        chats = shell.bridges["chats"]
+        chats.newChat()
+        self.assertTrue(spin_until(lambda: chats.current.get("isDraft"), 3000))
+        from PySide6.QtCore import Q_ARG, QMetaObject
+        QMetaObject.invokeMethod(dialog, "show", Q_ARG("QVariant", "any"), Q_ARG("QVariant", "A.kt"))
+        self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000),
+                        "the fragment dialog stays on loading")
+        self.assertIsNotNone(dialog.property("error"))
 
 
 class TestQml(ServiceHome):

@@ -148,5 +148,5 @@ Rectangle {
         }
     }
 
-    BlockVersionsDialog { id: blockDialog }
+    BlockVersionsDialog { id: blockDialog; objectName: "blockVersionsDialog" }
 }
