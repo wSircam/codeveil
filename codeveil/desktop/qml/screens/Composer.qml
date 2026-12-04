@@ -303,17 +303,31 @@ Item {
         }
 
         // Send and attach errors (provider errors verbatim after their label).
-        Text {
+        // A send blocked for leaks gets a Review button: it opens the leak
+        // report in the right panel, where the user can send anyway.
+        RowLayout {
             Layout.fillWidth: true
-            visible: text !== ""
-            text: Msg.tr(composer.error)
-            wrapMode: Text.Wrap
-            font.family: Theme.sans
-            font.pixelSize: Theme.fontSmall
-            color: Theme.error
-            Accessible.role: Accessible.AlertMessage
-            Accessible.name: text
-            onTextChanged: (value) => root.announce(value)
+            visible: errorText.text !== ""
+            spacing: 10
+            Text {
+                id: errorText
+                Layout.fillWidth: true
+                text: Msg.tr(composer.error)
+                wrapMode: Text.Wrap
+                font.family: Theme.sans
+                font.pixelSize: Theme.fontSmall
+                color: Theme.error
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+                onTextChanged: (value) => root.announce(value)
+            }
+            AccentButton {
+                objectName: "leaksReviewButton"
+                visible: composer.errorOffersReview
+                outlined: true
+                text: I18n.tr("send.leaksReview")
+                onClicked: composer.review()
+            }
         }
 
         // Usage warning, always visible under the box.

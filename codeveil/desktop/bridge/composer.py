@@ -419,6 +419,14 @@ class ComposerBridge(QObject):
     def error(self):
         return self._error
 
+    @Property(bool, notify=stateChanged)
+    def errorOffersReview(self) -> bool:
+        """The error is a send blocked for leaks and a review can run now:
+        QML shows a Review button next to it. The review opens the leak
+        report in the right panel, where the user can send anyway."""
+        key = (self._error or {}).get("key") if isinstance(self._error, dict) else None
+        return key == "send.leaks" and self.canSend
+
     @Property("QVariant", notify=stateChanged)
     def notice(self):
         return self._notice
