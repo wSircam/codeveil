@@ -185,6 +185,7 @@
     "send.noModels": "No hay modelos configurados: agrega un proveedor, un modelo y su API key en Ajustes.",
     "send.leaks": "{error}. Pulsa Revisar para ver el reporte y decidir si enviar igual.",
     "send.leaksDetected": "fugas detectadas",
+    "send.leaksReview": "Revisar",
     "send.notSent": "no se envi\u00f3",
     "panel.label": "Vista previa y revisi\u00f3n",
     "panel.resize": "Cambiar el ancho del panel",

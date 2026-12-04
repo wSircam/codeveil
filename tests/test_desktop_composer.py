@@ -36,7 +36,11 @@ if HAVE_QT:
     from codeveil.desktop.bridge.context import AppEvents, BridgeContext  # noqa: E402
     from codeveil.desktop.bridge.tasks import TaskRunner  # noqa: E402
     from codeveil.desktop.i18n import Translator  # noqa: E402
+    from test_desktop_settings import QmlCase  # noqa: E402
     from test_desktop_shell import gui_app, spin_until  # noqa: E402
+    from test_desktop_startup import WINDOW_FIND  # noqa: E402
+else:  # pragma: no cover - depends on the environment
+    QmlCase = object
 
 LINES = "".join("line %d\n" % n for n in range(1, 11))
 BIG = "".join("line %d\n" % n for n in range(1, 2502))  # over warn_lines
@@ -708,6 +712,36 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertTrue(result["ok"], result)
         self.assertEqual(len(self.fake.received), 1)
 
+    def test_leaks_error_offers_a_review_that_opens_the_report(self):
+        bridge = self.make_bridge()
+        self.open_chat()
+        self.assertFalse(bridge.errorOffersReview)
+        bridge.text = "mail a@b.com from 10.0.0.1"
+        bridge.send()
+        self.wait_finished()
+        self.assertEqual(bridge.error["key"], "send.leaks")
+        self.assertTrue(bridge.errorOffersReview)
+        # The offered review shows the leak report in the right panel.
+        bridge.review()
+        self.assertFalse(bridge.errorOffersReview)  # the review cleared the error
+        self.assertTrue(spin_until(lambda: self.recorder.named("previewReady")))
+        self.assertTrue(self.recorder.named("previewReady")[-1][0]["report"]["errors"])
+        self.assertTrue(self.app_state.panelOpen)
+        # ...and the user can still decide to send anyway.
+        bridge.sendReviewed(True, "")
+        _, result = self.wait_finished(2)
+        self.assertTrue(result["ok"], result)
+
+    def test_other_errors_offer_no_review(self):
+        self.fake.mode = "500"
+        bridge = self.make_bridge()
+        self.open_chat()
+        bridge.text = MESSAGE
+        bridge.send()
+        self.wait_finished()
+        self.assertTrue(bridge.error)
+        self.assertFalse(bridge.errorOffersReview)
+
     def review_leaky(self, text="mail a@b.com from 10.0.0.1"):
         bridge = self.make_bridge()
         chat = self.open_chat()
@@ -939,6 +973,31 @@ class TestCodeLinesModel(unittest.TestCase):
         self.assertIsNone(model.data(model.index(3, 0), names["text"]))
         model.clear()
         self.assertEqual(model.rowCount(), 0)
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
+class TestLeaksReviewButtonQml(QmlCase, FakeProviderService):
+    """A send blocked for leaks shows a Review button next to the error;
+    clicking it opens the leak report in the right panel."""
+
+    def test_button_appears_and_opens_the_report(self):
+        self.open_window()
+        composer = self.shell.bridges["composer"]
+        self.assertTrue(spin_until(lambda: composer.ready))
+        found = WINDOW_FIND + "return inWindow(contentItem, 'leaksReviewButton') !== null"
+        self.assertFalse(self.js(found))
+        previews = []
+        self.shell.events.previewReady.connect(lambda result: previews.append(result))
+        composer.text = "mail a@b.com from 10.0.0.1"
+        composer.send()
+        self.assertTrue(self.wait_for(found, 10000))
+        label = WINDOW_FIND + "return inWindow(contentItem, 'leaksReviewButton').text"
+        self.assertEqual(self.js(label), "Review")
+        self.js(WINDOW_FIND + "inWindow(contentItem, 'leaksReviewButton').clicked()")
+        self.assertTrue(spin_until(lambda: previews, 10000))
+        self.assertTrue(previews[-1]["report"]["errors"])
+        self.assertTrue(self.shell.app_state.panelOpen)
+        self.assertTrue(spin_until(lambda: not self.js(found)))
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 is not installed")

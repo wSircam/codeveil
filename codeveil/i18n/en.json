@@ -185,6 +185,7 @@
     "send.noModels": "There are no models configured: add a provider, a model and its API key in Settings.",
     "send.leaks": "{error}. Press Review to see the report and decide whether to send anyway.",
     "send.leaksDetected": "leaks detected",
+    "send.leaksReview": "Review",
     "send.notSent": "not sent",
     "panel.label": "Preview and review",
     "panel.resize": "Resize panel",
