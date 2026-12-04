@@ -18,7 +18,10 @@ Rectangle {
 
     function startRename() {
         if (!chat.titleEditable) return
-        titleField.text = chat.isNew ? "" : (timeline.titleText || chat.title)
+        // The timeline may already show the automatic title before `chats.current`
+        // reloads: prefer it over an empty field.
+        titleField.text = !chat.isNew ? (timeline.titleText || chat.title)
+                          : (timeline.titleKey === "" ? timeline.titleText : "")
         editing = true
         titleField.forceActiveFocus()
         titleField.selectAll()

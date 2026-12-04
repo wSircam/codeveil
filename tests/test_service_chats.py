@@ -120,6 +120,34 @@ class TestChatLifecycle(ServiceHome):
         self.assertEqual(stored["title"], "new title")
         self.assertEqual(stored["goal"], "new goal")
 
+    def _age(self, chat_id, updated="2020-01-01T00:00:00"):
+        chat = self.service.store.load(chat_id)
+        chat.updated = updated
+        self.service.store.save(chat, touch=False)
+        return updated
+
+    def test_edit_chat_without_changes_keeps_the_date(self):
+        chat_id = self.create_chat(title="Mine", goal="g")["id"]
+        old = self._age(chat_id)
+        view = self.call(self.service.edit_chat, chat_id, {"title": "Mine", "goal": "g"})
+        self.assertEqual(view["title"], "Mine")
+        self.assertEqual(self.read_chat(chat_id)["updated"], old)
+        # Surrounding spaces do not count as a change either.
+        self.call(self.service.edit_chat, chat_id, {"title": "  Mine ", "goal": "g"})
+        self.assertEqual(self.read_chat(chat_id)["updated"], old)
+
+    def test_edit_chat_with_an_empty_title_keeps_the_title(self):
+        chat_id = self.create_chat(title="Mine", goal="g")["id"]
+        old = self._age(chat_id)
+        view = self.call(self.service.edit_chat, chat_id, {"title": "  ", "goal": "g"})
+        self.assertEqual(view["title"], "Mine")
+        stored = self.read_chat(chat_id)
+        self.assertEqual((stored["title"], stored["updated"]), ("Mine", old))
+        # Only the goal changes: the title stays.
+        self.call(self.service.edit_chat, chat_id, {"title": "", "goal": "other"})
+        stored = self.read_chat(chat_id)
+        self.assertEqual((stored["title"], stored["goal"]), ("Mine", "other"))
+
     def test_preview_twice_and_listing(self):
         chat_id = self.create_chat()["id"]
         snapshot = self.read_chat(chat_id)

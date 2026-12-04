@@ -247,6 +247,34 @@ class TestChatsBridge(BridgeCase, ServiceHome):
         self.settle(lambda: self.failures)
         self.assertEqual(self.failures[-1][0], "refresh")
 
+    def test_open_chat_follows_its_automatic_title(self):
+        # The automatic title lands on disk and only chatsChanged is emitted (the
+        # timeline poll): the open chat must not keep the stale "New chat" state,
+        # or the rename field opens empty.
+        auto_id = self.create_chat(title="")["id"]
+        self.bridge.openChat(auto_id)
+        self.settle(lambda: self.bridge.current.get("chatId") == auto_id)
+        self.assertTrue(self.bridge.current["isNew"])
+        chat = self.service.store.load(auto_id)
+        chat.title, chat.title_auto = "Book search", False
+        self.service.store.save(chat, touch=False)
+        self.events.chatsChanged.emit()
+        self.settle(lambda: self.bridge.current.get("title") == "Book search")
+        self.assertFalse(self.bridge.current["isNew"])
+
+    def test_unchanged_rename_keeps_the_date(self):
+        self.bridge.openChat(self.first)
+        self.settle(lambda: self.bridge.current.get("chatId") == self.first)
+        chat = self.service.store.load(self.first)
+        chat.updated = "2020-01-01T00:00:00"
+        self.service.store.save(chat, touch=False)
+        self.bridge.rename("First")
+        self.bridge.editChat(self.first, "First", self.bridge.current["goal"])
+        self.settle(lambda: "edit" in self.done)
+        self.wait_idle()
+        stored = self.read_chat(self.first)
+        self.assertEqual((stored["title"], stored["updated"]), ("First", "2020-01-01T00:00:00"))
+
     def test_empty_rename_is_ignored(self):
         self.bridge.openChat(self.first)
         self.settle(lambda: self.bridge.current.get("chatId") == self.first)

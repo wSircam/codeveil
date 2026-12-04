@@ -286,9 +286,22 @@ class ChatsBridge(QObject):
         self._archived_model.set_rows(archived)
         self._empty_key = empty
         self.listChanged.emit()
+        self._sync_current(active + archived)
         if self._focus_hint:
             hint, self._focus_hint = self._focus_hint, []
             self.focusChatRequested.emit(hint)
+
+    def _sync_current(self, rows) -> None:
+        """Reloads the open chat when the list shows another title for it: the
+        automatic title only emits chatsChanged, and a stale "New chat" context
+        would open the rename field empty and defeat the unchanged-title check."""
+        chat_id = self._open_id
+        if not chat_id or self._current.get("chatId") != chat_id:
+            return
+        row = next((r for r in rows if r["chatId"] == chat_id), None)
+        if row is not None and (row["title"], row["isNew"]) != (
+                self._current.get("title"), self._current.get("isNew")):
+            self._load_current()
 
     def _tick(self) -> None:
         self._model.refresh_times()
