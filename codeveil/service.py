@@ -348,14 +348,19 @@ class CodeveilService:
         """Name and goal. Changing the name by hand cancels the pending
         automatic title. Under the lock: it does not overwrite a send in
         progress or the automatic title (auto_title.py), which only
-        writes if title_auto is still set. During a send: CHAT_BUSY."""
+        writes if title_auto is still set. During a send: CHAT_BUSY.
+        An empty (or blank) name keeps the current one; when neither the name
+        nor the goal changes nothing is saved, so `updated` does not move."""
         with self._short_lock(chat_id):
             chat = self.store.load(validate_id(chat_id))
-            title = str(data.get("title") or "")
+            title = str(data.get("title") or "").strip() or chat.title
+            goal = str(data.get("goal") or "")
+            if title == chat.title and goal == chat.goal:
+                return chat_view(chat, self.config)
             if title != chat.title:
                 chat.title_auto = False
             chat.title = title
-            chat.goal = str(data.get("goal") or "")
+            chat.goal = goal
             self.store.save(chat)
             return chat_view(chat, self.config)
 
