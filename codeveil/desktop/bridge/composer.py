@@ -930,13 +930,11 @@ class ComposerBridge(QObject):
             return
         self._start_send(self._snapshot(), False)
 
-    @Slot(bool, str)
-    def sendReviewed(self, risk_accepted: bool, terms: str = "") -> None:
+    @Slot(bool)
+    def sendReviewed(self, risk_accepted: bool) -> None:
         """Sends the payload of the last review (right panel). risk_accepted
         forces the send despite the leaks the review showed (only those:
-        the service rejects a forced send that now finds anything else).
-        `terms` is the panel's search list: it only searches the preview
-        locally and is never sent."""
+        the service rejects a forced send that now finds anything else)."""
         snapshot = self._reviewed
         if snapshot is None or snapshot["key"] != self._chat_key:
             self._reviewed = None

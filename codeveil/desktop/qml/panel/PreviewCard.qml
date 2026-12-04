@@ -125,63 +125,6 @@ Card {
         report: root.pv.report ? root.pv.report : null
     }
 
-    Text {
-        text: I18n.tr("preview.termsTitle")
-        font.family: Theme.sans
-        font.pixelSize: Theme.fontBody
-        font.weight: Font.DemiBold
-        color: Theme.text
-    }
-    Text {
-        text: I18n.tr("preview.termsLabel")
-        font.family: Theme.sans
-        font.pixelSize: Theme.fontSmall
-        color: Theme.subtle
-    }
-    TextArea {
-        id: terms
-        Layout.fillWidth: true
-        Layout.preferredHeight: 84
-        text: review.termsText
-        onTextChanged: if (text !== review.termsText) review.setTermsText(text)
-        wrapMode: TextEdit.Wrap
-        selectByMouse: true
-        font.family: Theme.mono
-        font.pixelSize: Theme.fontBody
-        color: Theme.text
-        selectionColor: Theme.accent
-        selectedTextColor: Theme.textOnAccent
-        leftPadding: 10
-        rightPadding: 10
-        topPadding: 6
-        bottomPadding: 6
-        background: Rectangle {
-            radius: Theme.radius
-            color: Theme.panel
-            border.width: terms.activeFocus ? 2 : 1
-            border.color: terms.activeFocus ? Theme.accent : Theme.border
-        }
-    }
-    Repeater {
-        model: review.matches
-        Text {
-            required property var modelData
-            Layout.fillWidth: true
-            text: I18n.tr("preview.match", { term: modelData.term, context: modelData.context })
-            wrapMode: Text.Wrap
-            font.family: Theme.mono
-            font.pixelSize: Theme.fontSmall
-            color: Theme.text
-        }
-    }
-    Text {
-        visible: review.matches.length === 0
-        text: I18n.tr("preview.noMatches")
-        font.family: Theme.sans
-        font.pixelSize: Theme.fontSmall
-        color: Theme.subtle
-    }
-
     Flow {
         Layout.fillWidth: true
         spacing: 8
@@ -196,7 +139,7 @@ Card {
         AccentButton {
             text: I18n.tr("compose.send")
             enabled: review.canSend && root.canSendNow()
-            onClicked: composer.sendReviewed(review.riskAccepted, review.terms())
+            onClicked: composer.sendReviewed(review.riskAccepted)
         }
         AccentButton {
             outlined: true
