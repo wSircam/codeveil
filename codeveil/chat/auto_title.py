@@ -15,10 +15,20 @@ cleaned (one line, no quotes or markdown, cap of MAX_TITLE characters).
 Application: the thread waits for the send to finish (finish(ok)); if
 the send was not saved, it discards the title. If it was saved, under
 the chat lock it reloads the chat and only sets the title if
-`title_auto` is still True (renaming by hand sets it to False). Failure,
-timeout or empty title: the chat keeps the provisional title, with no
-visible error. The tokens of the call, if the provider reports them, go
+`title_auto` is still True (renaming by hand sets it to False). The
+tokens of the call, if the provider reports them, go
 in meta["tokens_title"] of the first message and add to the chat total.
+
+Local fallback: when no AI title is obtained (not requested because of
+leaks, the call failed, or the answer cleans to an empty title), the chat
+gets a local title instead of keeping the provisional one: the first
+LOCAL_TITLE_WORDS words of the REAL message of the first send (the text
+the user typed, as saved in the chat, never the obfuscated one), cleaned
+like an AI title; with no message (files only), the real name of the
+first file. It is built on this machine and never sent anywhere, so it
+carries no leak risk. Same rules as the AI title: only if the send was
+saved and `title_auto` is still True. No visible error; one info log line
+with the reason (never the message or names).
 """
 
 from __future__ import annotations
@@ -37,6 +47,8 @@ from ..core.textproc import Report
 
 MAX_TITLE = 60
 MAX_TITLE_TOKENS = 64
+# Word cap of the local fallback title (it should read like a title).
+LOCAL_TITLE_WORDS = 8
 # Cap on the wait for the send to finish (s); after that the title is discarded.
 SEND_WAIT = 900
 NO_MESSAGE_TITLE = "(no message; only files)"
@@ -71,6 +83,17 @@ def clean_title(text: str) -> str:
     line = " ".join(line.strip().strip(QUOTES).split())
     line = _trim(line.rstrip(" .:;,"))
     return line.rstrip(" .:;,").strip(QUOTES).strip()
+
+
+def local_title(message: str, filename: str = "") -> str:
+    """Local fallback title: the first LOCAL_TITLE_WORDS words of the
+    cleaned message, or the cleaned file name when there is no message;
+    "" when both are empty."""
+    line = clean_title(message)
+    words = line.split()
+    if len(words) > LOCAL_TITLE_WORDS:
+        line = " ".join(words[:LOCAL_TITLE_WORDS]).rstrip(" .:;,")
+    return line or clean_title(filename)
 
 
 def build_request(prompt_obf: str, files) -> tuple:
@@ -131,32 +154,48 @@ class AutoTitle:
 
     def _run(self, target, key, system, messages) -> None:
         title_obf = usage = None
-        if target is not None:
+        failed = None  # reason of the local fallback, if already known
+        if target is None:
+            failed = "not requested because of leaks"
+        else:
             try:
                 title_obf, usage, _ = call_full(target, key, system, messages)
             except ProviderError:
-                _log.info("automatic title: the call failed")
+                failed = "the call failed"
             except Exception:  # never breaks the send or the app
-                _log.info("automatic title: unexpected error")
+                failed = "the call failed (unexpected error)"
         if not self._done.wait(SEND_WAIT) or not self._ok:
             return
         try:
-            self._apply(title_obf, usage)
+            self._apply(title_obf, usage, failed)
         except (ChatError, OSError):
             _log.info("automatic title: could not be saved")
 
-    def _apply(self, title_obf, usage) -> None:
-        """Under the chat lock: restored and clean title, if it is still
-        pending (a manual rename does not get overwritten)."""
+    def _apply(self, title_obf, usage, failed=None) -> None:
+        """Under the chat lock: restored and clean title, or the local
+        fallback title, if it is still pending (a manual rename does not
+        get overwritten)."""
         with self.lock:
             chat = self.store.load(self.chat_id)
             if not chat.title_auto:
                 return
+            first = next((t for t in chat.turns if t.role == "message"), None)
             title = clean_title(restore_prose(title_obf or "", chat.mapping).text)
+            if not title:
+                _log.info("automatic title: %s; using the local title",
+                          failed or "empty title")
+                title = _local_title_of(chat, first)
             if title:
                 chat.title = title
-            first = next((t for t in chat.turns if t.role == "message"), None)
             if usage and first is not None:
                 first.meta["tokens_title"] = dict(usage)
             chat.title_auto = False
             self.store.save(chat, touch=False)
+
+
+def _local_title_of(chat, first) -> str:
+    """Local fallback title of a saved chat: from the real text of its
+    first message, or the real name of its first file."""
+    message = first.text if first is not None else ""
+    block = next((b for b in chat.blocks if not b.deleted), None)
+    return local_title(message or "", block.filename_real if block is not None else "")
