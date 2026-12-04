@@ -28,7 +28,12 @@ from codeveil.chat import auto_title as title_module  # noqa: E402
 from codeveil.chat.api import send_turn_api  # noqa: E402
 from codeveil.errors import ErrorCode  # noqa: E402
 from codeveil.chat.turns import Fragment  # noqa: E402
-from codeveil.chat.auto_title import MAX_TITLE, AutoTitle, clean_title  # noqa: E402
+from codeveil.chat.auto_title import (  # noqa: E402
+    LOCAL_TITLE_WORDS, MAX_TITLE, AutoTitle, clean_title, local_title,
+)
+
+# Local fallback title of MESSAGE: its first words, real names included.
+LOCAL_TITLE = "in findPets add an age filter; later we"
 from codeveil.chat.views import chat_view  # noqa: E402
 
 TITLE_START = "Write a short title"
@@ -142,17 +147,46 @@ class TestAutoTitle(BaseTitle):
         title.wait(10)
         self.assertEqual(self.store.load(self.chat.id).title, "My title")
 
-    def test_silent_failure(self):
+    def test_failure_or_empty_title_uses_the_local_title(self):
         for mode, text in (("500", "x"), ("ok", "   \n "), ("ok", '"**"')):
             with self.subTest(mode=mode, text=text):
                 self.setUp()
                 fake = self.fake(title_mode=mode, title=text)
-                result, _ = self.send_with_title(fake)
+                with self.assertLogs(title_module._log, "INFO") as logs:
+                    result, _ = self.send_with_title(fake)
                 self.assertTrue(result.ok, result.error)
                 chat = self.store.load(self.chat.id)
-                self.assertEqual(chat.title, "New chat")
+                self.assertEqual(chat.title, LOCAL_TITLE)
                 self.assertFalse(chat.title_auto)
                 self.assertEqual(len(chat.turns), 2)
+                # A blank answer is an empty-response error of the client;
+                # "**" arrives fine but cleans to an empty title.
+                reason = "empty title" if text == '"**"' else "call failed"
+                self.assertTrue(any(reason in line for line in logs.output), logs.output)
+                # The log line carries no message content.
+                self.assertFalse(any("findPets" in line for line in logs.output))
+
+    def test_ai_title_wins_over_the_local_title(self):
+        fake = self.fake()
+        self.send_with_title(fake)
+        self.assertEqual(self.store.load(self.chat.id).title, "Filter by age in findPets")
+
+    def test_files_only_uses_the_real_file_name(self):
+        fake = self.fake(title_mode="500")
+        result, _ = self.send_with_title(fake, message="")
+        self.assertTrue(result.ok, result.error)
+        self.assertEqual(self.store.load(self.chat.id).title, "PetRepository.kt")
+
+    def test_local_title_does_not_overwrite_a_manual_title(self):
+        fake = self.fake(title_mode="500")
+        result, title = self.send_with_title(fake, finish=False)
+        self.assertTrue(result.ok)
+        chat = self.store.load(self.chat.id)
+        chat.title, chat.title_auto = "My title", False
+        self.store.save(chat)
+        title.finish(True)
+        title.wait(10)
+        self.assertEqual(self.store.load(self.chat.id).title, "My title")
 
     def test_failed_send_applies_nothing(self):
         fake = self.fake(mode="500")
@@ -170,7 +204,9 @@ class TestAutoTitle(BaseTitle):
         self.assertIsNone(title.request)
         self.assertEqual(fake.title_requests(), [])
         chat = self.store.load(self.chat.id)
-        self.assertEqual(chat.title, "New chat")
+        # Local title from the REAL message (never the obfuscated `fn1`).
+        self.assertEqual(chat.title, LOCAL_TITLE)
+        self.assertNotIn("fn1", chat.title)
         self.assertFalse(chat.title_auto)
 
     def test_request_scan_blocks_the_title(self):
@@ -178,13 +214,15 @@ class TestAutoTitle(BaseTitle):
             report.errors.append("simulated leak")
 
         fake = self.fake()
-        with mock.patch.object(title_module, "_scan_written_text", side_effect=with_leak) as scan:
+        with mock.patch.object(title_module, "_scan_written_text", side_effect=with_leak) as scan,                 self.assertLogs(title_module._log, "INFO") as logs:
             result, title = self.send_with_title(fake)
         self.assertTrue(result.ok)
         self.assertTrue(scan.called)
         self.assertIn(TITLE_START, scan.call_args[0][0])
         self.assertIsNone(title.request)
         self.assertEqual(fake.title_requests(), [])
+        self.assertTrue(any("leaks" in line for line in logs.output), logs.output)
+        self.assertEqual(self.store.load(self.chat.id).title, LOCAL_TITLE)
 
     def test_title_tokens_add_to_the_chat(self):
         fake = self.fake(title_usage={"prompt_tokens": 30, "completion_tokens": 5})
@@ -220,6 +258,14 @@ class TestClean(unittest.TestCase):
         }
         for text, expected in cases.items():
             self.assertEqual(clean_title(text), expected, text)
+
+    def test_local_title(self):
+        self.assertEqual(local_title(MESSAGE), LOCAL_TITLE)
+        self.assertEqual(len(LOCAL_TITLE.split()), LOCAL_TITLE_WORDS)
+        self.assertEqual(local_title("**Fix the login.**\nmore details"), "Fix the login")
+        self.assertEqual(local_title("  \n ", "Main.kt"), "Main.kt")
+        self.assertEqual(local_title("", ""), "")
+        self.assertLessEqual(len(local_title("x" * 200)), MAX_TITLE)
 
     def test_cap(self):
         long_title = clean_title("word " * 30)
