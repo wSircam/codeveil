@@ -17,6 +17,8 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     property string blockName: ""
+    // Fragment being loaded: answers for any other fragment (an earlier request) are ignored.
+    property string blockId: ""
     property var data: null
     property var error: null
     property bool loading: false
@@ -34,7 +36,8 @@ Popup {
         : effectiveView === "changes" ? I18n.tr("block.changesNote")
         : (!hasChanges && versions.length > 1 ? I18n.tr("block.firstVersionNote") : "")
 
-    function show(blockId, name) {
+    function show(id, name) {
+        blockId = id
         blockName = name
         data = null
         error = null
@@ -43,23 +46,29 @@ Popup {
         view = "code"
         copied = false
         open()
-        chats.loadBlock(blockId)
+        chats.loadBlock(id)
     }
     function versionLabel(version) {
         return version.message ? I18n.tr("block.versionMessage", { n: version.n, message: version.message })
                                : I18n.tr("block.versionShort", { n: version.n })
     }
 
+    // Only the answer to the pending request applies. Do not test `opened` here: it stays
+    // false while the enter transition runs, and a fast load answers before it ends.
+    function pending(id) {
+        return dlg.visible && dlg.loading && id === dlg.blockId
+    }
+
     Connections {
         target: chats
-        function onBlockLoaded(view) {
-            if (!dlg.opened) return
+        function onBlockLoaded(id, view) {
+            if (!dlg.pending(id)) return
             dlg.data = view
             dlg.loading = false
             dlg.index = Math.max(0, view.versions.length - 1)
         }
-        function onBlockFailed(err) {
-            if (!dlg.opened) return
+        function onBlockFailed(id, err) {
+            if (!dlg.pending(id)) return
             dlg.loading = false
             dlg.error = err
         }

@@ -19,9 +19,11 @@ import re
 from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
+from ...errors import AppError, ErrorCode
 from ...ui_logic import compose as compose_rules
 from ...ui_logic import menu as menu_rules
 from ..models.chat_list import ChatListModel
+from .tasks import error_dict
 
 TIME_REFRESH_MS = 60_000
 
@@ -125,9 +127,10 @@ class ChatsBridge(QObject):
     actionDone = Signal(str)
     # Saving a NEW_ name failed: (NEW_ name, error). Only that row shows it.
     newNameFailed = Signal(str, "QVariant")
-    # Versions of a fragment: BlockView dict, or the error of loading it.
-    blockLoaded = Signal("QVariant")
-    blockFailed = Signal("QVariant")
+    # Versions of a fragment: (block id, BlockView dict), or (block id, error of loading it).
+    # Every loadBlock call ends in exactly one of the two.
+    blockLoaded = Signal(str, "QVariant")
+    blockFailed = Signal(str, "QVariant")
     # Title and goal of a chat loaded for the edit dialog.
     detailsLoaded = Signal("QVariant")
 
@@ -528,14 +531,19 @@ class ChatsBridge(QObject):
     # -- fragments ----------------------------------------------------------------------------
     @Slot(str)
     def loadBlock(self, block_id: str) -> None:
-        """Loads the versions of a fragment of the open chat (BlockVersionsDialog)."""
+        """Loads the versions of a fragment of the open chat (BlockVersionsDialog).
+
+        Always answers with blockLoaded or blockFailed, both tagged with
+        block_id: the dialog waits on one of them and must never hang."""
         chat_id = self._open_id
         if not chat_id or self.ctx is None or self.ctx.service is None:
+            error = AppError(ErrorCode.CHAT_NOT_FOUND, "no open chat to read the fragment from")
+            self.blockFailed.emit(block_id, error_dict(error))
             return
         service = self.ctx.service
         self._run(lambda: service.block(chat_id, block_id),
-                  lambda view: self.blockLoaded.emit(view),
-                  lambda error: self.blockFailed.emit(error))
+                  lambda view: self.blockLoaded.emit(block_id, view),
+                  lambda error: self.blockFailed.emit(block_id, error))
 
     @Slot("QVariant", str, result="QVariantList")
     def blockLines(self, version, view: str) -> list:
