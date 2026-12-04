@@ -154,7 +154,9 @@ Popup {
                             required property var error
 
                             width: rows.width
-                            height: Math.max(40, noticeText.implicitHeight + 16)
+                            // Grow with the whole warning column (notice and name error stacked),
+                            // not only the notice, so both fit without overlapping.
+                            height: Math.max(40, warnings.implicitHeight + 16)
                             color: index % 2 === 1 ? Theme.bg : "transparent"
 
                             RowLayout {
@@ -221,6 +223,7 @@ Popup {
                                     color: Theme.subtle
                                 }
                                 ColumnLayout {
+                                    id: warnings
                                     Layout.preferredWidth: 220
                                     Layout.fillWidth: true
                                     spacing: 2
