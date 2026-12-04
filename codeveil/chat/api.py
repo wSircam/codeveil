@@ -116,6 +116,15 @@ def _api_alias(base: str, number: int) -> str:
     return base if number <= 1 else "%s #%d" % (base, number)
 
 
+def _has_same_names(work) -> bool:
+    """True if a non-deleted block (the new blocks of the send included,
+    once _apply_fragments ran) has a " #n" marker in its alias."""
+    return any(
+        not record.deleted and DUP_MARKER_RE.search(record.file_alias or "")
+        for record in work.blocks
+    )
+
+
 def _apply_fragments(work, fragments, obf_blocks, allowlist, turn_n) -> dict:
     """Creates or updates blocks in the chat copy; classifies each one."""
     new, updated, unchanged, sent = [], [], [], []
@@ -226,7 +235,8 @@ def _compose(work, message, fragments, options, allowlist,
         plan["unchanged"],
         NO_MESSAGE,
     ))
-    system = load_api_system(chat_units(work, fragments), language, home, work.mapping)
+    system = load_api_system(chat_units(work, fragments), language, home, work.mapping,
+                             _has_same_names(work))
     output = "\n\n".join([system] + [m["content"] for m in messages if m["role"] == "user"])
     report = result.report
     _scan_written_text(output, work, message, report, prose_report)

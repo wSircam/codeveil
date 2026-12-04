@@ -12,11 +12,13 @@ import os
 import re
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_api import BaseApi, FakeProvider  # noqa: E402
 
+from codeveil.chat import template  # noqa: E402
 from codeveil.chat.chats import ChatError, display_name  # noqa: E402
 from codeveil.chat.response import restore_response  # noqa: E402
 from codeveil.chat.turns import Fragment, _validate_label  # noqa: E402
@@ -196,8 +198,8 @@ class EchoProvider(FakeProvider):
         return 200, {"choices": [{"message": {"role": "assistant", "content": text}}]}
 
 
-class SendTests(BaseApi):
-    """What reaches the AI, the restored answer and stable blocks."""
+class SameNameApi(BaseApi):
+    """API chat helpers: the echo provider and the two same-name fragments."""
 
     def echo(self):
         fake = EchoProvider()
@@ -212,6 +214,10 @@ class SendTests(BaseApi):
             Fragment(NAME, groups, label="groups/adapter", source=src("groups", "adapter")),
             Fragment(NAME, stages, label="stages/adapter", source=src("stages", "adapter")),
         ]
+
+
+class SendTests(SameNameApi):
+    """What reaches the AI, the restored answer and stable blocks."""
 
     def test_unique_neutral_names_and_restored_answer(self):
         fake = self.echo()
@@ -269,6 +275,82 @@ class SendTests(BaseApi):
         self.assertIn('"source": "%s"' % src("stages", "adapter"), stored)
         reloaded = self.store.load(self.chat.id)
         self.assertEqual([b.source for b in reloaded.blocks], [b.source for b in self.chat.blocks])
+
+
+class HeaderTests(SameNameApi):
+    """The system header warns about " #n" names only when the chat has one."""
+
+    LINE = "are told apart by a number"
+
+    def preview(self, fragments, chat=None):
+        from codeveil.chat.api import preview_turn_api
+        result = preview_turn_api(chat or self.chat, "review", fragments)
+        self.assertTrue(result.ok, result.error)
+        return result.system
+
+    def test_present_with_a_numbered_block_and_generic(self):
+        system = self.preview(self.fragments())
+        self.assertEqual(system.count(self.LINE), 1)
+        self.assertIn("Cls1.kt, Cls1.kt #2 and Cls1.kt #3 are different files", system)
+        # The line names no alias of the chat and nothing real.
+        line = [x for x in system.splitlines() if self.LINE in x][0]
+        for secret in SECRETS + (NAME, "ItemDiffCallback", "groups", "stages"):
+            self.assertNotIn(secret, system)
+        self.assertEqual(re.findall(r"\S+ #\d", line), ["Cls1.kt #2", "Cls1.kt #3"])
+
+    def test_three_same_name_blocks_send_the_line_once(self):
+        third = Fragment(NAME, GROUPS_CODE.replace("groups", "rewards"),
+                         label="rewards/adapter", source=src("rewards", "adapter"))
+        with mock.patch("codeveil.chat.template._message", wraps=template._message) as spy:
+            system = self.preview(self.fragments() + [third])
+        self.assertEqual(system.count(self.LINE), 1)
+        asked = [c.args[1] for c in spy.call_args_list]
+        self.assertEqual(asked.count("prompt.extra.sameNameFiles"), 1)
+
+    def test_extra_lines_keep_their_order(self):
+        text = template.load_api_system(["kotlin", "xml/android"], same_names=True)
+        self.assertLess(text.index("res_id_N"), text.index(self.LINE))
+        self.assertEqual(text.count(self.LINE), 1)
+
+    def test_english_fallback_when_the_key_is_missing(self):
+        with mock.patch("codeveil.i18n.catalog.Catalog.raw", return_value=None):
+            text = template.load_api_system(["kotlin"], same_names=True)
+        self.assertIn(template.FILL_FALLBACKS["prompt.extra.sameNameFiles"], text)
+        from codeveil.i18n import load_language
+        self.assertEqual(template.FILL_FALLBACKS["prompt.extra.sameNameFiles"],
+                         load_language("en").raw("prompt.extra.sameNameFiles"))
+
+    def test_absent_for_a_single_file(self):
+        self.assertNotIn(self.LINE, self.preview([self.fragments()[0]]))
+
+    def test_absent_for_two_different_names(self):
+        fragments = [Fragment(NAME, GROUPS_CODE), Fragment("Other.kt", "class Other")]
+        self.assertNotIn(self.LINE, self.preview(fragments))
+
+    def test_absent_after_the_numbered_block_is_deleted(self):
+        fake = self.echo()
+        self.assertTrue(self.send(fake, "first", self.fragments()).ok)
+        self.assertTrue(self.chat.blocks[1].file_alias.endswith(" #2"))
+        self.chat.blocks[1].deleted = True
+        self.assertNotIn(self.LINE, self.preview([Fragment("Other.kt", "class Other")]))
+
+    def test_present_when_the_numbered_block_comes_from_this_send(self):
+        fake = self.echo()
+        self.assertTrue(self.send(fake, "first", [self.fragments()[0]]).ok)
+        self.assertNotIn(self.LINE, fake.received[0]["body"]["messages"][0]["content"])
+        self.assertIn(self.LINE, self.preview([self.fragments()[1]]))
+        result = self.send(fake, "second", [self.fragments()[1]])
+        self.assertTrue(result.ok, result.error)
+        self.assertIn(self.LINE, fake.received[1]["body"]["messages"][0]["content"])
+
+    def test_spanish_line(self):
+        from codeveil.i18n import load_language
+
+        spanish = load_language("es")
+        text = template.load_api_system(["kotlin"], "es", same_names=True)
+        self.assertIn(spanish.t("prompt.extra.sameNameFiles"), text)
+        self.assertNotIn(spanish.t("prompt.extra.sameNameFiles"),
+                         template.load_api_system(["kotlin"], "es"))
 
 
 class RestoreTests(unittest.TestCase):

@@ -557,6 +557,7 @@
     "prompt.listAnd": "{items} and {last}",
     "prompt.listOr": "{items} or {last}",
     "prompt.extra.androidResources": "- Android resources appear as res_id_N, res_string_N, res_layout_N, etc. (in View Binding they look like resIdN and ResLayoutNBinding). Use them exactly as they are.",
+    "prompt.extra.sameNameFiles": "- Some files share a name and are told apart by a number: Cls1.kt, Cls1.kt #2 and Cls1.kt #3 are different files. Keep the full name, number included, in File: lines and whenever you refer to them.",
     "language.groovy": "Groovy",
     "language.java": "Java",
     "language.kotlin": "Kotlin",

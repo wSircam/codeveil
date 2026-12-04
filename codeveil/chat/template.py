@@ -37,7 +37,16 @@ FILL_FALLBACKS = {
     "prompt.listAnd": "{items} and {last}",
     "prompt.listOr": "{items} or {last}",
     "language.withVariant": "{language} ({variant})",
+    "prompt.extra.sameNameFiles": (
+        "- Some files share a name and are told apart by a number: Cls1.kt,"
+        " Cls1.kt #2 and Cls1.kt #3 are different files. Keep the full name,"
+        " number included, in File: lines and whenever you refer to them."
+    ),
 }
+
+# Conditional header line sent when the chat has files with a " #n" marker
+# (same file name, different folders). Generic: it names no chat alias.
+SAME_NAME_KEY = "prompt.extra.sameNameFiles"
 
 # Example of a new name and of an alias file name that fit any language.
 GENERIC_NEW_EXAMPLE = "NEW_Name"
@@ -153,12 +162,15 @@ def unit_name(catalog, language, variant_id: str = "") -> str:
     return _message(catalog, "language.withVariant", {"language": name, "variant": variant})
 
 
-def header_fills(units=(), language=None, mapping=None) -> dict:
+def header_fills(units=(), language=None, mapping=None, same_names=False) -> dict:
     """Values of the {{X}} gaps for the chat units (unit keys, see
     languages.unit_key) in the UI language. Everything specific to a
     language or variant comes from the language modules and the i18n
     files; unknown units are skipped. mapping (the chat mapping, or
-    None) feeds the optional Language.prompt_extra_when conditions."""
+    None) feeds the optional Language.prompt_extra_when conditions.
+    same_names (the chat has a file alias with a " #n" marker) adds the
+    generic line that tells the AI to keep the number, once, after the
+    language lines."""
     from .. import languages
 
     catalog = _catalog(language)
@@ -201,6 +213,8 @@ def header_fills(units=(), language=None, mapping=None) -> dict:
         sentence = _message(catalog, "prompt.languagesNone")
     tags_text = (" (%s)" % join_list(catalog, tags, "prompt.listOr")) if tags else ""
     extra = ""
+    if same_names:
+        extra_keys.append(SAME_NAME_KEY)
     for key in extra_keys:
         line = _message(catalog, key)
         if line:
@@ -214,16 +228,19 @@ def header_fills(units=(), language=None, mapping=None) -> dict:
     }
 
 
-def load_api_system(units=(), language=None, home=None, mapping=None) -> str:
+def load_api_system(units=(), language=None, home=None, mapping=None,
+                    same_names=False) -> str:
     """API mode system message (the i18n default of the language, or the
     override in config.json of `home`) with the gaps filled in from the
     chat units (unit keys such as "kotlin" or "xml/android"; none: the
-    generic wording that names no language) and the chat mapping (for
-    conditional header lines, see Language.prompt_extra_when)."""
+    generic wording that names no language), the chat mapping (for
+    conditional header lines, see Language.prompt_extra_when) and
+    same_names (see header_fills)."""
     text = custom_system_text(home, language)
     if text is None:
         text = default_system_text(language)
-    text = _fill(text.replace("\r\n", "\n"), header_fills(units, language, mapping))
+    text = _fill(text.replace("\r\n", "\n"),
+                 header_fills(units, language, mapping, same_names))
     return text.rstrip("\n")
 
 
