@@ -7,8 +7,16 @@ the service payload keys: filename, label, code, mode, variant and, for
 snippets attached from a file, full / from / to (whole text kept in memory
 and the chosen 1-based inclusive line range). `variant_auto` (memory only)
 tells whether the variant was detected rather than chosen. Only
-`filename` (base name), `label`, `code`, `mode` and `variant` are ever
-sent (see `fragments_payload`).
+`filename` (base name), `label`, `code`, `mode`, `variant` and `source`
+go to the service (see `fragments_payload`), and only the code and an
+alias of the file name reach the AI.
+
+Files with the same name from different folders get a local `label`: the
+shortest folder suffix that tells them apart ("groups/adapter"), shown as
+"groups/adapter/File.kt" (`display_name`). `source` is the local path of
+an attached file: it lets the same file land on the same chat block when
+it is attached again. Neither ever reaches the AI, which tells the blocks
+apart by their alias ("Cls1.kt", "Cls1.kt #2").
 
 A fragment's language is never stored: it is the language of its file
 name's extension. Nothing here names a language: everything comes from the
@@ -19,6 +27,7 @@ User facing strings are returned as `Msg`, never translated.
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from typing import Callable
@@ -72,6 +81,32 @@ def base_name(path) -> str:
     """Name without folders: folder names can be sensitive and are never
     sent (baseName)."""
     return _SEPARATORS.split(str(path))[-1]
+
+
+def display_name(filename, label="") -> str:
+    """Local name of a snippet or block: "groups/adapter/File.kt" with a
+    label, the file name alone without one (chat.chats.display_name)."""
+    filename = str(filename or "")
+    return "%s/%s" % (label, filename) if label else filename
+
+
+def source_path(path) -> str:
+    """Local path of an attached file as stored ("/" separators, absolute),
+    or "" without one."""
+    if not path:
+        return ""
+    return os.path.abspath(str(path)).replace("\\", "/")
+
+
+def same_source(first, second) -> bool:
+    """True when both are the same known local file."""
+    return bool(first) and bool(second) and \
+        os.path.normcase(source_path(first)) == os.path.normcase(source_path(second))
+
+
+def _folders(source) -> list:
+    """Folders of a local path, outermost first ([] without a path)."""
+    return source_path(source).split("/")[:-1] if source else []
 
 
 def extension_of(name) -> str:
@@ -324,9 +359,11 @@ def unit_msg(entry, variant_id="") -> Msg:
 def pill_label(fragment, entries) -> Msg:
     """Text of a snippet chip: "name - Language" or "name - Language -
     Variant" (attachment.pill / attachment.pillVariant; the variant only
-    when non-generic). Every pending snippet has a supported extension."""
-    name = fragment.get("filename") or ""
-    entry = language_of_name(name, entries)
+    when non-generic). The name is the display name (with the folder label
+    of a repeated file name). Every pending snippet has a supported
+    extension."""
+    name = display_name(fragment.get("filename"), fragment.get("label"))
+    entry = language_of_name(fragment.get("filename"), entries)
     if entry is None:
         return msg("attachment.pill", name=name, language="")
     variant_id = fragment.get("variant") or ""
@@ -341,13 +378,16 @@ def pill_label(fragment, entries) -> Msg:
 # ---------------------------------------------------------------------------
 
 def fragments_payload(fragments) -> list:
-    """What is sent: only the base name, label, code, mode and variant of
-    each fragment (fragmentsPayload). The whole text and range never
-    travel. The variant is the one the user sees ("" generic); a fragment
-    that never got one asks the service to detect it ("auto")."""
-    return [{"filename": f.get("filename"), "label": f.get("label"),
+    """What goes to the service: only the base name, label, code, mode,
+    variant and local source of each fragment (fragmentsPayload). The
+    whole text and range never travel. The variant is the one the user
+    sees ("" generic); a fragment that never got one asks the service to
+    detect it ("auto"). The label and the source stay in the chat: the AI
+    only gets the code under an alias of the file name."""
+    return [{"filename": f.get("filename"), "label": f.get("label") or "",
              "code": f.get("code"), "mode": f.get("mode"),
-             "variant": f.get("variant") if f.get("variant") is not None else _languages.AUTO_VARIANT}
+             "variant": f.get("variant") if f.get("variant") is not None else _languages.AUTO_VARIANT,
+             "source": f.get("source") or ""}
             for f in fragments]
 
 
@@ -404,12 +444,14 @@ def apply_range(fragment, result: RangeResult) -> None:
     fragment["code"] = line_segment(fragment["full"], result.start, result.end)
 
 
-def fragment_named(fragments, name, except_fragment=None):
-    """Fragment of the send with that file name, case-insensitive. The last
-    match wins (fragmentNamed)."""
+def fragment_named(fragments, name, except_fragment=None, label=""):
+    """Fragment of the send with that file name and label, case-insensitive.
+    The last match wins (fragmentNamed)."""
     found = None
+    label = (label or "").lower()
     for fragment in fragments:
-        if fragment is not except_fragment and fragment["filename"].lower() == name.lower():
+        if fragment is not except_fragment and fragment["filename"].lower() == name.lower() \
+                and (fragment.get("label") or "").lower() == label:
             found = fragment
     return found
 
@@ -453,7 +495,7 @@ def save_fragment(fragments, name, code, language, entries, editing=None,
         variant = detect_variant(entry, (editing or {}).get("full") or code)
         variant_auto = True
     if editing is not None:
-        if fragment_named(fragments, final, editing):
+        if fragment_named(fragments, final, editing, editing.get("label")):
             return msg("snippet.duplicateName")
         editing["filename"] = final
         editing["variant"] = variant
@@ -502,6 +544,8 @@ class Row:
     blocker: Msg | None = None
     notices: list = field(default_factory=list)
     large: bool = False     # starts unchecked and is only checked one by one
+    source: str = ""        # local path of the file ("" unknown)
+    label: str = ""         # folder suffix of a repeated name (assign_labels)
 
 
 def classify(entries, extensions) -> dict:
@@ -531,7 +575,8 @@ def build_row(entry: FileEntry, read_text: Callable[[], str] | None = None) -> R
     the file text; by default `entry.path` is read from disk."""
     parts = entry.relative_path.split("/")
     parts.pop()
-    row = Row(name=base_name(entry.name), location="/".join(parts), bytes=entry.size)
+    row = Row(name=base_name(entry.name), location="/".join(parts), bytes=entry.size,
+              source=source_path(entry.path))
     if entry.size > ATTACHMENT_LIMITS["max_total_bytes"]:
         row.blocker = msg("attach.overTotal", size=format_size(ATTACHMENT_LIMITS["max_total_bytes"]))
         return row
@@ -551,11 +596,8 @@ def build_row(entry: FileEntry, read_text: Callable[[], str] | None = None) -> R
 
 def compute_notices(rows) -> None:
     """Notices per row and default checked state (computeNotices): large
-    files start unchecked, a blocker disables the row, repeated names
-    (case-insensitive) warn."""
-    count = {}
-    for row in rows:
-        count[row.name.lower()] = count.get(row.name.lower(), 0) + 1
+    files start unchecked and a blocker disables the row. Repeated names
+    are no longer a problem: they get a folder label (assign_labels)."""
     for row in rows:
         notices = []
         large = (row.lines or 0) > ATTACHMENT_LIMITS["warn_lines"] or \
@@ -563,11 +605,80 @@ def compute_notices(rows) -> None:
         if large and not row.blocker:
             notices.append(msg("attach.large", lines=ATTACHMENT_LIMITS["warn_lines"],
                                size=format_size(ATTACHMENT_LIMITS["warn_bytes"])))
-        if count[row.name.lower()] > 1:
-            notices.append(msg("attach.sameName"))
         row.notices = [row.blocker] if row.blocker else notices
         row.large = large
         row.checked = not large and not row.blocker
+
+
+def row_notices(row: Row) -> list:
+    """Notices shown for a row: the fixed ones plus, for a checked file
+    with a folder label, the name it is shown with (attach.shownAs)."""
+    notices = list(row.notices)
+    if row.checked and row.label and row.blocker is None:
+        notices.append(msg("attach.shownAs", name=display_name(row.name.strip(), row.label)))
+    return notices
+
+
+def _suffix_label(folders, others, taken) -> str:
+    """Shortest folder suffix of `folders` that differs from the same-length
+    suffix of every path in `others` and is not a label in `taken`
+    (lowercase). All the folders when none is short enough; "" without
+    folders."""
+    keys = [os.path.normcase(part) for part in folders]
+    other_keys = [[os.path.normcase(part) for part in item] for item in others]
+    for size in range(1, len(folders) + 1):
+        label = "/".join(folders[-size:])
+        if label.lower() in taken:
+            continue
+        if all(item[-size:] != keys[-size:] for item in other_keys):
+            return label
+    return "/".join(folders)
+
+
+def assign_labels(rows, fragments=(), blocks=()) -> None:
+    """Folder labels of the checked rows (unchecked rows get none).
+
+    A file whose name is used by no other checked row, pending snippet or
+    chat block keeps its plain name. Otherwise:
+    - a file that is the source of a chat block with that name takes the
+      block's label, so a new version lands on the same block;
+    - any other file gets the shortest folder suffix that tells it apart
+      from the other files with that name ("groups/adapter" vs
+      "stages/adapter") and is not the label of another one.
+    A chat block without a source (typed snippet or older chat) whose
+    label is empty is taken as the same file when the row is alone, as
+    before labels existed. The labels are local only."""
+    for row in rows:
+        row.label = ""
+    groups = {}
+    for row in rows:
+        if row.checked and row.name.strip():
+            groups.setdefault(row.name.strip().lower(), []).append(row)
+    live_blocks = [b for b in blocks or () if not b.get("deleted")]
+    for key, members in groups.items():
+        pending = [f for f in fragments or () if (f.get("filename") or "").lower() == key]
+        named = [b for b in live_blocks if (b.get("filename_real") or "").lower() == key]
+        matched, free = {}, []
+        for row in members:
+            block = next((b for b in named if b.get("filename_real") == row.name.strip()
+                          and same_source(b.get("source"), row.source)), None)
+            if block is not None:
+                row.label = block.get("label") or ""
+                matched[id(block)] = row
+            else:
+                free.append(row)
+        rest = [b for b in named if id(b) not in matched]
+        if len(members) == 1 and free and not pending and \
+                all(not b.get("source") and not b.get("label") for b in rest):
+            continue  # alone: plain name (or the plain block it always was)
+        taken = {(b.get("label") or "").lower() for b in rest}
+        taken |= {(f.get("label") or "").lower() for f in pending}
+        taken |= {row.label.lower() for row in matched.values()}
+        for row in free:
+            others = [_folders(other.source) for other in members if other is not row]
+            others += [_folders(f.get("source")) for f in pending if f.get("source")]
+            others += [_folders(b.get("source")) for b in rest if b.get("source")]
+            row.label = _suffix_label(_folders(row.source), [o for o in others if o], taken)
 
 
 def check_all(rows, checked: bool) -> None:
@@ -614,9 +725,17 @@ def process_files(entries, extensions, read_text=None) -> Selection:
     return Selection(None, rows, summary, any(row.location for row in rows))
 
 
+def identity(row: Row) -> tuple:
+    """(lowercase name, lowercase label): what tells two checked rows apart."""
+    return row.name.strip().lower(), (row.label or "").lower()
+
+
 def name_error(row: Row, used: dict, extensions, fragments) -> Msg | None:
     """Name error of a checked row, or None (nameError). `used` counts the
-    trimmed lowercase names of the checked rows."""
+    identities (identity()) of the checked rows. A pending snippet with
+    the same name is a duplicate when it is the same file, when either has
+    no known file (a typed snippet) or when both ended with the same label;
+    another file with that name is fine (it has its own label)."""
     name = row.name.strip()
     if not name:
         return msg("attach.nameRequired")
@@ -624,10 +743,15 @@ def name_error(row: Row, used: dict, extensions, fragments) -> Msg | None:
         return msg("attach.noFolders")
     if not is_supported_extension(name, extensions):
         return msg("attach.unsupportedExtension", list=", ".join(extensions))
-    if used.get(name.lower(), 0) > 1:
+    if used.get(identity(row), 0) > 1:
         return msg("attach.repeatedName")
-    if fragment_named(fragments, name, None):
-        return msg("attach.snippetExists")
+    for fragment in fragments:
+        if (fragment.get("filename") or "").lower() != name.lower():
+            continue
+        if not fragment.get("source") or not row.source \
+                or same_source(fragment.get("source"), row.source) \
+                or (fragment.get("label") or "").lower() == (row.label or "").lower():
+            return msg("attach.snippetExists")
     return None
 
 
@@ -645,15 +769,16 @@ class Evaluation:
         return self.blocker is None
 
 
-def evaluate_selection(rows, fragments, extensions) -> Evaluation:
-    """Checks names and caps of the current selection (evaluateSelection).
-    Sizes are file bytes for the rows and characters for the snippets
-    already pending."""
+def evaluate_selection(rows, fragments, extensions, blocks=()) -> Evaluation:
+    """Checks names and caps of the current selection (evaluateSelection)
+    after giving repeated names their folder label (assign_labels;
+    `blocks` are the chat blocks of the view). Sizes are file bytes for
+    the rows and characters for the snippets already pending."""
+    assign_labels(rows, fragments, blocks)
     checked = [row for row in rows if row.checked]
     used = {}
     for row in checked:
-        key = row.name.strip().lower()
-        used[key] = used.get(key, 0) + 1
+        used[identity(row)] = used.get(identity(row), 0) + 1
     errors = {}
     for index, row in enumerate(rows):
         error = name_error(row, used, extensions, fragments) if row.checked else None
@@ -676,12 +801,13 @@ def evaluate_selection(rows, fragments, extensions) -> Evaluation:
     return Evaluation(errors, status, blocker)
 
 
-def add_selected(rows, fragments, extensions):
+def add_selected(rows, fragments, extensions, blocks=()):
     """Turns the checked rows into snippets (addSelected). Returns the new
     fragments, or None if the selection is not valid. Each keeps its whole
-    text in `full` (memory only; only `code` travels). The language is the
-    one of the extension; the variant is detected on the whole text."""
-    if not evaluate_selection(rows, fragments, extensions).can_add:
+    text in `full` (memory only; only `code` travels), its folder label
+    and its local source. The language is the one of the extension; the
+    variant is detected on the whole text."""
+    if not evaluate_selection(rows, fragments, extensions, blocks).can_add:
         return None
     added = []
     for row in rows:
@@ -690,9 +816,9 @@ def add_selected(rows, fragments, extensions):
         name = row.name.strip()
         language = _languages.by_filename(name)
         variant = _languages.detect_variant(language.id, row.text) if language else ""
-        added.append({"filename": name, "label": "", "code": row.text, "mode": "auto",
+        added.append({"filename": name, "label": row.label, "code": row.text, "mode": "auto",
                       "full": row.text, "from": None, "to": None,
-                      "variant": variant, "variant_auto": True})
+                      "variant": variant, "variant_auto": True, "source": row.source})
     return added
 
 

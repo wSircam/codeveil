@@ -161,7 +161,7 @@
     "attach.unreadable": "The file could not be read.",
     "attach.notText": "It does not look like a text file.",
     "attach.large": "Large file (more than {lines} lines or {size}): unchecked. Check it to attach it; then click the attached file to choose only the lines you want to send.",
-    "attach.sameName": "There is another file with this name in another folder: check only one or rename them.",
+    "attach.shownAs": "Shown here as {name}; the AI only gets a neutral name, never the folders.",
     "attach.noneSupported": "There are no supported files ({list}) among the {total} chosen.",
     "attach.tooMany": "There are {found} supported files: too many to list (maximum {max}). Choose a subfolder.",
     "attach.summary": "Chosen: {total}. Supported ({list}): {supported}. Other extensions: {other}. Ignored by folder ({folders}/): {ignored}.",

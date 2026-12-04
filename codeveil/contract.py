@@ -321,6 +321,8 @@ class BlockSummary(TypedDict):
     version: int
     version_count: int
     deleted: bool
+    # Local path the block was attached from ("" if unknown); never sent.
+    source: str
 
 
 class ReviewReport(TypedDict):
@@ -443,12 +445,17 @@ class MaintenanceResult(TypedDict):
 class FragmentInput(TypedDict, total=False):
     filename: str
     code: str
-    label: str
     # "auto" by default.
     mode: str
     # "" (generic), a variant declared by the file's language or "auto"
     # (detected from the code; the default).
     variant: str
+    # Local only: tells blocks with the same file name apart ("" none;
+    # the UI uses the shortest folder suffix, "groups/adapter").
+    label: str
+    # Local path of the attached file: identifies it when attached again.
+    # Stored in the chat, never sent to the AI.
+    source: str
 
 
 class CreateChatRequest(TypedDict, total=False):

@@ -34,6 +34,10 @@ class Fragment:
 
     variant: "" (generic), a variant declared by the language of the
     file name or "auto" (detected from the code when it is accepted).
+    label: tells blocks with the same file name apart (the UI uses the
+    shortest folder suffix, "groups/adapter"); source: local path of the
+    attached file. Both are local only: the AI only sees the block alias
+    ("Cls1.kt #2").
     """
 
     filename: str
@@ -41,6 +45,7 @@ class Fragment:
     label: str = ""
     mode: str = "auto"
     variant: str = languages.AUTO_VARIANT
+    source: str = ""
 
 
 def fragment_variant(fragment) -> str:
@@ -69,6 +74,21 @@ def _validate_name(value: str, kind: str, allow_empty: bool = False) -> str:
             ErrorCode.NAME_HAS_SEPARATORS,
             "%s has separators or double dots" % kind, {"kind": kind})
     return name
+
+
+def _validate_label(value: str) -> str:
+    """Validates a label: empty, or folder names joined by "/" (no empty,
+    "." or ".." part, no backslash or NUL). It never leaves the app."""
+    label = (value or "").strip()
+    if not label:
+        return ""
+    parts = label.split("/")
+    if any(ch in label for ch in ("\\", "\x00")) or any(
+            not part.strip() or part in (".", "..") for part in parts):
+        raise ChatError(
+            ErrorCode.NAME_HAS_SEPARATORS,
+            "label has an empty, relative or invalid folder", {"kind": "label"})
+    return label
 
 
 def _file_alias(filename_real: str, mapping, allowlist) -> str:
@@ -172,7 +192,7 @@ def _validate_send(chat, message: str, fragments: list) -> str:
                 ErrorCode.UNSUPPORTED_VARIANT,
                 languages.unsupported_variant_message(fragment.filename, fragment.variant),
                 {"filename": fragment.filename, "variant": str(fragment.variant)})
-        _validate_name(fragment.label or "", "label", allow_empty=True)
+        _validate_label(fragment.label or "")
         mode = fragment.mode or "auto"
         if mode not in ("auto", "update", "new"):
             raise ChatError(ErrorCode.INVALID_FRAGMENT_MODE, "invalid fragment mode")

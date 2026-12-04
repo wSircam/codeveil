@@ -237,13 +237,18 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         folder = self.files([("A.kt", "class A\n"), ("b/A.kt", "class B\n")])
         self.assertTrue(self.attach_folder(folder))
         rows = bridge.selection.items()
+        top = os.path.basename(folder)
         self.assertEqual([r["name"] for r in rows], ["A.kt", "A.kt"])
-        self.assertEqual(rows[0]["notices"], [{"key": "attach.sameName", "params": {}}])
-        self.assertFalse(bridge.selectionCanAdd)
-        self.assertEqual(bridge.selectionBlocker, {"key": "attach.fixNames", "params": {}})
-        self.assertEqual(bridge.selection.items()[1]["error"], {"key": "attach.repeatedName", "params": {}})
+        # The same name in two folders is fine: each one shows its folder.
+        self.assertEqual([r["notices"] for r in rows], [
+            [{"key": "attach.shownAs", "params": {"name": top + "/A.kt"}}],
+            [{"key": "attach.shownAs", "params": {"name": "b/A.kt"}}]])
+        self.assertEqual([r["error"] for r in rows], [None, None])
+        self.assertTrue(bridge.selectionCanAdd)
+        # A rename wins: unique names show no folder.
         bridge.setRowName(1, "B.kt")
         self.assertTrue(bridge.selectionCanAdd)
+        self.assertEqual([r["notices"] for r in bridge.selection.items()], [[], []])
         bridge.checkAll(False)
         self.assertEqual(bridge.selectionBlocker, {"key": "attach.checkOne", "params": {}})
         bridge.setRowChecked(0, True)
@@ -659,6 +664,43 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertEqual(len(self.fake.received), 1)
         self.assertEqual(len(self.recorder.named("sendStarted")), 1)
         self.assertEqual(self.recorder.named("previewReady"), [])
+
+    def test_same_name_files_get_folder_labels_and_keep_their_blocks(self):
+        bridge = self.make_bridge()
+        chat = self.open_chat()
+        groups_code = "package com.acme.groups.adapter\n\nclass ItemDiffCallback\n"
+        stages_code = "package com.acme.stages.adapter\n\nclass ItemDiffCallback\n"
+        folder = self.files([("groups/adapter/ItemDiffCallback.kt", groups_code),
+                             ("stages/adapter/ItemDiffCallback.kt", stages_code)])
+        self.assertTrue(self.attach_folder(folder))
+        self.assertTrue(bridge.selectionCanAdd)
+        self.assertTrue(bridge.addSelection())
+        names = ["groups/adapter/ItemDiffCallback.kt", "stages/adapter/ItemDiffCallback.kt"]
+        self.assertEqual([c["name"] for c in bridge.attachments.items()], names)
+        bridge.text = "compare them"
+        bridge.send()
+        _, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        raw = self.fake.received[0]["raw"]
+        for secret in ("groups/adapter", "stages/adapter", "acme", "ItemDiffCallback",
+                       folder.replace("\\", "/")):
+            self.assertNotIn(secret, raw)
+        started = self.recorder.named("sendStartedWithText")[0][2]
+        self.assertEqual(started["fragments"], names)
+        self.assertTrue(spin_until(lambda: len(bridge._chat.get("blocks") or []) == 2))
+        # Attaching one of them again lands on its block.
+        self.assertTrue(self.attach_folder(os.path.join(folder, "stages")))
+        self.assertTrue(bridge.addSelection())
+        self.assertEqual([c["name"] for c in bridge.attachments.items()], names[1:])
+        bridge.text = "again"
+        bridge.send()
+        _, result = self.wait_finished(2)
+        self.assertTrue(result["ok"], result)
+        blocks = self.read_chat(chat["id"])["blocks"]
+        self.assertEqual([(b["label"], len(b["versions"])) for b in blocks],
+                         [("groups/adapter", 1), ("stages/adapter", 1)])
+        self.assertIn("Unchanged since the previous submission",
+                      self.fake.received[1]["body"]["messages"][-1]["content"])
 
     def test_reasoning_of_a_created_chat_is_saved(self):
         bridge = self.make_bridge()

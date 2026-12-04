@@ -669,7 +669,8 @@ class ComposerBridge(QObject):
         self.ctx.tasks.run(work, done, failed)
 
     def _evaluate(self):
-        evaluation = att.evaluate_selection(self._rows, self._fragments, self._extensions())
+        evaluation = att.evaluate_selection(self._rows, self._fragments, self._extensions(),
+                                            self._chat.get("blocks") or ())
         self._evaluation = evaluation
         self._selection.refresh(self._rows, evaluation.row_errors)
         self.selectionChanged.emit()
@@ -722,7 +723,8 @@ class ComposerBridge(QObject):
     def addSelection(self) -> bool:
         """Turns the checked rows into snippet chips (addSelected). False
         while the selection is not valid."""
-        added = att.add_selected(self._rows, self._fragments, self._extensions())
+        added = att.add_selected(self._rows, self._fragments, self._extensions(),
+                                 self._chat.get("blocks") or ())
         if added is None:
             self._evaluate()
             return False
@@ -963,7 +965,8 @@ class ComposerBridge(QObject):
         events.sendStartedWithText.emit(
             chat_id, snapshot["message"],
             self._send_payload(snapshot, {
-                "fragments": [f.get("filename") or "" for f in snapshot["fragments"]]}))
+                "fragments": [att.display_name(f.get("filename"), f.get("label"))
+                              for f in snapshot["fragments"]]}))
         self.stateChanged.emit()
         live_error = []
 

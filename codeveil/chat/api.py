@@ -45,6 +45,7 @@ from .live import LiveStream
 from ..providers.client import ProviderError, call_full, read_api_key, resolve
 from ..providers.stream import call_live
 from ..core.report import check_roundtrip
+from ..core.restore import DUP_MARKER_RE
 from .response import BlockContext, restore_response
 from .template import load_api_system
 from .views import report_view
@@ -72,7 +73,10 @@ class ApiResult:
 
 
 def _lang(alias: str) -> str:
-    """Tag of the fenced block according to the extension ("" if it has none)."""
+    """Tag of the fenced block according to the extension ("" if it has
+    none). The " #n" marker of a block with a repeated file name is not
+    part of the extension."""
+    alias = DUP_MARKER_RE.sub("", alias or "")
     if not languages.extension(alias):
         return ""
     language = languages.by_filename(alias)
@@ -116,7 +120,7 @@ def _apply_fragments(work, fragments, obf_blocks, allowlist, turn_n) -> dict:
     """Creates or updates blocks in the chat copy; classifies each one."""
     new, updated, unchanged, sent = [], [], [], []
     for fragment, obf in zip(fragments, obf_blocks):
-        label = fragment.label or ""
+        label = (fragment.label or "").strip()
         record = next(
             (r for r in work.blocks if r.filename_real == fragment.filename
              and r.label == label and not r.deleted),
@@ -124,23 +128,33 @@ def _apply_fragments(work, fragments, obf_blocks, allowlist, turn_n) -> dict:
         )
         if record is None:
             base = _file_alias(fragment.filename, work.mapping, allowlist)
-            used = sum(
-                1 for r in work.blocks
+            same_file = [
+                r for r in work.blocks
                 if r.filename_real == fragment.filename and not r.deleted
-            )
+            ]
+            # Blocks with the same file name share the base alias and get
+            # " #n": the AI tells them apart without any folder name. The
+            # number skips the aliases still in use (after a deletion).
+            taken = {r.file_alias for r in same_file}
+            number = len(same_file) + 1
+            while _api_alias(base, number) in taken:
+                number += 1
             record = BlockRecord(
                 block_id=_next_block_id(work),
                 filename_real=fragment.filename,
                 label=label,
-                file_alias=_api_alias(base, used + 1),
+                file_alias=_api_alias(base, number),
                 variant=obf.variant,
+                source=fragment.source or "",
             )
             work.blocks.append(record)
             new.append(record.file_alias)
         else:
             # The fragment's variant replaces the stored one (the user may
-            # have corrected it).
+            # have corrected it); a known local source is kept up to date.
             record.variant = obf.variant
+            if fragment.source:
+                record.source = fragment.source
             last = record.last_version()
             if last is not None and normalize_text(obf.code) == normalize_text(last.obf_text):
                 unchanged.append(record.file_alias)

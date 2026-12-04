@@ -339,7 +339,7 @@ class SnippetTests(unittest.TestCase):
                 "variant_auto": False}
         self.assertEqual(att.fragments_payload([frag]),
                          [{"filename": "A.kt", "label": "", "code": "2", "mode": "auto",
-                           "variant": ""}])
+                           "variant": "", "source": ""}])
         # A fragment that never got a variant asks the service to detect it.
         self.assertEqual(att.fragments_payload([{"filename": "A.kt"}])[0]["variant"], "auto")
 
@@ -398,7 +398,7 @@ class SelectionTests(unittest.TestCase):
         row = att.build_row(att.FileEntry("a.kt", size=6), lambda: "a\r\nb\r\n")
         self.assertEqual((row.text, row.lines), ("a\nb\n", 2))
 
-    def test_large_unchecked_and_same_name_notice(self):  # computeNotices
+    def test_large_unchecked_and_no_same_name_notice(self):  # computeNotices
         big = att.Row("big.kt", lines=2001, bytes=10)
         heavy = att.Row("heavy.kt", lines=5, bytes=200 * 1024 + 1)
         ok = att.Row("ok.kt", lines=5, bytes=10)
@@ -408,7 +408,7 @@ class SelectionTests(unittest.TestCase):
         att.compute_notices(rows)
         self.assertEqual([r.checked for r in rows], [False, False, True, True, True, False])
         self.assertEqual(big.notices[0].key, "attach.large")
-        self.assertEqual(twin1.notices, [msg("attach.sameName")])
+        self.assertEqual((twin1.notices, twin2.notices), ([], []))
         self.assertEqual(blocked.notices, [msg("attach.notText")])
         self.assertEqual([r.large for r in rows], [True, True, False, False, False, True])
 
@@ -436,8 +436,9 @@ class SelectionTests(unittest.TestCase):
                  ("a.png", "attach.unsupportedExtension"), ("Taken.KT", "attach.snippetExists")]
         for name, key in cases:
             self.assertEqual(att.name_error(row(name), {}, EXTS, frags).key, key, name)
-        self.assertEqual(att.name_error(row("a.kt"), {"a.kt": 2}, EXTS, frags), msg("attach.repeatedName"))
-        self.assertIsNone(att.name_error(row("a.kt"), {"a.kt": 1}, EXTS, frags))
+        self.assertEqual(att.name_error(row("a.kt"), {("a.kt", ""): 2}, EXTS, frags),
+                         msg("attach.repeatedName"))
+        self.assertIsNone(att.name_error(row("a.kt"), {("a.kt", ""): 1}, EXTS, frags))
 
     def test_evaluate_selection_blockers(self):  # evaluateSelection
         r1 = att.Row("a.kt", text="aa", lines=1, bytes=2, checked=True)
@@ -470,7 +471,7 @@ class SelectionTests(unittest.TestCase):
         new = att.add_selected([r1, r2], [], EXTS)
         self.assertEqual(new, [{"filename": "a.kt", "label": "", "code": "1\n2", "mode": "auto",
                                 "full": "1\n2", "from": None, "to": None,
-                                "variant": "", "variant_auto": True}])
+                                "variant": "", "variant_auto": True, "source": ""}])
         r1.name = "a.png"
         self.assertIsNone(att.add_selected([r1, r2], [], EXTS))
 

@@ -87,7 +87,7 @@ class TestPureViews(unittest.TestCase):
         self.assertNotIn("profile", context)
         self.assertNotIn("profileName", context)
         self.assertEqual([i["id"] for i in context["menuItems"]], ["edit", "archive", "delete"])
-        self.assertEqual(context["blocks"], [{"blockId": "b1", "name": "A.kt [x]", "version": 2}])
+        self.assertEqual(context["blocks"], [{"blockId": "b1", "name": "x/A.kt", "version": 2}])
         self.assertEqual(context["newNamed"], [{"name": "NEW_b", "real": "Real"}])
         view["status"] = "archived"
         archived = chat_context(view)

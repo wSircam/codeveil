@@ -161,7 +161,7 @@
     "attach.unreadable": "No se pudo leer el archivo.",
     "attach.notText": "No parece un archivo de texto.",
     "attach.large": "Archivo grande (m\u00e1s de {lines} l\u00edneas o {size}): desmarcado. M\u00e1rcalo para adjuntarlo; despu\u00e9s, al hacer clic en el archivo adjunto, puedes elegir solo las l\u00edneas que quieres enviar.",
-    "attach.sameName": "Hay otro archivo con este nombre en otra carpeta: marca solo uno o ren\u00f3mbralos.",
+    "attach.shownAs": "Se muestra aqu\u00ed como {name}; la IA solo recibe un nombre neutro, nunca las carpetas.",
     "attach.noneSupported": "No hay archivos soportados ({list}) entre los {total} elegidos.",
     "attach.tooMany": "Hay {found} archivos soportados: demasiados para listar (m\u00e1ximo {max}). Elige una subcarpeta.",
     "attach.summary": "Elegidos: {total}. Soportados ({list}): {supported}. Otras extensiones: {other}. Ignorados por carpeta ({folders}/): {ignored}.",

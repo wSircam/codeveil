@@ -18,12 +18,12 @@ from dataclasses import dataclass, field
 
 from .. import languages
 from ..core.report import NEW_WORD_RE
-from ..core.restore import restore_code, restore_filename, restore_prose
+from ..core.restore import DUP_MARKER_RE, restore_code, restore_filename, restore_prose
 
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 # A line that only says "File: X" (with optional bold or backticks).
 FILE_RE = re.compile(
-    r"^\s*(?:\*\*)?file\s*:\s*(?:\*\*)?\s*`?([^`\s*]+)`?\s*(?:\*\*)?\s*:?\s*$",
+    r"^\s*(?:\*\*)?file\s*:\s*(?:\*\*)?\s*`?([^`\s*]+(?: #\d+)?)`?\s*(?:\*\*)?\s*:?\s*$",
     re.IGNORECASE,
 )
 NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*\.[A-Za-z0-9]+$")
@@ -113,19 +113,63 @@ SOURCE_LEXER = "lexer"
 SOURCE_NONE = "none"
 
 
+def block_display_names(chat) -> dict:
+    """Alias -> local display name of the non-deleted blocks with a label.
+
+    Blocks with the same file name share the base alias and the AI tells
+    them apart by the " #n" marker ("Cls1.kt", "Cls1.kt #2"); restoring the
+    alias alone would give the same real name for both, so the answer shows
+    the display name of the block instead ("groups/adapter/File.kt").
+    """
+    names = {}
+    for record in chat.blocks:
+        if not record.deleted and record.label and record.file_alias:
+            names[record.file_alias] = record.display_name
+    return names
+
+
+def _prose_names(block_names: dict, mapping) -> dict:
+    """Restored text of each labeled block alias -> its display name.
+
+    restore_prose turns "Cls1.kt #2" into "File.kt #2": that text (the
+    real name plus the marker of the alias) is what gets replaced."""
+    names = {}
+    for alias, display in block_names.items():
+        marker = DUP_MARKER_RE.search(alias)
+        real = restore_filename(alias, mapping)
+        if real:
+            names[real + (marker.group(0) if marker else "")] = display
+    return names
+
+
+def _show_block_names(text: str, names: dict) -> str:
+    """Replaces the restored block names of the prose with their display
+    names in one pass (a plain "File.kt" never eats the "File.kt #2" of
+    another block, nor a name that is already a display name)."""
+    if not names or not text:
+        return text
+    keys = sorted(names, key=len, reverse=True)
+    pattern = re.compile(
+        r"(?<![\w/.-])(%s)(?!\w)(?! #\d)" % "|".join(re.escape(key) for key in keys))
+    return pattern.sub(lambda match: names[match.group(1)], text)
+
+
 @dataclass
 class BlockContext:
     """What the layered block language rule knows about the chat.
 
     units: unit keys of the chat (turns.chat_units); file_variants: real
     file name -> stored variant of the chat block; choices: the user's
-    choices of the turn (Turn.meta["block_languages"]). Without a context
+    choices of the turn (Turn.meta["block_languages"]); block_names: block
+    alias ("Cls1.kt #2") -> local display name ("stages/adapter/File.kt")
+    of the blocks with a label (block_display_names). Without a context
     (live streaming) only the tag and the file name are used.
     """
 
     units: tuple = ()
     file_variants: dict = field(default_factory=dict)
     choices: dict = field(default_factory=dict)
+    block_names: dict = field(default_factory=dict)
 
     @classmethod
     def for_chat(cls, chat, turn=None) -> "BlockContext":
@@ -141,7 +185,8 @@ class BlockContext:
             stored = (turn.meta or {}).get(BLOCK_LANGUAGES_KEY)
             if isinstance(stored, dict):
                 choices = stored
-        return cls(tuple(chat_units(chat)), file_variants, choices)
+        return cls(tuple(chat_units(chat)), file_variants, choices,
+                   block_display_names(chat))
 
     def languages(self) -> list:
         """Registered languages of the chat units, without repeats."""
@@ -268,13 +313,17 @@ def restore_block(segment: dict, index: int, mapping, context=None) -> tuple:
     warnings = []
     name = segment["name"]
     real_name = restore_filename(name, mapping) if name else None
-    choice = block_language(segment["lang"], name, context, segment["code"],
-                            index, mapping, real_name or "")
+    # The " #n" marker of a repeated file name is not part of the extension.
+    choice = block_language(segment["lang"], DUP_MARKER_RE.sub("", name or ""), context,
+                            segment["code"], index, mapping, real_name or "")
     restored = choice.restored
     if restored is None:
         language = languages.by_id(choice.language) if choice.language else None
         restored = restore_code(segment["code"], mapping, language)
-    if name:
+    display = context.block_names.get(name.strip()) if context is not None and name else None
+    if display:
+        name = display
+    elif name:
         name_warnings = []
         real = restore_filename(name, mapping, name_warnings)
         name = real if real else restore_prose(name, mapping).text
@@ -318,14 +367,16 @@ def restore_response(text: str, mapping, context=None) -> dict:
     restoration warnings (unknown aliases, compounds, warnings).
 
     context (BlockContext) enables the chat-aware layers of
-    block_language; without it only the tag and the file name count."""
+    block_language and the display names of blocks with a repeated file
+    name; without it only the tag and the file name count."""
     segments = []
     new_names = {}
     warnings = []
+    names = _prose_names(context.block_names, mapping) if context is not None else {}
     for index, segment in enumerate(split_segments(text)):
         if segment["type"] == "text":
             restored = restore_prose(segment["text"], mapping)
-            segments.append({"type": "text", "text": restored.text})
+            segments.append({"type": "text", "text": _show_block_names(restored.text, names)})
             _add_counts(new_names, restored.new_names)
             _warnings_from(restored, warnings)
             continue
@@ -381,6 +432,7 @@ def new_in_responses(chat, base=None) -> dict:
     files = {name: list(places) for name, places in (base or {}).items()}
     order = list(files)
     mentions = {}
+    block_names = block_display_names(chat)
     number = 0
     for turn in chat.turns:
         if turn.role != "response":
@@ -390,7 +442,8 @@ def new_in_responses(chat, base=None) -> dict:
             file = None
             source = segment.get("text") or segment.get("code") or ""
             if segment["type"] == "code" and segment["name"]:
-                file = (restore_filename(segment["name"], chat.mapping)
+                file = (block_names.get(segment["name"].strip())
+                        or restore_filename(segment["name"], chat.mapping)
                         or restore_prose(segment["name"], chat.mapping).text)
             for name in NEW_WORD_RE.findall(source):
                 if name == "NEW_" or name in chat.resolved_new:
