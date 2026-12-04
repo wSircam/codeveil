@@ -99,7 +99,7 @@ class DisplayTests(unittest.TestCase):
                          (msg("chatList.archivedLine", date="2026-03-03"), ""))
 
     def test_fragment_labels(self):  # renderChatBlocks
-        self.assertEqual(menu.fragment_label({"filename_real": "A.kt", "label": "v2"}), "A.kt [v2]")
+        self.assertEqual(menu.fragment_label({"filename_real": "A.kt", "label": "v2"}), "v2/A.kt")
         self.assertEqual(menu.fragment_label({"filename_real": "A.kt", "label": ""}), "A.kt")
         blocks = [{"filename_real": "a"}, {"filename_real": "b", "deleted": True}]
         self.assertEqual(len(menu.context_blocks({"blocks": blocks})), 1)

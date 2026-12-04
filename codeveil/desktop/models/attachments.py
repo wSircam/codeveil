@@ -53,7 +53,7 @@ def chip_item(fragment: dict, languages=None) -> dict:
     detail = rules.chip_detail(fragment)
     entries = languages if languages is not None else rules.language_entries()
     return {
-        "name": fragment.get("filename") or "",
+        "name": rules.display_name(fragment.get("filename"), fragment.get("label")),
         "kind": "file" if rules.is_attachment(fragment) else "snippet",
         "lines": rules.count_lines(fragment.get("code") or ""),
         "range": detail["range"],
@@ -129,7 +129,7 @@ def row_item(row: rules.Row, error) -> dict:
         "size": rules.format_size(row.bytes),
         "checked": bool(row.checked),
         "blocked": row.blocker is not None,
-        "notices": [notice.as_dict() for notice in row.notices],
+        "notices": [notice.as_dict() for notice in rules.row_notices(row)],
         "error": error.as_dict() if error is not None else None,
     }
 

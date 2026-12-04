@@ -12,6 +12,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from .attachments import display_name
 from .messages import Msg, msg
 
 PANEL_WIDTH_MIN = 300
@@ -174,10 +175,11 @@ def chat_review(chat, reviews):
 
 
 def fragment_label(block) -> str:
-    """Name of a chat fragment in the context list: "File.kt [label]"
-    (renderChatBlocks); `v<version>` is shown separately."""
-    label = block.get("label")
-    return block.get("filename_real") + (" [%s]" % label if label else "")
+    """Name of a chat fragment in the context list: "File.kt", or
+    "groups/adapter/File.kt" with the folder label that tells files with
+    the same name apart (renderChatBlocks); `v<version>` is shown
+    separately."""
+    return display_name(block.get("filename_real"), block.get("label"))
 
 
 def context_blocks(chat) -> list:

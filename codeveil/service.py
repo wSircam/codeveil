@@ -655,6 +655,7 @@ def _fragments(data: dict) -> list:
                 label=str(item.get("label") or ""),
                 mode=str(item.get("mode") or "auto"),
                 variant=str(item.get("variant") if item.get("variant") is not None else "auto"),
+                source=str(item.get("source") or ""),
             )
         )
     return fragments

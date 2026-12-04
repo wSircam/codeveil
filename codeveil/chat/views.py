@@ -189,6 +189,7 @@ def chat_view(chat, config=None) -> dict:
                 "version": last.n if last else 0,
                 "version_count": len(record.versions),
                 "deleted": bool(record.deleted),
+                "source": record.source,
             }
         )
     return {

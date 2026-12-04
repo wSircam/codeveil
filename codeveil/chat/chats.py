@@ -160,6 +160,14 @@ class BlockVersion:
     turn: int
 
 
+def display_name(filename: str, label: str = "") -> str:
+    """Local name of a block: "label/File.kt", or the file name alone
+    without a label. A label is the shortest folder suffix that tells files
+    with the same name apart (ui_logic.attachments.display_name builds the
+    same text). Never sent to the AI: it only sees the block alias."""
+    return "%s/%s" % (label, filename) if label else filename
+
+
 @dataclass
 class BlockRecord:
     """State of a block: file, label and versions."""
@@ -174,6 +182,15 @@ class BlockRecord:
     # Variant of the block's language ("" = generic); the language itself
     # always comes from the extension of filename_real.
     variant: str = ""
+    # Local path of the file the block was attached from ("" for typed
+    # snippets and older chats). Local only: it identifies the file when it
+    # is attached again and is never sent to the AI.
+    source: str = ""
+
+    @property
+    def display_name(self) -> str:
+        """Name shown in the app (display_name)."""
+        return display_name(self.filename_real, self.label)
 
     def last_version(self):
         """Last saved version, or None if it has none."""
@@ -265,6 +282,7 @@ class Chat:
                     "is_new": block.is_new,
                     "deleted": block.deleted,
                     "variant": block.variant,
+                    **({"source": block.source} if block.source else {}),
                     "versions": [
                         {
                             "n": version.n,
@@ -329,6 +347,7 @@ class Chat:
                     deleted=bool(item.get("deleted", False)),
                     versions=versions,
                     variant=str(item.get("variant") or ""),
+                    source=str(item.get("source") or ""),
                 )
             )
         turns = [

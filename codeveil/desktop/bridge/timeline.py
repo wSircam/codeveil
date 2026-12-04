@@ -136,7 +136,8 @@ def load_view(service, chat_id: str):
     fragments: dict = {}
     for summary in chat.get("blocks") or []:
         block = service.block(chat_id, summary["block_id"])
-        label = block.get("label") or block.get("filename_real") or summary.get("label") or ""
+        label = att.display_name(block.get("filename_real") or summary.get("filename_real"),
+                                 block.get("label") or summary.get("label"))
         for version in block.get("versions") or []:
             names = fragments.setdefault(int(version.get("turn") or 0), [])
             if label and label not in names:
