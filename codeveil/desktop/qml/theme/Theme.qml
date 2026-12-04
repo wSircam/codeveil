@@ -11,6 +11,8 @@ QtObject {
     readonly property color sunken: dark ? "#2e2d29" : "#ece8e1"
     readonly property color text: dark ? "#e2e0da" : "#26241e"
     readonly property color subtle: dark ? "#aeaa9f" : "#5f5a50"
+    // Hint text of empty fields: clearly dimmer than typed text and than `subtle`.
+    readonly property color placeholder: dark ? "#77746b" : "#8c8678"
     readonly property color border: dark ? "#3a3833" : "#d8d2c6"
     readonly property color accent: dark ? "#d97757" : "#b8552f"
     readonly property color accentHover: dark ? "#e68d70" : "#9c4524"

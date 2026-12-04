@@ -66,7 +66,8 @@ ColumnLayout {
             bottomPadding: 8
             Accessible.name: root.label
             placeholderText: root.placeholder
-            placeholderTextColor: Theme.subtle
+            placeholderTextColor: Theme.placeholder
+            font.italic: text.length === 0
             onTextChanged: if (activeFocus) delay.restart()
             onActiveFocusChanged: if (!activeFocus) root.save()
             background: Rectangle {

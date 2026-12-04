@@ -184,6 +184,15 @@ def seed_chats(service, provider: ScriptedProvider) -> dict:
     ids["tagged"] = result["chat_id"]
     service.edit_chat(ids["tagged"], {"title": "Fix <b>bold</b> & more", "goal": ""})
 
+    # A first message with files (non-zero counts), then one without any.
+    provider.queue[:] = [SHORT_RESPONSE]
+    result = service.draft_send(dict(doc, message="First, with two files."))
+    ids["mixed"] = result["chat_id"]
+    service.edit_chat(ids["mixed"], {"title": "Counts and no counts", "goal": ""})
+    provider.queue[:] = [SHORT_RESPONSE]
+    service.send(ids["mixed"], {"message": "Now a message with no files.", "fragments": [],
+                                "provider": None, "model": None})
+
     # Auto-naming off: the chat keeps the provisional title (shown translated).
     provider.queue[:] = [SHORT_RESPONSE]
     result = service.draft_send(dict(doc, message="A chat that was never named."))
@@ -450,6 +459,28 @@ class Tour:
         self.call(bars[0], "startRename")
         self.settle(500)
 
+    def scene_zero_count_message(self):
+        """Messages without files show no "0 new, 0 updated" line; the first one (with files) does."""
+        self.state.setSideMenuOpen(False)
+        self.open_chat("mixed")
+
+    def scene_theme_auto(self):
+        self.state.setTheme("system")
+        self.state.setSideMenuOpen(True)
+        self.bridges["chats"].newChat()
+        self.settle(600)
+
+    def scene_network_preview(self):
+        self.open_chat("main")
+        composer = self.bridges["composer"]
+        composer.text = ("Why does this fail? It calls https://api.acme-bank.com/v1. "
+                         "Mail ops@acme.com from 10.0.0.1 via db.acme.net")
+        self.pump(200)
+        composer.review()
+        self.wait(lambda: self.bridges["review"].previewVisible, 5000)
+        self.state.setPanelOpen(True)
+        self.settle(700)
+
     def scene_model_selector(self):
         self.open_chat("main")
         combo = None
@@ -486,6 +517,9 @@ class Tour:
         count = len(self.bridges["settings"].sections) or SETTINGS_TABS
         for tab in range(count):
             scenes["settings_tab_%d" % tab] = self.settings_scene(tab)
+        scenes["zero_count_message"] = self.scene_zero_count_message
+        scenes["theme_auto"] = self.scene_theme_auto
+        scenes["network_preview"] = self.scene_network_preview
         scenes["new_chat_sidebar"] = self.scene_new_chat_sidebar
         scenes["composer_theme"] = self.scene_composer_theme
         scenes["fallback_title"] = self.scene_fallback_title
@@ -505,6 +539,7 @@ class Tour:
             try:
                 scenes[name]()
                 self.grab(name, lang, theme)
+                self.state.setTheme(theme)  # a scene may change it (theme_auto)
             except Exception as error:  # keep going: one broken scene must not hide the rest
                 print("scene %s (%s/%s) failed: %s" % (name, lang, theme, error), file=sys.stderr)
         self.reset()

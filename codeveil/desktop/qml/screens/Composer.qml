@@ -126,7 +126,7 @@ Item {
                             elide: Text.ElideRight
                             font.family: Theme.sans
                             font.pixelSize: 13
-                            color: Theme.subtle
+                            color: Theme.placeholder
                         }
                         onCursorRectangleChanged: {
                             const r = cursorRectangle
