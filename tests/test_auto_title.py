@@ -29,11 +29,11 @@ from codeveil.chat.api import send_turn_api  # noqa: E402
 from codeveil.errors import ErrorCode  # noqa: E402
 from codeveil.chat.turns import Fragment  # noqa: E402
 from codeveil.chat.auto_title import (  # noqa: E402
-    LOCAL_TITLE_WORDS, MAX_TITLE, AutoTitle, clean_title, local_title,
+    LOCAL_TITLE_CHARS, LOCAL_TITLE_WORDS, MAX_TITLE, AutoTitle, clean_title, local_title,
 )
 
 # Local fallback title of MESSAGE: its first words, real names included.
-LOCAL_TITLE = "in findPets add an age filter; later we"
+LOCAL_TITLE = "in findPets add an age filter\u2026"
 from codeveil.chat.views import chat_view  # noqa: E402
 
 TITLE_START = "Write a short title"
@@ -261,11 +261,21 @@ class TestClean(unittest.TestCase):
 
     def test_local_title(self):
         self.assertEqual(local_title(MESSAGE), LOCAL_TITLE)
-        self.assertEqual(len(LOCAL_TITLE.split()), LOCAL_TITLE_WORDS)
+        self.assertEqual(len(LOCAL_TITLE.rstrip("\u2026").split()), LOCAL_TITLE_WORDS)
+        self.assertEqual(local_title("Fix the login bug"), "Fix the login bug")  # not cut: no ellipsis
+        self.assertEqual(local_title("one two three four five six seven"),
+                         "one two three four five six\u2026")
+        self.assertEqual(local_title("one two three four five six"), "one two three four five six")
+        # The character cap wins over the word cap, and cuts at a word.
+        long_words = local_title("internationalization configuration documentation "
+                                 "implementation extraordinary")
+        self.assertEqual(long_words,
+                         "internationalization configuration documentation\u2026")
+        self.assertLessEqual(len(long_words.rstrip("\u2026")), LOCAL_TITLE_CHARS)
         self.assertEqual(local_title("**Fix the login.**\nmore details"), "Fix the login")
         self.assertEqual(local_title("  \n ", "Main.kt"), "Main.kt")
         self.assertEqual(local_title("", ""), "")
-        self.assertLessEqual(len(local_title("x" * 200)), MAX_TITLE)
+        self.assertEqual(local_title("x" * 200), "x" * LOCAL_TITLE_CHARS + "\u2026")
 
     def test_cap(self):
         long_title = clean_title("word " * 30)

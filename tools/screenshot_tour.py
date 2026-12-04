@@ -59,6 +59,9 @@ RESPONSES = [
                 "    fun fn2(prop1: String, NEW_language: String): List<Cls3>\n}\n```\n"},
 ]
 SHORT_RESPONSE = {"content": "Understood. I will keep that in mind for the next change to Cls1."}
+TITLE_REQUEST_MARK = "Write a short title"  # the system prompt of the automatic title request
+LONG_FIRST_MESSAGE = ("Please look at how the search screen handles the empty state and tell me "
+                      "whether we should show a retry button there")
 
 
 class ScriptedProvider:
@@ -66,6 +69,7 @@ class ScriptedProvider:
 
     def __init__(self):
         self.queue = []
+        self.fail_titles = False  # answer automatic title requests with an error
         provider = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -74,7 +78,12 @@ class ScriptedProvider:
 
             def do_POST(self):
                 length = int(self.headers.get("Content-Length") or 0)
-                self.rfile.read(length)
+                body = self.rfile.read(length)
+                if provider.fail_titles and TITLE_REQUEST_MARK.encode() in body:
+                    self.send_response(500)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 item = provider.queue.pop(0) if provider.queue else SHORT_RESPONSE
                 message = {"role": "assistant", "content": item["content"]}
                 if item.get("reasoning"):
@@ -168,6 +177,29 @@ def seed_chats(service, provider: ScriptedProvider) -> dict:
     result = service.draft_send(dict(doc, message="Add a language filter to the search screen."))
     ids["pending"] = result["chat_id"]
     service.edit_chat(ids["pending"], {"title": "Pending names", "goal": "Name the new members."})
+
+    # A title with markup characters: the delete dialog must show it escaped.
+    provider.queue[:] = [SHORT_RESPONSE]
+    result = service.draft_send(dict(doc, message="Question about markup."))
+    ids["tagged"] = result["chat_id"]
+    service.edit_chat(ids["tagged"], {"title": "Fix <b>bold</b> & more", "goal": ""})
+
+    # Auto-naming off: the chat keeps the provisional title (shown translated).
+    provider.queue[:] = [SHORT_RESPONSE]
+    result = service.draft_send(dict(doc, message="A chat that was never named."))
+    ids["untitled"] = result["chat_id"]
+
+    # Auto-naming on but failing: the local fallback title (first words, cut).
+    provider.queue[:] = [SHORT_RESPONSE]
+    provider.fail_titles = True
+    service.config["auto_title"] = True
+    result = service.draft_send(dict(doc, message=LONG_FIRST_MESSAGE))
+    ids["fallback"] = result["chat_id"]
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline and service.chat_title(ids["fallback"]).get("title_auto"):
+        time.sleep(0.05)
+    service.config["auto_title"] = False
+    provider.fail_titles = False
     return ids
 
 
@@ -381,6 +413,43 @@ class Tour:
         self.call(dialogs[0], "show", self.ids["goal"])
         self.settle(700)
 
+    def scene_new_chat_sidebar(self):
+        """A chat that was never named: sidebar row and header show the translated default."""
+        self.open_chat("untitled")
+        self.bridges["chats"].showList()
+        self.state.setSideMenuOpen(True)
+        self.settle(600)
+
+    def scene_composer_theme(self):
+        """Composer placeholder (UI font, short) and the theme button label in the open side menu."""
+        self.bridges["chats"].newChat()
+        self.state.setSideMenuOpen(True)
+        self.settle(600)
+
+    def scene_fallback_title(self):
+        """First message used as the title when auto-naming fails: first words, then an ellipsis."""
+        self.open_chat("fallback")
+        self.bridges["chats"].showList()
+        self.state.setSideMenuOpen(True)
+        self.settle(600)
+
+    def scene_delete_chat_dialog(self):
+        self.open_chat("tagged")
+        self.state.setSideMenuOpen(True)
+        dialogs = self.find_objects("DeleteChatDialog")
+        if not dialogs:
+            raise RuntimeError("DeleteChatDialog not found")
+        self.call(dialogs[0], "show", self.ids["tagged"], "Fix <b>bold</b> & more")
+        self.settle(700)
+
+    def scene_chat_title_editing(self):
+        self.open_chat("main")
+        bars = self.find_objects("TopBar")
+        if not bars:
+            raise RuntimeError("TopBar not found")
+        self.call(bars[0], "startRename")
+        self.settle(500)
+
     def scene_model_selector(self):
         self.open_chat("main")
         combo = None
@@ -417,6 +486,11 @@ class Tour:
         count = len(self.bridges["settings"].sections) or SETTINGS_TABS
         for tab in range(count):
             scenes["settings_tab_%d" % tab] = self.settings_scene(tab)
+        scenes["new_chat_sidebar"] = self.scene_new_chat_sidebar
+        scenes["composer_theme"] = self.scene_composer_theme
+        scenes["fallback_title"] = self.scene_fallback_title
+        scenes["delete_chat_dialog"] = self.scene_delete_chat_dialog
+        scenes["chat_title_editing"] = self.scene_chat_title_editing
         scenes["edit_chat_dialog"] = self.scene_edit_chat_dialog
         scenes["model_selector"] = self.scene_model_selector
         return scenes

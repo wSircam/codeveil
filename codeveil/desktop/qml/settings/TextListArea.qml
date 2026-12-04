@@ -14,6 +14,7 @@ ColumnLayout {
     property string fieldId: ""
     property string label: ""
     property string note: ""
+    property string placeholder: ""  // example lines shown while the field is empty
     property string value: ""        // the saved lines, joined with line breaks
 
     function save() {
@@ -64,6 +65,8 @@ ColumnLayout {
             topPadding: 8
             bottomPadding: 8
             Accessible.name: root.label
+            placeholderText: root.placeholder
+            placeholderTextColor: Theme.subtle
             onTextChanged: if (activeFocus) delay.restart()
             onActiveFocusChanged: if (!activeFocus) root.save()
             background: Rectangle {

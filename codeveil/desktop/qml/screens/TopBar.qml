@@ -92,6 +92,7 @@ Rectangle {
                     width: parent.width
                     text: timeline.titleKey !== "" ? I18n.tr(timeline.titleKey)
                           : timeline.titleText + (timeline.titleTyping ? "\u258f" : "")
+                    textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.family: Theme.sans
                     font.pixelSize: 15
@@ -121,6 +122,7 @@ Rectangle {
                 anchors.topMargin: 1
                 width: parent.width
                 text: root.chat.goal
+                textFormat: Text.PlainText
                 elide: Text.ElideRight
                 font.family: Theme.sans
                 font.pixelSize: 11
@@ -221,6 +223,25 @@ Rectangle {
             anchors.fill: parent
             anchors.margins: 8
             error: root.actionError
+        }
+    }
+
+    // While the title is being edited, a click anywhere outside the field saves
+    // it (clicking an item that takes no focus would leave the field open).
+    // The press still goes on to whatever was clicked.
+    Item {
+        parent: Overlay.overlay
+        anchors.fill: parent
+        z: -1
+        visible: root.editing
+        MouseArea {
+            id: outside
+            anchors.fill: parent
+            onPressed: (mouse) => {
+                const inField = titleField.contains(titleField.mapFromItem(outside, mouse.x, mouse.y))
+                if (!inField) root.finishRename(true)
+                mouse.accepted = false
+            }
         }
     }
 

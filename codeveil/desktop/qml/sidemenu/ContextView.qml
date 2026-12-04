@@ -69,6 +69,7 @@ Flickable {
             Text {
                 Layout.fillWidth: true
                 text: root.chat.isNew ? I18n.tr("chat.new") : (root.chat.title || "")
+                textFormat: Text.PlainText
                 wrapMode: Text.WordWrap
                 font.family: Theme.sans
                 font.pixelSize: 15

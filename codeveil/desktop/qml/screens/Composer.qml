@@ -106,8 +106,6 @@ Item {
                         width: fieldFlick.width
                         enabled: composer.inputEnabled
                         onTextChanged: composer.text = text
-                        placeholderText: I18n.tr(composer.placeholderKey)
-                        placeholderTextColor: Theme.subtle
                         wrapMode: TextArea.Wrap
                         padding: 0
                         leftPadding: 2
@@ -119,6 +117,17 @@ Item {
                         selectByMouse: true
                         background: null
                         Accessible.name: I18n.tr("compose.message")
+                        // Own placeholder: the built-in one would use the monospace font of the text.
+                        Text {
+                            x: field.leftPadding
+                            visible: field.text.length === 0 && field.preeditText.length === 0
+                            width: field.width - field.leftPadding
+                            text: I18n.tr(composer.placeholderKey)
+                            elide: Text.ElideRight
+                            font.family: Theme.sans
+                            font.pixelSize: 13
+                            color: Theme.subtle
+                        }
                         onCursorRectangleChanged: {
                             const r = cursorRectangle
                             if (r.y < fieldFlick.contentY) fieldFlick.contentY = r.y

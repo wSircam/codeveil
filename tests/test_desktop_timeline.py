@@ -27,6 +27,7 @@ from codeveil.desktop.bridge.timeline import (  # noqa: E402
     build_entries,
     error_view,
     response_parts,
+    send_summary_view,
     server_text,
 )
 from codeveil.desktop.i18n import Translator  # noqa: E402
@@ -40,6 +41,13 @@ class TestPureHelpers(unittest.TestCase):
                          {"key": "server.sendSummary",
                           "params": {"new": 2, "updated": 1, "unchanged": 0}})
         self.assertEqual(server_text("unknown alias Cls9"), {"text": "unknown alias Cls9"})
+
+    def test_send_summary_is_hidden_when_every_count_is_zero(self):
+        self.assertEqual(send_summary_view("0 new, 0 updated, 0 unchanged"), {})
+        self.assertEqual(send_summary_view(""), {})
+        self.assertEqual(send_summary_view("0 new, 1 updated, 0 unchanged")["key"],
+                         "server.sendSummary")
+        self.assertEqual(send_summary_view("unknown alias Cls9"), {"text": "unknown alias Cls9"})
 
     def test_provider_error_message_stays_verbatim(self):
         view = error_view({"code": "provider_error", "message": "quota <b>exceeded</b>",

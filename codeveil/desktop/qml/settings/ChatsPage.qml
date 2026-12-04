@@ -31,9 +31,9 @@ SettingsPage {
         text: I18n.tr("settings.chats.daysNote", settings.daysNoteParams(archive.text, remove.text))
     }
 
+    SectionTitle { Layout.topMargin: 8; text: I18n.tr("settings.chats.namesTitle") }
     RowLayout {
         Layout.fillWidth: true
-        Layout.topMargin: 8
         spacing: 12
         AppSwitch {
             id: autoTitle

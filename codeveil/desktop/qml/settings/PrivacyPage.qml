@@ -13,6 +13,7 @@ SettingsPage {
         fieldId: "st-terms"
         label: I18n.tr("settings.privacy.terms")
         note: I18n.tr("settings.privacy.termsNote")
+        placeholder: I18n.tr("settings.privacy.termsExample")
         value: settings.terms
     }
     TextListArea {
@@ -20,6 +21,7 @@ SettingsPage {
         fieldId: "st-user"
         label: I18n.tr("settings.privacy.user")
         note: I18n.tr("settings.privacy.userNote")
+        placeholder: I18n.tr("settings.privacy.userExample")
         value: settings.user
     }
 }

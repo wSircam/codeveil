@@ -46,6 +46,17 @@ def server_text(text) -> dict:
     return {"key": found[0], "params": found[1]}
 
 
+def send_summary_view(summary) -> dict:
+    """The "N new, N updated, N unchanged" line under a message; empty (so
+    nothing is shown) when every count is 0, as in a message with no files."""
+    if not summary:
+        return {}
+    view = server_text(summary)
+    if view.get("key") == "server.sendSummary" and not any(view["params"].values()):
+        return {}
+    return view
+
+
 def error_view(error, retryable: bool = True) -> dict:
     """What QML needs to show an error: the display message of
     ``ui_logic.errors.error_display`` ({"key", "params", "verbatim"?},
@@ -123,7 +134,7 @@ def build_entries(chat, fragments=None) -> list:
             rows.append({
                 "key": "t%d" % n, "kind": "message", "turn": n,
                 "text": str(turn.get("text") or ""),
-                "summary": server_text(summary) if summary else {},
+                "summary": send_summary_view(summary),
                 "fragments": list((fragments or {}).get(n, [])),
             })
     return rows
