@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codeveil"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Obfuscates code so it can be shared with an AI."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -19,6 +19,9 @@ codeveil = "codeveil.__main__:main"
 
 [project.gui-scripts]
 codeveil-desktop = "codeveil.__main__:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "codeveil.VERSION" }
 
 [tool.setuptools.packages.find]
 include = ["codeveil*"]

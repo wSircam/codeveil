@@ -29,6 +29,7 @@ from .config import (
     REASONING_DISPLAY,
     REASONING_EFFORT,
 )
+from .. import migrations
 from ..providers import keystore
 from ..providers.client import NAME_RE, TYPES, ProviderError, _base_url, key_target
 
@@ -287,6 +288,8 @@ def read_raw_config(home) -> dict:
             ErrorCode.CONFIG_MALFORMED,
             "config.json is malformed: fix it by hand before saving", status=409
         )
+    # A config.json of a newer codeveil is never rewritten in an older format.
+    migrations.check_supported(migrations.CONFIG, data)
     return data
 
 
@@ -297,14 +300,15 @@ CONFIG_WARNING = (
 
 
 def write_config(home, raw: dict) -> None:
-    """Writes config.json atomically with `_warning` as the first key.
+    """Writes config.json atomically with `_warning` as the first key and
+    the current schema_version (migrations.CONFIG) as the second one.
 
     The warning is always restored to its canonical text (even if the user
     removed or edited it); every other key is kept as is, in order.
     """
-    data = {"_warning": CONFIG_WARNING}
+    data = {"_warning": CONFIG_WARNING, migrations.CONFIG.key: migrations.CONFIG.current}
     for key, value in raw.items():
-        if key != "_warning":
+        if key not in data:
             data[key] = value
     text = json.dumps(data, ensure_ascii=True, indent=2) + "\n"
     atomic_write_text(os.path.join(str(home), "config.json"), text, restricted=True)

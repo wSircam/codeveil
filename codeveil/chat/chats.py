@@ -30,9 +30,10 @@ from ..configuration.config import REASONING_EFFORT
 from ..errors import AppError, ErrorCode
 from ..home_perms import ensure_home
 from ..core.mapping import Mapping
+from .. import migrations
 
 CHAT_ID_RE = r"^\d{8}-\d{6}-[0-9a-f]{4}$"
-CHAT_VERSION = 1
+CHAT_VERSION = migrations.CHAT.current
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
 MAX_VERSIONS = 5
 
@@ -322,8 +323,15 @@ class Chat:
             raise ChatError(ErrorCode.CHAT_CORRUPT_JSON, "corrupt chat: invalid JSON") from error
         if not isinstance(data, dict):
             raise ChatError(ErrorCode.CHAT_CORRUPT_JSON, "corrupt chat: invalid JSON")
+        raw_map = data.get("mapping", {})
         try:
-            mapping = Mapping.from_json(json.dumps(data.get("mapping", {})))
+            data, _ = migrations.upgrade(migrations.CHAT, data)
+            if isinstance(raw_map, dict):
+                raw_map, _ = migrations.upgrade(migrations.MAP, raw_map)
+        except migrations.MigrationError as error:
+            raise ChatError(error.code, error.message, params=error.params) from error
+        try:
+            mapping = Mapping.from_json(json.dumps(raw_map))
         except (ValueError, TypeError, KeyError) as error:
             raise ChatError(ErrorCode.CHAT_CORRUPT_MAP, "corrupt chat: invalid map") from error
         blocks = []

@@ -42,12 +42,13 @@ import sys
 import threading
 import uuid
 
+from .. import migrations
 from ..chat.chats import atomic_write_text
 
 SERVICE = "codeveil"
 PROBE_SERVICE = "codeveil-probe"
 INDEX_FILE = "keys.json"
-INDEX_VERSION = 1
+INDEX_VERSION = migrations.KEYS_INDEX.current
 KEYS_DIR = "keys"
 KEYRING = "keyring"
 FILE = "file"
