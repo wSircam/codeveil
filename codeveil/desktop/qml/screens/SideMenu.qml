@@ -19,7 +19,7 @@ Rectangle {
                                        : (appState.theme === "dark" ? "moon" : "monitor")
     readonly property string themeName: appState.theme === "light" ? I18n.tr("settings.appearance.themeLight")
                                        : (appState.theme === "dark" ? I18n.tr("settings.appearance.themeDark")
-                                                                    : I18n.tr("settings.appearance.themeAuto"))
+                                                                    : I18n.tr("desktop.rail.themeAuto"))
     readonly property string themeTip: I18n.tr("desktop.rail.theme", { mode: themeName })
 
     function cycleTheme() {

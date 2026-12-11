@@ -12,7 +12,7 @@ TextField {
     color: Theme.text
     selectionColor: Theme.accent
     selectedTextColor: Theme.textOnAccent
-    placeholderTextColor: Theme.subtle
+    placeholderTextColor: Theme.placeholder
     font.family: mono ? Theme.mono : Theme.sans
     font.pixelSize: Theme.fontBody
     selectByMouse: true

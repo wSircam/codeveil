@@ -98,10 +98,6 @@ class TestBridge(PanelCase):
         self.assertTrue(self.state.panelOpen)
         self.assertEqual(self.bridge.preview["segments"][-1]["key"], "new")
         self.assertTrue(self.bridge.lastReview)  # the preview report is the review in memory
-        self.assertTrue(spin_until(lambda: "Secret" in self.bridge.termsText))
-        self.bridge.setTermsText("Secret\nab\nbook")
-        self.assertEqual(self.bridge.terms(), ["Secret", "ab", "book"])
-        self.assertTrue(all(m["term"] in ("Secret", "book") for m in self.bridge.matches))
         self.assertEqual(self.bridge.canSend, not self.bridge.preview["hasErrors"])
         self.bridge.hidePreview()
         self.assertFalse(self.bridge.previewVisible)
@@ -174,7 +170,6 @@ class TestQml(PanelCase):
             review.showPreview({"report": REPORT, "blocking": False,
                                 "markdown": "final text", "messages": [],
                                 "error": {"code": "leaks_detected", "message": "Leaks", "params": {}}})
-            review.setTermsText("final")
             spin_until(lambda: False, 400)
             review.hidePreview()
             spin_until(lambda: False, 100)

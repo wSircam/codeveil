@@ -47,8 +47,10 @@ from ..core.textproc import Report
 
 MAX_TITLE = 60
 MAX_TITLE_TOKENS = 64
-# Word cap of the local fallback title (it should read like a title).
-LOCAL_TITLE_WORDS = 8
+# Caps of the local fallback title (it should read like a title, not a message).
+LOCAL_TITLE_WORDS = 6
+LOCAL_TITLE_CHARS = 48
+ELLIPSIS = "\u2026"
 # Cap on the wait for the send to finish (s); after that the title is discarded.
 SEND_WAIT = 900
 NO_MESSAGE_TITLE = "(no message; only files)"
@@ -69,9 +71,10 @@ def _trim(line: str) -> str:
     return cut if len(cut) >= MAX_TITLE // 2 else line[:MAX_TITLE]
 
 
-def clean_title(text: str) -> str:
+def clean_title(text: str, limit: bool = True) -> str:
     """First non-empty line, without markdown, quotes, "Title:" prefix or
-    final punctuation; whitespace collapsed and capped at MAX_TITLE."""
+    final punctuation; whitespace collapsed and, with `limit`, capped at
+    MAX_TITLE."""
     lines = [l.strip() for l in (text or "").replace("\r", "\n").split("\n")]
     lines = [l for l in lines if l]
     if not lines:
@@ -81,19 +84,31 @@ def clean_title(text: str) -> str:
     line = line.replace("**", "").replace("`", "").replace("*", "")
     line = PREFIX_RE.sub("", line.strip())
     line = " ".join(line.strip().strip(QUOTES).split())
-    line = _trim(line.rstrip(" .:;,"))
+    line = line.rstrip(" .:;,")
+    if limit:
+        line = _trim(line)
     return line.rstrip(" .:;,").strip(QUOTES).strip()
 
 
 def local_title(message: str, filename: str = "") -> str:
-    """Local fallback title: the first LOCAL_TITLE_WORDS words of the
-    cleaned message, or the cleaned file name when there is no message;
-    "" when both are empty."""
-    line = clean_title(message)
-    words = line.split()
-    if len(words) > LOCAL_TITLE_WORDS:
-        line = " ".join(words[:LOCAL_TITLE_WORDS]).rstrip(" .:;,")
-    return line or clean_title(filename)
+    """Local fallback title: the first LOCAL_TITLE_WORDS words (at most
+    LOCAL_TITLE_CHARS characters) of the cleaned message, with an ellipsis
+    when the message is cut, or the cleaned file name when there is no
+    message; "" when both are empty."""
+    words = clean_title(message, limit=False).split()
+    if not words:
+        return clean_title(filename)
+    kept = []
+    for word in words[:LOCAL_TITLE_WORDS]:
+        if len(" ".join(kept + [word])) > LOCAL_TITLE_CHARS:
+            break
+        kept.append(word)
+    line = " ".join(kept)
+    if not line:  # a single very long word
+        line = words[0][:LOCAL_TITLE_CHARS]
+    if len(kept) < len(words):
+        line = line.rstrip(" .:;,") + ELLIPSIS
+    return line
 
 
 def build_request(prompt_obf: str, files) -> tuple:

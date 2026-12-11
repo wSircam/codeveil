@@ -106,7 +106,7 @@ def shape_preview(data) -> dict:
 class ReviewBridge(QObject):
     """Preview before sending and last send review (right panel).
 
-    previewVisible / preview / riskAccepted / termsText / matches / canSend
+    previewVisible / preview / riskAccepted / canSend
     drive the preview card; lastReview drives the "Last send review" card.
     The composer fires events.previewReady; sending is done by the composer
     (composer.sendReviewed), this bridge only holds the preview state.
@@ -115,8 +115,6 @@ class ReviewBridge(QObject):
     previewVisibleChanged = Signal()
     previewChanged = Signal()
     riskAcceptedChanged = Signal()
-    termsTextChanged = Signal()
-    matchesChanged = Signal()
     lastReviewChanged = Signal()
 
     def __init__(self, ctx=None, parent=None):
@@ -126,14 +124,11 @@ class ReviewBridge(QObject):
         self._visible = False
         self._preview: dict = {}
         self._risk = False
-        self._terms_text = ""
-        self._matches: list = []
         self._last_review: Optional[dict] = None
         # Reviews kept in memory per chat id (a preview or a send that did not
         # go out); they win over the saved one of the last send.
         self._memory: dict = {}
         self._chat_token = 0
-        self._terms_token = 0
         if ctx is not None:
             events = ctx.events
             events.previewReady.connect(self.showPreview)
@@ -174,14 +169,6 @@ class ReviewBridge(QObject):
             return False
         return not self._preview.get("hasErrors") or self._risk
 
-    @Property(str, notify=termsTextChanged)
-    def termsText(self) -> str:
-        return self._terms_text
-
-    @Property("QVariantList", notify=matchesChanged)
-    def matches(self) -> list:
-        return self._matches
-
     @Property("QVariant", notify=lastReviewChanged)
     def lastReview(self):
         return self._last_review
@@ -207,39 +194,22 @@ class ReviewBridge(QObject):
             self._memory[chat_id] = report
             self._set_last_review(shape_review(report))
         self._visible = True
-        self._terms_text = ""
-        self._matches = []
         if self.ctx is not None:
             self.ctx.app_state.setPanelOpen(True)
         self.previewChanged.emit()
         self.riskAcceptedChanged.emit()
-        self.termsTextChanged.emit()
-        self.matchesChanged.emit()
         self.previewVisibleChanged.emit()
-        self._preload_terms(chat_id)
 
     @Slot()
     def hidePreview(self) -> None:
         if self._visible:
             self._visible = False
-            self._terms_token += 1
             self.previewVisibleChanged.emit()
             self.riskAcceptedChanged.emit()
 
     @Slot(bool)
     def setRiskAccepted(self, value: bool) -> None:
         self._set_risk(value)
-
-    @Slot(str)
-    def setTermsText(self, text: str) -> None:
-        self._terms_text = text
-        self._search()
-        self.termsTextChanged.emit()
-
-    @Slot(result="QStringList")
-    def terms(self) -> list:
-        """Non-empty trimmed terms currently typed in the finder."""
-        return [line.strip() for line in self._terms_text.split("\n") if line.strip()]
 
     @Slot()
     def copyText(self) -> None:
@@ -258,30 +228,6 @@ class ReviewBridge(QObject):
     def _set_last_review(self, shaped) -> None:
         self._last_review = shaped
         self.lastReviewChanged.emit()
-
-    def _search(self) -> None:
-        self._matches = compose.search_terms(self._preview.get("text", ""), self._terms_text)
-        self.matchesChanged.emit()
-
-    def _preload_terms(self, chat_id: str) -> None:
-        if self.ctx is None or self.ctx.service is None:
-            return
-        service = self.ctx.service
-        self._terms_token += 1
-        token = self._terms_token
-
-        def work():
-            chat = service.load_chat(chat_id) if chat_id and chat_id != "new" else None
-            return compose.preload_terms(chat, service.config_json())
-
-        def on_ok(terms):
-            if token != self._terms_token or not self._visible:
-                return
-            self._terms_text = "\n".join(terms)
-            self.termsTextChanged.emit()
-            self._search()
-
-        self.ctx.tasks.run(work, on_ok, lambda _error: None)
 
     def _on_chat_opened(self, chat_id: str) -> None:
         self.hidePreview()

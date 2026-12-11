@@ -59,6 +59,9 @@ RESPONSES = [
                 "    fun fn2(prop1: String, NEW_language: String): List<Cls3>\n}\n```\n"},
 ]
 SHORT_RESPONSE = {"content": "Understood. I will keep that in mind for the next change to Cls1."}
+TITLE_REQUEST_MARK = "Write a short title"  # the system prompt of the automatic title request
+LONG_FIRST_MESSAGE = ("Please look at how the search screen handles the empty state and tell me "
+                      "whether we should show a retry button there")
 
 
 class ScriptedProvider:
@@ -66,6 +69,7 @@ class ScriptedProvider:
 
     def __init__(self):
         self.queue = []
+        self.fail_titles = False  # answer automatic title requests with an error
         provider = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -74,7 +78,12 @@ class ScriptedProvider:
 
             def do_POST(self):
                 length = int(self.headers.get("Content-Length") or 0)
-                self.rfile.read(length)
+                body = self.rfile.read(length)
+                if provider.fail_titles and TITLE_REQUEST_MARK.encode() in body:
+                    self.send_response(500)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 item = provider.queue.pop(0) if provider.queue else SHORT_RESPONSE
                 message = {"role": "assistant", "content": item["content"]}
                 if item.get("reasoning"):
@@ -168,6 +177,38 @@ def seed_chats(service, provider: ScriptedProvider) -> dict:
     result = service.draft_send(dict(doc, message="Add a language filter to the search screen."))
     ids["pending"] = result["chat_id"]
     service.edit_chat(ids["pending"], {"title": "Pending names", "goal": "Name the new members."})
+
+    # A title with markup characters: the delete dialog must show it escaped.
+    provider.queue[:] = [SHORT_RESPONSE]
+    result = service.draft_send(dict(doc, message="Question about markup."))
+    ids["tagged"] = result["chat_id"]
+    service.edit_chat(ids["tagged"], {"title": "Fix <b>bold</b> & more", "goal": ""})
+
+    # A first message with files (non-zero counts), then one without any.
+    provider.queue[:] = [SHORT_RESPONSE]
+    result = service.draft_send(dict(doc, message="First, with two files."))
+    ids["mixed"] = result["chat_id"]
+    service.edit_chat(ids["mixed"], {"title": "Counts and no counts", "goal": ""})
+    provider.queue[:] = [SHORT_RESPONSE]
+    service.send(ids["mixed"], {"message": "Now a message with no files.", "fragments": [],
+                                "provider": None, "model": None})
+
+    # Auto-naming off: the chat keeps the provisional title (shown translated).
+    provider.queue[:] = [SHORT_RESPONSE]
+    result = service.draft_send(dict(doc, message="A chat that was never named."))
+    ids["untitled"] = result["chat_id"]
+
+    # Auto-naming on but failing: the local fallback title (first words, cut).
+    provider.queue[:] = [SHORT_RESPONSE]
+    provider.fail_titles = True
+    service.config["auto_title"] = True
+    result = service.draft_send(dict(doc, message=LONG_FIRST_MESSAGE))
+    ids["fallback"] = result["chat_id"]
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline and service.chat_title(ids["fallback"]).get("title_auto"):
+        time.sleep(0.05)
+    service.config["auto_title"] = False
+    provider.fail_titles = False
     return ids
 
 
@@ -423,6 +464,65 @@ class Tour:
         self.call(dialogs[0], "show", self.ids["goal"])
         self.settle(700)
 
+    def scene_new_chat_sidebar(self):
+        """A chat that was never named: sidebar row and header show the translated default."""
+        self.open_chat("untitled")
+        self.bridges["chats"].showList()
+        self.state.setSideMenuOpen(True)
+        self.settle(600)
+
+    def scene_composer_theme(self):
+        """Composer placeholder (UI font, short) and the theme button label in the open side menu."""
+        self.bridges["chats"].newChat()
+        self.state.setSideMenuOpen(True)
+        self.settle(600)
+
+    def scene_fallback_title(self):
+        """First message used as the title when auto-naming fails: first words, then an ellipsis."""
+        self.open_chat("fallback")
+        self.bridges["chats"].showList()
+        self.state.setSideMenuOpen(True)
+        self.settle(600)
+
+    def scene_delete_chat_dialog(self):
+        self.open_chat("tagged")
+        self.state.setSideMenuOpen(True)
+        dialogs = self.find_objects("DeleteChatDialog")
+        if not dialogs:
+            raise RuntimeError("DeleteChatDialog not found")
+        self.call(dialogs[0], "show", self.ids["tagged"], "Fix <b>bold</b> & more")
+        self.settle(700)
+
+    def scene_chat_title_editing(self):
+        self.open_chat("main")
+        bars = self.find_objects("TopBar")
+        if not bars:
+            raise RuntimeError("TopBar not found")
+        self.call(bars[0], "startRename")
+        self.settle(500)
+
+    def scene_zero_count_message(self):
+        """Messages without files show no "0 new, 0 updated" line; the first one (with files) does."""
+        self.state.setSideMenuOpen(False)
+        self.open_chat("mixed")
+
+    def scene_theme_auto(self):
+        self.state.setTheme("system")
+        self.state.setSideMenuOpen(True)
+        self.bridges["chats"].newChat()
+        self.settle(600)
+
+    def scene_network_preview(self):
+        self.open_chat("main")
+        composer = self.bridges["composer"]
+        composer.text = ("Why does this fail? It calls https://api.acme-bank.com/v1. "
+                         "Mail ops@acme.com from 10.0.0.1 via db.acme.net")
+        self.pump(200)
+        composer.review()
+        self.wait(lambda: self.bridges["review"].previewVisible, 5000)
+        self.state.setPanelOpen(True)
+        self.settle(700)
+
     def scene_model_selector(self):
         self.open_chat("main")
         combo = None
@@ -462,6 +562,14 @@ class Tour:
         count = len(self.bridges["settings"].sections) or SETTINGS_TABS
         for tab in range(count):
             scenes["settings_tab_%d" % tab] = self.settings_scene(tab)
+        scenes["zero_count_message"] = self.scene_zero_count_message
+        scenes["theme_auto"] = self.scene_theme_auto
+        scenes["network_preview"] = self.scene_network_preview
+        scenes["new_chat_sidebar"] = self.scene_new_chat_sidebar
+        scenes["composer_theme"] = self.scene_composer_theme
+        scenes["fallback_title"] = self.scene_fallback_title
+        scenes["delete_chat_dialog"] = self.scene_delete_chat_dialog
+        scenes["chat_title_editing"] = self.scene_chat_title_editing
         scenes["edit_chat_dialog"] = self.scene_edit_chat_dialog
         scenes["model_selector"] = self.scene_model_selector
         return scenes
@@ -476,6 +584,7 @@ class Tour:
             try:
                 scenes[name]()
                 self.grab(name, lang, theme)
+                self.state.setTheme(theme)  # a scene may change it (theme_auto)
             except Exception as error:  # keep going: one broken scene must not hide the rest
                 print("scene %s (%s/%s) failed: %s" % (name, lang, theme, error), file=sys.stderr)
         self.reset()

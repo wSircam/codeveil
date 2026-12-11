@@ -175,55 +175,6 @@ def preview_segments(data) -> list:
     return segments
 
 
-def preload_terms(chat, config) -> list:
-    """Terms preloaded in the preview: chat terms, then terms.txt, then
-    user.txt, without repeats (preloadTerms)."""
-    terms = []
-    for term in list((chat or {}).get("terms") or []) + list((config or {}).get("terms_txt") or []) \
-            + list((config or {}).get("user_txt") or []):
-        if term and term not in terms:
-            terms.append(term)
-    return terms
-
-
-def match_context(text, position, length) -> str:
-    """Up to 20 characters around a match, the match in brackets
-    (matchContext)."""
-    start = max(0, position - 20)
-    end = min(len(text), position + length + 20)
-    piece = "..." if start > 0 else ""
-    piece += text[start:position] + "[" + text[position:position + length] + "]"
-    piece += text[position + length:end]
-    if end < len(text):
-        piece += "..."
-    return piece
-
-
-def search_terms(text, terms_text) -> list:
-    """Occurrences of the typed terms in the preview text (searchTerms):
-    [{term, context}], at most 20 per term, terms shorter than 3
-    characters ignored, case-insensitive. Empty list means "no matches"."""
-    found = []
-    if not text:
-        return found
-    lower = text.lower()
-    for raw in terms_text.split("\n"):
-        term = raw.strip()
-        if len(term) < 3:
-            continue
-        wanted = term.lower()
-        start = 0
-        count = 0
-        while count < 20:
-            position = lower.find(wanted, start)
-            if position < 0:
-                break
-            count += 1
-            found.append({"term": term, "context": match_context(text, position, len(wanted))})
-            start = position + len(wanted)
-    return found
-
-
 # ---------------------------------------------------------------------------
 # Leaks in the preview text
 # ---------------------------------------------------------------------------

@@ -87,9 +87,17 @@ class DisplayTests(unittest.TestCase):
     def test_display_title(self):  # displayTitle
         self.assertEqual(menu.display_title({"draft": True, "title": "x"}), menu.Title(key="chat.new"))
         self.assertEqual(menu.display_title({"title_auto": True, "title": "New chat"}).key, "chat.new")
-        self.assertEqual(menu.display_title({"title_auto": False, "title": "New chat"}).text, "New chat")
+        # Also when the automatic title is off or failed: the stored text never reaches the UI.
+        self.assertEqual(menu.display_title({"title_auto": False, "title": "New chat"}).key, "chat.new")
+        self.assertEqual(menu.display_title({"title_auto": False, "title": "Other"}).text, "Other")
         self.assertEqual(menu.display_title({"title": "Mine"}).text, "Mine")
         self.assertEqual(menu.display_title({"title": "", "id": "abc"}).text, "abc")
+
+    def test_escape_html(self):
+        self.assertEqual(menu.escape_html('<b>&"'+"'"+'x'), "&lt;b&gt;&amp;&quot;&#39;x")
+        self.assertEqual(menu.escape_html("&amp;"), "&amp;amp;")
+        self.assertEqual(menu.escape_html(None), "")
+        self.assertEqual(menu.escape_html("plain"), "plain")
 
     def test_status_text(self):  # statusText
         active = menu.status_text(chat("a", "2026-02-02"))

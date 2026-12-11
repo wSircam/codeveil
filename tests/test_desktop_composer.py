@@ -473,7 +473,7 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertEqual(self.fake.received, [])
         # Text typed after the review stays in the box; the reviewed one goes.
         bridge.text = MESSAGE + " (edited)"
-        bridge.sendReviewed(False, "PetRepository")
+        bridge.sendReviewed(False)
         self.assertEqual(bridge.text, MESSAGE + " (edited)")
         _, result = self.wait_finished()
         self.assertTrue(result["ok"], result)
@@ -755,7 +755,7 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         # Accepting the risk after a review forces it.
         bridge.review()
         self.assertTrue(spin_until(lambda: self.recorder.named("previewReady")))
-        bridge.sendReviewed(True, "")
+        bridge.sendReviewed(True)
         _, result = self.wait_finished(2)
         self.assertTrue(result["ok"], result)
         self.assertEqual(len(self.fake.received), 1)
@@ -778,7 +778,7 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertTrue(self.recorder.named("previewReady")[-1][0]["report"]["errors"])
         self.assertTrue(self.app_state.panelOpen)
         # ...and the user can still decide to send anyway.
-        bridge.sendReviewed(True, "")
+        bridge.sendReviewed(True)
         _, result = self.wait_finished(2)
         self.assertTrue(result["ok"], result)
 
@@ -809,7 +809,7 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         bridge, _chat = self.review_leaky()
         # The send finds something the review did not show: not forced.
         bridge._reviewed["reviewed_errors"] = bridge._reviewed["reviewed_errors"][:1]
-        bridge.sendReviewed(True, "")
+        bridge.sendReviewed(True)
         _, result = self.wait_finished()
         self.assertFalse(result["ok"])
         self.assertEqual(result["error"]["code"], "leaks_detected")
@@ -824,7 +824,7 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertTrue(bridge._reviewed["reviewed_findings"])
         # Same error kinds, but one leaked value was not in the review.
         bridge._reviewed["reviewed_findings"] = bridge._reviewed["reviewed_findings"][1:]
-        bridge.sendReviewed(True, "")
+        bridge.sendReviewed(True)
         _, result = self.wait_finished()
         self.assertFalse(result["ok"])
         self.assertEqual(result["error"]["code"], "leaks_detected")
@@ -835,7 +835,7 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
     def test_retry_of_a_forced_send_is_not_forced(self):
         self.fake.mode = "500"
         bridge, _chat = self.review_leaky()
-        bridge.sendReviewed(True, "")
+        bridge.sendReviewed(True)
         _, result = self.wait_finished()
         self.assertFalse(result["ok"])
         self.assertIs(result["retryable"], True)
@@ -852,12 +852,12 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
     def test_settings_or_chat_changes_drop_the_review(self):
         bridge, chat = self.review_leaky()
         self.events.settingsChanged.emit()
-        bridge.sendReviewed(True, "")
+        bridge.sendReviewed(True)
         self.assertEqual(self.recorder.named("sendStarted"), [])
         bridge.review()
         self.assertTrue(spin_until(lambda: len(self.recorder.named("previewReady")) == 2))
         self.events.chatChanged.emit(chat["id"])
-        bridge.sendReviewed(True, "")
+        bridge.sendReviewed(True)
         self.assertEqual(self.recorder.named("sendStarted"), [])
         spin_until(lambda: False, 100)
         self.assertEqual(self.fake.received, [])
@@ -887,7 +887,7 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         bridge.review()
         self.assertTrue(spin_until(lambda: self.recorder.named("previewReady")))
         self.app_state.language = "en"
-        bridge.sendReviewed(False, "")
+        bridge.sendReviewed(False)
         _, result = self.wait_finished()
         self.assertTrue(result["ok"], result)
         self.assertIn("Eres un asistente", self.fake.received[0]["raw"])
