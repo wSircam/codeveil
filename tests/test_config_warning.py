@@ -42,7 +42,7 @@ class ConfigWarningTests(unittest.TestCase):
     def test_edited_or_moved_warning_is_restored(self):
         write_config(self.home, {"a": 1, "_warning": "edited", "b": 2})
         data = self.read()
-        self.assertEqual(list(data), ["_warning", "a", "b"])
+        self.assertEqual(list(data), ["_warning", "schema_version", "a", "b"])
         self.assertEqual(data["_warning"], CONFIG_WARNING)
 
     def test_save_system_instruction_restores_deleted_warning(self):

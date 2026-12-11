@@ -600,6 +600,27 @@ class LiveDelta(TypedDict, total=False):
     full: str
 
 
+class PullRequestSnippet(TypedDict):
+    filename: str
+    # "base" or "head", then the file's folders ("head/app/src").
+    label: str
+    code: str
+
+
+class PullRequestSkipped(TypedDict):
+    path: str
+    # pr_review.SKIP_*: unsupported, no_diff, too_large, unreadable.
+    reason: str
+
+
+class PullRequestView(TypedDict):
+    """service.pull_request: what the composer puts in the box."""
+    message: str
+    fragments: List[PullRequestSnippet]
+    skipped: List[PullRequestSkipped]
+    files: int
+
+
 class LiveDone(TypedDict):
     result: SendResult
 
@@ -687,6 +708,9 @@ class CodeveilApi(Protocol):
                            language: str, variant: str) -> SegmentView: ...
 
     def preview(self, chat_id: str, data: TurnRequest) -> PreviewResult: ...
+
+    # Pull request review (reads a GitHub link with gh; sends nothing)
+    def pull_request(self, link: str, language: str = "") -> PullRequestView: ...
 
     def send(self, chat_id: str, data: TurnRequest,
              on_event: Optional[EventCallback] = None) -> Optional[SendResult]: ...

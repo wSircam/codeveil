@@ -262,7 +262,8 @@ class Leaks(unittest.TestCase):
                '<!--@ai see https://petland.example.com -->\n</a>')
         res = obfuscate(InputDoc("", [Block("a.xml", xml)]), Options())
         self.assertNotIn("petland", res.doc.blocks[0].code.split("<!--")[0])
-        self.assertIn("leak: URL in the output", res.report.errors)
+        self.assertNotIn("leak: URL in the output", res.report.errors)
+        self.assertIn("<!--@ai see URL_1 -->", res.doc.blocks[0].code)
 
 
 class MapJson(unittest.TestCase):

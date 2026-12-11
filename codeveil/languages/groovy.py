@@ -13,6 +13,7 @@ import re
 
 from ..core import lexer as _kotlin
 from ..core.symbols import scan_symbols
+from ..libraries import LibraryPacks
 from . import Language
 from .clean_parse import parses_cleanly as _clean
 
@@ -67,7 +68,7 @@ GROOVY = Language(
         ("java", "../kotlin/java.txt"),
         ("java", "../kotlin/java_members.txt"),
         ("android", "../kotlin/android.txt"),
-        ("libs", "../kotlin/libs.txt"),
+        ("libs", LibraryPacks("jvm")),
     ),
     package_prefixes="../kotlin/package_prefixes.txt",
     path_statements=("package", "import"),

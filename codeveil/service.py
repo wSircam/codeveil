@@ -29,7 +29,7 @@ import time
 from pathlib import Path
 from typing import List, Optional
 
-from . import languages
+from . import languages, migrations
 from .configuration import settings, settings_key
 from .chat.api import preview_turn_api, send_turn_api
 from .chat.auto_title import AutoTitle
@@ -66,6 +66,7 @@ from .contract import (
     MaintenanceResult,
     OkResult,
     PreviewResult,
+    PullRequestView,
     ReasoningRequest,
     ReasoningResult,
     ResolveNewRequest,
@@ -413,6 +414,23 @@ class CodeveilService:
                 segments[index], index, chat.mapping, BlockContext.for_chat(chat, turn))
             return {"ok": True, "segment": segment, "warnings": warnings}
 
+    def pull_request(self, link: str, language: str = "") -> PullRequestView:
+        """Snippets of a GitHub pull request or compare link, read with the
+        user's `gh` (pr_review.py), and the review message in the UI
+        language: {message, fragments: [{filename, label, code}], skipped:
+        [{path, reason}], files}. Nothing is sent: the composer puts the
+        snippets in the box and sends them like any other code."""
+        from . import pr_review
+        from .chat.template import _catalog
+
+        review = pr_review.fetch_review(link)
+        return {
+            "message": _catalog(language or None).t("prReview.request"),
+            "fragments": review.fragments,
+            "skipped": review.skipped,
+            "files": review.files,
+        }
+
     def preview(self, chat_id: str, data: TurnRequest) -> PreviewResult:
         """What would be sent ({message, fragments}), without sending."""
         return self._preview(self._load_active(chat_id, "preview"), data)
@@ -622,11 +640,14 @@ def start_service(home=None, allow_temp: bool = False) -> CodeveilService:
     CODEVEIL_HOME (check_paths raises ChatError when it is the system
     root, inside ai_root, inside a git repository or, unless allow_temp,
     inside the system Temp folder; it also creates a missing home readable
-    only by the user) and runs the chat maintenance once (archive and
+    only by the user), migrates config.json and keys.json to the current
+    schema versions (migrations.migrate_home; FormatTooNew when a newer
+    codeveil wrote them) and runs the chat maintenance once (archive and
     delete). Returns the service."""
     home = Path(home) if home is not None else default_home()
+    check_paths(home, load_config(home).get("ai_root"), allow_temp=allow_temp)
+    migrations.migrate_home(home)
     config = load_config(home)
-    check_paths(home, config.get("ai_root"), allow_temp=allow_temp)
     service = CodeveilService(home, config)
     service.maintain(force=True)
     return service

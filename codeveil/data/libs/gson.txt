@@ -1,0 +1,7 @@
+# Gson: JSON.
+@name Gson
+@ecosystem jvm
+@packages com.google.gson.
+
+Expose
+SerializedName

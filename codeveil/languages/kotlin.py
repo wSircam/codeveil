@@ -12,6 +12,7 @@ import re
 from ..android.resources import in_mapping as _android_resources_used
 from ..core.lexer import tokenize
 from ..core.symbols import scan_symbols
+from ..libraries import LibraryPacks
 from . import Language
 from .clean_parse import parses_cleanly as _clean
 
@@ -37,7 +38,7 @@ KOTLIN = Language(
         ("java", "java_members.txt"),
         ("android", "android.txt"),
         ("android", "android_members.txt"),
-        ("libs", "libs.txt"),
+        ("libs", LibraryPacks("jvm")),
         ("gradle", "../groovy/gradle.txt"),
     ),
     package_prefixes="package_prefixes.txt",

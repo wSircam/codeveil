@@ -30,9 +30,10 @@ from ..configuration.config import REASONING_EFFORT
 from ..errors import AppError, ErrorCode
 from ..home_perms import ensure_home
 from ..core.mapping import Mapping
+from .. import migrations
 
 CHAT_ID_RE = r"^\d{8}-\d{6}-[0-9a-f]{4}$"
-CHAT_VERSION = 1
+CHAT_VERSION = migrations.CHAT.current
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
 MAX_VERSIONS = 5
 
@@ -246,6 +247,10 @@ class Chat:
     # Reasoning level chosen for this chat in the composer (low, medium or
     # high); None uses the model's default level. Chats without the field: None.
     reasoning_effort: str = None
+    # Ids of the library packs (data/libs) this chat uses: detected from the
+    # imports of every send and kept, so later snippets without imports still
+    # keep the library names (turns._build_allowlist).
+    library_packs: list = field(default_factory=list)
 
     @property
     def archived(self) -> bool:
@@ -311,6 +316,8 @@ class Chat:
         }
         if self.reasoning_effort:
             data["reasoning_effort"] = self.reasoning_effort
+        if self.library_packs:
+            data["library_packs"] = sorted(self.library_packs)
         return json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True)
 
     @classmethod
@@ -322,8 +329,15 @@ class Chat:
             raise ChatError(ErrorCode.CHAT_CORRUPT_JSON, "corrupt chat: invalid JSON") from error
         if not isinstance(data, dict):
             raise ChatError(ErrorCode.CHAT_CORRUPT_JSON, "corrupt chat: invalid JSON")
+        raw_map = data.get("mapping", {})
         try:
-            mapping = Mapping.from_json(json.dumps(data.get("mapping", {})))
+            data, _ = migrations.upgrade(migrations.CHAT, data)
+            if isinstance(raw_map, dict):
+                raw_map, _ = migrations.upgrade(migrations.MAP, raw_map)
+        except migrations.MigrationError as error:
+            raise ChatError(error.code, error.message, params=error.params) from error
+        try:
+            mapping = Mapping.from_json(json.dumps(raw_map))
         except (ValueError, TypeError, KeyError) as error:
             raise ChatError(ErrorCode.CHAT_CORRUPT_MAP, "corrupt chat: invalid map") from error
         blocks = []
@@ -377,7 +391,15 @@ class Chat:
             created=str(data.get("created", now_iso())),
             updated=updated,
             reasoning_effort=_read_reasoning(data.get("reasoning_effort")),
+            library_packs=_read_packs(data.get("library_packs")),
         )
+
+
+def _read_packs(value) -> list:
+    """Library pack ids of a chat file (unknown shapes are dropped)."""
+    if not isinstance(value, list):
+        return []
+    return sorted({item for item in value if isinstance(item, str) and item})
 
 
 def _read_reasoning(value):

@@ -44,3 +44,36 @@ not add it (it stays obfuscated).
 
 Personal lists (`user.txt`, `terms.txt`) live outside the repo, in
 `CODEVEIL_HOME`, and are not versioned.
+
+## Library packs
+
+Names of third-party libraries (Retrofit, Room, RxJava...) go in a library
+pack, one file per library: `codeveil/data/libs/<id>.txt`. Do not make one file
+per library version: a single file covers every version.
+
+```
+# Retrofit: HTTP client.
+@name Retrofit
+@ecosystem jvm
+@packages retrofit2.
+
+Body
+Call
+awaitResponse @since 2.6
+```
+
+- `@name` (required): the display name.
+- `@ecosystem` (required): the languages that can use the library (`jvm` covers
+  Kotlin, Java, Groovy and Android XML).
+- `@packages`: the library's package prefixes, ending in a dot,
+  space-separated. A chat turns a pack on only when one of its sends imports
+  something under these prefixes, and keeps it on for the rest of the chat. A
+  pack without `@packages` is never turned on.
+- One public name per line, sorted as above. A name that only exists in some
+  versions may carry `@since <version>` and/or `@until <version>`.
+- The id is the file name: lowercase letters, digits and dashes. A major
+  version that moves to another package is a separate library (`rxjava2`,
+  `rxjava3`).
+
+The same review rules apply: only public API names, and `check-allowlist`
+validates the packs too.

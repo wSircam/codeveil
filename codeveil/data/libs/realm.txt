@@ -1,0 +1,11 @@
+# Realm: Mobile database.
+@name Realm
+@ecosystem jvm
+@packages io.realm.
+
+PrimaryKey
+Realm
+RealmList
+RealmObject
+RealmResults
+Required
