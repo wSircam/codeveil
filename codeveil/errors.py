@@ -91,6 +91,10 @@ class ErrorCode:
     INVALID_DEFAULT_MODEL = "invalid_default_model"
     DEFAULT_MODEL_NOT_CONFIGURED = "default_model_not_configured"
     SETTINGS_WRITE_FAILED = "settings_write_failed"
+    # Schema versions of the CODEVEIL_HOME files (migrations.py)
+    FORMAT_TOO_NEW = "format_too_new"
+    FORMAT_INVALID_VERSION = "format_invalid_version"
+    MIGRATION_FAILED = "migration_failed"
     # API keys
     PROVIDER_NOT_SAVED = "provider_not_saved"
     API_KEY_INVALID = "api_key_invalid"
@@ -121,6 +125,13 @@ class ErrorCode:
     PROVIDER_STREAM_CUT = "provider_stream_cut"
     # Provider answered with an error: passed through unmodified
     PROVIDER_ERROR = "provider_error"
+    # Pull request review from a link (pr_review.py)
+    PR_INVALID_LINK = "pr_invalid_link"
+    PR_GH_MISSING = "pr_gh_missing"
+    PR_GH_AUTH = "pr_gh_auth"
+    PR_NOT_FOUND = "pr_not_found"
+    PR_FETCH_FAILED = "pr_fetch_failed"
+    PR_NO_SUPPORTED_FILES = "pr_no_supported_files"
 
 
 ALL_CODES = tuple(sorted(

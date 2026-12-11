@@ -23,24 +23,30 @@ Button {
         opacity: root.enabled ? 1 : 0.5
         Behavior on color { ColorAnimation { duration: Theme.fastMs } }
     }
-    contentItem: Row {
-        id: row
-        spacing: 6
-        anchors.centerIn: parent
-        Icon {
-            visible: root.iconName !== ""
-            anchors.verticalCenter: parent.verticalCenter
-            name: root.iconName
-            size: 14
-            color: root.outlined ? Theme.text : Theme.textOnAccent
-        }
-        Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.text
-            font.family: Theme.sans
-            font.pixelSize: Theme.fontBody
-            font.weight: Font.Medium
-            color: root.outlined ? Theme.text : Theme.textOnAccent
+    contentItem: Item {
+        // The control stretches contentItem to its own width, so the row is
+        // centered inside a plain item instead of being the contentItem itself.
+        implicitWidth: row.implicitWidth
+        implicitHeight: row.implicitHeight
+        Row {
+            id: row
+            spacing: 6
+            anchors.centerIn: parent
+            Icon {
+                visible: root.iconName !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                name: root.iconName
+                size: 14
+                color: root.outlined ? Theme.text : Theme.textOnAccent
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.text
+                font.family: Theme.sans
+                font.pixelSize: Theme.fontBody
+                font.weight: Font.Medium
+                color: root.outlined ? Theme.text : Theme.textOnAccent
+            }
         }
     }
 }

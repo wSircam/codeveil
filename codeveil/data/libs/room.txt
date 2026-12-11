@@ -1,0 +1,12 @@
+# Room: Android database.
+@name Room
+@ecosystem jvm
+@packages androidx.room.
+
+Dao
+Database
+Entity
+Insert
+PrimaryKey
+Query
+Update

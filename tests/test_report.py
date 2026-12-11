@@ -14,7 +14,7 @@ import unittest
 from codeveil.core.allowlist import Allowlist
 from codeveil.core.mapping import Mapping
 from codeveil.core.obfuscate import Block, InputDoc, obfuscate
-from codeveil.core.report import check_roundtrip, scan_leaks
+from codeveil.core.report import add_network, check_roundtrip, scan_leaks
 from codeveil.core.textproc import Options, Report
 
 from codeveil import languages  # noqa: E402
@@ -35,57 +35,33 @@ def _fixture_code(name: str) -> str:
 
 
 class TestNetworkLeaks(unittest.TestCase):
-    """Network leaks in a kept comment."""
+    """Network values in a kept comment become markers instead of leaks."""
 
-    def test_url_in_comment_gives_an_error(self):
-        result = obfuscate(
-            InputDoc(
-                prompt="",
-                blocks=[
-                    Block("Example.kt", "class Example {\n    //@ai see https://x.com/a\n}")
-                ],
-            ),
-            Options(),
-        )
-        self.assertTrue(
-            any("URL" in error for error in result.report.errors)
-        )
+    def check(self, code, marker, value):
+        result = obfuscate(InputDoc(prompt="", blocks=[Block("Example.kt", code)]), Options())
+        text = result.doc.blocks[0].code
+        self.assertIn(marker, text)
+        self.assertNotIn(value, text)
+        self.assertEqual(result.report.errors, [])
+        self.assertEqual(result.mapping.network[value], marker)
 
-    def test_com_host_gives_an_error(self):
-        result = obfuscate(
-            InputDoc(
-                prompt="",
-                blocks=[Block("Example.kt", "//@ai site example.net today\nclass Example {}")],
-            ),
-            Options(),
-        )
-        self.assertTrue(
-            any("host" in error for error in result.report.errors)
-        )
+    def test_url_in_comment_becomes_a_marker(self):
+        self.check("class Example {\n    //@ai see https://x.com/a\n}", "URL_1", "https://x.com/a")
 
-    def test_email_gives_an_error(self):
-        result = obfuscate(
-            InputDoc(
-                prompt="",
-                blocks=[Block("Example.kt", "//@ai contact sales@test.mx today\n")],
-            ),
-            Options(),
-        )
-        self.assertTrue(
-            any("email" in error for error in result.report.errors)
-        )
+    def test_host_becomes_a_marker(self):
+        self.check("//@ai site example.net today\nclass Example {}", "HOST_1", "example.net")
 
-    def test_ipv4_gives_an_error(self):
-        result = obfuscate(
-            InputDoc(
-                prompt="",
-                blocks=[Block("Example.kt", "//@ai ip 10.0.0.1 here\n")],
-            ),
-            Options(),
-        )
-        self.assertTrue(
-            any("IP" in error for error in result.report.errors)
-        )
+    def test_email_becomes_a_marker(self):
+        self.check("//@ai contact sales@test.mx today\n", "EMAIL_1", "sales@test.mx")
+
+    def test_ipv4_becomes_a_marker(self):
+        self.check("//@ai ip 10.0.0.1 here\n", "IP_1", "10.0.0.1")
+
+    def test_raw_network_value_is_still_a_leak(self):
+        # The scan itself is unchanged: a value that reaches the output is an error.
+        report = Report()
+        add_network("see https://x.com/a", report)
+        self.assertTrue(any("URL" in error for error in report.errors))
 
 
 class TestPlainWordsConsistency(unittest.TestCase):

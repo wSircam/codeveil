@@ -1,0 +1,6 @@
+# Robolectric: Android tests on the JVM.
+@name Robolectric
+@ecosystem jvm
+@packages org.robolectric.
+
+Robolectric

@@ -37,6 +37,11 @@ FILL_FALLBACKS = {
     "prompt.listAnd": "{items} and {last}",
     "prompt.listOr": "{items} or {last}",
     "language.withVariant": "{language} ({variant})",
+    "prompt.extra.networkMarkers": (
+        "- URL_1, EMAIL_1, IP_1 and HOST_1 stand for URLs, emails, IP addresses"
+        " and host names that are hidden from you. Keep them exactly as they"
+        " are; never guess or invent the real values."
+    ),
     "prompt.extra.sameNameFiles": (
         "- Some files share a name and are told apart by a number: Cls1.kt,"
         " Cls1.kt #2 and Cls1.kt #3 are different files. Keep the full name,"
@@ -47,6 +52,9 @@ FILL_FALLBACKS = {
 # Conditional header line sent when the chat has files with a " #n" marker
 # (same file name, different folders). Generic: it names no chat alias.
 SAME_NAME_KEY = "prompt.extra.sameNameFiles"
+# Conditional header line sent when the chat map has network markers
+# (URL_1, EMAIL_1, IP_1, HOST_1) that replaced values typed in the prose.
+NETWORK_KEY = "prompt.extra.networkMarkers"
 
 # Example of a new name and of an alias file name that fit any language.
 GENERIC_NEW_EXAMPLE = "NEW_Name"
@@ -170,7 +178,8 @@ def header_fills(units=(), language=None, mapping=None, same_names=False) -> dic
     None) feeds the optional Language.prompt_extra_when conditions.
     same_names (the chat has a file alias with a " #n" marker) adds the
     generic line that tells the AI to keep the number, once, after the
-    language lines."""
+    language lines; network markers in the mapping add the line that
+    explains them."""
     from .. import languages
 
     catalog = _catalog(language)
@@ -215,6 +224,8 @@ def header_fills(units=(), language=None, mapping=None, same_names=False) -> dic
     extra = ""
     if same_names:
         extra_keys.append(SAME_NAME_KEY)
+    if mapping is not None and getattr(mapping, "network", None):
+        extra_keys.append(NETWORK_KEY)
     for key in extra_keys:
         line = _message(catalog, key)
         if line:

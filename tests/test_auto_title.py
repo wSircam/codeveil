@@ -13,6 +13,10 @@ import sys
 import threading
 import time
 import unittest
+
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from raw_network import raw_network_values  # noqa: E402
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -194,6 +198,8 @@ class TestAutoTitle(BaseTitle):
         self.assertFalse(result.ok)
         chat = self.store.load(self.chat.id)
         self.assertEqual((chat.title, chat.title_auto, chat.turns), ("New chat", True, []))
+
+    @raw_network_values
 
     def test_forced_leaks_do_not_request_a_title(self):
         fake = self.fake()
