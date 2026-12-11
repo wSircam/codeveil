@@ -3,7 +3,8 @@ import QtQuick.Layouts
 import "../theme"
 
 // Welcome block of an empty new chat: logo mark, title and the how-to steps
-// (`steps` are i18n keys from the startup bridge).
+// (`steps` are i18n keys from the startup bridge), then a tip about pull
+// request review.
 ColumnLayout {
     id: root
     property var steps: []
@@ -78,6 +79,26 @@ ColumnLayout {
                     }
                 }
             }
+        }
+    }
+
+    // Tip: a pasted pull request link is fetched with gh and reviewed.
+    Rectangle {
+        objectName: "prReviewTip"
+        Layout.fillWidth: true
+        implicitHeight: tipText.implicitHeight + 24
+        radius: 12
+        color: Theme.accentSoft
+        Text {
+            id: tipText
+            x: 14
+            y: 12
+            width: parent.width - 28
+            text: I18n.tr("desktop.guide.prTip")
+            wrapMode: Text.Wrap
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontBody
+            color: Theme.text
         }
     }
 }

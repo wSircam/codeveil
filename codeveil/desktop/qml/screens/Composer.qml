@@ -288,11 +288,13 @@ Item {
             Accessible.name: text
         }
 
-        // Reading files, or a composer notice.
+        // Reading files, loading a pull request, or a composer notice.
         Text {
             Layout.fillWidth: true
             visible: text !== ""
-            text: composer.scanning ? I18n.tr("desktop.composer.reading") : Msg.tr(composer.notice)
+            text: composer.scanning ? I18n.tr("desktop.composer.reading")
+                  : composer.fetchingPr ? I18n.tr("desktop.composer.loadingPr")
+                  : Msg.tr(composer.notice)
             wrapMode: Text.Wrap
             font.family: Theme.sans
             font.pixelSize: Theme.fontSmall
