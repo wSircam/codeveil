@@ -68,6 +68,10 @@ class Report:
     # One opaque fingerprint per leak occurrence identity (report.py,
     # add_finding): finer than `errors`, which only says the category.
     findings: list = field(default_factory=list)
+    # The same leaks with their raw value, {kind, value}, so the preview
+    # can point at them in the text. Only for the preview on screen: never
+    # stored (report_view leaves it out).
+    leaks: list = field(default_factory=list)
 
 
 def _add_once(items: list, value: str) -> None:

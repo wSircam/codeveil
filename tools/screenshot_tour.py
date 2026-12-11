@@ -354,6 +354,28 @@ class Tour:
         self.state.setPanelOpen(True)
         self.settle(700)
 
+    def scene_right_panel_leaks(self):
+        from codeveil.errors import LEAKS_ERROR
+        self.open_chat("main")
+        content = ("Why does this crash?\n\nFile: Cls1.kt\n```kotlin\nclass Cls1 {\n"
+                   "    fun fn1() = BookVault.open(\"ops@acme-books.com\")\n"
+                   "    // ask BookVault support\n}\n```")
+        self.bridges["review"].showPreview({
+            "chat_id": self.ids["main"],
+            "ok": False,
+            "markdown": content,
+            "system": "You are reviewing obfuscated code.",
+            "messages": [{"role": "user", "content": content}],
+            "report": {"errors": ["leak: original name in the output", "leak: email in the output"],
+                       "counts": {"Cls": 1, "fn": 1}},
+            "leaks": [{"kind": "name", "value": "BookVault"},
+                      {"kind": "email", "value": "ops@acme-books.com"}],
+            "error": LEAKS_ERROR,
+            "blocking": False,
+        })
+        self.state.setPanelOpen(True)
+        self.settle(700)
+
     def scene_failed_send(self):
         self.open_chat("main")
         chat_id = self.ids["main"]
@@ -412,6 +434,7 @@ class Tour:
             "side_menu_archived": self.scene_side_menu_archived,
             "context_view": self.scene_context_view,
             "right_panel_preview": self.scene_right_panel_preview,
+            "right_panel_leaks": self.scene_right_panel_leaks,
             "failed_send": self.scene_failed_send,
         }
         count = len(self.bridges["settings"].sections) or SETTINGS_TABS
