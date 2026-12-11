@@ -66,6 +66,7 @@ from .contract import (
     MaintenanceResult,
     OkResult,
     PreviewResult,
+    PullRequestView,
     ReasoningRequest,
     ReasoningResult,
     ResolveNewRequest,
@@ -412,6 +413,23 @@ class CodeveilService:
             segment, _, warnings = restore_block(
                 segments[index], index, chat.mapping, BlockContext.for_chat(chat, turn))
             return {"ok": True, "segment": segment, "warnings": warnings}
+
+    def pull_request(self, link: str, language: str = "") -> PullRequestView:
+        """Snippets of a GitHub pull request or compare link, read with the
+        user's `gh` (pr_review.py), and the review message in the UI
+        language: {message, fragments: [{filename, label, code}], skipped:
+        [{path, reason}], files}. Nothing is sent: the composer puts the
+        snippets in the box and sends them like any other code."""
+        from . import pr_review
+        from .chat.template import _catalog
+
+        review = pr_review.fetch_review(link)
+        return {
+            "message": _catalog(language or None).t("prReview.request"),
+            "fragments": review.fragments,
+            "skipped": review.skipped,
+            "files": review.files,
+        }
 
     def preview(self, chat_id: str, data: TurnRequest) -> PreviewResult:
         """What would be sent ({message, fragments}), without sending."""

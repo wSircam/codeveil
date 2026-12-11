@@ -121,6 +121,13 @@ class ErrorCode:
     PROVIDER_STREAM_CUT = "provider_stream_cut"
     # Provider answered with an error: passed through unmodified
     PROVIDER_ERROR = "provider_error"
+    # Pull request review from a link (pr_review.py)
+    PR_INVALID_LINK = "pr_invalid_link"
+    PR_GH_MISSING = "pr_gh_missing"
+    PR_GH_AUTH = "pr_gh_auth"
+    PR_NOT_FOUND = "pr_not_found"
+    PR_FETCH_FAILED = "pr_fetch_failed"
+    PR_NO_SUPPORTED_FILES = "pr_no_supported_files"
 
 
 ALL_CODES = tuple(sorted(

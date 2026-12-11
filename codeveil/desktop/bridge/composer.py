@@ -27,6 +27,8 @@ from typing import Optional
 from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
+from ... import languages as _languages
+from ... import pr_review
 from ...errors import ErrorCode
 from ...ui_logic import attachments as att
 from ...ui_logic import compose
@@ -105,6 +107,26 @@ def scan_folder(root) -> list:
     return entries
 
 
+
+# Paths of skipped pull request files shown in the composer notice.
+MAX_SKIPPED_SHOWN = 10
+
+
+def pr_fragments(items) -> list:
+    """Composer snippets ({filename, label, code, ...}) of the base/head
+    pieces of a pull request (service.pull_request). Each one is a whole
+    attachment (the code is all of its text); the variant is detected."""
+    fragments = []
+    for item in items:
+        name = str(item.get("filename") or "")
+        code = str(item.get("code") or "")
+        language = _languages.by_filename(name)
+        variant = _languages.detect_variant(language.id, code) if language else ""
+        fragments.append({"filename": name, "label": str(item.get("label") or ""),
+                          "code": code, "mode": "auto", "full": code, "from": None,
+                          "to": None, "variant": variant, "variant_auto": True, "source": ""})
+    return fragments
+
 class ComposerBridge(QObject):
     """Message composer and sending. Exposed to QML as `composer`."""
 
@@ -149,6 +171,9 @@ class ComposerBridge(QObject):
         self._selection_meta = None
         self._evaluation = None
         self._scanning = False
+        # True while a pull request link is read (pull_request); the box
+        # and the send buttons are locked meanwhile.
+        self._fetching_pr = False
         if ctx is not None:
             app_state = ctx.app_state
             events = ctx.events
@@ -351,13 +376,20 @@ class ComposerBridge(QObject):
     @Property(bool, notify=stateChanged)
     def inputEnabled(self) -> bool:
         """The message field and the attach menu."""
-        return self.ready and not self._archived() and not self._blocked()
+        return (self.ready and not self._archived() and not self._blocked()
+                and not self._fetching_pr)
 
     @Property(bool, notify=stateChanged)
     def canSend(self) -> bool:
         """Review and Send buttons (send_buttons_enabled)."""
-        return self.ready and not self._reviewing and startup_rules.send_buttons_enabled(
-            self._chat, self._busy(), self._blocked())
+        return (self.ready and not self._reviewing and not self._fetching_pr
+                and startup_rules.send_buttons_enabled(self._chat, self._busy(),
+                                                       self._blocked()))
+
+    @Property(bool, notify=stateChanged)
+    def fetchingPr(self) -> bool:
+        """A pull request link is being read: QML shows a loading line."""
+        return self._fetching_pr
 
     @Property(str, notify=stateChanged)
     def placeholderKey(self) -> str:
@@ -870,11 +902,65 @@ class ComposerBridge(QObject):
         payload["send_key"] = snapshot["key"]
         return payload
 
+    def _pr_link(self) -> Optional[str]:
+        """The message when it is only a GitHub pull request or compare
+        link and nothing else is attached; None otherwise."""
+        if self._fragments or self._images:
+            return None
+        text = (self._text or "").strip()
+        return text if pr_review.parse_link(text) is not None else None
+
+    def _fetch_pr(self, link: str, then) -> None:
+        """Reads the pull request with gh on a worker, then replaces the
+        link with the review message and the base/head snippets and runs
+        `then` (the send or the review the user asked for). The link itself
+        is never sent."""
+        service = self._service
+        if service is None or self._fetching_pr or self.ctx is None:
+            return
+        self._error = None
+        self._notice = None
+        self._fetching_pr = True
+        self.stateChanged.emit()
+        key = self._chat_key
+        request = self._load_request
+        language = self._ui_language()
+
+        def done(result):
+            self._fetching_pr = False
+            if key != self._chat_key or request != self._load_request \
+                    or (self._text or "").strip() != link:
+                self.stateChanged.emit()
+                return
+            self._fragments.extend(pr_fragments(result.get("fragments") or []))
+            self._replace_text(str(result.get("message") or ""))
+            self._refresh_chips()
+            then()
+            # After `then`: a new send or review clears the last notice.
+            skipped = [str(item.get("path") or "") for item in result.get("skipped") or []]
+            if skipped:
+                shown = ", ".join(skipped[:MAX_SKIPPED_SHOWN])
+                if len(skipped) > MAX_SKIPPED_SHOWN:
+                    shown += ", ..."
+                self._notice = msg_dict(msg("prReview.skipped", count=len(skipped), files=shown))
+                self.stateChanged.emit()
+
+        def failed(error):
+            self._fetching_pr = False
+            self._set_error_from(error)
+
+        self.ctx.tasks.run(lambda: service.pull_request(link, language), done, failed)
+
     @Slot()
     def review(self) -> None:
         """Preview of what would be sent (Ctrl+Enter, eye button). The
         result goes to the right panel through events.previewReady."""
         if self._reviewing or not self.canSend:
+            return
+        self._notice = None
+        link = self._pr_link()
+        if link is not None:
+            self._fetch_pr(link, self.review)
             return
         self._error = None
         if not self._can_write():
@@ -921,8 +1007,14 @@ class ComposerBridge(QObject):
 
     @Slot()
     def send(self) -> None:
-        """Direct send (round button, Enter): no preview."""
+        """Direct send (round button, Enter): no preview. A message that is
+        only a pull request link is read first (_fetch_pr)."""
         if not self.canSend:
+            return
+        self._notice = None
+        link = self._pr_link()
+        if link is not None:
+            self._fetch_pr(link, self.send)
             return
         self._error = None
         if not self._can_write():
