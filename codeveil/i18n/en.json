@@ -81,6 +81,7 @@
     "reasoning.high": "High",
     "tokens.title": "Token usage",
     "tokens.inline": "input {input} \u00b7 output {output}",
+    "tokens.summary": "in {input} \u00b7 out {output}",
     "tokens.chatTitle": "Chat tokens: {tokens}",
     "tokens.partialSuffix": " (partial)",
     "tokens.noData": "No token data yet",

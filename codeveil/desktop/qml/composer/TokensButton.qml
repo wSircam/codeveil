@@ -40,7 +40,10 @@ AbstractButton {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: text !== ""
-                text: root.info.summary || ""
+                // Labeled so "299 / 270" is not read as "used / limit".
+                text: root.info.enabled === true
+                      ? I18n.tr("tokens.summary", { input: root.info.input, output: root.info.output })
+                      : ""
                 font.family: Theme.sans
                 font.pixelSize: Theme.fontSmall
                 color: Theme.subtle

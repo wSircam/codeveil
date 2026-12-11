@@ -78,15 +78,18 @@ def tokens_button(chat) -> dict:
     (`tokens.chatTitle` with the nested `tokens.inline` Msg as its
     `tokens` param, translate the inner one first) or `tokens.noData`;
     partial_suffix: a `tokens.partialSuffix` Msg to append to the title, or
-    None.
+    None; input / output: the compact figures ("" without data), for a
+    labeled summary.
     """
     total = (chat or {}).get("tokens")
     if total is None:
         return {"enabled": False, "summary": "", "title": msg("tokens.noData"),
-                "partial_suffix": None}
+                "partial_suffix": None, "input": "", "output": ""}
     return {
         "enabled": True,
         "summary": tokens_summary(total),
+        "input": compact_tokens(total.get("input")),
+        "output": compact_tokens(total.get("output")),
         "title": msg("tokens.chatTitle", tokens=tokens_inline(total)),
         "partial_suffix": msg("tokens.partialSuffix") if total.get("partial") else None,
     }

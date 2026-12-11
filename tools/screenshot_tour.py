@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-WIDTH, HEIGHT = 1400, 900
+WIDTH, HEIGHT = int(os.environ.get("CODEVEIL_TOUR_WIDTH", 1400)), 900
 FAKE_KEY = "sk-fake-screenshot-tour"
 SETTINGS_TABS = 6  # upper bound; the real count comes from settings.sections
 

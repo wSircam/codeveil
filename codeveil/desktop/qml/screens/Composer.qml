@@ -152,13 +152,24 @@ Item {
                     }
                 }
 
-                // Toolbar
-                RowLayout {
+                // Toolbar. Narrow box: short model names and a narrower
+                // reasoning combo; very narrow: the combos move to their own
+                // row above the buttons.
+                GridLayout {
+                    id: toolbar
+                    objectName: "composerToolbar"
+                    readonly property bool narrow: inner.width < 640
+                    readonly property bool stacked: inner.width < 470
                     Layout.fillWidth: true
-                    spacing: 4
+                    columns: 7
+                    columnSpacing: 6
+                    rowSpacing: 6
 
                     IconButton {
                         id: plusButton
+                        Layout.row: toolbar.stacked ? 1 : 0
+                        Layout.column: 0
+                        round: true
                         iconName: "plus"
                         tip: I18n.tr("attach.title")
                         Accessible.name: I18n.tr("attach.label")
@@ -187,10 +198,16 @@ Item {
                     }
 
                     AppCombo {
+                        objectName: "modelCombo"
+                        Layout.row: 0
+                        Layout.column: toolbar.stacked ? 0 : 1
+                        Layout.columnSpan: toolbar.stacked ? 4 : 1
+                        Layout.fillWidth: toolbar.stacked
                         compact: true
-                        implicitWidth: 260
+                        pill: true
+                        implicitWidth: toolbar.narrow ? 170 : 260
                         model: composer.modelOptions.length > 0
-                               ? composer.modelOptions.map(o => o.label)
+                               ? composer.modelOptions.map(o => toolbar.narrow ? o.short : o.label)
                                : [I18n.tr("model.none")]
                         currentIndex: composer.modelOptions.length > 0 ? composer.modelIndex : 0
                         enabled: composer.modelOptions.length > 0
@@ -202,8 +219,14 @@ Item {
                     }
 
                     AppCombo {
+                        objectName: "reasoningCombo"
+                        Layout.row: 0
+                        Layout.column: toolbar.stacked ? 4 : 2
+                        Layout.columnSpan: toolbar.stacked ? 3 : 1
+                        Layout.fillWidth: toolbar.stacked
                         compact: true
-                        implicitWidth: 140
+                        pill: true
+                        implicitWidth: toolbar.narrow ? 110 : 140
                         model: composer.reasoningOptions.map(m => Msg.tr(m))
                         currentIndex: composer.reasoningIndex
                         enabled: composer.reasoningEnabled
@@ -214,11 +237,21 @@ Item {
                         ToolTip.delay: 600
                     }
 
-                    Item { Layout.fillWidth: true }
+                    Item {
+                        Layout.row: toolbar.stacked ? 1 : 0
+                        Layout.column: toolbar.stacked ? 1 : 3
+                        Layout.columnSpan: toolbar.stacked ? 3 : 1
+                        Layout.fillWidth: true
+                    }
 
-                    TokensButton {}
+                    TokensButton {
+                        Layout.row: toolbar.stacked ? 1 : 0
+                        Layout.column: 4
+                    }
 
                     IconButton {
+                        Layout.row: toolbar.stacked ? 1 : 0
+                        Layout.column: 5
                         iconName: "eye"
                         tip: I18n.tr("compose.reviewTitle")
                         Accessible.name: I18n.tr("compose.review")
@@ -230,6 +263,8 @@ Item {
                     // Round accent send button (direct send, no preview)
                     AbstractButton {
                         id: sendButton
+                        Layout.row: toolbar.stacked ? 1 : 0
+                        Layout.column: 6
                         implicitWidth: 34
                         implicitHeight: 34
                         enabled: composer.canSend

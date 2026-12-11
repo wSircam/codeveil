@@ -436,6 +436,7 @@ class ComposerBridge(QObject):
     def tokens(self) -> dict:
         state = token_rules.tokens_button(self._chat)
         return {"enabled": state["enabled"], "summary": state["summary"],
+                "input": state["input"], "output": state["output"],
                 "title": msg_dict(state["title"]),
                 "partialSuffix": msg_dict(state["partial_suffix"])}
 
