@@ -14,8 +14,9 @@ from datetime import datetime, timezone
 
 from ..android import resources as _resources
 from ..android.resource_map import ResourceMap
+from .. import migrations
 
-MAP_VERSION = 1
+MAP_VERSION = migrations.MAP.current
 
 # Alias prefixes and their counters.
 PREFIXES = ("Cls", "fn", "prop", "CONST", "pkg", "STR", "TERM", "File")
