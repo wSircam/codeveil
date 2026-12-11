@@ -97,6 +97,9 @@ def _alias_tables(mapping: Mapping):
     terms = {}
     for term in sorted(mapping.terms):
         terms[mapping.terms[term]] = term
+    # Network markers (URL_1, HOST_1...) go back to the value they hide.
+    for value in sorted(getattr(mapping, "network", {}) or {}):
+        terms[mapping.network[value]] = value
     # Android resources and their derived forms; empty without resources.
     for alias, original in restore_table(mapping).items():
         symbols.setdefault(alias, original)
