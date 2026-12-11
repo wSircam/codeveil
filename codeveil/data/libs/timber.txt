@@ -1,0 +1,6 @@
+# Timber: Logging.
+@name Timber
+@ecosystem jvm
+@packages timber.
+
+Timber

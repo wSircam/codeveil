@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import re
 
+from ..libraries import LibraryPacks
 from . import Language, Variant
 from .kotlin import KOTLIN
 from .xml_lexer import tokenize
@@ -138,7 +139,7 @@ ANDROID = Variant(
     id="android",
     lists=(
         ("android", "../kotlin/android.txt"),
-        ("libs", "../kotlin/libs.txt"),
+        ("libs", LibraryPacks("jvm")),
         ("android_xml", "attributes.txt"),
         ("android_xml", "values.txt"),
         ("android_xml", "styles.txt"),

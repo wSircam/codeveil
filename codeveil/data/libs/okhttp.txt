@@ -1,0 +1,7 @@
+# OkHttp: HTTP client.
+@name OkHttp
+@ecosystem jvm
+@packages okhttp3.
+
+Interceptor
+OkHttpClient
