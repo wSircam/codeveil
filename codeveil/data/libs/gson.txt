@@ -1,6 +1,7 @@
-# Gson: JSON (package com.google.gson).
+# Gson: JSON.
 @name Gson
 @ecosystem jvm
+@packages com.google.gson.
 
 Expose
 SerializedName
