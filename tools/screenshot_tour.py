@@ -104,11 +104,12 @@ class ScriptedProvider:
 
 GOLDEN_FRAGMENTS = [
     {"filename": "BookRepository.kt", "label": "", "mode": "auto", "code": (
-        "package com.shop.books\n\nclass BookRepository @Inject constructor(private val api: BookApi) {\n"
+        "package com.shop.books\n\nimport javax.inject.Inject\n\nclass BookRepository @Inject constructor(private val api: BookApi) {\n"
         "    // gets books from the server\n    fun searchBooks(title: String): List<Book> {\n"
         "        return api.search(title)\n    }\n}")},
     {"filename": "BookApi.kt", "label": "", "mode": "auto", "code": (
-        "package com.shop.books\n\ninterface BookApi {\n    @GET(\"books/search\")\n"
+        "package com.shop.books\n\nimport retrofit2.http.GET\nimport retrofit2.http.Query\n\n"
+        "interface BookApi {\n    @GET(\"books/search\")\n"
         "    fun search(@Query(\"title\") title: String): List<Book>\n}")},
 ]
 
