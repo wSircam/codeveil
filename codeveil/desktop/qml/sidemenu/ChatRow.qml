@@ -58,6 +58,7 @@ Rectangle {
         Text {
             Layout.fillWidth: true
             text: root.displayTitle
+            textFormat: Text.PlainText
             elide: Text.ElideRight
             font.family: Theme.sans
             font.pixelSize: Theme.fontBody

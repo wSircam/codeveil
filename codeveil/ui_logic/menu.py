@@ -79,9 +79,11 @@ class Title:
 
 
 def display_title(chat) -> Title:
-    """The draft and a chat still waiting for its automatic title show the
-    translated "New chat"; otherwise the title or the id (displayTitle)."""
-    if chat.get("draft") or (chat.get("title_auto") and chat.get("title") == NEW_CHAT_TITLE):
+    """The draft and any chat that still carries the provisional title (whether
+    its automatic title is pending, off or failed) show the translated
+    "New chat" at display time, so the stored text never reaches the UI;
+    otherwise the title or the id (displayTitle)."""
+    if chat.get("draft") or chat.get("title") == NEW_CHAT_TITLE:
         return Title(key="chat.new")
     return Title(text=chat.get("title") or chat.get("id") or "")
 
@@ -131,6 +133,18 @@ def chat_menu_items(chat) -> list:
     if not chat or chat.get("draft"):
         return []
     return chat_options(chat)
+
+
+_HTML_ESCAPES = (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ('"', "&quot;"), ("'", "&#39;"))
+
+
+def escape_html(text) -> str:
+    """Escapes user text (a chat title) before it goes into rich text:
+    & < > " and ' (the ampersand first)."""
+    value = "" if text is None else str(text)
+    for char, entity in _HTML_ESCAPES:
+        value = value.replace(char, entity)
+    return value
 
 
 def delete_dialog_text(summary) -> Msg:

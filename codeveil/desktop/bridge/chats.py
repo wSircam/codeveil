@@ -481,6 +481,11 @@ class ChatsBridge(QObject):
         """Msg {key, params} of the delete confirmation for a chat title."""
         return menu_rules.delete_dialog_text({"title": title or ""}).as_dict()
 
+    @Slot(str, result=str)
+    def htmlEscape(self, text: str) -> str:
+        """Chat title made safe for rich text (the delete dialog bolds it)."""
+        return menu_rules.escape_html(text)
+
     @Slot()
     def deleteChat(self) -> None:
         """Deletes the open chat, then opens a new draft."""

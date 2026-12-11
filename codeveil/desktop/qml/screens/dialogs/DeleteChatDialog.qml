@@ -26,8 +26,10 @@ Popup {
         const params = {}
         for (const name in msg.params) {
             const value = msg.params[name]
-            params[name] = (value !== null && typeof value === "object" && value.key)
+            const text = (value !== null && typeof value === "object" && value.key)
                 ? I18n.tr(value.key, value.params) : value
+            // The name is user input: escaped, then shown in bold as rich text.
+            params[name] = "<b>" + chats.htmlEscape(String(text)) + "</b>"
         }
         message = I18n.tr(msg.key, params)
         error = null
@@ -61,6 +63,7 @@ Popup {
         Text {
             Layout.fillWidth: true
             text: dlg.message
+            textFormat: Text.RichText
             wrapMode: Text.WordWrap
             font.family: Theme.sans
             font.pixelSize: Theme.fontBody

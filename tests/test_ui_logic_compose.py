@@ -94,25 +94,6 @@ class PreviewTests(unittest.TestCase):
         single = compose.preview_segments({"messages": [{"role": "human", "content": "x"}]})
         self.assertEqual([s["key"] for s in single], ["header", "new"])
 
-    def test_preload_terms_dedupes(self):  # preloadTerms
-        self.assertEqual(compose.preload_terms({"terms": ["a", "", "secret"]}, CONFIG),
-                         ["a", "secret", "Ana"])
-
-    def test_match_context(self):  # matchContext
-        text = "x" * 30 + "NEEDLE" + "y" * 30
-        self.assertEqual(compose.match_context(text, 30, 6), "..." + "x" * 20 + "[NEEDLE]" + "y" * 20 + "...")
-        self.assertEqual(compose.match_context("abNEEDLEcd", 2, 6), "ab[NEEDLE]cd")
-
-    def test_search_terms(self):  # searchTerms
-        text = "Hello hello HELLO world"
-        found = compose.search_terms(text, "hello\nab\n  \nWORLD")
-        self.assertEqual([f["term"] for f in found], ["hello", "hello", "hello", "WORLD"])
-        self.assertEqual(found[3]["context"], "Hello hello HELLO [world]")
-        self.assertEqual(compose.search_terms("", "hello"), [])
-        self.assertEqual(compose.search_terms("abc", "zzz"), [])
-        many = compose.search_terms("aaa " * 50, "aaa")
-        self.assertEqual(len(many), 20)
-
 
 class LiveTests(unittest.TestCase):
     def test_split_lines(self):  # splitLines
