@@ -1,0 +1,20 @@
+# RxJava 2: Reactive streams.
+@name RxJava 2
+@ecosystem jvm
+@packages io.reactivex.
+
+Completable
+CompositeDisposable
+Disposable
+Flowable
+Maybe
+Observable
+observeOn
+onComplete
+onError
+onNext
+onSuccess
+Schedulers
+Single
+subscribe
+subscribeOn

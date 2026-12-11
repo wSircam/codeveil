@@ -1,0 +1,12 @@
+# Dagger: Dependency injection (javax.inject annotations included).
+@name Dagger
+@ecosystem jvm
+@packages dagger.
+
+Binds
+Inject
+Module
+Named
+Provides
+Qualifier
+Singleton

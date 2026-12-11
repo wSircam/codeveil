@@ -1,0 +1,17 @@
+# mockito-kotlin: Mocks in tests.
+@name mockito-kotlin
+@ecosystem jvm
+@packages org.mockito.
+
+any
+argumentCaptor
+doReturn
+doThrow
+eq
+inOrder
+mock
+never
+spy
+times
+verify
+whenever

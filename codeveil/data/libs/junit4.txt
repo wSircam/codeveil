@@ -1,0 +1,16 @@
+# JUnit 4: Tests.
+@name JUnit 4
+@ecosystem jvm
+@packages org.junit.
+
+After
+Assert
+assertEquals
+assertFalse
+assertNotNull
+assertNull
+assertTrue
+Before
+Rule
+RunWith
+Test

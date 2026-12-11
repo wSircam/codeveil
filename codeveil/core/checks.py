@@ -1,7 +1,8 @@
 """Checks: validate the format of the lists in data/.
 
-`check_allowlist` reviews the files in `data/base/<language>/*.txt` and
-`data/teams/*.txt` and returns a list of problems. Each problem is a
+`check_allowlist` reviews the files in `data/base/<language>/*.txt`,
+`data/teams/*.txt` and the library packs `data/libs/*.txt` (format in
+codeveil/libraries.py) and returns a list of problems. Each problem is a
 string `relative_path:line: message` that NEVER quotes the content of the
 line. The function never raises; problems are sorted by path and line.
 """
@@ -10,6 +11,8 @@ from __future__ import annotations
 
 import os
 import re
+
+from .. import libraries
 
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 PACKAGE_PREFIX_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+)*\.$")
@@ -111,14 +114,38 @@ def _check_prefixes(lines, problems, relative):
     return None
 
 
+def _check_pack(path, problems, relative):
+    """Validate a library pack: its format and the order of its names."""
+    lines = _read_lines(path, problems, relative)
+    if not lines and problems and problems[-1].startswith(relative + ":"):
+        return
+    pack_id = os.path.basename(relative)[:-4]
+    try:
+        libraries.parse_pack(pack_id, "\n".join(lines))
+    except libraries.PackFormatError as error:
+        problems.append(relative + ":" + str(error))
+        return
+    block = []
+    for line_number, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or stripped.startswith("@"):
+            _check_block(block, problems, relative)
+            block = []
+            continue
+        block.append((stripped.split()[0], line_number))
+    _check_block(block, problems, relative)
+
+
 def check_allowlist(data_dir=None):
-    """Validate data/base/*.txt and data/teams/*.txt.
+    """Validate data/base/*.txt, data/teams/*.txt and data/libs/*.txt.
 
     Returns a list of strings `relative_path:line: message`, without the
     content of the lines. Never raises; problems sorted by path and line.
     """
     root = _data_dir(data_dir)
     problems = []
+    for relative in _txt_files(root, "libs", recurse=False):
+        _check_pack(os.path.join(root, relative), problems, relative)
     for relative in _list_files(root):
         path = os.path.join(root, relative)
         lines = _read_lines(path, problems, relative)
