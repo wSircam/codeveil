@@ -1,6 +1,7 @@
-# Room: Android database (package androidx.room).
+# Room: Android database.
 @name Room
 @ecosystem jvm
+@packages androidx.room.
 
 Dao
 Database

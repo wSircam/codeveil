@@ -96,9 +96,15 @@ class Allowlist:
         keep_short_names: bool = True,
         max_short_len: int = 2,
         active_units=(),
+        active_packs=None,
     ) -> "Allowlist":
         """Load data/base/<language> (and its variants), data/teams and
-        home/user.txt."""
+        home/user.txt.
+
+        active_packs: ids of the library packs (data/libs) whose names and
+        package prefixes count; None counts every pack (lists checks and
+        standalone obfuscation). A chat passes the packs it detected.
+        """
         data_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
         base = {}
         prefixes = {}
@@ -107,7 +113,7 @@ class Allowlist:
             # A LibraryPacks entry stands for the names of every library
             # pack of its ecosystem (data/libs, see codeveil/libraries.py).
             if isinstance(source, libraries.LibraryPacks):
-                packs = libraries.packs_of(source.ecosystem)
+                packs = libraries.select(libraries.packs_of(source.ecosystem), active_packs)
                 return (category, {name: category for name in libraries.names_of(packs)})
             names = _read_names(os.path.join(folder, source))
             return (category, {name: category for name in names})
@@ -119,7 +125,8 @@ class Allowlist:
             found = list(_read_names(os.path.join(folder, filename))) if filename else []
             for _category, source in pairs:
                 if isinstance(source, libraries.LibraryPacks):
-                    for prefix in libraries.prefixes_of(libraries.packs_of(source.ecosystem)):
+                    packs = libraries.select(libraries.packs_of(source.ecosystem), active_packs)
+                    for prefix in libraries.prefixes_of(packs):
                         if prefix not in found:
                             found.append(prefix)
             return tuple(found)

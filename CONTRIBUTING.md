@@ -65,8 +65,10 @@ awaitResponse @since 2.6
 - `@name` (required): the display name.
 - `@ecosystem` (required): the languages that can use the library (`jvm` covers
   Kotlin, Java, Groovy and Android XML).
-- `@packages` (optional): the library's package prefixes, ending in a dot,
-  space-separated.
+- `@packages`: the library's package prefixes, ending in a dot,
+  space-separated. A chat turns a pack on only when one of its sends imports
+  something under these prefixes, and keeps it on for the rest of the chat. A
+  pack without `@packages` is never turned on.
 - One public name per line, sorted as above. A name that only exists in some
   versions may carry `@since <version>` and/or `@until <version>`.
 - The id is the file name: lowercase letters, digits and dashes. A major

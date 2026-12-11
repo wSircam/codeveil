@@ -16,8 +16,10 @@ left unobfuscated:
 - @ecosystem: the languages that can use the library (required). A
   language takes the packs of an ecosystem through a PACKS entry in its
   lists (for example ("libs", LibraryPacks("jvm"))).
-- @packages: package prefixes of the library (end in a dot; optional,
-  space-separated). Imports under them are left as they are.
+- @packages: package prefixes of the library (end in a dot,
+  space-separated). An import under one of them turns the pack on for the
+  chat (detect), and while the pack is on those imports are left as they
+  are. A pack without @packages is never detected.
 - A name may carry "@since X" and/or "@until Y" (versions, inclusive
   since, exclusive until). One file covers every version of a library:
   without a known version, every name of the file counts.
@@ -189,3 +191,28 @@ def prefixes_of(packs) -> tuple:
             if prefix not in prefixes:
                 prefixes.append(prefix)
     return tuple(prefixes)
+
+
+def detect(routes, packs=None) -> set:
+    """Ids of the packs that one of the import routes belongs to.
+
+    A route is the dotted path of an import ("retrofit2.http.GET"); it
+    belongs to a pack when it starts with one of the pack's @packages.
+    Only imports turn a pack on: a library that is not imported stays off
+    and its names are obfuscated (the safe failure).
+    """
+    packs = builtin_packs() if packs is None else packs
+    found = set()
+    for route in routes:
+        candidate = route + "."
+        for pack in packs:
+            if any(candidate.startswith(prefix) for prefix in pack.packages):
+                found.add(pack.id)
+    return found
+
+
+def select(packs, active) -> tuple:
+    """The packs whose id is in `active`; every pack when active is None."""
+    if active is None:
+        return tuple(packs)
+    return tuple(pack for pack in packs if pack.id in active)
