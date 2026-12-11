@@ -58,10 +58,20 @@ class Format:
     steps: dict = field(default_factory=dict)
 
 
-# Formats of CODEVEIL_HOME. No step yet: every format is at version 1.
+def _chat_1_to_2(data: dict) -> dict:
+    """Chat 1 -> 2: library packs became per chat (libraries.py). A chat
+    of version 1 kept the names of every library, so it gets every built-in
+    pack: its aliases stay consistent with what the AI already saw."""
+    from . import libraries
+
+    data["library_packs"] = sorted(pack.id for pack in libraries.builtin_packs())
+    return data
+
+
+# Formats of CODEVEIL_HOME.
 CONFIG = Format("config.json", "schema_version", 1)
 KEYS_INDEX = Format("keys.json", "version", 1)
-CHAT = Format("chat", "version", 1)
+CHAT = Format("chat", "version", 2, {1: _chat_1_to_2})
 MAP = Format("chat map", "version", 1)
 FORMATS = (CONFIG, KEYS_INDEX, CHAT, MAP)
 

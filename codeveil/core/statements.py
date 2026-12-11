@@ -197,3 +197,20 @@ def imported_kept_names(all_tokens, langs, allowlist) -> list:
             if name not in names:
                 names.append(name)
     return names
+
+
+def import_routes(tokens, language) -> list:
+    """Dotted routes of the import statements of a block, in order
+    ("retrofit2.http.GET", "retrofit2.http" for "import retrofit2.http.*").
+    Used to detect the library packs a chat uses."""
+    routes = []
+    if "import" not in language.path_statements:
+        return routes
+    for index in range(len(tokens)):
+        if tokens[index].text != "import" or not is_statement(tokens, index, language):
+            continue
+        end = statement_end(tokens, index)
+        dotted = route_parts(tokens, index, end, language)[4]
+        if dotted and dotted not in routes:
+            routes.append(dotted)
+    return routes
