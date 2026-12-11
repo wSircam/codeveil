@@ -1,0 +1,17 @@
+# Retrofit: HTTP client.
+@name Retrofit
+@ecosystem jvm
+@packages retrofit2.
+
+Body
+Call
+DELETE
+GET
+Header
+Headers
+Path
+POST
+PUT
+Query
+Response
+Retrofit

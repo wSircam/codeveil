@@ -22,7 +22,7 @@ import copy
 import os
 import re
 
-from .. import languages
+from .. import languages, libraries
 
 NEW_NAME_RE = re.compile(r"^NEW_[A-Za-z0-9_]+$")
 
@@ -103,26 +103,38 @@ class Allowlist:
         base = {}
         prefixes = {}
 
+        def read_list(folder, category, source):
+            # A LibraryPacks entry stands for the names of every library
+            # pack of its ecosystem (data/libs, see codeveil/libraries.py).
+            if isinstance(source, libraries.LibraryPacks):
+                packs = libraries.packs_of(source.ecosystem)
+                return (category, {name: category for name in libraries.names_of(packs)})
+            names = _read_names(os.path.join(folder, source))
+            return (category, {name: category for name in names})
+
         def read_lists(folder, pairs):
-            return tuple(
-                (category, {name: category for name in _read_names(os.path.join(folder, filename))})
-                for category, filename in pairs
-            )
+            return tuple(read_list(folder, category, source) for category, source in pairs)
+
+        def read_prefixes(folder, filename, pairs):
+            found = list(_read_names(os.path.join(folder, filename))) if filename else []
+            for _category, source in pairs:
+                if isinstance(source, libraries.LibraryPacks):
+                    for prefix in libraries.prefixes_of(libraries.packs_of(source.ecosystem)):
+                        if prefix not in found:
+                            found.append(prefix)
+            return tuple(found)
 
         for language in languages.all_languages():
             folder = os.path.join(data_dir, "base", language.data_dir)
             base[language.id] = read_lists(folder, language.lists)
             if language.package_prefixes:
-                prefixes[language.id] = tuple(
-                    _read_names(os.path.join(folder, language.package_prefixes))
-                )
+                prefixes[language.id] = read_prefixes(
+                    folder, language.package_prefixes, language.lists)
             for variant in language.variants:
                 key = languages.unit_key(language.id, variant.id)
                 base[key] = read_lists(folder, variant.lists)
                 if variant.package_prefixes:
-                    prefixes[key] = tuple(
-                        _read_names(os.path.join(folder, variant.package_prefixes))
-                    )
+                    prefixes[key] = read_prefixes(folder, variant.package_prefixes, variant.lists)
         lists = {}
         # Generic low-value names (data/base/common.txt): all languages.
         lists["common"] = {

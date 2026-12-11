@@ -1,0 +1,8 @@
+# Hilt: Dependency injection for Android, on top of Dagger (package dagger.hilt).
+@name Hilt
+@ecosystem jvm
+
+AndroidEntryPoint
+HiltViewModel
+InstallIn
+SingletonComponent
