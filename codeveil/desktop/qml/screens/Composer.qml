@@ -31,7 +31,17 @@ Item {
             if (field.text !== text) field.text = text
         }
         function onSelectionReady() { attachmentsDialog.open() }
+        function onSnippetRequested(index) { root.openSnippet(index) }
     }
+
+    // The first attachment opens the Context panel at the Files tab, where
+    // the attachments are listed (the box only shows how many there are).
+    property int attachmentCount: composer.attachments.count
+    onAttachmentCountChanged: {
+        if (attachmentCount > 0 && !root.hadAttachments) appState.showContext("files")
+        root.hadAttachments = attachmentCount > 0
+    }
+    property bool hadAttachments: false
 
     // A chat or a draft was opened: type right away.
     Connections {
@@ -75,17 +85,55 @@ Item {
                 width: parent.width - 28
                 spacing: 8
 
-                // Attachment chips
-                Flow {
-                    Layout.fillWidth: true
+                // Compact attachments indicator: the list lives in the
+                // Context panel (Files tab) so many files do not crowd the box.
+                AbstractButton {
+                    id: filesIndicator
+                    objectName: "filesIndicator"
                     visible: composer.attachments.count > 0
-                    spacing: 6
-                    Repeater {
-                        model: composer.attachments
-                        delegate: AttachmentChip {
-                            removable: composer.inputEnabled
-                            onOpenRequested: if (composer.inputEnabled) root.openSnippet(index)
-                            onRemoveRequested: composer.removeAttachment(index)
+                    hoverEnabled: true
+                    focusPolicy: Qt.TabFocus
+                    implicitHeight: 26
+                    implicitWidth: filesRow.implicitWidth + 16
+                    onClicked: appState.showContext("files")
+                    Accessible.name: I18n.tr("compose.files", { count: composer.attachments.count })
+                    Accessible.description: I18n.tr("compose.filesLabel")
+                    ToolTip.visible: hovered
+                    ToolTip.text: I18n.tr("compose.filesLabel")
+                    ToolTip.delay: 600
+                    background: Rectangle {
+                        radius: 6
+                        color: filesIndicator.hovered ? Theme.border : Theme.sunken
+                        border.width: filesIndicator.visualFocus ? 2 : 0
+                        border.color: Theme.focusRing
+                        Behavior on color { ColorAnimation { duration: Theme.fastMs } }
+                    }
+                    contentItem: Item {
+                        implicitWidth: filesRow.implicitWidth
+                        implicitHeight: filesRow.implicitHeight
+                        Row {
+                            id: filesRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: "file"
+                                size: 13
+                                color: Theme.subtle
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: I18n.tr("compose.files", { count: composer.attachments.count })
+                                font.family: Theme.sans
+                                font.pixelSize: 12
+                                color: Theme.text
+                            }
+                            Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: "panel"
+                                size: 13
+                                color: Theme.subtle
+                            }
                         }
                     }
                 }

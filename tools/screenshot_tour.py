@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-WIDTH, HEIGHT = 1400, 900
+WIDTH, HEIGHT = int(os.environ.get("CODEVEIL_TOUR_WIDTH", "1400")), 900
 FAKE_KEY = "sk-fake-screenshot-tour"
 SETTINGS_TABS = 6  # upper bound; the real count comes from settings.sections
 
@@ -301,9 +301,11 @@ class Tour:
             if obj.property("opened") is True and obj.metaObject().indexOfMethod("close()") >= 0:
                 QMetaObject.invokeMethod(obj, "close", Qt.ConnectionType.DirectConnection)
         self.state.setPanelOpen(False)
+        self.state.setContextTab("files")
         self.state.setSideMenuOpen(False)
         self.set_providers(True)
         self.bridges["composer"].text = ""
+        self.bridges["composer"].clearAttachments()
         self.bridges["chats"].archivedExpanded = False
         self.pump(150)
 
@@ -393,6 +395,17 @@ class Tour:
         composer.review()
         self.wait(lambda: self.bridges["review"].previewVisible, 5000)
         self.state.setPanelOpen(True)
+        self.settle(700)
+
+    def scene_context_files(self):
+        """Context panel, Files tab: attachments to send and fragments sent."""
+        self.open_chat("main")
+        composer = self.bridges["composer"]
+        for name, code in (("BookRepository", "class BookRepository"),
+                           ("SearchViewModel", "class SearchViewModel"),
+                           ("activity_search", "<LinearLayout/>")):
+            language = "xml" if code.startswith("<") else "kotlin"
+            composer.saveSnippet(-1, name, language, "", True, code, "", "")
         self.settle(700)
 
     def scene_failed_send(self):
@@ -532,6 +545,7 @@ class Tour:
             "side_menu_archived": self.scene_side_menu_archived,
             "context_view": self.scene_context_view,
             "right_panel_preview": self.scene_right_panel_preview,
+            "context_files": self.scene_context_files,
             "failed_send": self.scene_failed_send,
             "pr_loading": self.scene_pr_loading,
             "pr_skipped_notice": self.scene_pr_skipped_notice,

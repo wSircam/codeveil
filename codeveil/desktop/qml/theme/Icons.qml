@@ -18,6 +18,7 @@ QtObject {
         check: { d: "M5 12l5 5 9-10", w: 2 },
         panel: { d: "M3 5h18v14H3zM15 5v14", w: 1.7 },
         file: { d: "M6 3h8l4 4v14H6zM14 3v4h4", w: 1.6 },
+        image: { d: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15 9h.01", w: 1.7 },
         chart: { d: "M5 20V10M12 20V4M19 20v-7", w: 2 },
         chat: { d: "M4 5h16v11H9l-5 4z", w: 1.7 },
         archive: { d: "M3 4h18v4H3zM5 8v12h14V8M10 12h4", w: 1.7 },

@@ -171,7 +171,7 @@ class ReviewBridge(QObject):
             self._set_last_review(shape_review(report))
         self._visible = True
         if self.ctx is not None:
-            self.ctx.app_state.setPanelOpen(True)
+            self.ctx.app_state.showContext("review")
         self.previewChanged.emit()
         self.riskAcceptedChanged.emit()
         self.previewVisibleChanged.emit()
