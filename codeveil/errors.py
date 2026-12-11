@@ -91,6 +91,10 @@ class ErrorCode:
     INVALID_DEFAULT_MODEL = "invalid_default_model"
     DEFAULT_MODEL_NOT_CONFIGURED = "default_model_not_configured"
     SETTINGS_WRITE_FAILED = "settings_write_failed"
+    # Schema versions of the CODEVEIL_HOME files (migrations.py)
+    FORMAT_TOO_NEW = "format_too_new"
+    FORMAT_INVALID_VERSION = "format_invalid_version"
+    MIGRATION_FAILED = "migration_failed"
     # API keys
     PROVIDER_NOT_SAVED = "provider_not_saved"
     API_KEY_INVALID = "api_key_invalid"
