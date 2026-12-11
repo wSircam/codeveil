@@ -1,5 +1,6 @@
-# Truth: Test assertions (package com.google.common.truth).
+# Truth: Test assertions.
 @name Truth
 @ecosystem jvm
+@packages com.google.common.truth.
 
 Truth

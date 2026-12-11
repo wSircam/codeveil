@@ -1,6 +1,7 @@
-# kotlinx.serialization: Kotlin serialization (package kotlinx.serialization).
+# kotlinx.serialization: Kotlin serialization.
 @name kotlinx.serialization
 @ecosystem jvm
+@packages kotlinx.serialization.
 
 Json
 Serializable
