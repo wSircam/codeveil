@@ -305,6 +305,7 @@ class Tour:
         self.set_providers(True)
         self.bridges["composer"].text = ""
         self.bridges["chats"].archivedExpanded = False
+        self.bridges["chats"].openSection("chats")
         self.pump(150)
 
     def set_providers(self, present: bool) -> None:
@@ -372,11 +373,22 @@ class Tour:
         self.open_chat("goal")
 
     def scene_side_menu_archived(self):
-        self.bridges["chats"].showList()
         self.state.setSideMenuOpen(True)
-        self.bridges["chats"].archivedExpanded = True
+        self.open_chat("main")
+        self.bridges["chats"].openSection("archived")
+        self.settle(600)
+
+    def scene_side_menu_chats(self):
+        self.state.setSideMenuOpen(True)
+        self.open_chat("main")
+        self.bridges["chats"].openSection("chats")
+        self.settle(600)
+
+    def scene_side_menu_sections(self):
+        self.state.setSideMenuOpen(True)
         self.open_chat("main")
         self.bridges["chats"].showList()
+        self.bridges["chats"].showSections()
         self.settle(600)
 
     def scene_context_view(self):
@@ -530,6 +542,8 @@ class Tour:
             "chat_timeline": self.scene_chat_timeline,
             "chat_goal": self.scene_chat_goal,
             "side_menu_archived": self.scene_side_menu_archived,
+            "side_menu_sections": self.scene_side_menu_sections,
+            "side_menu_chats": self.scene_side_menu_chats,
             "context_view": self.scene_context_view,
             "right_panel_preview": self.scene_right_panel_preview,
             "failed_send": self.scene_failed_send,
