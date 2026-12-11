@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import threading
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -219,8 +220,11 @@ class TestPreview(ServiceHome):
             "model": None,
         }
         preview = self.call(self.service.preview, chat["id"], input_doc)
-        self.assertFalse(preview["ok"])
-        self.assertTrue(any("URL" in e for e in preview["report"]["errors"]))
+        # The URL travels as a marker, so it no longer blocks the preview.
+        self.assertTrue(preview["ok"], preview)
+        self.assertFalse(any("URL" in e for e in preview["report"]["errors"]))
+        self.assertNotIn("example.com", json.dumps(preview["messages"]))
+        self.assertIn("URL_1", json.dumps(preview["messages"]))
 
     def test_preview_without_effects(self):
         chat = self.create_chat()
@@ -251,6 +255,13 @@ class TestPreview(ServiceHome):
 
 class TestForcedSend(FakeProviderService):
     """force only covers the leak findings the user reviewed."""
+
+    def setUp(self):
+        super().setUp()
+        # The guard is tested with network values as the leak (raw_network.py).
+        patcher = mock.patch("codeveil.core.textproc._apply_network", lambda text, mapping: text)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     LEAKY = "mail a@b.com from 10.0.0.1"
 

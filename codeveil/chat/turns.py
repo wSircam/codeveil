@@ -130,8 +130,30 @@ def chat_units(chat, fragments=()) -> list:
     return languages.sorted_units(keys)
 
 
+def detect_packs(fragments) -> set:
+    """Ids of the library packs imported by the fragments of a send."""
+    from .. import libraries
+    from ..core.statements import import_routes
+
+    routes = []
+    for fragment in fragments or ():
+        language = languages.by_filename(fragment.filename)
+        if language is None:
+            continue
+        try:
+            tokens = language.tokenize(fragment.code or "")
+        except Exception:  # noqa: BLE001 - a block that does not lex detects nothing
+            continue
+        routes.extend(import_routes(tokens, language))
+    return libraries.detect(routes)
+
+
 def _build_allowlist(chat, options: Options, fragments=()):
     """Union allowlist of the chat with its terms.
+
+    Library packs: the ones the chat already uses plus the ones the
+    imports of the new fragments turn on; they are stored in the chat
+    (chat.library_packs), so the caller passes the working copy.
 
     Activates the units of the chat blocks and of the new fragments. It is
     the allowlist of the prose (message, goal and history) and of the
@@ -142,6 +164,7 @@ def _build_allowlist(chat, options: Options, fragments=()):
     """
     from ..core.allowlist import Allowlist
 
+    chat.library_packs = sorted(set(chat.library_packs) | detect_packs(fragments))
     return Allowlist.load_default(
         terms=tuple(chat.terms),
         extra_keep=options.extra_keep,
@@ -149,6 +172,7 @@ def _build_allowlist(chat, options: Options, fragments=()):
         keep_short_names=options.keep_short_names,
         max_short_len=options.max_short_len,
         active_units=chat_units(chat, fragments),
+        active_packs=frozenset(chat.library_packs),
     )
 
 

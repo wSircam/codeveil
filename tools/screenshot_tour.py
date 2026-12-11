@@ -35,7 +35,7 @@ FAKE_KEY = "sk-fake-screenshot-tour"
 SETTINGS_TABS = 6  # upper bound; the real count comes from settings.sections
 
 # Subset rendered in es/light by the default tour.
-SUBSET = ("draft_guide", "chat_timeline", "chat_goal", "side_menu_archived",
+SUBSET = ("draft_guide", "chat_timeline", "chat_goal", "side_menu_archived", "pr_loading",
           "settings_tab_0", "settings_tab_1", "edit_chat_dialog", "model_selector")
 
 # Responses of the fake provider, in order. Aliases (Cls1, fn1...) are the
@@ -388,6 +388,26 @@ class Tour:
             "status": 429}})
         self.settle(600)
 
+    def scene_pr_loading(self):
+        """A pull request link being read: box and send buttons locked."""
+        self.open_chat("main")
+        composer = self.bridges["composer"]
+        composer.text = "https://github.com/example/app/pull/42"
+        composer._fetching_pr = True  # the state while gh answers
+        composer.stateChanged.emit()
+        self.settle(400)
+        composer._fetching_pr = False
+
+    def scene_pr_skipped_notice(self):
+        """Notice of the changed files a pull request review did not send."""
+        self.open_chat("main")
+        composer = self.bridges["composer"]
+        composer._notice = {"key": "prReview.skipped", "params": {
+            "count": 2, "files": "scripts/deploy.py, docs/logo.png"}}
+        composer.stateChanged.emit()
+        self.settle(400)
+        composer._notice = None
+
     def settings_scene(self, tab: int):
         def scene():
             self.open_chat("main")
@@ -436,6 +456,8 @@ class Tour:
             "right_panel_preview": self.scene_right_panel_preview,
             "right_panel_leaks": self.scene_right_panel_leaks,
             "failed_send": self.scene_failed_send,
+            "pr_loading": self.scene_pr_loading,
+            "pr_skipped_notice": self.scene_pr_skipped_notice,
         }
         count = len(self.bridges["settings"].sections) or SETTINGS_TABS
         for tab in range(count):

@@ -228,16 +228,72 @@ def _apply_terms(text: str, mapping, allowlist, report) -> str:
     return pattern.sub(replace, text)
 
 
+# Characters trimmed from both ends of a URL word (sentence punctuation).
+_URL_TRIM_END = ".,;:!?)]}>'\""
+_URL_TRIM_START = "(<[{'\""
+
+
+def network_values(text: str) -> list:
+    """(kind, value) of every network value of prose, in replacement order:
+    URLs, then emails, IPv4 addresses and hosts (report.network_matches
+    rules: same regexes and the same Android namespace exemption). Each
+    later kind is searched in the text left after the earlier ones, so a
+    host inside a URL or an email is not found twice."""
+    from .report import EMAIL_RE, HOST_RE, IPV4_RE, NS_URL_RE
+
+    found = []
+    rest = NS_URL_RE.sub(" ", text) if "schemas.android.com" in text else text
+    if "://" in rest:
+        for word in rest.split():
+            if "://" not in word:
+                continue
+            value = word.lstrip(_URL_TRIM_START).rstrip(_URL_TRIM_END)
+            if "://" in value and ("url", value) not in found:
+                found.append(("url", value))
+        for _kind, value in found:
+            rest = rest.replace(value, " ")
+    for kind, pattern, needed in (("email", EMAIL_RE, "@"), ("ip", IPV4_RE, "."),
+                                  ("host", HOST_RE, ".")):
+        if needed not in rest:
+            continue
+        values = []
+        for match in pattern.finditer(rest):
+            if (kind, match.group(0)) not in found and match.group(0) not in values:
+                values.append(match.group(0))
+        for value in values:
+            found.append((kind, value))
+            rest = rest.replace(value, " ")
+    return found
+
+
+def _apply_network(text: str, mapping) -> str:
+    """Network values pass: every URL, email, IP and host becomes its
+    marker (URL_1, EMAIL_1, IP_1, HOST_1) kept in the chat map, so the
+    send is not blocked and the answer gets the real value back."""
+    if not any(char in text for char in ":@."):
+        return text
+    # Longest first, so a URL that starts with a shorter one stays whole.
+    for kind, value in sorted(network_values(text), key=lambda item: -len(item[1])):
+        alias = mapping.ensure_network(kind, value)
+        if kind == "host":
+            text = re.sub(r"(?<![\w.-])%s(?![\w-])" % re.escape(value), alias, text)
+        else:
+            text = text.replace(value, alias)
+    return text
+
+
 def transform_prose(text: str, mapping, allowlist, options, report) -> str:
     """Obfuscate prose text (prompt or kept comment).
 
-    Applies the sensitive terms pass first (they have priority) and then
-    the word pass, which does not reprocess TERM_n. Backticks are kept.
+    Applies the network values pass first (URLs, emails, IPs and hosts
+    become URL_n, EMAIL_n, IP_n, HOST_n), then the sensitive terms pass
+    and then the word pass, which does not reprocess the markers or TERM_n. Backticks are kept.
     Returns the transformed text and fills report.new_in_prompt,
     report.plain_words_matching and report.errors.
     """
     if not text:
         return text
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    normalized = _apply_network(normalized, mapping)
     without_terms = _apply_terms(normalized, mapping, allowlist, report)
     return _replace_words(without_terms, mapping, allowlist, report)

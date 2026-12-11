@@ -14,6 +14,10 @@ import tempfile
 import time
 import unittest
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from raw_network import raw_network_values  # noqa: E402
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -726,6 +730,8 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         bridge.send()
         self.assertEqual(self.recorder.named("sendStarted"), [])
 
+    @raw_network_values
+
     def test_leaks_block_and_keep_everything(self):
         bridge = self.make_bridge()
         self.open_chat()
@@ -753,6 +759,8 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         _, result = self.wait_finished(2)
         self.assertTrue(result["ok"], result)
         self.assertEqual(len(self.fake.received), 1)
+
+    @raw_network_values
 
     def test_leaks_error_offers_a_review_that_opens_the_report(self):
         bridge = self.make_bridge()
@@ -795,6 +803,8 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertEqual(preview["chat_id"], chat["id"])
         return bridge, chat
 
+    @raw_network_values
+
     def test_forced_send_only_covers_the_reviewed_findings(self):
         bridge, _chat = self.review_leaky()
         # The send finds something the review did not show: not forced.
@@ -807,6 +817,8 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertEqual(self.fake.received, [])
         self.assertEqual(bridge.error["key"], "send.leaks")
 
+    @raw_network_values
+
     def test_forced_send_carries_the_reviewed_findings(self):
         bridge, _chat = self.review_leaky()
         self.assertTrue(bridge._reviewed["reviewed_findings"])
@@ -817,6 +829,8 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertFalse(result["ok"])
         self.assertEqual(result["error"]["code"], "leaks_detected")
         self.assertEqual(self.fake.received, [])
+
+    @raw_network_values
 
     def test_retry_of_a_forced_send_is_not_forced(self):
         self.fake.mode = "500"
@@ -832,6 +846,8 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertFalse(result["ok"])
         self.assertEqual(result["error"]["code"], "leaks_detected")
         self.assertEqual(len(self.fake.received), 1)
+
+    @raw_network_values
 
     def test_settings_or_chat_changes_drop_the_review(self):
         bridge, chat = self.review_leaky()
@@ -1021,6 +1037,8 @@ class TestCodeLinesModel(unittest.TestCase):
 class TestLeaksReviewButtonQml(QmlCase, FakeProviderService):
     """A send blocked for leaks shows a Review button next to the error;
     clicking it opens the leak report in the right panel."""
+
+    @raw_network_values
 
     def test_button_appears_and_opens_the_report(self):
         self.open_window()
