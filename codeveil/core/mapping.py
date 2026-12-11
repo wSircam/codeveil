@@ -19,7 +19,12 @@ from .. import migrations
 MAP_VERSION = migrations.MAP.current
 
 # Alias prefixes and their counters.
-PREFIXES = ("Cls", "fn", "prop", "CONST", "pkg", "STR", "TERM", "File")
+PREFIXES = ("Cls", "fn", "prop", "CONST", "pkg", "STR", "TERM", "File",
+            "URL", "EMAIL", "IP", "HOST")
+# Prefixes written with an underscore before the number (CONST_1, URL_1).
+_UNDERSCORE = ("CONST", "STR", "TERM", "URL", "EMAIL", "IP", "HOST")
+# Network marker prefix of each kind of value found in prose.
+NETWORK_PREFIXES = {"url": "URL", "email": "EMAIL", "ip": "IP", "host": "HOST"}
 
 # Prefixes from longest to shortest (sorted once).
 _PREFIXES_BY_LENGTH = tuple(sorted(PREFIXES, key=len, reverse=True))
@@ -44,8 +49,9 @@ def _strip_backticks(name: str) -> str:
 
 
 def _alias_format(prefix: str, number: int) -> str:
-    """CONST, STR and TERM use an underscore; the others are glued."""
-    if prefix in ("CONST", "STR", "TERM"):
+    """CONST, STR, TERM and the network markers use an underscore; the
+    others are glued."""
+    if prefix in _UNDERSCORE:
         return "%s_%d" % (prefix, number)
     return "%s%d" % (prefix, number)
 
@@ -57,7 +63,7 @@ def _alias_parse(alias: str):
     confused with something else and "Cls10" is not split as "Cls1" + "0".
     """
     for prefix in _PREFIXES_BY_LENGTH:
-        if prefix in ("CONST", "STR", "TERM"):
+        if prefix in _UNDERSCORE:
             marker = prefix + "_"
             if not alias.startswith(marker):
                 continue
@@ -83,6 +89,9 @@ class Mapping:
         self.symbols = {}  # name -> {"alias": ..., "kind": ...}
         self.strings = {}  # alias -> original literal with delimiters
         self.terms = {}  # term -> alias
+        # Network values typed in prose (URLs, emails, IPs, hosts) -> marker
+        # (URL_1, EMAIL_1, IP_1, HOST_1). The AI never sees the value.
+        self.network = {}
         self.files = {}  # original name -> obfuscated name
         self.reserved = set()
         self.created = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
@@ -155,6 +164,15 @@ class Mapping:
             return alias
         alias = self._next_alias("TERM")
         self.terms[term] = alias
+        return alias
+
+    def ensure_network(self, kind: str, value: str) -> str:
+        """URL_n / EMAIL_n / IP_n / HOST_n marker of a network value."""
+        alias = self.network.get(value)
+        if alias is not None:
+            return alias
+        alias = self._next_alias(NETWORK_PREFIXES[kind])
+        self.network[value] = alias
         return alias
 
     def ensure_file(self, original: str, obfuscated: str) -> str:
@@ -237,6 +255,8 @@ class Mapping:
             "terms": self.terms,
             "files": self.files,
         }
+        if self.network:
+            data["network"] = self.network
         if not self.resources.is_empty():
             data.update(self.resources.to_dict())
         return json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True)
@@ -257,5 +277,7 @@ class Mapping:
             mapping._strings_by_literal[literal] = alias
         mapping.terms = dict(data.get("terms", {}))
         mapping.files = dict(data.get("files", {}))
+        mapping.network = {str(value): str(alias)
+                           for value, alias in dict(data.get("network", {})).items()}
         mapping.resources = ResourceMap.from_dict(data)
         return mapping

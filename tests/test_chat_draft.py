@@ -11,6 +11,10 @@ import os
 import sys
 import unittest
 
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from raw_network import raw_network_values  # noqa: E402
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from service_base import FakeProviderService  # noqa: E402
@@ -82,6 +86,8 @@ class TestDraft(FakeProviderService):
         self.assertEqual(data["error"]["status"], 500)
         self.assertIsNone(data["chat_id"])
         self.assertEqual(self.chats_on_disk(), [])
+
+    @raw_network_values
 
     def test_leaks_without_force_create_nothing(self):
         data = self.call(self.service.draft_send, dict(

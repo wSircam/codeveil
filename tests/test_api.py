@@ -14,6 +14,10 @@ import tempfile
 import threading
 import time
 import unittest
+
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from raw_network import raw_network_values  # noqa: E402
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 
@@ -312,6 +316,8 @@ class TestErrors(BaseApi):
         self.assertIsNone(caught.exception.__context__)
         self.assertIsNone(caught.exception.__cause__)
         self.assertEqual(caught.exception.provider_status, 500)
+
+    @raw_network_values
 
     def test_leak_does_not_send_but_force_does(self):
         fake = self.provider()
