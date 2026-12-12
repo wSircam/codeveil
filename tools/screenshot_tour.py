@@ -339,6 +339,20 @@ class Tour:
                 found.append(obj)
         return found
 
+    def find_item(self, object_name: str):
+        """First visual item with that objectName (walks childItems: popups
+        and attached content are not QObject children of the window)."""
+        root = self.window.contentItem()
+        while root.parentItem() is not None:
+            root = root.parentItem()
+        stack = [root]
+        while stack:
+            item = stack.pop()
+            if item.objectName() == object_name:
+                return item
+            stack.extend(item.childItems())
+        raise RuntimeError("item %s not found" % object_name)
+
     def call(self, obj, method: str, *args) -> None:
         from PySide6.QtCore import Q_ARG, QMetaObject, Qt
 
@@ -444,6 +458,24 @@ class Tour:
             language = "xml" if code.startswith("<") else "kotlin"
             composer.saveSnippet(-1, name, language, "", True, code, "", "")
         self.settle(700)
+
+    def scene_name_suggestions(self):
+        """Code name suggestions above the caret while typing."""
+        from PySide6.QtCore import Q_ARG, QMetaObject, Qt
+
+        self.open_chat("main")
+        composer = self.bridges["composer"]
+        code = ("class ServiceDeskAPI {\n"
+                "    fun retrieveDeskInfo(id: String): String = id\n"
+                "    fun retrieveDeskOwner(id: String): String = id\n}\n")
+        composer.saveSnippet(-1, "ServiceDeskAPI", "kotlin", "", True, code, "", "")
+        field = self.find_item("messageField")
+        field.forceActiveFocus()
+        self.window.requestActivate()
+        self.pump(200)
+        QMetaObject.invokeMethod(field, "insert", Qt.ConnectionType.DirectConnection,
+                                 Q_ARG(int, 0), Q_ARG(str, "Why does retrieve desk"))
+        self.settle(500)
 
     def scene_failed_send(self):
         self.open_chat("main")
@@ -623,6 +655,7 @@ class Tour:
             "right_panel_preview": self.scene_right_panel_preview,
             "right_panel_leaks": self.scene_right_panel_leaks,
             "context_files": self.scene_context_files,
+            "name_suggestions": self.scene_name_suggestions,
             "failed_send": self.scene_failed_send,
             "pr_loading": self.scene_pr_loading,
             "pr_skipped_notice": self.scene_pr_skipped_notice,
