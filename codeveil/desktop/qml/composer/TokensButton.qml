@@ -10,6 +10,7 @@ AbstractButton {
     id: root
     readonly property var info: composer.tokens
     readonly property var numbers: composer.tokensPopover
+    readonly property var parts: composer.tokenParts
     // Very narrow box: only the icon; the figures stay in the tooltip and
     // the popover.
     property bool iconOnly: false
@@ -68,6 +69,7 @@ AbstractButton {
         padding: 14
         width: 300
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        onAboutToShow: composer.loadTokenParts()
         enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; easing.type: Theme.ease; duration: Theme.animMs } }
         background: Rectangle { radius: 8; color: Theme.panel; border.color: Theme.border }
         contentItem: ColumnLayout {
@@ -161,6 +163,96 @@ AbstractButton {
                         color: Theme.text
                     }
                 }
+            }
+            // Last request split by part (estimated): header, history, files,
+            // snippets and the message, scaled to the input the answer reported.
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                visible: !!root.parts
+                implicitHeight: 1
+                color: Theme.border
+            }
+            Text {
+                objectName: "tokensLastRequest"
+                visible: !!root.parts
+                text: I18n.tr("tokens.lastRequest")
+                font.family: Theme.sans
+                font.pixelSize: Theme.fontSmall
+                font.weight: Font.Medium
+                color: Theme.subtle
+            }
+            GridLayout {
+                Layout.fillWidth: true
+                visible: !!root.parts
+                columns: 3
+                columnSpacing: 10
+                rowSpacing: 6
+                Repeater {
+                    model: root.parts ? root.parts.rows : []
+                    delegate: Text {
+                        required property var modelData
+                        required property int index
+                        Layout.row: index
+                        Layout.column: 0
+                        text: I18n.tr("tokens.part." + modelData.key)
+                        font.family: Theme.sans
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.subtle
+                    }
+                }
+                Repeater {
+                    model: root.parts ? root.parts.rows : []
+                    delegate: Rectangle {
+                        id: partTrack
+                        required property var modelData
+                        required property int index
+                        Layout.row: index
+                        Layout.column: 1
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 110
+                        height: 4
+                        radius: 2
+                        color: Theme.sunken
+                        Rectangle {
+                            height: parent.height
+                            radius: parent.radius
+                            width: partTrack.modelData.share > 0
+                                   ? Math.max(radius * 2, parent.width * partTrack.modelData.share) : 0
+                            color: Theme.accent
+                            opacity: 0.75
+                            Behavior on width {
+                                NumberAnimation { duration: Theme.animMs; easing.type: Easing.OutCubic }
+                            }
+                        }
+                    }
+                }
+                Repeater {
+                    model: root.parts ? root.parts.rows : []
+                    delegate: Text {
+                        required property var modelData
+                        required property int index
+                        Layout.row: index
+                        Layout.column: 2
+                        Layout.alignment: Qt.AlignRight
+                        text: "~" + modelData.tokens
+                        font.family: Theme.mono
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.text
+                    }
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: !!root.parts
+                text: !root.parts ? ""
+                      : (root.parts.measured
+                         ? I18n.tr("tokens.estimateNote", { input: root.parts.input, output: root.parts.output })
+                         : I18n.tr("tokens.estimateNoReport"))
+                wrapMode: Text.Wrap
+                font.family: Theme.sans
+                font.pixelSize: 11
+                color: Theme.subtle
             }
             // Everything the chat spent, also the answers an edit removed.
             Rectangle {

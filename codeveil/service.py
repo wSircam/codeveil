@@ -31,7 +31,7 @@ from typing import List, Optional
 
 from . import languages, migrations
 from .configuration import settings, settings_key
-from .chat.api import last_sent_message, preview_turn_api, send_turn_api
+from .chat.api import last_sent_message, preview_turn_api, prompt_parts, send_turn_api
 from .chat.auto_title import AutoTitle
 from .chat.rewind import fork_copy, message_source, rewind
 from .usage import UsageLog
@@ -65,6 +65,7 @@ from .contract import (
     EventCallback,
     KeyResult,
     LastSent,
+    PromptParts,
     MessageSource,
     UsageSummary,
     LiveEvent,
@@ -312,6 +313,13 @@ class CodeveilService:
         the first send. ``language``: the header language, as in a send."""
         return last_sent_message(self.store.load(validate_id(chat_id)),
                                  language=language or None, home=self.home)
+
+    def prompt_parts(self, chat_id: str, language: Optional[str] = None) -> Optional[PromptParts]:
+        """Rough split of the last request into header, history, files,
+        snippets and message (characters) plus the tokens its answer
+        reported: {"turn", "parts", "tokens"}, or None before the first send."""
+        return prompt_parts(self.store.load(validate_id(chat_id)),
+                            language=language or None, home=self.home)
 
     def create_chat(self, data: CreateChatRequest) -> ChatView:
         """Creates and saves a chat ({title?, goal?, terms?,

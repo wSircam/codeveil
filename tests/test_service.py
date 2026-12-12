@@ -175,6 +175,20 @@ class TestChatActions(BaseService):
         for real in REAL_NAMES:
             self.assertNotIn(real, last["prompt"])
 
+    def test_prompt_parts_split_the_last_request(self):
+        chat = self.chat()
+        self.assertIsNone(self.service.prompt_parts(chat["id"]))
+        self.assertTrue(self.service.send(chat["id"], INPUT_DOC)["ok"])
+        self.assertTrue(self.service.send(
+            chat["id"], {"message": "And the tests?", "fragments": []})["ok"])
+        result = self.service.prompt_parts(chat["id"])
+        parts = result["parts"]
+        body = self.fake.received[-1]["body"]["messages"]
+        self.assertEqual(parts["header"], len(body[0]["content"]))
+        self.assertEqual(parts["message"], len("And the tests?"))
+        self.assertEqual(parts["files"] + parts["snippets"], 0)
+        self.assertGreater(parts["history"], 0)
+
     def test_preview_matches_send_and_blocks(self):
         chat = self.chat()
         preview = self.service.preview(chat["id"], INPUT_DOC)

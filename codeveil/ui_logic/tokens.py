@@ -129,3 +129,33 @@ def tokens_popover(chat):
                            input=format_thousands(spent_in), output=format_thousands(spent_out))
                        if discarded else None)
     return result
+
+
+# Rough characters per token when the answer reported no usage.
+CHARS_PER_TOKEN = 4
+
+
+def estimated_parts(data):
+    """Rows of the "last request" split (tokens popover): one per part of
+    the request (header, history, files, snippets, message) with its
+    estimated tokens: the characters of each part scaled to the input
+    tokens the answer reported, or characters / 4 without a report.
+    {"rows": [{key, tokens (formatted), share}], "input", "output", "measured"}
+    or None before the first send."""
+    if not data:
+        return None
+    parts = data.get("parts") or {}
+    keys = ("header", "history", "files", "snippets", "message")
+    chars = {key: _whole(parts.get(key)) for key in keys}
+    total_chars = sum(chars.values())
+    tokens = data.get("tokens") or None
+    measured = bool(tokens) and _whole(tokens.get("input")) > 0
+    total_in = _whole(tokens.get("input")) if measured else math.ceil(total_chars / CHARS_PER_TOKEN)
+    rows = []
+    for key in keys:
+        share = chars[key] / total_chars if total_chars else 0.0
+        rows.append({"key": key, "tokens": format_thousands(_js_round(total_in * share)),
+                     "share": share})
+    return {"rows": rows, "input": format_thousands(total_in),
+            "output": format_thousands(tokens.get("output")) if tokens else "",
+            "measured": measured}

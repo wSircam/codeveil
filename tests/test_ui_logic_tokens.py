@@ -83,3 +83,19 @@ class BreakdownTests(unittest.TestCase):
     def test_msg_as_dict_nests(self):
         nested = tokens.tokens_button({"tokens": {"input": 1, "output": 2}})["title"].as_dict()
         self.assertEqual(nested["params"]["tokens"]["key"], "tokens.inline")
+
+
+class EstimatedPartsTest(unittest.TestCase):
+    def test_parts_are_scaled_to_the_reported_input(self):
+        data = {"parts": {"header": 100, "history": 300, "files": 0, "snippets": 0,
+                          "message": 100}, "tokens": {"input": 1000, "output": 50}}
+        result = tokens.estimated_parts(data)
+        self.assertTrue(result["measured"])
+        self.assertEqual([r["tokens"] for r in result["rows"]], ["200", "600", "0", "0", "200"])
+        self.assertEqual(result["input"], "1.000")
+
+    def test_without_a_report_uses_characters(self):
+        result = tokens.estimated_parts({"parts": {"message": 400}, "tokens": None})
+        self.assertFalse(result["measured"])
+        self.assertEqual(result["rows"][-1]["tokens"], "100")
+        self.assertIsNone(tokens.estimated_parts(None))

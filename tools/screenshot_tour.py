@@ -682,7 +682,7 @@ class Tour:
         for child in button.findChildren(QObject):
             if child.metaObject().indexOfMethod("open()") >= 0:
                 self.call(child, "open")
-        self.settle(400)
+        self.settle(900)
 
     def scene_pr_bubble(self):
         """A pull request review being sent: tag, the user's note and long

@@ -48,7 +48,7 @@ from ..core.report import check_roundtrip
 from ..core.restore import DUP_MARKER_RE
 from .response import BlockContext, restore_response
 from .template import load_api_system
-from .views import report_view
+from .views import _turn_tokens, report_view
 from ..core.textproc import Options, Report, transform_prose
 
 NO_MESSAGE = "(no new message; review the files)"
@@ -277,6 +277,60 @@ def last_sent_message(chat, options: Options = None, language=None, home=None):
                              _has_same_names(work))
     return {"turn": turn.n, "text": conversation[-1]["content"],
             "prompt": render_conversation(system, conversation)}
+
+
+PROMPT_PARTS = ("header", "history", "files", "snippets", "message")
+
+
+def prompt_parts(chat, options: Options = None, language=None, home=None):
+    """Rough split of the last request, for the tokens popover: characters
+    of the header (system message and goal), the earlier messages and
+    answers, the files and the snippets of the last message, and its text.
+    "tokens" is the {"input", "output"} the answer to that message reported
+    (None when it reported none or did not arrive). None before any send.
+    Read only; the header is rebuilt, as in last_sent_message."""
+    from ..ui_logic.attachments import attachment_group
+
+    options = options or Options()
+    messages = [turn for turn in chat.turns if turn.role == "message"]
+    if not messages:
+        return None
+    last = messages[-1]
+    work = copy.deepcopy(chat)
+    work.turns = [t for t in work.turns if t.n <= last.n]
+    allowlist = _build_allowlist(work, options)
+    report = Report()
+
+    def reobfuscate(text):
+        return transform_prose(text or "", work.mapping, allowlist, options, report)
+
+    system = load_api_system(chat_units(work), language, home, work.mapping,
+                             _has_same_names(work))
+    goal = reobfuscate(work.goal)
+    history = _history(_without_last(work, last), goal, reobfuscate)
+    groups = {}
+    for record in work.blocks:
+        groups[DUP_MARKER_RE.sub("", record.file_alias or "")] = attachment_group(
+            record.label, record.source)
+    parts = dict.fromkeys(PROMPT_PARTS, 0)
+    parts["header"] = len(system) + (len(goal) if goal and len(messages) == 1 else 0)
+    parts["history"] = sum(len(m["content"]) for m in history)
+    for alias, code in [tuple(item) for item in last.meta.get("sent") or []]:
+        group = groups.get(DUP_MARKER_RE.sub("", alias or ""), "snippet")
+        parts["snippets" if group == "snippet" else "files"] += len(_fence(alias, code))
+    unchanged = list(last.meta.get("unchanged") or [])
+    parts["message"] = len(reobfuscate(last.text).strip() or NO_MESSAGE) + (
+        len(", ".join(unchanged)) + 40 if unchanged else 0)
+    answer = next((t for t in chat.turns if t.role == "response" and t.n > last.n), None)
+    return {"turn": last.n, "parts": parts,
+            "tokens": _turn_tokens(answer) if answer is not None else None}
+
+
+def _without_last(work, last):
+    """Copy of the chat without its last message (the earlier history)."""
+    earlier = copy.copy(work)
+    earlier.turns = [t for t in work.turns if t.n < last.n]
+    return earlier
 
 
 def render_conversation(system: str, messages: list) -> str:

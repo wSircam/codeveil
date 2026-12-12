@@ -189,6 +189,7 @@ class ComposerBridge(QObject):
         # Editing a sent message: {"key", "turn", "number", "text", "fragments"}
         # (the chat key, the message turn and ordinal, and the box before the
         # edit, for Cancel); None when not editing.
+        self._token_parts = None
         self._editing = None
         # Fork: {"chat_id", "before", "title"} of the draft being forked, or None.
         self._fork = None
@@ -513,6 +514,37 @@ class ComposerBridge(QObject):
                 "inputShare": data["input_share"], "outputShare": data["output_share"],
                 "partial": data["partial"], "partialNote": msg_dict(data["partial_note"]),
                 "spent": msg_dict(data["spent"])}
+
+    tokenPartsChanged = Signal()
+
+    @Property("QVariant", notify=tokenPartsChanged)
+    def tokenParts(self):
+        """Estimated split of the last request (loadTokenParts), or None."""
+        return self._token_parts
+
+    @Slot()
+    def loadTokenParts(self) -> None:
+        """Rebuilds the split of the open chat's last request on a worker
+        (when the tokens popover opens); the answer comes as tokenParts."""
+        chat_id = self._chat_id(self._chat)
+        service = self._service
+        if not chat_id or service is None or self.ctx is None:
+            self._set_token_parts(None)
+            return
+        language = self._ui_language()
+
+        def work():
+            return token_rules.estimated_parts(service.prompt_parts(chat_id, language))
+
+        def done(parts):
+            if self._chat_id(self._chat) == chat_id:
+                self._set_token_parts(parts)
+
+        self.ctx.tasks.run(work, done, lambda _error: self._set_token_parts(None))
+
+    def _set_token_parts(self, parts) -> None:
+        self._token_parts = parts
+        self.tokenPartsChanged.emit()
 
     @Property("QVariant", notify=stateChanged)
     def error(self):

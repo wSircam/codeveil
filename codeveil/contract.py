@@ -542,6 +542,16 @@ class UsageRow(TypedDict):
     output: int
 
 
+class PromptParts(TypedDict):
+    """prompt_parts(): rough split of the last request (characters per part:
+    header, history, files, snippets, message) and the tokens its answer
+    reported ({"input", "output"} or None)."""
+
+    turn: int
+    parts: Dict[str, int]
+    tokens: Optional[Dict[str, int]]
+
+
 class UsageSummary(TypedDict):
     """usage_summary(): tokens per model and in total, from the usage log."""
 
@@ -753,6 +763,8 @@ class CodeveilApi(Protocol):
     def last_sent(self, chat_id: str, language: Optional[str] = None) -> Optional[LastSent]: ...
 
     def message_source(self, chat_id: str, turn: int) -> MessageSource: ...
+
+    def prompt_parts(self, chat_id: str, language: Optional[str] = None) -> Optional[PromptParts]: ...
 
     def usage_summary(self) -> UsageSummary: ...
 
