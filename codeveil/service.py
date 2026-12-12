@@ -33,6 +33,7 @@ from . import languages, migrations
 from .configuration import settings, settings_key
 from .chat.api import last_sent_message, preview_turn_api, send_turn_api
 from .chat.auto_title import AutoTitle
+from .chat.rewind import fork_copy, message_source, rewind
 from .chat.template import (
     custom_system_text, default_system_text, missing_placeholders,
 )
@@ -63,6 +64,7 @@ from .contract import (
     EventCallback,
     KeyResult,
     LastSent,
+    MessageSource,
     LiveEvent,
     MaintenanceResult,
     OkResult,
@@ -441,16 +443,30 @@ class CodeveilService:
 
     def preview(self, chat_id: str, data: TurnRequest) -> PreviewResult:
         """What would be sent ({message, fragments}), without sending."""
-        return self._preview(self._load_active(chat_id, "preview"), data)
+        return self._preview(self._edited(self._load_active(chat_id, "preview"), data), data)
 
     def send(self, chat_id: str, data: TurnRequest,
              on_event: Optional[EventCallback] = None) -> Optional[SendResult]:
         """Sends a turn ({message, fragments, provider?, model?, force?}).
         A send takes a while: it is serialized per chat and the chat is
-        reloaded under the lock."""
+        reloaded under the lock. With "edit_from": n the send replaces
+        message n: that message and everything after it are dropped first
+        (rewind.py), and only saved if the send goes well."""
         with self.lock(chat_id):
-            chat = self._load_active(chat_id, "send")
+            chat = self._edited(self._load_active(chat_id, "send"), data)
             return self._deliver(chat, data, "send", on_event)
+
+    def message_source(self, chat_id: str, turn: int) -> MessageSource:
+        """Message ``turn`` as the user wrote it and the snippets sent with
+        it (real code), to edit it or fork from it in the composer."""
+        return message_source(self.store.load(validate_id(chat_id)), _turn_number(turn))
+
+    @staticmethod
+    def _edited(chat, data: dict):
+        """The chat rewound to before data["edit_from"], if given (in memory)."""
+        if data.get("edit_from") is not None:
+            rewind(chat, _turn_number(data.get("edit_from")))
+        return chat
 
     def resolve_new(self, chat_id: str, data: ResolveNewRequest) -> ResolveNewResult:
         """Without real_name: ignore the NEW_ (resolved_new). With
@@ -524,11 +540,20 @@ class CodeveilService:
 
     def _draft_chat(self, data: dict):
         """Draft chat: terms and reasoning level of the body, provisional and
-        automatic title (title and goal of the body are ignored)."""
+        automatic title (title and goal of the body are ignored). With
+        "fork": {"chat_id", "before"} it starts with the history of that
+        chat before message "before" (rewind.fork_copy)."""
         data = dict(data)
         data.pop("title", None)
         data.pop("goal", None)
-        return self._new_chat(data)
+        chat = self._new_chat(data)
+        fork = data.get("fork")
+        if fork is not None:
+            if not isinstance(fork, dict):
+                raise RequestError(ErrorCode.INVALID_TURN, "invalid fork")
+            source = self.store.load(validate_id(str(fork.get("chat_id") or "")))
+            fork_copy(source, _turn_number(fork.get("before")), chat)
+        return chat
 
     def _preview(self, chat, data: dict) -> PreviewResult:
         result = preview_turn_api(
@@ -615,7 +640,7 @@ class CodeveilService:
         title, it also requests the title in parallel (auto_title.py)."""
         force = bool(data.get("force")) and self._findings_reviewed(chat, data)
         title = None
-        if (action == "send" and chat.title_auto and not chat.turns
+        if (action == "send" and chat.title_auto and (not chat.turns or data.get("fork"))
                 and auto_title_enabled(self.config)):
             title = AutoTitle(self.store, self.lock(chat.id), chat.id)
         ok = False
@@ -670,6 +695,13 @@ def _write_errors(code: str, message: str):
         yield
     except OSError as error:
         raise SettingsError(code, message, status=500) from error
+
+
+def _turn_number(value) -> int:
+    """A turn number from a request; RequestError(INVALID_TURN) otherwise."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise RequestError(ErrorCode.INVALID_TURN, "invalid turn number")
+    return value
 
 
 def _fragments(data: dict) -> list:

@@ -647,6 +647,12 @@
     "review.promptHint": "Todo lo que recibi\u00f3 la IA en ese env\u00edo, ofuscado: el encabezado, los mensajes y respuestas anteriores y el \u00faltimo mensaje. Se reconstruye con el mapa actual del chat.",
     "timeline.collapseCode": "Contraer c\u00f3digo",
     "timeline.expandCode": "Expandir c\u00f3digo",
-    "timeline.codeLines": "{count} l\u00edneas"
+    "timeline.codeLines": "{count} l\u00edneas",
+    "errors.invalid_turn": "Ese mensaje ya no est\u00e1 en el chat.",
+    "timeline.editMessage": "Editar mensaje",
+    "timeline.forkMessage": "Bifurcar desde aqu\u00ed",
+    "timeline.messageActions": "Acciones del mensaje",
+    "compose.editingMessage": "Editando el mensaje {number}. Al enviarlo se borra todo lo que est\u00e1 debajo.",
+    "compose.forking": "Chat nuevo bifurcado de \"{title}\". No se guarda nada hasta que env\u00edes."
   }
 }

@@ -479,6 +479,22 @@ class Tour:
             min(folds, key=lambda b: b.mapToScene(b.position()).y()).clicked.emit()
         self.settle(700)
 
+    def scene_edit_message(self):
+        """Editing the second message: it is in the box, what follows is dimmed."""
+        self.open_chat("main")
+        self.settle(400)
+        self.bridges["composer"].startEdit(3)
+        self.wait(lambda: self.bridges["composer"].editingTurn == 3, 5000)
+        self.settle(700)
+
+    def scene_fork_message(self):
+        """Fork from the second message: a draft with the earlier history."""
+        self.open_chat("main")
+        self.settle(400)
+        self.bridges["composer"].startFork(3)
+        self.wait(lambda: self.bridges["composer"].forkTitle != "", 5000)
+        self.settle(900)
+
     def scene_review_last_sent(self):
         """Review tab with the last message as sent and the full prompt button."""
         self.open_chat("main")
@@ -768,6 +784,8 @@ class Tour:
             "context_files": self.scene_context_files,
             "names_tab": self.scene_names_tab,
             "md_table": self.scene_md_table,
+            "edit_message": self.scene_edit_message,
+            "fork_message": self.scene_fork_message,
             "review_last_sent": self.scene_review_last_sent,
             "review_prompt": self.scene_review_prompt,
             "names_info": self.scene_names_info,

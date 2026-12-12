@@ -167,6 +167,7 @@ ColumnLayout {
                                 name: modelData.name
                                 kind: modelData.kind
                                 also: modelData.also
+                                locked: !!root.chat.isDraft
                                 draft: root.drafts[modelData.name] || ""
                                 onDraftEdited: (text) => root.drafts[modelData.name] = text
                             }

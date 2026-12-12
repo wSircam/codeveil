@@ -145,6 +145,11 @@ Item {
 
                         width: column.width
                         height: loader.item ? loader.item.implicitHeight : 0
+                        // While a sent message is being edited, it and what
+                        // follows (what the send will drop) are dimmed.
+                        readonly property bool replaced: composer.editingTurn > 0 && row.turn >= composer.editingTurn
+                        opacity: replaced ? 0.4 : 1
+                        Behavior on opacity { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
 
                         Loader {
                             id: loader
@@ -163,8 +168,11 @@ Item {
                                 summary: row.summary
                                 status: row.status
                                 error: row.error
+                                turn: row.kind === "message" ? row.turn : 0
                                 onRetryClicked: composer.retryFailed()
                                 onEditClicked: composer.editFailed()
+                                onEditMessage: (turn) => composer.startEdit(turn)
+                                onForkMessage: (turn) => composer.startFork(turn)
                             }
                         }
                         Component {

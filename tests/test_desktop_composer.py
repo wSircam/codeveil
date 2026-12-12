@@ -962,6 +962,85 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
+class TestComposerEditFork(BridgeMixin, FakeProviderService):
+    """Edit a sent message (drop what follows on send) and fork from it."""
+
+    def chat_with_two_sends(self):
+        bridge = self.make_bridge()
+        chat = self.create_chat()
+        self.app_state.setOpenChatId(chat["id"])
+        self.assertTrue(spin_until(lambda: not bridge.isDraft))
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
+        bridge.text = MESSAGE
+        bridge.send()
+        self.wait_finished(1)
+        bridge.text = "And the tests?"
+        bridge.send()
+        self.wait_finished(2)
+        self.assertTrue(spin_until(lambda: len(bridge._chat.get("turns") or []) == 4))
+        return bridge, chat["id"]
+
+    def test_edit_fills_the_box_and_cancel_restores_it(self):
+        bridge, _chat_id = self.chat_with_two_sends()
+        bridge.text = "half typed"
+        bridge.startEdit(1)
+        self.assertTrue(spin_until(lambda: bridge.editingTurn == 1))
+        self.assertEqual(bridge.editingNumber, 1)
+        self.assertEqual(bridge.text, MESSAGE)
+        self.assertEqual([c["name"] for c in bridge.attachments.items()], ["PetRepository.kt"])
+        bridge.cancelEdit()
+        self.assertEqual(bridge.editingTurn, 0)
+        self.assertEqual(bridge.text, "half typed")
+        self.assertEqual(bridge.attachments.count, 0)
+
+    def test_edit_send_replaces_the_message(self):
+        bridge, chat_id = self.chat_with_two_sends()
+        bridge.startEdit(3)
+        self.assertTrue(spin_until(lambda: bridge.editingTurn == 3))
+        bridge.text = "Only the docs."
+        bridge.send()
+        started = self.recorder.named("sendStartedWithText")[-1]
+        self.assertEqual(started[2]["editFrom"], 3)
+        _id, result = self.wait_finished(3)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(bridge.editingTurn, 0)
+        view = self.service.load_chat(chat_id)
+        self.assertEqual([t["text"] for t in view["turns"] if t["role"] == "message"],
+                         [MESSAGE, "Only the docs."])
+
+    def test_fork_opens_a_draft_that_sends_with_the_history(self):
+        bridge, chat_id = self.chat_with_two_sends()
+        forks = []
+        self.events.forkStarted.connect(lambda *args: forks.append(args))
+        bridge.startFork(3)
+        self.assertTrue(spin_until(lambda: bridge.forkTitle != ""))
+        self.assertTrue(bridge.isDraft)
+        self.assertEqual(self.app_state.openChatId, "")
+        self.assertEqual(forks, [(chat_id, 3)])
+        self.assertEqual(bridge.text, "And the tests?")
+        bridge.text = "Another way."
+        bridge.send()
+        _id, result = self.wait_finished(3)
+        self.assertTrue(result["ok"], result)
+        new_id = result["chat_id"]
+        self.assertNotEqual(new_id, chat_id)
+        fork = self.service.load_chat(new_id)
+        self.assertEqual([t["text"] for t in fork["turns"] if t["role"] == "message"],
+                         [MESSAGE, "Another way."])
+        self.assertEqual(len(self.service.load_chat(chat_id)["turns"]), 4)
+        self.assertEqual(bridge.forkTitle, "")
+
+    def test_cancel_fork_goes_back(self):
+        bridge, chat_id = self.chat_with_two_sends()
+        bridge.startFork(1)
+        self.assertTrue(spin_until(lambda: bridge.forkTitle != ""))
+        bridge.cancelFork()
+        self.assertEqual(self.app_state.openChatId, chat_id)
+        self.assertTrue(spin_until(lambda: not bridge.isDraft))
+        self.assertEqual(bridge.text, "")
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
 class TestComposerLive(BridgeMixin, FakeProviderService):
 
     def setUp(self):

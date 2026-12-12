@@ -289,6 +289,7 @@ def chat_view(chat, config=None) -> dict:
         "new_pending": pending,
         "new_kinds": _new_kinds(chat, pending, turns),
         "new_named": chat.mapping.assigned_new_names(),
+        "discarded_tokens": dict(chat.discarded_tokens) if chat.discarded_tokens else None,
         "names": code_names(chat.mapping),
     }
 

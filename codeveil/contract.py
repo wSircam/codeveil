@@ -364,6 +364,8 @@ class ChatView(TypedDict):
     new_kinds: Dict[str, str]
     # NEW_x -> real name given to it.
     new_named: Dict[str, str]
+    # Tokens of calls dropped by edits ({"input", "output"}), or None.
+    discarded_tokens: Optional[Dict[str, int]]
     # Real code names of the chat map, most recent first (autocomplete).
     names: List[str]
 
@@ -516,6 +518,9 @@ class TurnRequest(TypedDict, total=False):
     reviewed_findings: List[str]
     # UI language of the system instructions (default and unknown: English).
     language: str
+    # Edit: this send replaces message turn n (it and everything after it
+    # are dropped when the send is saved).
+    edit_from: int
 
 
 class DraftTurnRequest(TurnRequest, total=False):
@@ -524,6 +529,16 @@ class DraftTurnRequest(TurnRequest, total=False):
 
     terms: List[str]
     reasoning_effort: Optional[str]
+    # Fork: the draft starts with the history of chat "chat_id" before its
+    # message turn "before" (same map, goal, terms and snippets).
+    fork: Dict[str, Any]
+
+
+class MessageSource(TypedDict):
+    """message_source(): a message as written and its snippets (real code)."""
+
+    text: str
+    fragments: List[Dict[str, str]]
 
 
 class ResolveNewRequest(TypedDict, total=False):
@@ -716,6 +731,8 @@ class CodeveilApi(Protocol):
     def load_chat(self, chat_id: str) -> ChatView: ...
 
     def last_sent(self, chat_id: str, language: Optional[str] = None) -> Optional[LastSent]: ...
+
+    def message_source(self, chat_id: str, turn: int) -> MessageSource: ...
 
     def create_chat(self, data: CreateChatRequest) -> ChatView: ...
 

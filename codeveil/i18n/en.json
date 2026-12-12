@@ -647,6 +647,12 @@
     "review.promptHint": "Everything the AI received in that send, obfuscated: the header, the earlier messages and answers, and the last message. It is rebuilt with the chat's current map.",
     "timeline.collapseCode": "Collapse code",
     "timeline.expandCode": "Expand code",
-    "timeline.codeLines": "{count} lines"
+    "timeline.codeLines": "{count} lines",
+    "errors.invalid_turn": "That message is no longer in the chat.",
+    "timeline.editMessage": "Edit message",
+    "timeline.forkMessage": "Fork from here",
+    "timeline.messageActions": "Message actions",
+    "compose.editingMessage": "Editing message {number}. Sending it removes everything below it.",
+    "compose.forking": "New chat forked from \"{title}\". Nothing is saved until you send."
   }
 }

@@ -16,6 +16,8 @@ ColumnLayout {
     property var also: []
     property var error: null
     property bool busy: false
+    // Read only (a fork draft shows the names of the chat it comes from).
+    property bool locked: false
     // Text typed before the row was rebuilt, and the report of what is typed now.
     property string draft: ""
     signal draftEdited(string text)
@@ -75,7 +77,7 @@ ColumnLayout {
             implicitHeight: 28
             placeholderText: I18n.tr("context.realNamePlaceholder")
             Accessible.name: root.name + ": " + I18n.tr("context.realNamePlaceholder")
-            enabled: !root.busy
+            enabled: !root.busy && !root.locked
             text: root.draft
             onTextChanged: if (text !== root.draft) root.draftEdited(text)
             onAccepted: root.save()
@@ -83,7 +85,7 @@ ColumnLayout {
         AccentButton {
             implicitHeight: 28
             text: I18n.tr("common.save")
-            enabled: !root.busy
+            enabled: !root.busy && !root.locked
             onClicked: root.save()
         }
         IconButton {
@@ -92,7 +94,7 @@ ColumnLayout {
             implicitHeight: 28
             iconSize: 14
             tip: I18n.tr("context.ignoreTitle")
-            enabled: !root.busy
+            enabled: !root.busy && !root.locked
             onClicked: { root.busy = true; chats.ignoreNew(root.name) }
         }
     }

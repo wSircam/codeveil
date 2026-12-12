@@ -19,9 +19,18 @@ Item {
     // false when Retry cannot help (send rejected for leaks): only Edit.
     readonly property bool retryable: !root.error || root.error.retryable !== false
 
+    // Turn of a sent message (0: provisional bubble). A sent message can be
+    // edited (in a chat that takes writes) or forked, when no send runs.
+    property int turn: 0
+    readonly property bool canFork: root.turn > 0 && root.status === "" && !composer.busy
+                                    && !composer.isDraft
+    readonly property bool canEdit: root.canFork && !composer.archived
+
     // Buttons of a failed send.
     signal retryClicked()
     signal editClicked()
+    signal editMessage(int turn)
+    signal forkMessage(int turn)
 
     implicitHeight: col.implicitHeight
 
@@ -90,6 +99,32 @@ Item {
             MessageMenu {
                 id: messageMenu
                 text: root.text
+                editable: root.canEdit
+                forkable: root.canFork
+                onEditRequested: root.editMessage(root.turn)
+                onForkRequested: root.forkMessage(root.turn)
+            }
+            HoverHandler { id: bubbleHover }
+
+            // "..." next to a sent message: the same menu as the right click.
+            IconButton {
+                id: moreButton
+                objectName: "messageMore"
+                anchors.right: parent.left
+                anchors.rightMargin: 4
+                anchors.verticalCenter: parent.verticalCenter
+                implicitWidth: 26
+                implicitHeight: 26
+                iconSize: 14
+                iconName: "more"
+                visible: root.canFork
+                opacity: bubbleHover.hovered || hovered || messageMenu.visible || activeFocus ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.fastMs; easing.type: Theme.ease } }
+                tip: I18n.tr("timeline.messageActions")
+                onClicked: {
+                    messageMenu.selectedText = ""
+                    messageMenu.popup(moreButton, 0, moreButton.height)
+                }
             }
 
             Column {

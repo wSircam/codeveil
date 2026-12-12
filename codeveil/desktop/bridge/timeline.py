@@ -219,6 +219,11 @@ class TimelineBridge(QObject):
         self._load_seq = 0
         self._turn_rows: list = []
         self._sending = False
+        # Turn of the message an edit send replaces: while it runs, that
+        # message and everything after it are hidden (0: no edit send).
+        self._edit_from = 0
+        # True while the open draft is a fork (its history is another chat's).
+        self._forked = False
         # Composer key ("draft:N" / "chat:<id>") of the send whose rows are
         # shown; a draft's events only match the draft send that started here.
         self._send_key = None
@@ -243,6 +248,7 @@ class TimelineBridge(QObject):
             events.sendStartedWithText.connect(self._on_send_started_with_text)
             events.liveEvent.connect(self._on_live_event)
             events.sendFinished.connect(self._on_send_finished)
+            events.forkStarted.connect(self._on_fork_started)
             events.failedSendDismissed.connect(self._on_failed_dismissed)
         app_state = getattr(ctx, "app_state", None)
         if app_state is not None and app_state.openChatId:
@@ -317,6 +323,8 @@ class TimelineBridge(QObject):
         self._load_error = {}
         self._unarchive_error = {}
         self._sending = False
+        self._edit_from = 0
+        self._forked = False
         self._send_key = None
         self._model.clear()
         self.chatIdChanged.emit()
@@ -475,7 +483,7 @@ class TimelineBridge(QObject):
         self._load_error = {}
         self._loading = False
         self._turn_rows = build_entries(chat, result.get("fragments"))
-        rows = list(self._turn_rows)
+        rows = self._visible_turn_rows()
         for row in self._model.rows:
             # A send still running keeps its provisional rows at the end; a
             # failed send keeps its bubble (Retry / Edit) until dismissed.
@@ -485,6 +493,38 @@ class TimelineBridge(QObject):
         self._model.set_entries(rows)
         self._apply_title(chat)
         self.stateChanged.emit()
+
+    def _visible_turn_rows(self) -> list:
+        """The chat's rows, minus what an edit send in progress replaces."""
+        if not (self._sending and self._edit_from):
+            return list(self._turn_rows)
+        return [row for row in self._turn_rows if int(row.get("turn") or 0) < self._edit_from]
+
+    def _show_turn_rows(self) -> None:
+        """Rows of the chat plus the provisional rows already shown."""
+        extra = [row for row in self._model.rows if row.get("kind") in ("pending", "live")]
+        self._model.set_entries(self._visible_turn_rows() + extra)
+
+    def _on_fork_started(self, chat_id: str, before: int) -> None:
+        """The open draft forks from chat `chat_id` at message `before`: it
+        shows that chat's history before the message (read only)."""
+        service = getattr(self.ctx, "service", None)
+        if self._chat_id or service is None:
+            return
+        self._load_seq += 1
+        seq = self._load_seq
+
+        def loaded(result):
+            if seq != self._load_seq or self._chat_id:
+                return
+            self._forked = True
+            rows = build_entries(result["chat"], result.get("fragments"))
+            self._turn_rows = [row for row in rows if int(row.get("turn") or 0) < int(before)]
+            self._show_turn_rows()
+            self.stateChanged.emit()
+            self.chatShown.emit()
+
+        self.ctx.tasks.run(lambda: load_view(service, chat_id), loaded, lambda _error: None)
 
     def _load_failed(self, seq: int, error) -> None:
         if seq != self._load_seq:
@@ -540,14 +580,20 @@ class TimelineBridge(QObject):
         the chat open in the composer, so its key becomes the shown one."""
         if (chat_id or "") != self._chat_id:
             return
+        edit_from = 0
         if isinstance(payload, dict):
             self._send_key = payload.get("send_key")
             fragments = payload.get("fragments") or []
             pr_review = bool(payload.get("prReview"))
+            edit_from = int(payload.get("editFrom") or 0)
         else:
             fragments = payload
             pr_review = False
         self._show_pending(text, fragments, pr_review)
+        if edit_from:
+            # An edit: the replaced message and what follows leave the view.
+            self._edit_from = edit_from
+            self._show_turn_rows()
 
     def _on_failed_dismissed(self, chat_id: str) -> None:
         position = self._model.index_of("pending")
@@ -575,8 +621,12 @@ class TimelineBridge(QObject):
         if not (self._matches(chat_id, result) or (new_id and new_id == self._chat_id)):
             return
         self._sending = False
+        edited = bool(self._edit_from)
+        self._edit_from = 0
         if result.get("ok"):
-            first = not any(row.get("kind") == "message" for row in self._turn_rows)
+            first = self._forked or not any(row.get("kind") == "message"
+                                            for row in self._turn_rows)
+            self._forked = False
             if new_id != self._chat_id:
                 # The draft became a saved chat: keep the provisional rows
                 # until the real turns arrive.
@@ -588,6 +638,9 @@ class TimelineBridge(QObject):
                 self._follow_title(new_id)
             return
         self._model.remove("live")
+        if edited:
+            # The edit did not go out: the chat is as it was.
+            self._show_turn_rows()
         error = result.get("error") if "error" in result else result
         if self._model.index_of("pending") < 0:
             self._show_pending("", [])

@@ -143,6 +143,8 @@ class ReviewBridge(QObject):
             events.sendStarted.connect(lambda _id: self.hidePreview())
             events.sendFinished.connect(self._on_send_finished)
             events.sendPreviewed.connect(self._on_send_previewed)
+            # A fork draft shows the last send of the chat it comes from.
+            events.forkStarted.connect(lambda chat_id, _before: self._load_last_sent(chat_id))
             # The composer drops its reviewed payload when settings or the
             # open chat change: the preview's Send would do nothing then.
             events.settingsChanged.connect(self.hidePreview)

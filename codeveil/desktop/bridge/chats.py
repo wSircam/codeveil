@@ -187,6 +187,7 @@ class ChatsBridge(QObject):
             ctx.events.chatChanged.connect(self._on_chat_changed)
             ctx.events.chatDeleted.connect(self._on_chat_deleted)
             ctx.events.sendFinished.connect(self._on_send_finished)
+            ctx.events.forkStarted.connect(self._on_fork_started)
             ctx.app_state.openChatIdChanged.connect(self._on_open_chat_id)
             if ctx.service is not None:
                 QTimer.singleShot(0, self.refresh)
@@ -379,6 +380,28 @@ class ChatsBridge(QObject):
                 self.actionFailed.emit("load", error)
 
         self._run(lambda: service.load_chat(chat_id), done, failed)
+
+    def _on_fork_started(self, chat_id: str, _before: int) -> None:
+        """A fork draft: the Context panel keeps showing the chat it comes
+        from (files, names) until the first send, but as a draft, so no
+        action reaches that chat."""
+        service = self.ctx.service if self.ctx is not None else None
+        if self._open_id or service is None:
+            return
+        self._load_token += 1
+        token = self._load_token
+
+        def done(view):
+            if token == self._load_token and not self._open_id:
+                context = chat_context(view)
+                draft = chat_context(None)
+                for key in ("blocks", "newGroups", "newCount", "newPending", "newNamed"):
+                    draft[key] = context[key]
+                self._view = None
+                self._current = draft
+                self.currentChanged.emit()
+
+        self._run(lambda: service.load_chat(chat_id), done, lambda _error: None)
 
     def _on_chat_changed(self, chat_id: str) -> None:
         self.refresh()
