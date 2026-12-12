@@ -56,25 +56,49 @@ def shape_review(report) -> Optional[dict]:
     }
 
 
-def shape_segments(data) -> list:
-    """compose.preview_segments with the title as a key and the char count."""
+def shape_segments(data, parts=None) -> list:
+    """compose.preview_segments with the title as a key and the char count.
+    parts (from compose.leak_spots) gives each segment with leaks its text
+    cut at the leaks, so QML can highlight them; [] means plain text."""
     out = []
+    parts = parts or {}
     for segment in compose.preview_segments(data):
         text = segment["text"]
         out.append({"key": segment["key"], "titleKey": segment["title"].key,
-                    "text": text, "open": segment["open"], "chars": len(text)})
+                    "text": text, "open": segment["open"] or segment["key"] in parts,
+                    "chars": len(text), "parts": parts.get(segment["key"], [])})
+    return out
+
+
+def shape_leaks(found) -> list:
+    """The leaks of compose.leak_spots for the preview list: kind as an
+    i18n key, and per segment its title key, the line numbers as text and
+    how many more lines there are."""
+    out = []
+    for item in found:
+        out.append({
+            "kindKey": "preview.leakKind." + item["kind"],
+            "value": item["value"],
+            "places": [{"titleKey": place["title"].key,
+                        "lines": ", ".join(str(line) for line in place["lines"]),
+                        "count": len(place["lines"]) + place["more"],
+                        "more": place["more"]}
+                       for place in item["places"]],
+        })
     return out
 
 
 def shape_preview(data) -> dict:
     """What the preview card shows for a PreviewResult."""
     report = data.get("report") or {}
+    spots = compose.leak_spots(compose.preview_segments(data), data.get("leaks"))
     return {
         "error": data.get("error"),
         "blocking": bool(data.get("blocking")),
         "hasErrors": bool(report.get("errors")),
         "text": data.get("markdown") or "",
-        "segments": shape_segments(data),
+        "segments": shape_segments(data, spots["parts"]),
+        "leaks": shape_leaks(spots["leaks"]),
         "report": shape_review(report),
     }
 

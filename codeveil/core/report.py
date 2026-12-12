@@ -98,8 +98,12 @@ def finding_id(kind: str, value: str) -> str:
 
 
 def add_finding(report, kind: str, value: str) -> None:
-    """Record the fingerprint of a leak in report.findings (once)."""
+    """Record the fingerprint of a leak in report.findings and its raw
+    value in report.leaks (once each)."""
     _add_once(report.findings, finding_id(kind, value))
+    leaks = getattr(report, "leaks", None)
+    if leaks is not None:
+        _add_once(leaks, {"kind": kind, "value": value})
 
 
 def _strip_backticks(text: str) -> str:

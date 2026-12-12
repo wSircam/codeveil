@@ -152,6 +152,34 @@ Item {
                     }
                 }
 
+                // Loading a pull request: shown inside the box, next to the
+                // link, while the field and the send buttons are blocked.
+                RowLayout {
+                    objectName: "prLoadingRow"
+                    Layout.fillWidth: true
+                    visible: composer.fetchingPr
+                    spacing: 8
+                    onVisibleChanged: if (visible) root.announce(I18n.tr("desktop.composer.loadingPr"))
+                    BusyIndicator {
+                        running: composer.fetchingPr
+                        Layout.preferredWidth: 20
+                        Layout.preferredHeight: 20
+                        padding: 0
+                        palette.dark: Theme.accent
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: I18n.tr("desktop.composer.loadingPr")
+                        wrapMode: Text.Wrap
+                        font.family: Theme.sans
+                        font.pixelSize: Theme.fontBody
+                        font.weight: Font.DemiBold
+                        color: Theme.accent
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: text
+                    }
+                }
+
                 // Toolbar. Narrow box: short model names and a narrower
                 // reasoning combo; very narrow: the combos move to their own
                 // row above the buttons.
@@ -343,8 +371,7 @@ Item {
             Layout.fillWidth: true
             visible: text !== ""
             text: composer.scanning ? I18n.tr("desktop.composer.reading")
-                  : composer.fetchingPr ? I18n.tr("desktop.composer.loadingPr")
-                  : Msg.tr(composer.notice)
+                  : composer.fetchingPr ? "" : Msg.tr(composer.notice)
             wrapMode: Text.Wrap
             font.family: Theme.sans
             font.pixelSize: Theme.fontSmall
