@@ -1,0 +1,22 @@
+# Coil: image loading for Android (Kotlin coroutines).
+@name Coil
+@ecosystem jvm
+@packages coil. coil3.
+
+AsyncImage
+Builder
+CircleCropTransformation
+ImageLoader
+ImageRequest
+RoundedCornersTransformation
+SubcomposeAsyncImage
+
+# Members
+crossfade
+data
+error
+load
+model
+placeholder
+rememberAsyncImagePainter
+transformations

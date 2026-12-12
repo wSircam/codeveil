@@ -1,0 +1,25 @@
+# Picasso: image loading for Android.
+@name Picasso
+@ecosystem jvm
+@packages com.squareup.picasso.
+
+Builder
+Callback
+Picasso
+RequestCreator
+Target
+Transformation
+
+# Members
+centerCrop
+centerInside
+error
+fit
+get
+into
+load
+noFade
+placeholder
+resize
+rotate
+transform

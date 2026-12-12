@@ -1,0 +1,43 @@
+# AndroidX Lifecycle: ViewModel, LiveData and lifecycle-aware scopes.
+@name Lifecycle
+@ecosystem jvm
+@packages androidx.lifecycle.
+
+AndroidViewModel
+DefaultLifecycleObserver
+Lifecycle
+LifecycleObserver
+LifecycleOwner
+LiveData
+MediatorLiveData
+MutableLiveData
+Observer
+SavedStateHandle
+Transformations
+ViewModel
+ViewModelProvider
+
+# Members
+addObserver
+addSource
+asLiveData
+collectAsStateWithLifecycle
+distinctUntilChanged
+get
+getLiveData
+lifecycle
+lifecycleScope
+liveData
+map
+observe
+observeForever
+onCleared
+postValue
+removeObserver
+repeatOnLifecycle
+STARTED
+switchMap
+value
+viewLifecycleOwner
+viewModels
+viewModelScope
