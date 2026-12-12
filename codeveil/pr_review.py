@@ -24,6 +24,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
@@ -97,6 +98,37 @@ def parse_link(text: str):
     return None
 
 
+def _no_window() -> dict:
+    """subprocess options that keep a console program from opening its own
+    console window on Windows (a black window flashing on every gh call
+    from the GUI). Empty elsewhere."""
+    if sys.platform != "win32":
+        return {}
+    return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+
+
+# Characters that may stick to a link pasted in a sentence ("see <link>.").
+_TRAILING = ".,;:!?)]}>\"'"
+
+
+def find_link(text: str):
+    """(link, rest) for the first pull request or compare link written
+    anywhere in the text, with `rest` the text without it (spaces
+    collapsed around it); None when there is no such link."""
+    text = text or ""
+    for match in re.finditer(r"\S+", text):
+        token = match.group(0)
+        candidate = token.rstrip(_TRAILING)
+        if parse_link(candidate) is None:
+            continue
+        before = text[:match.start()].rstrip()
+        after = token[len(candidate):] + text[match.end():]
+        after = after.lstrip(_TRAILING).strip() if not after[:1].isspace() else after.strip()
+        rest = (before + (" " if before and after else "") + after).strip()
+        return candidate, rest
+    return None
+
+
 def run_gh(args, accept_raw: bool = False) -> str:
     """Runs `gh api ...` and returns its standard output.
 
@@ -110,7 +142,7 @@ def run_gh(args, accept_raw: bool = False) -> str:
     try:
         result = subprocess.run(
             command, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=GH_TIMEOUT, check=False)
+            timeout=GH_TIMEOUT, check=False, stdin=subprocess.DEVNULL, **_no_window())
     except FileNotFoundError:
         raise PullRequestError(ErrorCode.PR_GH_MISSING, "the GitHub CLI (gh) is not installed",
                                status=409) from None

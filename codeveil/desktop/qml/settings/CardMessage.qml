@@ -8,6 +8,9 @@ Text {
     id: root
     property string kind: ""  // "", "error" or "ok"
     property bool autoClear: true  // an "ok" message clears itself
+    // Keep one line of space even when empty, so the card does not grow
+    // when a message appears (the test connection result).
+    property bool reserveSpace: false
 
     function notify(message, kind) {
         root.kind = kind || ""
@@ -20,7 +23,8 @@ Text {
     function clear() { notify("", "") }
 
     Layout.fillWidth: true
-    visible: text !== ""
+    visible: text !== "" || reserveSpace
+    Layout.minimumHeight: reserveSpace ? lineMetrics.height : 0
     wrapMode: Text.Wrap
     font.family: Theme.sans
     font.pixelSize: Theme.fontSmall
@@ -28,6 +32,11 @@ Text {
     color: kind === "error" ? Theme.error : (kind === "ok" ? Theme.text : Theme.subtle)
     Accessible.role: Accessible.StaticText
     Accessible.name: text
+
+    FontMetrics {
+        id: lineMetrics
+        font: root.font
+    }
 
     Timer {
         id: clearTimer

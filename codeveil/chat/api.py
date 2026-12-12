@@ -315,9 +315,14 @@ def _call(target, key, composed, mapping, on_progress):
     return result
 
 
+# Longest user note kept with a pull request review turn (characters).
+MAX_PR_NOTE = 4000
+
+
 def send_turn_api(chat, message, fragments, options, config, home,
                   provider=None, model=None, force=False,
-                  store=None, on_progress=None, title=None, language=None) -> ApiResult:
+                  store=None, on_progress=None, title=None, language=None,
+                  pr_review=None) -> ApiResult:
     """Sends a turn to the model and saves the message and the (obfuscated) response.
 
     With leaks and force=False it does not send. Round-trip failure:
@@ -330,6 +335,10 @@ def send_turn_api(chat, message, fragments, options, config, home,
     they arrive (live.LiveStream). Everything else (checks before
     calling, saving at the end, nothing changes if it fails midway) is
     the same.
+
+    pr_review: {"note": str} when the message is the pull request review
+    request built by the composer; the turn keeps it (meta["pr_review"])
+    so the chat shows the user's own words, not the long request.
 
     title: an auto_title.AutoTitle (first send of a new chat); right
     before the main call it launches the title request in parallel (only
@@ -377,6 +386,8 @@ def send_turn_api(chat, message, fragments, options, config, home,
         "model": target.model,
         "review": _saved_review(report),
     }
+    if isinstance(pr_review, dict):
+        meta["pr_review"] = {"note": str(pr_review.get("note") or "")[:MAX_PR_NOTE]}
     work.turns.append(Turn(n=len(work.turns) + 1, role="message", text=message,
                            at=now_iso(), meta=meta))
     response_meta = {"provider": target.name, "model": target.model}

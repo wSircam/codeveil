@@ -68,6 +68,10 @@ class Report:
     # One opaque fingerprint per leak occurrence identity (report.py,
     # add_finding): finer than `errors`, which only says the category.
     findings: list = field(default_factory=list)
+    # The same leaks with their raw value, {kind, value}, so the preview
+    # can point at them in the text. Only for the preview on screen: never
+    # stored (report_view leaves it out).
+    leaks: list = field(default_factory=list)
 
 
 def _add_once(items: list, value: str) -> None:
@@ -226,7 +230,11 @@ def _apply_terms(text: str, mapping, allowlist, report) -> str:
 
 # Characters trimmed from both ends of a URL word (sentence punctuation).
 _URL_TRIM_END = ".,;:!?)]}>'\""
-_URL_TRIM_START = "(<[{'\""
+
+
+# A URL inside a whitespace-delimited word: scheme, "://", then anything up
+# to a quote, bracket or backtick.
+_URL_IN_WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'`<>()\[\]{}]+")
 
 
 def network_values(text: str) -> list:
@@ -243,9 +251,12 @@ def network_values(text: str) -> list:
         for word in rest.split():
             if "://" not in word:
                 continue
-            value = word.lstrip(_URL_TRIM_START).rstrip(_URL_TRIM_END)
-            if "://" in value and ("url", value) not in found:
-                found.append(("url", value))
+            # The URL starts at its scheme and stops at a quote or bracket, so
+            # code pasted around it (`.baseUrl("https://...")`) stays out.
+            for match in _URL_IN_WORD_RE.finditer(word):
+                value = match.group(0).rstrip(_URL_TRIM_END)
+                if "://" in value and ("url", value) not in found:
+                    found.append(("url", value))
         for _kind, value in found:
             rest = rest.replace(value, " ")
     for kind, pattern, needed in (("email", EMAIL_RE, "@"), ("ip", IPV4_RE, "."),
@@ -278,10 +289,53 @@ def _apply_network(text: str, mapping) -> str:
     return text
 
 
+# A package or import statement on its own line of prose (code pasted in
+# the message instead of attached): keyword, dotted route, optional `.*`.
+_STATEMENT_LINE_RE = re.compile(
+    r"^(?P<lead>[ \t>]*)(?P<kind>package|import)(?P<gap>[ \t]+)"
+    r"(?P<route>[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+)(?P<star>\.\*)?",
+    re.MULTILINE)
+# First route segments that stay as is (the Kotlin/Java rule of code blocks).
+_FIRST_SEGMENTS = frozenset(("com", "org", "io", "net", "mx", "dev", "app"))
+
+
+def _apply_statements(text: str, mapping, allowlist) -> str:
+    """Package and import lines pasted in prose get the rule of code blocks:
+    each route segment becomes a pkg alias (a known first segment such as
+    `com` stays), unless the allowlist keeps the whole route (framework or
+    library prefix). The imported name (last segment of an import) is
+    kept by the allowlist or aliased by its shape (Cls, fn, prop, CONST)."""
+
+    def repl(match):
+        route = match.group("route")
+        if allowlist.keeps_package(route):
+            return match.group(0)
+        segments = route.split(".")
+        keep_last = match.group("kind") == "import" and not match.group("star")
+        out = []
+        for position, segment in enumerate(segments):
+            if position == 0 and segment in _FIRST_SEGMENTS:
+                out.append(segment)
+            elif keep_last and position == len(segments) - 1:
+                # The imported name: kept by the allowlist or aliased by its
+                # shape, as in a code block.
+                out.append(segment if allowlist.keeps(segment)
+                           else mapping.ensure_symbol(segment, _shape_kind(segment)))
+            else:
+                out.append(mapping.ensure_symbol(segment, "pkg"))
+        return (match.group("lead") + match.group("kind") + match.group("gap")
+                + ".".join(out) + (match.group("star") or ""))
+
+    if "package" not in text and "import" not in text:
+        return text
+    return _STATEMENT_LINE_RE.sub(repl, text)
+
+
 def transform_prose(text: str, mapping, allowlist, options, report) -> str:
     """Obfuscate prose text (prompt or kept comment).
 
-    Applies the network values pass first (URLs, emails, IPs and hosts
+    Package and import lines pasted in the prose get the code rule first
+    (route segments become pkg aliases). Then the network values pass (URLs, emails, IPs and hosts
     become URL_n, EMAIL_n, IP_n, HOST_n), then the sensitive terms pass
     and then the word pass, which does not reprocess the markers or TERM_n. Backticks are kept.
     Returns the transformed text and fills report.new_in_prompt,
@@ -290,6 +344,8 @@ def transform_prose(text: str, mapping, allowlist, options, report) -> str:
     if not text:
         return text
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    # Statements first: a route such as com.acme.net is not a host name.
+    normalized = _apply_statements(normalized, mapping, allowlist)
     normalized = _apply_network(normalized, mapping)
     without_terms = _apply_terms(normalized, mapping, allowlist, report)
     return _replace_words(without_terms, mapping, allowlist, report)

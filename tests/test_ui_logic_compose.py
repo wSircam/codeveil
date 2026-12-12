@@ -43,6 +43,7 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(compose.model_id({}), "")
         options = compose.model_options(CONFIG)
         self.assertEqual([o["label"] for o in options], ["p / One", "p / m2", "q / plain"])
+        self.assertEqual([o["short"] for o in options], ["One", "m2", "plain"])
         self.assertEqual(compose.default_model_value(CONFIG), "p\x00m2")
         self.assertIsNone(compose.default_model_value({"default_model": {"provider": "z", "model": "k"},
                                                        "providers": []}))

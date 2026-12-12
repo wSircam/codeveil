@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-WIDTH, HEIGHT = 1400, 900
+WIDTH, HEIGHT = int(os.environ.get("CODEVEIL_TOUR_WIDTH", "1400")), 900
 FAKE_KEY = "sk-fake-screenshot-tour"
 SETTINGS_TABS = 6  # upper bound; the real count comes from settings.sections
 
@@ -88,7 +88,10 @@ class ScriptedProvider:
                 message = {"role": "assistant", "content": item["content"]}
                 if item.get("reasoning"):
                     message["reasoning_content"] = item["reasoning"]
-                body = json.dumps({"choices": [{"message": message}]}).encode("utf-8")
+                usage = {"prompt_tokens": len(body) // 4,
+                         "completion_tokens": len(item["content"]) // 4}
+                body = json.dumps({"choices": [{"message": message}],
+                                   "usage": usage}).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -113,11 +116,12 @@ class ScriptedProvider:
 
 GOLDEN_FRAGMENTS = [
     {"filename": "BookRepository.kt", "label": "", "mode": "auto", "code": (
-        "package com.shop.books\n\nclass BookRepository @Inject constructor(private val api: BookApi) {\n"
+        "package com.shop.books\n\nimport javax.inject.Inject\n\nclass BookRepository @Inject constructor(private val api: BookApi) {\n"
         "    // gets books from the server\n    fun searchBooks(title: String): List<Book> {\n"
         "        return api.search(title)\n    }\n}")},
     {"filename": "BookApi.kt", "label": "", "mode": "auto", "code": (
-        "package com.shop.books\n\ninterface BookApi {\n    @GET(\"books/search\")\n"
+        "package com.shop.books\n\nimport retrofit2.http.GET\nimport retrofit2.http.Query\n\n"
+        "interface BookApi {\n    @GET(\"books/search\")\n"
         "    fun search(@Query(\"title\") title: String): List<Book>\n}")},
 ]
 
@@ -301,10 +305,13 @@ class Tour:
             if obj.property("opened") is True and obj.metaObject().indexOfMethod("close()") >= 0:
                 QMetaObject.invokeMethod(obj, "close", Qt.ConnectionType.DirectConnection)
         self.state.setPanelOpen(False)
+        self.state.setContextTab("files")
         self.state.setSideMenuOpen(False)
         self.set_providers(True)
         self.bridges["composer"].text = ""
+        self.bridges["composer"].clearAttachments()
         self.bridges["chats"].archivedExpanded = False
+        self.bridges["chats"].openSection("chats")
         self.pump(150)
 
     def set_providers(self, present: bool) -> None:
@@ -331,6 +338,20 @@ class Tour:
             if name.split("_QML")[0] == type_name:
                 found.append(obj)
         return found
+
+    def find_item(self, object_name: str):
+        """First visual item with that objectName (walks childItems: popups
+        and attached content are not QObject children of the window)."""
+        root = self.window.contentItem()
+        while root.parentItem() is not None:
+            root = root.parentItem()
+        stack = [root]
+        while stack:
+            item = stack.pop()
+            if item.objectName() == object_name:
+                return item
+            stack.extend(item.childItems())
+        raise RuntimeError("item %s not found" % object_name)
 
     def call(self, obj, method: str, *args) -> None:
         from PySide6.QtCore import Q_ARG, QMetaObject, Qt
@@ -372,11 +393,22 @@ class Tour:
         self.open_chat("goal")
 
     def scene_side_menu_archived(self):
-        self.bridges["chats"].showList()
         self.state.setSideMenuOpen(True)
-        self.bridges["chats"].archivedExpanded = True
+        self.open_chat("main")
+        self.bridges["chats"].openSection("archived")
+        self.settle(600)
+
+    def scene_side_menu_chats(self):
+        self.state.setSideMenuOpen(True)
+        self.open_chat("main")
+        self.bridges["chats"].openSection("chats")
+        self.settle(600)
+
+    def scene_side_menu_sections(self):
+        self.state.setSideMenuOpen(True)
         self.open_chat("main")
         self.bridges["chats"].showList()
+        self.bridges["chats"].showSections()
         self.settle(600)
 
     def scene_context_view(self):
@@ -394,6 +426,56 @@ class Tour:
         self.wait(lambda: self.bridges["review"].previewVisible, 5000)
         self.state.setPanelOpen(True)
         self.settle(700)
+
+    def scene_right_panel_leaks(self):
+        from codeveil.errors import LEAKS_ERROR
+        self.open_chat("main")
+        content = ("Why does this crash?\n\nFile: Cls1.kt\n```kotlin\nclass Cls1 {\n"
+                   "    fun fn1() = BookVault.open(\"ops@acme-books.com\")\n"
+                   "    // ask BookVault support\n}\n```")
+        self.bridges["review"].showPreview({
+            "chat_id": self.ids["main"],
+            "ok": False,
+            "markdown": content,
+            "system": "You are reviewing obfuscated code.",
+            "messages": [{"role": "user", "content": content}],
+            "report": {"errors": ["leak: original name in the output", "leak: email in the output"],
+                       "counts": {"Cls": 1, "fn": 1}},
+            "leaks": [{"kind": "name", "value": "BookVault"},
+                      {"kind": "email", "value": "ops@acme-books.com"}],
+            "error": LEAKS_ERROR,
+            "blocking": False,
+        })
+        self.state.setPanelOpen(True)
+
+    def scene_context_files(self):
+        """Context panel, Files tab: attachments to send and fragments sent."""
+        self.open_chat("main")
+        composer = self.bridges["composer"]
+        for name, code in (("BookRepository", "class BookRepository"),
+                           ("SearchViewModel", "class SearchViewModel"),
+                           ("activity_search", "<LinearLayout/>")):
+            language = "xml" if code.startswith("<") else "kotlin"
+            composer.saveSnippet(-1, name, language, "", True, code, "", "")
+        self.settle(700)
+
+    def scene_name_suggestions(self):
+        """Code name suggestions above the caret while typing."""
+        from PySide6.QtCore import Q_ARG, QMetaObject, Qt
+
+        self.open_chat("main")
+        composer = self.bridges["composer"]
+        code = ("class ServiceDeskAPI {\n"
+                "    fun retrieveDeskInfo(id: String): String = id\n"
+                "    fun retrieveDeskOwner(id: String): String = id\n}\n")
+        composer.saveSnippet(-1, "ServiceDeskAPI", "kotlin", "", True, code, "", "")
+        field = self.find_item("messageField")
+        field.forceActiveFocus()
+        self.window.requestActivate()
+        self.pump(200)
+        QMetaObject.invokeMethod(field, "insert", Qt.ConnectionType.DirectConnection,
+                                 Q_ARG(int, 0), Q_ARG(str, "Why does retrieve desk"))
+        self.settle(500)
 
     def scene_failed_send(self):
         self.open_chat("main")
@@ -427,12 +509,63 @@ class Tour:
         self.settle(400)
         composer._notice = None
 
+    def scene_tokens_popover(self):
+        """The tokens popover: input, output and total with bars."""
+        from PySide6.QtCore import QObject
+
+        self.open_chat("main")
+        button = self.find_objects("TokensButton")[0]
+        for child in button.findChildren(QObject):
+            if child.metaObject().indexOfMethod("open()") >= 0:
+                self.call(child, "open")
+        self.settle(400)
+
+    def scene_pr_bubble(self):
+        """A pull request review being sent: tag, the user's note and long
+        path labels cut in the middle."""
+        self.open_chat("main")
+        labels = ["base/projects/core/books-core-coroutines/src/commonMain/kotlin/org/books/"
+                  "core/coroutine/BooksCoroutineScope.kt",
+                  "head/projects/core/books-core-coroutines/src/commonMain/kotlin/org/books/"
+                  "core/coroutine/BooksCoroutineScope.kt",
+                  "head/projects/core/books-core-coroutines/src/commonTest/kotlin/StartJobsTest.kt"]
+        self.events.sendStartedWithText.emit(
+            self.ids["main"], "Focus on null handling, please",
+            {"fragments": labels, "prReview": True})
+        self.settle(500)
+
     def settings_scene(self, tab: int):
         def scene():
             self.open_chat("main")
             self.state.openSettings(tab)
             self.settle(700)
         return scene
+
+    def scene_provider_open(self):
+        """Settings > Providers with the provider card open (its blocks)."""
+        self.open_chat("main")
+        self.state.openSettings(0)
+        self.settle(600)
+        pages = self.find_objects("ProvidersPage")
+        if not pages:
+            raise RuntimeError("ProvidersPage not found")
+        pages[0].setProperty("openName", "fake")
+        self.settle(700)
+
+    def scene_provider_edit(self):
+        """The Connection block of the open provider in edit mode."""
+        self.scene_provider_open()
+        cards = []
+        stack = [self.window.contentItem()]
+        while stack:
+            item = stack.pop()
+            if item.metaObject().className().split("_QML")[0] == "ProviderCard":
+                cards.append(item)
+            stack.extend(item.childItems())
+        if not cards:
+            raise RuntimeError("ProviderCard not found")
+        cards[0].setProperty("fieldsShown", True)
+        self.settle(500)
 
     def scene_edit_chat_dialog(self):
         self.open_chat("goal")
@@ -530,11 +663,17 @@ class Tour:
             "chat_timeline": self.scene_chat_timeline,
             "chat_goal": self.scene_chat_goal,
             "side_menu_archived": self.scene_side_menu_archived,
+            "side_menu_sections": self.scene_side_menu_sections,
+            "side_menu_chats": self.scene_side_menu_chats,
             "context_view": self.scene_context_view,
             "right_panel_preview": self.scene_right_panel_preview,
+            "right_panel_leaks": self.scene_right_panel_leaks,
+            "context_files": self.scene_context_files,
+            "name_suggestions": self.scene_name_suggestions,
             "failed_send": self.scene_failed_send,
             "pr_loading": self.scene_pr_loading,
             "pr_skipped_notice": self.scene_pr_skipped_notice,
+            "pr_bubble": self.scene_pr_bubble,
         }
         count = len(self.bridges["settings"].sections) or SETTINGS_TABS
         for tab in range(count):
@@ -548,7 +687,10 @@ class Tour:
         scenes["delete_chat_dialog"] = self.scene_delete_chat_dialog
         scenes["chat_title_editing"] = self.scene_chat_title_editing
         scenes["edit_chat_dialog"] = self.scene_edit_chat_dialog
+        scenes["provider_open"] = self.scene_provider_open
+        scenes["provider_edit"] = self.scene_provider_edit
         scenes["model_selector"] = self.scene_model_selector
+        scenes["tokens_popover"] = self.scene_tokens_popover
         return scenes
 
     def render(self, names, lang: str, theme: str) -> None:

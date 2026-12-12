@@ -10,6 +10,8 @@ Item {
     id: root
     property string text: ""
     property var fragments: []
+    // A pull request review: a tag on top; the text is the user's own note.
+    property bool prReview: false
     property var summary: ({})
     // "" for a saved message; "sending" | "answering" | "failed" while sending.
     property string status: ""
@@ -69,9 +71,10 @@ Item {
         Rectangle {
             id: bubble
             Layout.alignment: Qt.AlignRight
-            visible: root.text !== "" || chips.count > 0
+            visible: root.text !== "" || chips.count > 0 || root.prReview
             Layout.preferredWidth: Math.min(root.width * 0.78,
-                                            Math.max(natural.implicitWidth, root.chipsWidth) + 28)
+                                            Math.max(natural.implicitWidth, root.chipsWidth,
+                                                     root.prReview ? prTag.implicitWidth : 0) + 28)
             implicitHeight: inner.implicitHeight + 22
             radius: Theme.radiusLarge
             color: Theme.bubble
@@ -83,6 +86,27 @@ Item {
                 y: 11
                 width: bubble.width - 28
                 spacing: 8
+
+                Row {
+                    id: prTag
+                    objectName: "prReviewTag"
+                    visible: root.prReview
+                    spacing: 6
+                    Icon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "eye"
+                        size: 13
+                        color: Theme.accent
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: I18n.tr("timeline.prReview")
+                        font.family: Theme.sans
+                        font.pixelSize: Theme.fontSmall
+                        font.weight: Font.DemiBold
+                        color: Theme.accent
+                    }
+                }
 
                 TextEdit {
                     id: msg
@@ -131,6 +155,9 @@ Item {
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
+                                    // Long labels (pull request paths) are cut in the middle.
+                                    width: Math.min(implicitWidth, Math.max(40, chipFlow.width - 32))
+                                    elide: Text.ElideMiddle
                                     text: modelData
                                     textFormat: Text.PlainText
                                     font.family: Theme.mono

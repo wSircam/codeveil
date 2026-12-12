@@ -190,6 +190,7 @@ def save_state(settings, window, app_state, chats=None) -> None:
     if chats is not None:
         state = chats.ui_state()
         settings.setValue("ui/archivedExpanded", state["archivedExpanded"])
+        settings.setValue("ui/section", state["section"])
         settings.remove("ui/sectionFlags")
         for key, value in state["flags"].items():
             settings.setValue("ui/sectionFlags/%s" % key, bool(value))
@@ -226,7 +227,9 @@ def restore_app_state(settings, app_state, chats=None) -> None:
             flags = {key: _as_bool(settings.value(key), False) for key in settings.allKeys()}
         finally:
             settings.endGroup()
-        chats.restore_ui_state(_as_bool(settings.value("ui/archivedExpanded"), False), flags)
+        section = settings.value("ui/section")
+        chats.restore_ui_state(_as_bool(settings.value("ui/archivedExpanded"), False), flags,
+                               None if section is None else str(section))
 
 
 def restore_window(settings, window) -> None:

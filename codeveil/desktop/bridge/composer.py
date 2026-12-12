@@ -31,6 +31,7 @@ from ... import languages as _languages
 from ... import pr_review
 from ...errors import ErrorCode
 from ...ui_logic import attachments as att
+from ...ui_logic import autocomplete
 from ...ui_logic import compose
 from ...ui_logic import failed_send
 from ...ui_logic.errors import error_display, is_retryable
@@ -108,6 +109,9 @@ def scan_folder(root) -> list:
 
 
 
+# Languages whose snippets feed the name autocomplete (code, not markup).
+AUTOCOMPLETE_LANGUAGES = ("kotlin", "java", "groovy")
+
 # Paths of skipped pull request files shown in the composer notice.
 MAX_SKIPPED_SHOWN = 10
 
@@ -138,6 +142,8 @@ class ComposerBridge(QObject):
     # The selection dialog data changed / is ready to be shown.
     selectionChanged = Signal()
     selectionReady = Signal()
+    # The Context panel asks the composer to open an attachment (index).
+    snippetRequested = Signal(int)
 
     def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
@@ -158,6 +164,12 @@ class ComposerBridge(QObject):
         self._text = ""
         self._fragments = []
         self._images = []
+        # Pull request review: the user's words around the link and the
+        # message built from them (see _fetch_pr); the note goes with the
+        # send while the box still holds that message.
+        self._pr_note = None
+        self._pr_message = ""
+        self._draft_names = None
         self._model_value = ""
         self._error = None
         self._notice = None
@@ -242,9 +254,38 @@ class ComposerBridge(QObject):
 
     def _refresh_chips(self) -> None:
         self._attachments.reset_items(self._fragments, self._images, self._languages())
+        self._draft_names = None
         self.stateChanged.emit()
 
+    def _names(self) -> list:
+        """Names to suggest: the attached snippets (newest first, file
+        names and their declarations) and then the chat map."""
+        if self._draft_names is None:
+            names = []
+            for fragment in reversed(self._fragments):
+                filename = str(fragment.get("filename") or "")
+                stem = filename.rsplit(".", 1)[0]
+                if stem:
+                    names.append(stem)
+                language = _languages.by_filename(filename)
+                if language is not None and language.id in AUTOCOMPLETE_LANGUAGES:
+                    code = fragment.get("full") if isinstance(fragment.get("full"), str) \
+                        else fragment.get("code")
+                    names.extend(autocomplete.names_in_code(str(code or "")))
+            self._draft_names = list(dict.fromkeys(names))
+        return self._draft_names + list(self._chat.get("names") or [])
+
+    @Slot(str, int, result="QVariantMap")
+    def suggestNames(self, text: str, caret: int) -> dict:
+        """Names that complete the words before the caret
+        (ui_logic.autocomplete.suggest): {"start", "items"}."""
+        if not self.inputEnabled:
+            return {"start": -1, "items": []}
+        return autocomplete.suggest(text, caret, self._names())
+
     def _replace_text(self, text: str) -> None:
+        if text != self._pr_message:
+            self._pr_note = None
         if text != self._text:
             self._text = text
             self.textChanged.emit()
@@ -345,6 +386,8 @@ class ComposerBridge(QObject):
         value = str(value or "")
         if value != self._text:
             self._text = value
+            if value != self._pr_message:
+                self._pr_note = None
             self.textChanged.emit()
 
     text = Property(str, _get_text, _set_text, notify=textChanged)
@@ -436,6 +479,7 @@ class ComposerBridge(QObject):
     def tokens(self) -> dict:
         state = token_rules.tokens_button(self._chat)
         return {"enabled": state["enabled"], "summary": state["summary"],
+                "input": state["input"], "output": state["output"],
                 "title": msg_dict(state["title"]),
                 "partialSuffix": msg_dict(state["partial_suffix"])}
 
@@ -445,6 +489,7 @@ class ComposerBridge(QObject):
         if data is None:
             return {}
         return {"input": data["input"], "output": data["output"], "total": data["total"],
+                "inputShare": data["input_share"], "outputShare": data["output_share"],
                 "partial": data["partial"], "partialNote": msg_dict(data["partial_note"])}
 
     @Property("QVariant", notify=stateChanged)
@@ -659,6 +704,24 @@ class ComposerBridge(QObject):
             return
         self._refresh_chips()
 
+    @Slot(int)
+    def openAttachment(self, index: int) -> None:
+        """Opens a snippet or file chip in the snippet dialog (from the
+        Context panel); images cannot be opened."""
+        if 0 <= index < len(self._fragments) and self.inputEnabled:
+            self.snippetRequested.emit(index)
+
+    @Slot()
+    def clearAttachments(self) -> None:
+        """Removes every chip (the Context panel's "Remove all")."""
+        if not self._fragments and not self._images:
+            return
+        self._fragments = []
+        self._images = []
+        if self._error == msg_dict(att.image_notice()):
+            self._error = None
+        self._refresh_chips()
+
     # ------------------------------------------------------------------
     # Files and folders (AttachmentsDialog)
     # ------------------------------------------------------------------
@@ -863,6 +926,9 @@ class ComposerBridge(QObject):
             "chat_id": self._chat_id(chat),
             "draft": compose.draft_data(chat),
             "message": self._text,
+            "pr_review": ({"note": self._pr_note}
+                          if self._pr_note is not None and self._text == self._pr_message
+                          else None),
             "fragments": att.fragments_payload(self._fragments),
             "provider": chosen["provider"],
             "model": chosen["model"],
@@ -892,6 +958,8 @@ class ComposerBridge(QObject):
             body["reviewed_findings"] = list(snapshot.get("reviewed_findings") or [])
         if snapshot.get("language"):
             body["language"] = snapshot["language"]
+        if snapshot.get("pr_review"):
+            body["pr_review"] = dict(snapshot["pr_review"])
         body.update(snapshot["draft"])
         return body
 
@@ -902,15 +970,15 @@ class ComposerBridge(QObject):
         payload["send_key"] = snapshot["key"]
         return payload
 
-    def _pr_link(self) -> Optional[str]:
-        """The message when it is only a GitHub pull request or compare
-        link and nothing else is attached; None otherwise."""
+    def _pr_link(self):
+        """(link, the rest of the message) when the message holds a GitHub
+        pull request or compare link and nothing else is attached; None
+        otherwise (pr_review.find_link)."""
         if self._fragments or self._images:
             return None
-        text = (self._text or "").strip()
-        return text if pr_review.parse_link(text) is not None else None
+        return pr_review.find_link(self._text or "")
 
-    def _fetch_pr(self, link: str, then) -> None:
+    def _fetch_pr(self, found, then) -> None:
         """Reads the pull request with gh on a worker, then replaces the
         link with the review message and the base/head snippets and runs
         `then` (the send or the review the user asked for). The link itself
@@ -925,15 +993,21 @@ class ComposerBridge(QObject):
         key = self._chat_key
         request = self._load_request
         language = self._ui_language()
+        link, note = found
+        typed = self._text
 
         def done(result):
             self._fetching_pr = False
-            if key != self._chat_key or request != self._load_request \
-                    or (self._text or "").strip() != link:
+            if key != self._chat_key or request != self._load_request or self._text != typed:
                 self.stateChanged.emit()
                 return
             self._fragments.extend(pr_fragments(result.get("fragments") or []))
-            self._replace_text(str(result.get("message") or ""))
+            request_text = str(result.get("message") or "")
+            # The user's own words go first; the review request follows.
+            message = note + "\n\n" + request_text if note else request_text
+            self._pr_message = message
+            self._replace_text(message)
+            self._pr_note = note
             self._refresh_chips()
             then()
             # After `then`: a new send or review clears the last notice.
@@ -958,9 +1032,9 @@ class ComposerBridge(QObject):
         if self._reviewing or not self.canSend:
             return
         self._notice = None
-        link = self._pr_link()
-        if link is not None:
-            self._fetch_pr(link, self.review)
+        found = self._pr_link()
+        if found is not None:
+            self._fetch_pr(found, self.review)
             return
         self._error = None
         if not self._can_write():
@@ -994,7 +1068,7 @@ class ComposerBridge(QObject):
             self.stateChanged.emit()
             result["chat_id"] = chat_id
             self.ctx.events.previewReady.emit(result)
-            self.ctx.app_state.setPanelOpen(True)
+            self.ctx.app_state.showContext("review")
 
         def failed(error):
             self._reviewing = False
@@ -1012,9 +1086,9 @@ class ComposerBridge(QObject):
         if not self.canSend:
             return
         self._notice = None
-        link = self._pr_link()
-        if link is not None:
-            self._fetch_pr(link, self.send)
+        found = self._pr_link()
+        if found is not None:
+            self._fetch_pr(found, self.send)
             return
         self._error = None
         if not self._can_write():
@@ -1060,11 +1134,14 @@ class ComposerBridge(QObject):
             self._last_send = snapshot
         events = self.ctx.events
         events.sendStarted.emit(chat_id)
+        pr = snapshot.get("pr_review")
+        started = {"fragments": [att.display_name(f.get("filename"), f.get("label"))
+                                 for f in snapshot["fragments"]]}
+        if pr:
+            started["prReview"] = True
         events.sendStartedWithText.emit(
-            chat_id, snapshot["message"],
-            self._send_payload(snapshot, {
-                "fragments": [att.display_name(f.get("filename"), f.get("label"))
-                              for f in snapshot["fragments"]]}))
+            chat_id, pr["note"] if pr else snapshot["message"],
+            self._send_payload(snapshot, started))
         self.stateChanged.emit()
         live_error = []
 

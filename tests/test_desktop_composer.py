@@ -301,6 +301,32 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         bridge.removeAttachment(0)
         self.assertEqual(bridge.attachments.count, 0)
 
+    def test_context_panel_opens_and_clears_attachments(self):
+        bridge = self.make_bridge()
+        requested = []
+        bridge.snippetRequested.connect(requested.append)
+        self.assertEqual(bridge.saveSnippet(-1, "A", "kotlin", "", True, "class A", "", ""), {})
+        self.assertEqual(bridge.saveSnippet(-1, "B", "kotlin", "", True, "class B", "", ""), {})
+        bridge.openAttachment(1)
+        bridge.openAttachment(5)  # out of range: nothing
+        self.assertEqual(requested, [1])
+        bridge.clearAttachments()
+        self.assertEqual(bridge.attachments.count, 0)
+        bridge.clearAttachments()  # already empty: no error
+        self.assertEqual(bridge.attachments.count, 0)
+
+    def test_suggests_names_of_the_attached_snippets(self):
+        bridge = self.make_bridge()
+        code = ("class ServiceDeskAPI {\n"
+                "    fun retrieveDeskInfo(id: String): String = id\n}\n")
+        self.assertEqual(bridge.saveSnippet(-1, "ServiceDeskAPI", "kotlin", "", True, code, "", ""), {})
+        text = "why does retrieve desk"
+        self.assertEqual(bridge.suggestNames(text, len(text)),
+                         {"start": 9, "items": ["retrieveDeskInfo"]})
+        self.assertEqual(bridge.suggestNames("see service", 11)["items"], ["ServiceDeskAPI"])
+        bridge.removeAttachment(0)
+        self.assertEqual(bridge.suggestNames(text, len(text))["items"], [])
+
     def test_any_supported_extension_in_one_chat(self):
         bridge = self.make_bridge()
         self.assertEqual(bridge.saveSnippet(-1, "A", "kotlin", "", True, "class A", "", ""), {})
@@ -458,6 +484,9 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertEqual(self.recorder.named("sendStarted"), [])
         bridge.removeAttachment(0)
         self.assertIsNone(bridge.error)
+        bridge.attachImages([QUrl.fromLocalFile(os.path.join(folder, "shot.png"))])
+        bridge.clearAttachments()
+        self.assertIsNone(bridge.error)
 
     def test_review_then_send_the_reviewed_payload(self):
         bridge = self.make_bridge()
@@ -470,6 +499,7 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertTrue(preview["ok"], preview)
         self.assertIn("Cls1", preview["markdown"])
         self.assertTrue(self.app_state.panelOpen)
+        self.assertEqual(self.app_state.contextTab, "review")
         self.assertEqual(self.fake.received, [])
         # Text typed after the review stays in the box; the reviewed one goes.
         bridge.text = MESSAGE + " (edited)"
@@ -962,6 +992,7 @@ class TestComposerLive(BridgeMixin, FakeProviderService):
         # The created chat loads with its token usage.
         self.assertTrue(spin_until(lambda: not bridge.isDraft and bridge.tokens["enabled"]))
         self.assertEqual(bridge.tokens["summary"], "11 / 7")
+        self.assertEqual((bridge.tokens["input"], bridge.tokens["output"]), ("11", "7"))
         self.assertEqual(bridge.tokensPopover["total"], "18")
 
     def test_mid_stream_error_restores_the_box(self):
@@ -1213,6 +1244,64 @@ class TestComposerQml(FakeProviderService):
             shell.close()
         self.assertEqual(shell.warnings, [])
 
+
+    def test_name_suggestions_open_while_typing_and_tab_inserts(self):
+        gui_app()
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        from codeveil.desktop.app import DesktopShell
+
+        shell = DesktopShell("en", service=self.service)
+        self.assertTrue(shell.load(), shell.warnings)
+        window = shell.window
+        window.show()
+        composer = shell.bridges["composer"]
+        self.assertTrue(spin_until(lambda: composer.ready))
+        code = "class ServiceDeskAPI {\n    fun retrieveDeskInfo(id: String): String = id\n}\n"
+        composer.saveSnippet(-1, "ServiceDeskAPI", "kotlin", "", True, code, "", "")
+
+        def find(predicate):
+            root = window.contentItem()
+            while root.parentItem() is not None:
+                root = root.parentItem()
+            stack = [root]
+            while stack:
+                item = stack.pop()
+                if predicate(item):
+                    return item
+                stack.extend(item.childItems())
+            return None
+
+        field = find(lambda item: item.objectName() == "messageField")
+
+        def type_text(text):
+            from PySide6.QtCore import QCoreApplication, QEvent
+            from PySide6.QtGui import QKeyEvent
+
+            for char in text:
+                key = Qt.Key.Key_Space if char == " " else Qt.Key(ord(char.upper()))
+                for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+                    QCoreApplication.sendEvent(
+                        window, QKeyEvent(kind, key, Qt.KeyboardModifier.NoModifier, char))
+            spin_until(lambda: False, 30)
+        try:
+            self.assertIsNotNone(field)
+            field.forceActiveFocus()
+            window.requestActivate()
+            spin_until(lambda: field.hasActiveFocus(), 1000)
+            type_text("fix retrieve desk")
+            self.assertTrue(spin_until(lambda: composer.text == "fix retrieve desk"))
+            spin_until(lambda: False, 100)
+            QTest.keyClick(window, Qt.Key.Key_Tab)
+            self.assertTrue(spin_until(lambda: composer.text == "fix retrieveDeskInfo"),
+                            composer.text)
+            # Closed after inserting: Enter now sends nothing new into the text.
+            type_text(" now")
+            self.assertTrue(spin_until(lambda: composer.text == "fix retrieveDeskInfo now"))
+        finally:
+            shell.close()
+        self.assertEqual(shell.warnings, [])
 
 if __name__ == "__main__":
     unittest.main()

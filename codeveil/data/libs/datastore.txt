@@ -1,0 +1,23 @@
+# AndroidX DataStore: key-value and typed storage.
+@name DataStore
+@ecosystem jvm
+@packages androidx.datastore.
+
+DataStore
+MutablePreferences
+PreferenceDataStoreFactory
+Preferences
+
+# Members
+booleanPreferencesKey
+data
+dataStore
+doublePreferencesKey
+edit
+floatPreferencesKey
+intPreferencesKey
+longPreferencesKey
+preferencesDataStore
+stringPreferencesKey
+stringSetPreferencesKey
+updateData

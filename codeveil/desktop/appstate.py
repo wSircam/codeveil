@@ -12,6 +12,8 @@ from PySide6.QtGui import QGuiApplication, Qt
 from ..ui_logic.settings import SETTINGS_SECTIONS
 
 THEMES = ("system", "light", "dark")
+# Tabs of the Context side panel: attachments, and the preview/review.
+CONTEXT_TABS = ("files", "review")
 MIN_PANEL_WIDTH = 280
 MAX_PANEL_WIDTH = 900
 
@@ -21,6 +23,7 @@ class AppState(QObject):
 
     openChatIdChanged = Signal()
     panelOpenChanged = Signal()
+    contextTabChanged = Signal()
     sideMenuOpenChanged = Signal()
     themeChanged = Signal()
     languageChanged = Signal()
@@ -37,6 +40,7 @@ class AppState(QObject):
         self._translator = translator
         self._open_chat_id = ""
         self._panel_open = False
+        self._context_tab = CONTEXT_TABS[0]
         self._side_menu_open = True
         self._theme = "system"
         self._panel_width = self.DEFAULT_PANEL_WIDTH
@@ -90,6 +94,17 @@ class AppState(QObject):
             self.panelOpenChanged.emit()
 
     panelOpen = Property(bool, _get_panel_open, _set_panel_open, notify=panelOpenChanged)
+
+    # -- contextTab (tab shown in the Context panel) --------------------------------
+    def _get_context_tab(self) -> str:
+        return self._context_tab
+
+    def _set_context_tab(self, value: str) -> None:
+        if value in CONTEXT_TABS and value != self._context_tab:
+            self._context_tab = value
+            self.contextTabChanged.emit()
+
+    contextTab = Property(str, _get_context_tab, _set_context_tab, notify=contextTabChanged)
 
     # -- sideMenuOpen ------------------------------------------------------------
     def _get_side_menu_open(self) -> bool:
@@ -177,6 +192,16 @@ class AppState(QObject):
     @Slot(bool)
     def setPanelOpen(self, value: bool) -> None:
         self._set_panel_open(value)
+
+    @Slot(str)
+    def setContextTab(self, tab: str) -> None:
+        self._set_context_tab(tab)
+
+    @Slot(str)
+    def showContext(self, tab: str) -> None:
+        """Opens the Context panel at a tab ("files" or "review")."""
+        self._set_context_tab(tab)
+        self._set_panel_open(True)
 
     @Slot()
     def togglePanel(self) -> None:

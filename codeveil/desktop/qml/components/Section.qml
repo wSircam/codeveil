@@ -56,7 +56,7 @@ Item {
                 size: 12
                 color: Theme.subtle
                 rotation: root.open ? 90 : 0
-                Behavior on rotation { NumberAnimation { duration: Theme.animMs; easing.type: Easing.OutCubic } }
+                Behavior on rotation { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
@@ -80,7 +80,7 @@ Item {
         width: parent.width
         height: root.open ? body.implicitHeight : 0
         clip: true
-        Behavior on height { NumberAnimation { duration: Theme.animMs; easing.type: Easing.OutCubic } }
+        Behavior on height { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
         ColumnLayout {
             id: body
             width: parent.width

@@ -302,6 +302,9 @@ class _TurnViewOptional(TypedDict, total=False):
     tokens: TokenCounts
     # Response turns with reasoning that is not hidden only.
     reasoning: str
+    # Message turns that are a pull request review request: text is then
+    # the user's own note (maybe empty), not the request sent to the AI.
+    pr_review: bool
 
 
 class TurnView(_TurnViewOptional):
@@ -359,6 +362,8 @@ class ChatView(TypedDict):
     new_pending: Dict[str, List[str]]
     # NEW_x -> real name given to it.
     new_named: Dict[str, str]
+    # Real code names of the chat map, most recent first (autocomplete).
+    names: List[str]
 
 
 class ChatTitle(TypedDict):
@@ -500,6 +505,9 @@ class TurnRequest(TypedDict, total=False):
     # The "errors" of the preview the user accepted. A forced send whose
     # turn now has any other error is rejected as if it was not forced.
     reviewed_errors: List[str]
+    # Set when the message is a pull request review request: {"note": the
+    # user's own words around the link}. The chat shows the note.
+    pr_review: Dict[str, str]
     # The "findings" of that preview. A forced send whose turn now has a
     # finding not in this list (a new leak, even of an already reviewed
     # kind) is rejected the same way. Missing: no finding is covered.
@@ -532,6 +540,14 @@ class PromptMessage(TypedDict):
     content: str
 
 
+class LeakItem(TypedDict):
+    """One leak of a preview: its kind (name, term, url, email, ip, host)
+    and the leaked value as it appears in the text."""
+
+    kind: str
+    value: str
+
+
 class PreviewResult(TypedDict):
     """preview() and draft_preview(): what would be sent."""
 
@@ -544,6 +560,9 @@ class PreviewResult(TypedDict):
     # leaked value, valid only while the app runs). A forced send passes
     # them back as reviewed_findings.
     findings: List[str]
+    # The same leaks with their raw value, so the preview can point at
+    # them in the text. Local only: never stored or logged.
+    leaks: List[LeakItem]
     error: Optional[ErrorPayload]
     blocking: bool
 
