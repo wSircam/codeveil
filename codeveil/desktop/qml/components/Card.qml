@@ -7,7 +7,7 @@ Rectangle {
     default property alias content: column.data
     property int padding: 14
 
-    color: Theme.panel
+    color: Theme.raised
     border.color: Theme.border
     radius: 8
     implicitHeight: column.implicitHeight + padding * 2

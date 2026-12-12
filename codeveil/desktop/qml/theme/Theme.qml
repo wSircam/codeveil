@@ -9,6 +9,9 @@ QtObject {
     readonly property color bg: dark ? "#1a1917" : "#f4f1ec"
     readonly property color panel: dark ? "#262520" : "#ffffff"
     readonly property color sunken: dark ? "#302e29" : "#ebe6de"
+    // Cards that sit on the page (Settings, Context panel): one step above
+    // `panel` so they read as separate surfaces.
+    readonly property color raised: dark ? "#312f2a" : "#ffffff"
     readonly property color text: dark ? "#eeebe4" : "#211f1a"
     readonly property color subtle: dark ? "#c0bbaf" : "#55504a"
     // Hint text of empty fields: clearly dimmer than typed text and than `subtle`.

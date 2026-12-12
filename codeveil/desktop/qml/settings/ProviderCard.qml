@@ -134,7 +134,7 @@ Rectangle {
     Layout.fillWidth: true
     implicitHeight: column.implicitHeight + 28
     radius: 8
-    color: Theme.panel
+    color: Theme.raised
     border.color: open ? Theme.subtle : Theme.border
     Accessible.role: Accessible.Grouping
     Accessible.name: isNew ? I18n.tr("settings.provider.new")
