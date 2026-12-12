@@ -999,6 +999,8 @@ class TestComposerEditFork(BridgeMixin, FakeProviderService):
         self.assertTrue(spin_until(lambda: bridge.editingTurn == 3))
         bridge.text = "Only the docs."
         bridge.send()
+        # The edit bar (and its Cancel) leaves as soon as the send starts.
+        self.assertEqual(bridge.editingTurn, 0)
         started = self.recorder.named("sendStartedWithText")[-1]
         self.assertEqual(started[2]["editFrom"], 3)
         _id, result = self.wait_finished(3)
@@ -1020,6 +1022,7 @@ class TestComposerEditFork(BridgeMixin, FakeProviderService):
         self.assertEqual(bridge.text, "And the tests?")
         bridge.text = "Another way."
         bridge.send()
+        self.assertEqual(bridge.forkTitle, "")
         _id, result = self.wait_finished(3)
         self.assertTrue(result["ok"], result)
         new_id = result["chat_id"]

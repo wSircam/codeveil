@@ -10,7 +10,7 @@ import "../components"
 // that language (timeline.setBlockLanguage, stored in the turn). A language
 // guessed for the user (single chat language, lexer trial, detected variant)
 // shows the "auto" tag; a block restored as plain text because no language
-// fit shows a warning. The chevron on the left folds the code away (it
+// fit shows a warning. The fold button on the left folds the code away (it
 // starts open); folded, the header tells how many lines are hidden.
 Rectangle {
     id: root
@@ -92,21 +92,11 @@ Rectangle {
                 implicitWidth: 22
                 implicitHeight: 22
                 iconSize: 12
-                iconName: "chevronRight"
+                iconName: root.collapsed ? "unfoldCode" : "foldCode"
                 tip: I18n.tr(root.collapsed ? "timeline.expandCode" : "timeline.collapseCode")
                 Accessible.checkable: true
                 Accessible.checked: !root.collapsed
                 onClicked: root.collapsed = !root.collapsed
-                contentItem: Item {
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "chevronRight"
-                        size: 12
-                        color: Theme.subtle
-                        rotation: root.collapsed ? 0 : 90
-                        Behavior on rotation { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
-                    }
-                }
             }
             Text {
                 visible: text !== ""
@@ -121,9 +111,11 @@ Rectangle {
             AppCombo {
                 id: languageCombo
                 visible: root.selectable
+                // Outlined pill with its chevron, so it reads as a dropdown.
                 compact: true
+                pill: true
                 implicitWidth: 150
-                implicitHeight: 24
+                implicitHeight: 26
                 model: root.items.map(item => Msg.tr(item.label))
                 dividers: root.options.dividers || []
                 currentIndex: root.selectedIndex

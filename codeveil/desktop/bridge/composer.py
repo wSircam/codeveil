@@ -1150,6 +1150,12 @@ class ComposerBridge(QObject):
         self._failed.pop(key, None)
         self._sending.add(key)
         self._reviewed = None
+        # The message is on its way: the edit / fork bar (and its Cancel)
+        # goes away now. A failed send brings it back (_send_failed).
+        if self._editing is not None and self._editing["key"] == key:
+            snapshot["editing_state"], self._editing = self._editing, None
+        if self._fork is not None and self._fork.get("key") == key:
+            snapshot["fork_state"], self._fork = self._fork, None
         self._error = None
         if taken_back is None:
             self._clear_box(snapshot)
@@ -1457,6 +1463,10 @@ class ComposerBridge(QObject):
             "retryable": bool(retryable),
         }
         open_now = self._still_open(snapshot)
+        if snapshot.get("editing_state") and self._editing is None:
+            self._editing = snapshot["editing_state"]
+        if snapshot.get("fork_state") and self._fork is None:
+            self._fork = snapshot["fork_state"]
         self._restore(snapshot)
         if open_now:
             self._set_error(error)
