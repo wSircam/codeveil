@@ -41,7 +41,7 @@ Text {
     SequentialAnimation {
         id: fade
         PauseAnimation { duration: 1600 }
-        NumberAnimation { target: root; property: "opacity"; to: 0; duration: Theme.slowMs }
+        NumberAnimation { target: root; property: "opacity"; to: 0; easing.type: Theme.ease; duration: Theme.slowMs }
         ScriptAction { script: { root.kind = ""; root.opacity = 1 } }
     }
 }

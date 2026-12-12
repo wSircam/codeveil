@@ -46,7 +46,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             Layout.preferredWidth: appState.sideMenuOpen ? 264 : 56
             clip: true
-            Behavior on Layout.preferredWidth { NumberAnimation { duration: Theme.animMs; easing.type: Easing.OutCubic } }
+            Behavior on Layout.preferredWidth { NumberAnimation { duration: Theme.slideMs; easing.type: Theme.ease } }
         }
 
         // Center column
@@ -76,7 +76,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             // Animate only the open/close fraction so dragging the handle stays instant.
             property real shown: appState.panelOpen ? 1 : 0
-            Behavior on shown { NumberAnimation { duration: Theme.animMs; easing.type: Easing.OutCubic } }
+            Behavior on shown { NumberAnimation { duration: Theme.slideMs; easing.type: Theme.ease } }
             Layout.preferredWidth: appState.panelWidth * shown
             clip: true
             // A closed panel must leave the Tab order and ignore keys.

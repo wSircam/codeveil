@@ -115,7 +115,7 @@ ComboBox {
         }
         padding: 4
         implicitHeight: Math.min(contentItem.implicitHeight + 8, 260)
-        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 100 } }
+        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; easing.type: Theme.ease; duration: 100 } }
         contentItem: ListView {
             clip: true
             implicitHeight: contentHeight

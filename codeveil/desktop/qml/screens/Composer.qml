@@ -121,7 +121,7 @@ Item {
             opacity: composer.archived ? 0.6 : 1
             border.width: field.activeFocus ? 2 : 1
             border.color: field.activeFocus ? Theme.accent : Theme.border
-            Behavior on border.color { ColorAnimation { duration: 120 } }
+            Behavior on border.color { ColorAnimation { easing.type: Theme.ease; duration: 120 } }
 
             ColumnLayout {
                 id: inner
@@ -151,7 +151,7 @@ Item {
                         color: filesIndicator.hovered ? Theme.border : Theme.sunken
                         border.width: filesIndicator.visualFocus ? 2 : 0
                         border.color: Theme.focusRing
-                        Behavior on color { ColorAnimation { easing.type: Easing.OutCubic; duration: Theme.fastMs } }
+                        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
                     }
                     contentItem: Item {
                         implicitWidth: filesRow.implicitWidth
@@ -415,7 +415,7 @@ Item {
                             radius: width / 2
                             color: sendButton.hovered && sendButton.enabled ? Theme.accentHover : Theme.accent
                             opacity: sendButton.enabled ? 1 : 0.4
-                            Behavior on color { ColorAnimation { duration: 90 } }
+                            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: 90 } }
                         }
                         contentItem: Item {
                             Icon {

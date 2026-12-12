@@ -37,8 +37,8 @@ Item {
                 SequentialAnimation on opacity {
                     running: timeline.animations
                     loops: Animation.Infinite
-                    NumberAnimation { to: 0.25; duration: 450 }
-                    NumberAnimation { to: 1; duration: 450 }
+                    NumberAnimation { to: 0.25; easing.type: Theme.easeLoop; duration: 450 }
+                    NumberAnimation { to: 1; easing.type: Theme.easeLoop; duration: 450 }
                 }
             }
             Text {
