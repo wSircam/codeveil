@@ -359,6 +359,8 @@ class ChatView(TypedDict):
     new_pending: Dict[str, List[str]]
     # NEW_x -> real name given to it.
     new_named: Dict[str, str]
+    # Real code names of the chat map, most recent first (autocomplete).
+    names: List[str]
 
 
 class ChatTitle(TypedDict):

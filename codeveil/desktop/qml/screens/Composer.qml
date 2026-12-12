@@ -45,6 +45,51 @@ Item {
         if (event.matches(StandardKey.Paste) && composer.pasteImage()) event.accepted = true
     }
 
+    // -- Name autocomplete (composer.suggestNames, local only) ---------------
+    // Suggestions for the words before the caret: {start, items}.
+    property var suggestion: ({ start: -1, items: [] })
+    property int suggestionIndex: 0
+    // Set when the user typed: a caret move alone closes the list.
+    property bool namesDirty: false
+    readonly property bool suggesting: suggestion.items.length > 0 && field.activeFocus
+
+    function closeNames() {
+        if (suggestion.items.length > 0) suggestion = ({ start: -1, items: [] })
+        suggestionIndex = 0
+    }
+    function refreshNames() {
+        if (!namesDirty) { closeNames(); return }
+        namesDirty = false
+        const found = composer.suggestNames(field.text, field.cursorPosition)
+        suggestion = found
+        suggestionIndex = 0
+        if (found.items.length > 0)
+            announce(I18n.tr("compose.suggestionsCount", { count: found.items.length }))
+    }
+    function acceptName(index) {
+        const name = suggestion.items[index]
+        const start = suggestion.start
+        const end = field.cursorPosition
+        closeNames()
+        if (!name || start < 0 || start > end) return
+        field.remove(start, end)
+        field.insert(start, name)
+        namesDirty = false
+        field.cursorPosition = start + name.length
+    }
+    function suggestionKey(event) {
+        const count = suggestion.items.length
+        if (event.key === Qt.Key_Down) { suggestionIndex = (suggestionIndex + 1) % count; return true }
+        if (event.key === Qt.Key_Up) { suggestionIndex = (suggestionIndex + count - 1) % count; return true }
+        if (event.key === Qt.Key_Escape) { closeNames(); return true }
+        const plain = !(event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier))
+        if (plain && (event.key === Qt.Key_Tab || event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+            acceptName(suggestionIndex)
+            return true
+        }
+        return false
+    }
+
     function announce(message) {
         if (message !== "" && typeof Accessible.announce === "function")
             Accessible.announce(message, Accessible.Polite)
@@ -103,9 +148,9 @@ Item {
 
                     TextArea {
                         id: field
+                        objectName: "messageField"
                         width: fieldFlick.width
                         enabled: composer.inputEnabled
-                        onTextChanged: composer.text = text
                         wrapMode: TextArea.Wrap
                         padding: 0
                         leftPadding: 2
@@ -134,9 +179,21 @@ Item {
                             else if (r.y + r.height > fieldFlick.contentY + fieldFlick.height)
                                 fieldFlick.contentY = r.y + r.height - fieldFlick.height
                         }
-                        // Enter sends, Shift+Enter is a new line, Ctrl+Enter reviews.
+                        onTextChanged: {
+                            composer.text = text
+                            root.namesDirty = true
+                            Qt.callLater(root.refreshNames)
+                        }
+                        onCursorPositionChanged: Qt.callLater(root.refreshNames)
+                        // While name suggestions are open: arrows move, Tab or
+                        // Enter insert, Esc closes. Otherwise Enter sends,
+                        // Shift+Enter is a new line, Ctrl+Enter reviews.
                         // Ctrl+V with an image in the clipboard adds an image chip.
                         Keys.onPressed: (event) => {
+                            if (root.suggesting && root.suggestionKey(event)) {
+                                event.accepted = true
+                                return
+                            }
                             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                                 if (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) {
                                     composer.review()
@@ -383,6 +440,15 @@ Item {
         fileMode: FileDialog.OpenFiles
         nameFilters: [I18n.tr("desktop.composer.imageFiles") + " (*.png *.jpg *.jpeg *.gif *.webp *.bmp)"]
         onAccepted: composer.attachImages(selectedFiles)
+    }
+
+    NameSuggestions {
+        id: nameList
+        target: field
+        items: root.suggestion.items
+        current: root.suggestionIndex
+        shown: root.suggesting
+        onPicked: (index) => root.acceptName(index)
     }
 
     SnippetDialog { id: snippetDialog }
