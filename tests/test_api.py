@@ -387,7 +387,9 @@ class TestConfiguration(unittest.TestCase):
 class TestApiSystem(unittest.TestCase):
     """The system message explains the rules only for the chat units."""
 
-    ANDROID_LINE = ("res_id_N", "res_string_N", "res_layout_N", "resIdN", "ResLayoutNBinding")
+    # Any part of the Android resources line (it names only the types in the mapping).
+    ANDROID_LINE = ("res_id_N", "res_string_N", "res_layout_N", "resIdN", "ResLayoutNBinding",
+                    "Android resources")
 
     def check_clean(self, text):
         self.assertNotIn("{{", text)
@@ -396,12 +398,14 @@ class TestApiSystem(unittest.TestCase):
         text.encode("ascii")
 
     @staticmethod
-    def resource_mapping():
-        """A chat mapping where the obfuscation produced resource aliases."""
+    def resource_mapping(*types):
+        """A chat mapping where the obfuscation produced resource aliases
+        (one per type; a layout and an id by default)."""
         from codeveil.core.mapping import Mapping
 
         mapping = Mapping()
-        mapping.ensure_resource("layout", "activity_shop")
+        for res_type in types or ("layout", "id"):
+            mapping.ensure_resource(res_type, "shop_" + res_type)
         return mapping
 
     def test_kotlin_only(self):
@@ -423,10 +427,18 @@ class TestApiSystem(unittest.TestCase):
 
     def test_kotlin_with_resources_has_the_android_line(self):
         text = load_api_system(["kotlin"], mapping=self.resource_mapping())
-        for expected in self.ANDROID_LINE:
-            self.assertIn(expected, text)
+        self.assertIn("- Android resources appear as res_id_N and res_layout_N (in View Binding"
+                      " they look like resIdN and ResLayoutNBinding).", text)
         self.assertEqual(text.count("res_id_N"), 1)
+        self.assertNotIn("res_string_N", text)
         self.check_clean(text)
+
+    def test_android_line_names_only_the_aliased_types(self):
+        text = load_api_system(["kotlin"], mapping=self.resource_mapping("string", "drawable"))
+        self.assertIn("- Android resources appear as res_string_N and res_drawable_N."
+                      " Use them exactly as they are.", text)
+        for absent in ("res_id_N", "res_layout_N", "View Binding"):
+            self.assertNotIn(absent, text)
 
     def test_java_only_has_no_android_line(self):
         from codeveil.core.mapping import Mapping
@@ -436,7 +448,7 @@ class TestApiSystem(unittest.TestCase):
             self.assertIn("The code in this chat is Java.", text)
             for absent in self.ANDROID_LINE:
                 self.assertNotIn(absent, text)
-        self.assertIn("res_id_N", load_api_system(["java"], mapping=self.resource_mapping()))
+        self.assertIn("res_id_N", load_api_system(["java"], mapping=self.resource_mapping("id")))
 
     def test_empty_chat_has_no_android_line(self):
         for mapping in (None, self.resource_mapping()):
@@ -452,17 +464,31 @@ class TestApiSystem(unittest.TestCase):
         self.check_clean(text)
 
     def test_kotlin_and_android_xml(self):
-        text = load_api_system(["kotlin", "xml/android"])
+        text = load_api_system(["kotlin", "xml/android"], mapping=self.resource_mapping())
         for expected in ("The code in this chat is Kotlin and XML (Android).", "(kotlin or xml)",
                          "File: Cls1.kt or File1.xml.",
-                         "NEW_Name, NEW_Cls.kt or @+id/NEW_tv_notice") + self.ANDROID_LINE:
+                         "NEW_Name, NEW_Cls.kt or @+id/NEW_tv_notice", "res_id_N",
+                         "res_layout_N", "resIdN", "ResLayoutNBinding"):
             self.assertIn(expected, text)
-        # The variant sends the line even without resource aliases.
-        self.assertEqual(text.count("res_id_N"), 1)
         # Kotlin (with resources) and the variant both declare it: sent once.
-        both = load_api_system(["kotlin", "xml/android"], mapping=self.resource_mapping())
-        self.assertEqual(both.count("res_id_N"), 1)
+        self.assertEqual(text.count("Android resources"), 1)
         self.check_clean(text)
+
+    def test_android_xml_without_resource_aliases_has_no_line(self):
+        from codeveil.core.mapping import Mapping
+
+        for mapping in (None, Mapping()):
+            text = load_api_system(["kotlin", "xml/android"], mapping=mapping)
+            self.assertIn("XML (Android)", text)
+            for absent in self.ANDROID_LINE:
+                self.assertNotIn(absent, text)
+
+    def test_single_manifest_names_its_types_without_view_binding(self):
+        # A manifest alone: @string and @mipmap references, no code.
+        text = load_api_system(["xml/android"], mapping=self.resource_mapping("string", "mipmap"))
+        self.assertIn("- Android resources appear as res_string_N and res_mipmap_N.", text)
+        for absent in ("res_layout_N", "res_id_N", "View Binding", "ResLayoutNBinding"):
+            self.assertNotIn(absent, text)
 
     def test_generic_xml_has_no_android_line(self):
         text = load_api_system(["xml"])
@@ -502,11 +528,12 @@ class TestApiSystem(unittest.TestCase):
         from codeveil.i18n import load_language
 
         spanish = load_language("es")
-        text = load_api_system(["kotlin", "xml/android"], "es")
+        text = load_api_system(["kotlin", "xml/android"], "es",
+                               mapping=self.resource_mapping("string"))
         names = spanish.t("prompt.listAnd", {"items": "Kotlin", "last": "XML (Android)"})
         tags = spanish.t("prompt.listOr", {"items": "kotlin", "last": "xml"})
         for expected in (spanish.t("prompt.languagesSome", {"list": names}), " (%s)" % tags,
-                         spanish.t("prompt.extra.androidResources"),
+                         spanish.t("prompt.extra.androidResources", {"list": "res_string_N"}),
                          spanish.raw("prompt.systemApi").split("{{")[0]):
             self.assertIn(expected, text)
         for absent in ("The code in this chat", "Android resources", " and ", " or ", "{{"):
@@ -567,6 +594,23 @@ class TestApiSystem(unittest.TestCase):
                 preview = preview_turn_api(chat, "review", fragments)
             self.assertTrue(preview.ok, preview.error)
             self.assertEqual("res_id_N" in preview.system, expected, fragments[0].filename)
+
+
+    def test_preview_of_a_manifest_names_only_its_resource_types(self):
+        manifest = ('<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                    '  <application android:label="@string/app_name"'
+                    ' android:icon="@mipmap/ic_launcher">\n'
+                    '    <activity android:name=".ShopActivity"/>\n'
+                    '  </application>\n</manifest>\n')
+        with tempfile.TemporaryDirectory() as home:
+            chat = ChatStore(home).create("t", "goal", [])
+            preview = preview_turn_api(chat, "review", [Fragment("AndroidManifest.xml", manifest)])
+        self.assertTrue(preview.ok, preview.error)
+        line = [x for x in preview.system.splitlines() if "Android resources" in x]
+        self.assertEqual(len(line), 1, preview.system)
+        self.assertIn("res_string_N", line[0])
+        for absent in ("res_layout_N", "res_id_N", "View Binding"):
+            self.assertNotIn(absent, line[0])
 
 
 class TestResponse(unittest.TestCase):
