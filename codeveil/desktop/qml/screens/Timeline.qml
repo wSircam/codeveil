@@ -88,13 +88,40 @@ Item {
                 function onChatShown() {
                     flick.follow = true
                     Qt.callLater(flick.toEnd)
+                    // Entrance of the chat just opened: hidden until its
+                    // turns are loaded, then it rises and fades in.
+                    if (Theme.motion) {
+                        enterAnim.stop()
+                        column.enter = 0
+                        flick.enterPending = true
+                        flick.startEnter()
+                    }
                 }
+                function onStateChanged() { flick.startEnter() }
+            }
+            property bool enterPending: false
+            function startEnter() {
+                if (enterPending && !timeline.loading) {
+                    enterPending = false
+                    enterAnim.restart()
+                }
+            }
+            NumberAnimation {
+                id: enterAnim
+                target: column
+                property: "enter"
+                to: 1
+                duration: Theme.slowMs
+                easing.type: Theme.ease
             }
 
             Column {
                 id: column
+                // 0 -> 1 while a chat enters.
+                property real enter: 1
+                opacity: enter
                 x: (flick.width - root.contentW) / 2
-                y: 20
+                y: 20 + (1 - enter) * 16
                 width: root.contentW
                 spacing: 18
 
