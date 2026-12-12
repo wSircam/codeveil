@@ -152,7 +152,7 @@ Rectangle {
             implicitHeight: 30
             radius: Theme.radius
             color: appState.panelOpen ? Theme.accentSoft : (panelHover.hovered ? Theme.sunken : "transparent")
-            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
+            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
             HoverHandler { id: panelHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: appState.togglePanel() }
             activeFocusOnTab: true

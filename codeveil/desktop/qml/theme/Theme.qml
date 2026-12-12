@@ -54,6 +54,18 @@ QtObject {
     readonly property int ease: Easing.OutCubic
     readonly property int easeExit: Easing.InCubic
     readonly property int easeLoop: Easing.InOutSine
+    // While light/dark fades, the Theme colors animate on their own: the
+    // hover and press animations of the controls step aside (duration 0) so
+    // they follow the fade frame by frame instead of trailing it and jumping
+    // at the end. Use `hoverMs` for every color Behavior outside this file.
+    property bool switching: false
+    onDarkChanged: { switching = true; switchEnd.restart() }
+    property Timer switchEnd: Timer {
+        interval: themeMs + 60
+        onTriggered: switching = false
+    }
+    readonly property int hoverMs: switching ? 0 : fastMs
+    readonly property int stateMs: switching ? 0 : animMs
     // Keyboard focus ring.
     property color focusRing: dark ? "#86bdff" : "#1a5fb4"
 

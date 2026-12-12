@@ -189,7 +189,7 @@ Popup {
                             color: selected ? Theme.accentSoft : (hover.hovered ? Theme.sunken : "transparent")
                             border.width: tabs.activeFocus && selected ? 2 : 0
                             border.color: Theme.accent
-                            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
+                            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
                             Accessible.role: Accessible.PageTab
                             Accessible.name: label.text
                             Accessible.selected: selected
