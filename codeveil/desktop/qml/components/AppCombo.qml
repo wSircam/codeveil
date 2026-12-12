@@ -30,6 +30,20 @@ ComboBox {
         font.pixelSize: Theme.fontBody
     }
     readonly property int maxPopupWidth: 480
+    // Width the closed combo needs to show the longest of `texts` in full
+    // (its own font, paddings and chevron): for combos sized to content.
+    FontMetrics {
+        id: fitMetrics
+        font.family: Theme.sans
+        font.pixelSize: root.compact ? Theme.fontSmall : Theme.fontBody
+    }
+    function fitFor(texts) {
+        let widest = 0
+        for (const text of texts || []) {
+            widest = Math.max(widest, fitMetrics.advanceWidth(String(text)))
+        }
+        return Math.ceil(widest) + root.leftPadding + root.rightPadding + 4
+    }
     function widestItem() {
         let widest = 0
         for (let i = 0; i < root.count; i++) {

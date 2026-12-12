@@ -293,8 +293,22 @@ Item {
                     // little free space: below it the layout steps down.
                     readonly property real fixedWidth: 34 + tokensButton.implicitWidth + 30 + 34
                                                        + columnSpacing * 6 + 24
-                    readonly property bool narrow: inner.width < fixedWidth + 260 + 140
-                    readonly property bool stacked: inner.width < fixedWidth + 170 + 110
+                    // Combos sized to their content: the model gets more room
+                    // (capped, then elided) than the reasoning effort.
+                    readonly property real modelFull: Math.min(240, Math.max(120,
+                        modelCombo.fitFor(composer.modelOptions.map(o => o.label))))
+                    readonly property real modelShort: Math.min(170, Math.max(100,
+                        modelCombo.fitFor(composer.modelOptions.map(o => o.short))))
+                    readonly property real reasoningWidth: Math.max(80,
+                        reasoningCombo.fitFor(composer.reasoningOptions.map(m => Msg.tr(m))))
+                    readonly property bool narrow: inner.width < fixedWidth + modelFull + reasoningWidth + 120
+                    readonly property bool stacked: inner.width < fixedWidth + modelShort + reasoningWidth + 40
+                    // A stacked row only holds the two combos: full names fit
+                    // more often there.
+                    readonly property real modelWidth: stacked
+                        ? Math.min(modelFull, inner.width - reasoningWidth - columnSpacing)
+                        : (narrow ? modelShort : modelFull)
+                    readonly property bool shortNames: modelWidth < modelFull
                     Layout.fillWidth: true
                     columns: 7
                     columnSpacing: 6
@@ -332,44 +346,47 @@ Item {
                         }
                     }
 
-                    AppCombo {
-                        objectName: "modelCombo"
+                    // Model and reasoning effort, each sized to its content
+                    // (the model gets more room); on their own row when stacked.
+                    RowLayout {
                         Layout.row: 0
                         Layout.column: toolbar.stacked ? 0 : 1
-                        Layout.columnSpan: toolbar.stacked ? 4 : 1
-                        Layout.fillWidth: toolbar.stacked
-                        compact: true
-                        pill: true
-                        implicitWidth: toolbar.narrow ? 170 : 260
-                        model: composer.modelOptions.length > 0
-                               ? composer.modelOptions.map(o => toolbar.narrow ? o.short : o.label)
-                               : [I18n.tr("model.none")]
-                        currentIndex: composer.modelOptions.length > 0 ? composer.modelIndex : 0
-                        enabled: composer.modelOptions.length > 0
-                        onActivated: (index) => composer.setModel(index)
-                        Accessible.name: I18n.tr("model.label")
-                        ToolTip.visible: hovered && !popup.visible
-                        ToolTip.text: I18n.tr("model.label")
-                        ToolTip.delay: 600
-                    }
+                        Layout.columnSpan: toolbar.stacked ? 7 : 2
+                        spacing: toolbar.columnSpacing
 
-                    AppCombo {
-                        objectName: "reasoningCombo"
-                        Layout.row: 0
-                        Layout.column: toolbar.stacked ? 4 : 2
-                        Layout.columnSpan: toolbar.stacked ? 3 : 1
-                        Layout.fillWidth: toolbar.stacked
-                        compact: true
-                        pill: true
-                        implicitWidth: toolbar.narrow ? 110 : 140
-                        model: composer.reasoningOptions.map(m => Msg.tr(m))
-                        currentIndex: composer.reasoningIndex
-                        enabled: composer.reasoningEnabled
-                        onActivated: (index) => composer.setReasoning(index)
-                        Accessible.name: I18n.tr("reasoning.label")
-                        ToolTip.visible: hovered && !popup.visible
-                        ToolTip.text: I18n.tr("reasoning.title")
-                        ToolTip.delay: 600
+                        AppCombo {
+                            id: modelCombo
+                            objectName: "modelCombo"
+                            compact: true
+                            pill: true
+                            implicitWidth: toolbar.modelWidth
+                            model: composer.modelOptions.length > 0
+                                   ? composer.modelOptions.map(o => toolbar.shortNames ? o.short : o.label)
+                                   : [I18n.tr("model.none")]
+                            currentIndex: composer.modelOptions.length > 0 ? composer.modelIndex : 0
+                            enabled: composer.modelOptions.length > 0
+                            onActivated: (index) => composer.setModel(index)
+                            Accessible.name: I18n.tr("model.label")
+                            ToolTip.visible: hovered && !popup.visible
+                            ToolTip.text: I18n.tr("model.label")
+                            ToolTip.delay: 600
+                        }
+
+                        AppCombo {
+                            id: reasoningCombo
+                            objectName: "reasoningCombo"
+                            compact: true
+                            pill: true
+                            implicitWidth: toolbar.reasoningWidth
+                            model: composer.reasoningOptions.map(m => Msg.tr(m))
+                            currentIndex: composer.reasoningIndex
+                            enabled: composer.reasoningEnabled
+                            onActivated: (index) => composer.setReasoning(index)
+                            Accessible.name: I18n.tr("reasoning.label")
+                            ToolTip.visible: hovered && !popup.visible
+                            ToolTip.text: I18n.tr("reasoning.title")
+                            ToolTip.delay: 600
+                        }
                     }
 
                     Item {
