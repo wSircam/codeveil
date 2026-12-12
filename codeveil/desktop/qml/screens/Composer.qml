@@ -106,7 +106,7 @@ Item {
                         color: filesIndicator.hovered ? Theme.border : Theme.sunken
                         border.width: filesIndicator.visualFocus ? 2 : 0
                         border.color: Theme.focusRing
-                        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
+                        Behavior on color { ColorAnimation { easing.type: Easing.OutCubic; duration: Theme.fastMs } }
                     }
                     contentItem: Item {
                         implicitWidth: filesRow.implicitWidth
