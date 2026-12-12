@@ -73,10 +73,11 @@ ColumnLayout {
                 objectName: "prov-type"
                 Layout.fillWidth: true
                 Accessible.name: I18n.tr("settings.provider.type")
-                model: root.types
+                model: [I18n.tr("settings.provider.typeOpenai"), I18n.tr("settings.provider.typeAnthropic")]
             }
         }
     }
+    Note { text: I18n.tr("settings.provider.typeHelp") }
     Note {
         visible: root.saved && root.info.keyStatus !== "not_configured" && nameF.text.trim() !== root.info.name
         text: I18n.tr("settings.provider.renameNote")
