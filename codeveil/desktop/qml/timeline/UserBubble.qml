@@ -171,13 +171,18 @@ Item {
             }
         }
 
+        LoadingLabel {
+            Layout.alignment: Qt.AlignRight
+            visible: root.status === "sending" || root.status === "answering"
+            text: root.status === "sending" ? I18n.tr("timeline.sending") : I18n.tr("live.answering")
+            pixelSize: Theme.fontSmall
+        }
+
         Text {
             Layout.alignment: Qt.AlignRight
             Layout.maximumWidth: root.width
             visible: text !== ""
-            text: root.status === "sending" ? I18n.tr("timeline.sending")
-                : root.status === "answering" ? I18n.tr("live.answering")
-                : root.status === "" ? root.summaryText(root.summary) : ""
+            text: root.status === "" ? root.summaryText(root.summary) : ""
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             font.family: Theme.sans

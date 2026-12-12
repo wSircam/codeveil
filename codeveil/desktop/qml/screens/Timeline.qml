@@ -194,14 +194,10 @@ Item {
             font.pixelSize: Theme.fontBody
             color: Theme.subtle
         }
-        Text {
-            Layout.fillWidth: true
+        LoadingLabel {
+            Layout.alignment: Qt.AlignHCenter
             visible: timeline.loading
             text: I18n.tr("common.loading")
-            horizontalAlignment: Text.AlignHCenter
-            font.family: Theme.sans
-            font.pixelSize: Theme.fontBody
-            color: Theme.subtle
         }
         ErrorLabel {
             id: errorLabel

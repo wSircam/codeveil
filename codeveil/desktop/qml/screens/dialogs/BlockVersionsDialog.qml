@@ -174,13 +174,10 @@ Popup {
             font.pixelSize: Theme.fontSmall
             color: Theme.subtle
         }
-        Text {
+        LoadingLabel {
             Layout.leftMargin: 16
             visible: dlg.loading
             text: I18n.tr("common.loading")
-            font.family: Theme.sans
-            font.pixelSize: Theme.fontBody
-            color: Theme.subtle
         }
         ErrorText {
             Layout.fillWidth: true

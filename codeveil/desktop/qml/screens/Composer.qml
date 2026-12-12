@@ -265,12 +265,9 @@ Item {
                     visible: composer.fetchingPr
                     spacing: 8
                     onVisibleChanged: if (visible) root.announce(I18n.tr("desktop.composer.loadingPr"))
-                    BusyIndicator {
+                    Spinner {
                         running: composer.fetchingPr
-                        Layout.preferredWidth: 20
-                        Layout.preferredHeight: 20
-                        padding: 0
-                        palette.dark: Theme.accent
+                        size: 16
                     }
                     Text {
                         Layout.fillWidth: true
@@ -471,12 +468,17 @@ Item {
             Accessible.name: text
         }
 
-        // Reading files, loading a pull request, or a composer notice.
+        // Reading files (with the spinner), or a composer notice.
+        LoadingLabel {
+            visible: composer.scanning
+            text: I18n.tr("desktop.composer.reading")
+            pixelSize: Theme.fontSmall
+            onVisibleChanged: if (visible) root.announce(text)
+        }
         Text {
             Layout.fillWidth: true
             visible: text !== ""
-            text: composer.scanning ? I18n.tr("desktop.composer.reading")
-                  : composer.fetchingPr ? "" : Msg.tr(composer.notice)
+            text: composer.scanning || composer.fetchingPr ? "" : Msg.tr(composer.notice)
             wrapMode: Text.Wrap
             font.family: Theme.sans
             font.pixelSize: Theme.fontSmall

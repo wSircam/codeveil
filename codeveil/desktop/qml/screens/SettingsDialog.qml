@@ -282,13 +282,10 @@ Popup {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2
-                        Text {
-                            Layout.fillWidth: true
+                        LoadingLabel {
                             visible: settings.loading
                             text: I18n.tr("common.loading")
-                            font.family: Theme.sans
-                            font.pixelSize: Theme.fontSmall
-                            color: Theme.subtle
+                            pixelSize: Theme.fontSmall
                         }
                         Text {
                             Layout.fillWidth: true
