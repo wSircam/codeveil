@@ -127,10 +127,21 @@ Rectangle {
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
 
         NavItem {
+            objectName: "usageNav"
             Layout.fillWidth: true
             Layout.leftMargin: 8
             Layout.rightMargin: 8
             Layout.topMargin: 4
+            expanded: root.expanded
+            iconName: "chart"
+            text: I18n.tr("usage.title")
+            tip: I18n.tr("usage.title")
+            onClicked: usageDialog.open()
+        }
+        NavItem {
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
             expanded: root.expanded
             iconName: root.themeIcon
             text: root.themeTip
@@ -149,4 +160,6 @@ Rectangle {
             onClicked: appState.openSettings(-1)
         }
     }
+
+    UsageDialog { id: usageDialog }
 }

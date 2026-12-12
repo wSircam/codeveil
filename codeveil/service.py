@@ -34,6 +34,7 @@ from .configuration import settings, settings_key
 from .chat.api import last_sent_message, preview_turn_api, send_turn_api
 from .chat.auto_title import AutoTitle
 from .chat.rewind import fork_copy, message_source, rewind
+from .usage import UsageLog
 from .chat.template import (
     custom_system_text, default_system_text, missing_placeholders,
 )
@@ -65,6 +66,7 @@ from .contract import (
     KeyResult,
     LastSent,
     MessageSource,
+    UsageSummary,
     LiveEvent,
     MaintenanceResult,
     OkResult,
@@ -133,6 +135,8 @@ class CodeveilService:
         self.home = str(home)
         self.config = dict(config or {})
         self.store = store if store is not None else ChatStore(home)
+        # Every token spent, apart from the chats (usage.py).
+        self.usage = UsageLog(self.home, lambda: list(self.store._iter_chats()))
         self._locks = {}
         self._global_lock = threading.Lock()
         self._maintenance_lock = threading.Lock()
@@ -642,7 +646,9 @@ class CodeveilService:
         title = None
         if (action == "send" and chat.title_auto and (not chat.turns or data.get("fork"))
                 and auto_title_enabled(self.config)):
-            title = AutoTitle(self.store, self.lock(chat.id), chat.id)
+            title = AutoTitle(self.store, self.lock(chat.id), chat.id,
+                              on_usage=lambda provider, model, tokens:
+                              self._record_usage(provider, model, tokens, "title"))
         ok = False
         try:
             result = send_turn_api(
@@ -662,10 +668,24 @@ class CodeveilService:
                 pr_review=data.get("pr_review") if isinstance(data.get("pr_review"), dict) else None,
             )
             ok = result.ok
+            if result.tokens:
+                self._record_usage(result.provider, result.model, result.tokens, "send")
         finally:
             if title is not None:
                 title.finish(ok)
         return result
+
+    def _record_usage(self, provider, model, tokens, kind: str) -> None:
+        """Adds a call to the usage log; a failure never breaks a send."""
+        try:
+            self.usage.record(provider, model, tokens, kind)
+        except OSError:
+            pass
+
+    def usage_summary(self) -> UsageSummary:
+        """Tokens spent per model and in total, from the usage log (every
+        call ever made, whatever happened to its chat later)."""
+        return self.usage.summary()
 
 
 def start_service(home=None, allow_temp: bool = False) -> CodeveilService:

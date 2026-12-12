@@ -495,6 +495,12 @@ class Tour:
         self.wait(lambda: self.bridges["composer"].forkTitle != "", 5000)
         self.settle(900)
 
+    def scene_usage(self):
+        """The usage section: tokens per model from the usage log."""
+        self.open_chat("main")
+        self.find_item("usageNav").clicked.emit()
+        self.settle(900)
+
     def scene_review_last_sent(self):
         """Review tab with the last message as sent and the full prompt button."""
         self.open_chat("main")
@@ -785,6 +791,7 @@ class Tour:
             "names_tab": self.scene_names_tab,
             "md_table": self.scene_md_table,
             "edit_message": self.scene_edit_message,
+            "usage": self.scene_usage,
             "fork_message": self.scene_fork_message,
             "review_last_sent": self.scene_review_last_sent,
             "review_prompt": self.scene_review_prompt,

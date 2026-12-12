@@ -654,6 +654,12 @@
     "timeline.messageActions": "Acciones del mensaje",
     "compose.editingMessage": "Editando el mensaje {number}. Al enviarlo se borra todo lo que est\u00e1 debajo.",
     "compose.forking": "Chat nuevo bifurcado de \"{title}\". No se guarda nada hasta que env\u00edes.",
-    "tokens.spentAll": "Gastado en este chat, incluidas las respuestas que borraron las ediciones: {total} (entrada {input}, salida {output})."
+    "tokens.spentAll": "Gastado en este chat, incluidas las respuestas que borraron las ediciones: {total} (entrada {input}, salida {output}).",
+    "usage.title": "Uso",
+    "usage.intro": "Todos los tokens gastados con cada modelo, tambi\u00e9n en chats que borraste, editaste o bifurcaste.",
+    "usage.introSince": "Todos los tokens gastados con cada modelo desde el {date}, tambi\u00e9n en chats que borraste, editaste o bifurcaste.",
+    "usage.calls": "Llamadas",
+    "usage.model": "Modelo",
+    "usage.empty": "Todav\u00eda no hay uso: aparece despu\u00e9s de la primera respuesta que reporte tokens."
   }
 }

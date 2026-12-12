@@ -26,6 +26,7 @@ from ...ui_logic import attachments as attachment_rules
 from ...ui_logic import compose as compose_rules
 from ...ui_logic import menu as menu_rules
 from ...ui_logic import new_names as new_names_rules
+from ...ui_logic import tokens as token_rules
 from ..models.chat_list import ChatListModel
 from .tasks import error_dict
 
@@ -63,6 +64,30 @@ def new_groups_view(chat) -> list:
             for name in entry["names"]:
                 name["also"] = [place_view(place) for place in name["also"]]
     return groups
+
+
+def usage_view(summary) -> dict:
+    """Usage section rows with the figures formatted: {rows: [{name, calls,
+    input, output, total, share}], total: {...}, since}. share: the row's
+    tokens against the biggest row (0..1, for the bars)."""
+    summary = summary or {}
+    models = list(summary.get("models") or [])
+    biggest = max([m["input"] + m["output"] for m in models] or [0])
+
+    def figures(item):
+        whole = int(item.get("input", 0)) + int(item.get("output", 0))
+        return {"calls": int(item.get("calls", 0)),
+                "input": token_rules.format_thousands(item.get("input", 0)),
+                "output": token_rules.format_thousands(item.get("output", 0)),
+                "total": token_rules.format_thousands(whole),
+                "share": (whole / biggest) if biggest else 0.0}
+
+    rows = []
+    for item in models:
+        name = " / ".join(part for part in (item.get("provider"), item.get("model")) if part)
+        rows.append(dict(figures(item), name=name))
+    return {"rows": rows, "total": figures(summary.get("total") or {}),
+            "since": str(summary.get("since") or "")[:10]}
 
 
 def list_rows(chats) -> tuple:
@@ -158,6 +183,8 @@ class ChatsBridge(QObject):
     blockFailed = Signal(str, "QVariant")
     # Title and goal of a chat loaded for the edit dialog.
     detailsLoaded = Signal("QVariant")
+    # Tokens spent per model, from the usage log (usage_view).
+    usageLoaded = Signal("QVariant")
 
     def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
@@ -380,6 +407,15 @@ class ChatsBridge(QObject):
                 self.actionFailed.emit("load", error)
 
         self._run(lambda: service.load_chat(chat_id), done, failed)
+
+    @Slot()
+    def loadUsage(self) -> None:
+        """Reads the usage log on a worker; the answer comes as usageLoaded."""
+        service = self.ctx.service if self.ctx is not None else None
+        if service is None:
+            return
+        self._run(service.usage_summary, lambda summary: self.usageLoaded.emit(usage_view(summary)),
+                  lambda error: self.actionFailed.emit("usage", error))
 
     def _on_fork_started(self, chat_id: str, _before: int) -> None:
         """A fork draft: the Context panel keeps showing the chat it comes

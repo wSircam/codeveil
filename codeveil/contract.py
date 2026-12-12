@@ -534,6 +534,23 @@ class DraftTurnRequest(TurnRequest, total=False):
     fork: Dict[str, Any]
 
 
+class UsageRow(TypedDict):
+    provider: str
+    model: str
+    calls: int
+    input: int
+    output: int
+
+
+class UsageSummary(TypedDict):
+    """usage_summary(): tokens per model and in total, from the usage log."""
+
+    models: List[UsageRow]
+    total: Dict[str, int]
+    # First time in the log (ISO UTC), "" when empty.
+    since: str
+
+
 class MessageSource(TypedDict):
     """message_source(): a message as written and its snippets (real code)."""
 
@@ -733,6 +750,8 @@ class CodeveilApi(Protocol):
     def last_sent(self, chat_id: str, language: Optional[str] = None) -> Optional[LastSent]: ...
 
     def message_source(self, chat_id: str, turn: int) -> MessageSource: ...
+
+    def usage_summary(self) -> UsageSummary: ...
 
     def create_chat(self, data: CreateChatRequest) -> ChatView: ...
 

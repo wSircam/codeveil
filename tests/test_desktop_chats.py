@@ -100,6 +100,19 @@ class TestPureViews(unittest.TestCase):
         self.assertFalse(archived["titleEditable"])
         self.assertEqual([i["id"] for i in archived["menuItems"]], ["edit", "unarchive", "delete"])
 
+    def test_usage_view_formats_the_rows(self):
+        from codeveil.desktop.bridge.chats import usage_view
+        view = usage_view({"models": [
+            {"provider": "p", "model": "big", "calls": 2, "input": 9000, "output": 1000},
+            {"provider": "p", "model": "small", "calls": 1, "input": 400, "output": 100}],
+            "total": {"calls": 3, "input": 9400, "output": 1100}, "since": "2026-12-01T10:00:00Z"})
+        self.assertEqual(view["since"], "2026-12-01")
+        self.assertEqual(view["rows"][0], {"name": "p / big", "calls": 2, "input": "9.000",
+                                           "output": "1.000", "total": "10.000", "share": 1.0})
+        self.assertEqual(view["rows"][1]["share"], 0.05)
+        self.assertEqual(view["total"]["total"], "10.500")
+        self.assertEqual(usage_view({})["rows"], [])
+
     def test_draft_context_has_no_menu(self):
         draft = chat_context(None)
         self.assertTrue(draft["isDraft"])

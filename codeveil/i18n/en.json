@@ -654,6 +654,12 @@
     "timeline.messageActions": "Message actions",
     "compose.editingMessage": "Editing message {number}. Sending it removes everything below it.",
     "compose.forking": "New chat forked from \"{title}\". Nothing is saved until you send.",
-    "tokens.spentAll": "Spent in this chat, including answers removed by edits: {total} (input {input}, output {output})."
+    "tokens.spentAll": "Spent in this chat, including answers removed by edits: {total} (input {input}, output {output}).",
+    "usage.title": "Usage",
+    "usage.intro": "Every token spent with each model, also in chats you deleted, edited or forked.",
+    "usage.introSince": "Every token spent with each model since {date}, also in chats you deleted, edited or forked.",
+    "usage.calls": "Calls",
+    "usage.model": "Model",
+    "usage.empty": "No usage yet: it shows up after the first answer that reports tokens."
   }
 }
