@@ -43,7 +43,7 @@ class TestParse(unittest.TestCase):
             "header after names": "@name R\nBody\n@ecosystem jvm\n",
             "bad package": "@name R\n@ecosystem jvm\n@packages Retrofit2\nBody\n",
             "bad identifier": "@name R\n@ecosystem jvm\nBo-dy\n",
-            "duplicate": "@name R\n@ecosystem jvm\nBody\nbody\n",
+            "duplicate": "@name R\n@ecosystem jvm\nBody\nBody\n",
             "bad tag": "@name R\n@ecosystem jvm\nBody @from 2\n",
             "bad version": "@name R\n@ecosystem jvm\nBody @since two\n",
             "odd tag": "@name R\n@ecosystem jvm\nBody @since\n",
@@ -55,6 +55,10 @@ class TestParse(unittest.TestCase):
                     parse_pack("r", text)
                 # The message never quotes the line.
                 self.assertNotIn("Bo", str(caught.exception))
+
+    def test_type_and_member_differ_in_case(self):
+        pack = parse_pack("r", "@name R\n@ecosystem jvm\nBody\n# Members\nbody\n")
+        self.assertEqual(set(pack.names), {"Body", "body"})
 
     def test_invalid_id(self):
         with self.assertRaises(PackFormatError):

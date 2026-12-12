@@ -59,7 +59,10 @@ per library version: a single file covers every version.
 
 Body
 Call
+
+# Members
 awaitResponse @since 2.6
+body
 ```
 
 - `@name` (required): the display name.
@@ -69,8 +72,13 @@ awaitResponse @since 2.6
   space-separated. A chat turns a pack on only when one of its sends imports
   something under these prefixes, and keeps it on for the rest of the chat. A
   pack without `@packages` is never turned on.
-- One public name per line, sorted as above. A name that only exists in some
-  versions may carry `@since <version>` and/or `@until <version>`.
+- One public name per line: types first, then a `# Members` block with the
+  most used methods and properties (`baseUrl`, `toJson`, `enqueue`). Each
+  block is sorted case-insensitively. Names are case-sensitive, so a type and
+  a member that differ only in case (`Body` and `body`) can both be listed.
+  Keep members to the library's common API: while a pack is on, a project
+  function with the same name also stays unaliased. A name that only exists
+  in some versions may carry `@since <version>` and/or `@until <version>`.
 - The id is the file name: lowercase letters, digits and dashes. A major
   version that moves to another package is a separate library (`rxjava2`,
   `rxjava3`).

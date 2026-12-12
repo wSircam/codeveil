@@ -1,0 +1,31 @@
+# AppCompat: backward-compatible Android activities, dialogs and widgets.
+@name AppCompat
+@ecosystem jvm
+@packages androidx.appcompat.
+
+ActionBar
+AlertDialog
+AppCompatActivity
+AppCompatDelegate
+AppCompatImageView
+AppCompatTextView
+Builder
+SearchView
+Toolbar
+
+# Members
+create
+invalidateOptionsMenu
+setCancelable
+setContentView
+setDefaultNightMode
+setDisplayHomeAsUpEnabled
+setMessage
+setNegativeButton
+setPositiveButton
+setSupportActionBar
+setTitle
+setView
+show
+supportActionBar
+supportFragmentManager

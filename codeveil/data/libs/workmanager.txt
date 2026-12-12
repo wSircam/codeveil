@@ -1,0 +1,50 @@
+# AndroidX WorkManager: deferrable background work.
+@name WorkManager
+@ecosystem jvm
+@packages androidx.work.
+
+BackoffPolicy
+Builder
+Constraints
+CoroutineWorker
+Data
+ExistingPeriodicWorkPolicy
+ExistingWorkPolicy
+ListenableWorker
+NetworkType
+OneTimeWorkRequest
+OneTimeWorkRequestBuilder
+PeriodicWorkRequest
+PeriodicWorkRequestBuilder
+Worker
+WorkerParameters
+WorkInfo
+WorkManager
+WorkRequest
+
+# Members
+addTag
+beginUniqueWork
+beginWith
+build
+cancelAllWorkByTag
+cancelUniqueWork
+cancelWorkById
+doWork
+enqueue
+enqueueUniquePeriodicWork
+enqueueUniqueWork
+failure
+getInstance
+getWorkInfoByIdLiveData
+inputData
+outputData
+retry
+setBackoffCriteria
+setConstraints
+setInitialDelay
+setInputData
+setRequiredNetworkType
+success
+then
+workDataOf

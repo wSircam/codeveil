@@ -4,4 +4,28 @@
 @packages com.google.gson.
 
 Expose
+Gson
+GsonBuilder
+JsonArray
+JsonElement
+JsonObject
+JsonParser
+JsonSyntaxException
 SerializedName
+TypeAdapter
+TypeToken
+
+# Members
+create
+disableHtmlEscaping
+excludeFieldsWithoutExposeAnnotation
+fromJson
+getAsJsonArray
+getAsJsonObject
+parseString
+registerTypeAdapter
+serializeNulls
+setLenient
+setPrettyPrinting
+toJson
+toJsonTree
