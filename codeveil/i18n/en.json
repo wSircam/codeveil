@@ -619,6 +619,9 @@
     "language.xml": "XML",
     "language.withVariant": "{language} ({variant})",
     "variant.generic": "Generic",
-    "variant.xml.android": "Android"
+    "variant.xml.android": "Android",
+    "timeline.copyMessage": "Copy message",
+    "timeline.copyResponse": "Copy response",
+    "timeline.copySelection": "Copy selection"
   }
 }

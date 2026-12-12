@@ -150,6 +150,7 @@ Item {
                                 reasoning: row.reasoning
                                 parts: row.parts
                                 notices: row.notices
+                                text: row.text
                             }
                         }
                         Component {

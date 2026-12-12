@@ -128,6 +128,7 @@ def build_entries(chat, fragments=None) -> list:
                 "reasoning": str(turn.get("reasoning") or ""),
                 "notices": [server_text(text) for text in turn.get("warnings") or []],
                 "parts": response_parts(turn, entries),
+                "text": str(turn.get("text") or ""),
             })
         else:
             summary = turn.get("summary") or ""

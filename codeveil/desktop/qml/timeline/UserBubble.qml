@@ -80,6 +80,18 @@ Item {
             color: Theme.bubble
             opacity: root.status === "sending" || root.status === "answering" ? 0.85 : 1
 
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: (point) => {
+                    messageMenu.selectedText = msg.selectedText
+                    messageMenu.popup()
+                }
+            }
+            MessageMenu {
+                id: messageMenu
+                text: root.text
+            }
+
             Column {
                 id: inner
                 x: 14

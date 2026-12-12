@@ -198,6 +198,8 @@ class TestTimelineBridge(BridgeCase):
         self.assertEqual(response["modelName"], "model-one")
         types = [part["type"] for part in response["parts"]]
         self.assertIn("code", types)
+        # The restored markdown rides along for the right-click copy.
+        self.assertIn("```", response["text"])
         self.assertIn("rich", types)
         # Restored: the real names are back, no alias in the code block.
         code = [part for part in response["parts"] if part["type"] == "code"][0]["code"]
