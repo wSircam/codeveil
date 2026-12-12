@@ -213,7 +213,17 @@ def chat_view(chat, config=None) -> dict:
         "last_review": _last_review(chat),
         "new_pending": _new_pending(chat),
         "new_named": chat.mapping.assigned_new_names(),
+        "names": code_names(chat.mapping),
     }
+
+
+def code_names(mapping) -> list:
+    """Real code names of the chat map (classes, functions, properties,
+    constants; no packages), most recent first: the message box suggests
+    them (ui_logic.autocomplete). Local only, never sent."""
+    names = [name for name, entry in mapping.symbols.items()
+             if entry.get("kind") != "pkg" and not name.startswith("NEW_")]
+    return list(reversed(names))
 
 
 def _last_review(chat):
@@ -328,6 +338,9 @@ def api_preview_view(result) -> dict:
         # Fingerprints of the leaks found (report.finding_id): a forced
         # send covers only these (reviewed_findings). Not stored anywhere.
         "findings": list(getattr(result.report, "findings", None) or []),
+        # The same leaks with their raw value ({kind, value}) so the
+        # preview can point at them. Local only, never stored.
+        "leaks": [dict(item) for item in getattr(result.report, "leaks", None) or []],
         "error": result.error,
         "blocking": bool(result.blocking),
     }

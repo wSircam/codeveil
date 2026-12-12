@@ -27,7 +27,7 @@ Rectangle {
     implicitHeight: 48
     radius: Theme.radius
     color: selected ? Theme.accentSoft : (hover.hovered ? Theme.sunken : "transparent")
-    Behavior on color { ColorAnimation { duration: Theme.fastMs } }
+    Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
     border.width: activeFocus ? 2 : 0
     border.color: Theme.focusRing
     activeFocusOnTab: true
@@ -88,7 +88,7 @@ Rectangle {
         iconName: "more"
         tip: I18n.tr("menu.chatActions")
         opacity: hover.hovered || activeFocus || actionsMenu.visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: Theme.fastMs } }
+        Behavior on opacity { NumberAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
         Accessible.name: I18n.tr("menu.chatActionsFor", { name: root.displayTitle })
         onClicked: actionsMenu.popup(x + width - actionsMenu.implicitWidth, y + height + 2)
     }

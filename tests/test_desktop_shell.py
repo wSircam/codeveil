@@ -263,6 +263,19 @@ class TestAppState(unittest.TestCase):
         self.assertEqual(state.language, "es")
         state.setTheme("light")
         self.assertFalse(state.dark)
+
+    def test_context_tab(self):
+        from codeveil.desktop.appstate import AppState
+        state = AppState(Translator("en"))
+        self.assertEqual(state.contextTab, "files")
+        self.assertFalse(state.panelOpen)
+        state.setContextTab("bogus")
+        self.assertEqual(state.contextTab, "files")
+        state.showContext("review")
+        self.assertEqual(state.contextTab, "review")
+        self.assertTrue(state.panelOpen)
+        state.setContextTab("files")
+        self.assertEqual(state.contextTab, "files")
         state.openSettings(2)
         self.assertTrue(state.settingsOpen)
         self.assertEqual(state.settingsTab, 2)

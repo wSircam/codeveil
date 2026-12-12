@@ -20,6 +20,9 @@ left unobfuscated:
   space-separated). An import under one of them turns the pack on for the
   chat (detect), and while the pack is on those imports are left as they
   are. A pack without @packages is never detected.
+- Names are case-sensitive: a type and a member that differ only in case
+  (Body and body) are two names. Types and members usually go in two
+  blocks separated by a comment line; each block is sorted.
 - A name may carry "@since X" and/or "@until Y" (versions, inclusive
   since, exclusive until). One file covers every version of a library:
   without a known version, every name of the file counts.
@@ -110,9 +113,11 @@ def parse_pack(pack_id: str, text: str) -> Pack:
         name = parts[0]
         if not NAME_RE.match(name):
             raise PackFormatError("%d: invalid identifier" % number)
-        if name.lower() in seen:
+        # Exact duplicates only: a library may have both a type and a
+        # member that differ in case (the Body annotation, body()).
+        if name in seen:
             raise PackFormatError("%d: duplicate name" % number)
-        seen.add(name.lower())
+        seen.add(name)
         tags = {"since": "", "until": ""}
         rest = parts[1:]
         if len(rest) % 2:

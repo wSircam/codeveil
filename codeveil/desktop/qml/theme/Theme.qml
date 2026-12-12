@@ -19,6 +19,8 @@ QtObject {
     readonly property color accentSoft: dark ? "#4a3328" : "#f3e2d8"
     readonly property color textOnAccent: dark ? "#1c1b18" : "#fffaf5"
     readonly property color error: dark ? "#e5857a" : "#a83232"
+    // Background of a leaked value highlighted in the send preview.
+    readonly property color leakBg: dark ? "#6b2c25" : "#f5cdc4"
     readonly property color bubble: dark ? "#33312c" : "#e6e0d4"
 
     readonly property int radius: 6
@@ -30,6 +32,14 @@ QtObject {
     readonly property int animMs: motion ? 160 : 0
     readonly property int fastMs: motion ? 90 : 0
     readonly property int slowMs: motion ? 400 : 0
+    // Panels and lists that slide: a bit longer so the easing reads.
+    readonly property int slideMs: motion ? 220 : 0
+    // Easing curves: things that appear or move in decelerate (OutCubic),
+    // things that leave accelerate (InCubic), loops breathe (InOutSine).
+    // Never linear.
+    readonly property int ease: Easing.OutCubic
+    readonly property int easeExit: Easing.InCubic
+    readonly property int easeLoop: Easing.InOutSine
     // Keyboard focus ring.
     readonly property color focusRing: dark ? "#7cb7ff" : "#1a5fb4"
 

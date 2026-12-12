@@ -31,6 +31,7 @@ from ... import languages as _languages
 from ... import pr_review
 from ...errors import ErrorCode
 from ...ui_logic import attachments as att
+from ...ui_logic import autocomplete
 from ...ui_logic import compose
 from ...ui_logic import failed_send
 from ...ui_logic.errors import error_display, is_retryable
@@ -108,6 +109,9 @@ def scan_folder(root) -> list:
 
 
 
+# Languages whose snippets feed the name autocomplete (code, not markup).
+AUTOCOMPLETE_LANGUAGES = ("kotlin", "java", "groovy")
+
 # Paths of skipped pull request files shown in the composer notice.
 MAX_SKIPPED_SHOWN = 10
 
@@ -138,6 +142,8 @@ class ComposerBridge(QObject):
     # The selection dialog data changed / is ready to be shown.
     selectionChanged = Signal()
     selectionReady = Signal()
+    # The Context panel asks the composer to open an attachment (index).
+    snippetRequested = Signal(int)
 
     def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
@@ -163,6 +169,7 @@ class ComposerBridge(QObject):
         # send while the box still holds that message.
         self._pr_note = None
         self._pr_message = ""
+        self._draft_names = None
         self._model_value = ""
         self._error = None
         self._notice = None
@@ -247,7 +254,34 @@ class ComposerBridge(QObject):
 
     def _refresh_chips(self) -> None:
         self._attachments.reset_items(self._fragments, self._images, self._languages())
+        self._draft_names = None
         self.stateChanged.emit()
+
+    def _names(self) -> list:
+        """Names to suggest: the attached snippets (newest first, file
+        names and their declarations) and then the chat map."""
+        if self._draft_names is None:
+            names = []
+            for fragment in reversed(self._fragments):
+                filename = str(fragment.get("filename") or "")
+                stem = filename.rsplit(".", 1)[0]
+                if stem:
+                    names.append(stem)
+                language = _languages.by_filename(filename)
+                if language is not None and language.id in AUTOCOMPLETE_LANGUAGES:
+                    code = fragment.get("full") if isinstance(fragment.get("full"), str) \
+                        else fragment.get("code")
+                    names.extend(autocomplete.names_in_code(str(code or "")))
+            self._draft_names = list(dict.fromkeys(names))
+        return self._draft_names + list(self._chat.get("names") or [])
+
+    @Slot(str, int, result="QVariantMap")
+    def suggestNames(self, text: str, caret: int) -> dict:
+        """Names that complete the words before the caret
+        (ui_logic.autocomplete.suggest): {"start", "items"}."""
+        if not self.inputEnabled:
+            return {"start": -1, "items": []}
+        return autocomplete.suggest(text, caret, self._names())
 
     def _replace_text(self, text: str) -> None:
         if text != self._pr_message:
@@ -445,6 +479,7 @@ class ComposerBridge(QObject):
     def tokens(self) -> dict:
         state = token_rules.tokens_button(self._chat)
         return {"enabled": state["enabled"], "summary": state["summary"],
+                "input": state["input"], "output": state["output"],
                 "title": msg_dict(state["title"]),
                 "partialSuffix": msg_dict(state["partial_suffix"])}
 
@@ -454,6 +489,7 @@ class ComposerBridge(QObject):
         if data is None:
             return {}
         return {"input": data["input"], "output": data["output"], "total": data["total"],
+                "inputShare": data["input_share"], "outputShare": data["output_share"],
                 "partial": data["partial"], "partialNote": msg_dict(data["partial_note"])}
 
     @Property("QVariant", notify=stateChanged)
@@ -666,6 +702,24 @@ class ComposerBridge(QObject):
                 self._error = None
         else:
             return
+        self._refresh_chips()
+
+    @Slot(int)
+    def openAttachment(self, index: int) -> None:
+        """Opens a snippet or file chip in the snippet dialog (from the
+        Context panel); images cannot be opened."""
+        if 0 <= index < len(self._fragments) and self.inputEnabled:
+            self.snippetRequested.emit(index)
+
+    @Slot()
+    def clearAttachments(self) -> None:
+        """Removes every chip (the Context panel's "Remove all")."""
+        if not self._fragments and not self._images:
+            return
+        self._fragments = []
+        self._images = []
+        if self._error == msg_dict(att.image_notice()):
+            self._error = None
         self._refresh_chips()
 
     # ------------------------------------------------------------------
@@ -1014,7 +1068,7 @@ class ComposerBridge(QObject):
             self.stateChanged.emit()
             result["chat_id"] = chat_id
             self.ctx.events.previewReady.emit(result)
-            self.ctx.app_state.setPanelOpen(True)
+            self.ctx.app_state.showContext("review")
 
         def failed(error):
             self._reviewing = False

@@ -9,16 +9,18 @@ import "../theme"
 ComboBox {
     id: root
     property bool compact: false
+    // Compact with a rounded outline (composer toolbar).
+    property bool pill: false
     property var dividers: []
     property string placeholder: ""
     readonly property bool showsPlaceholder: root.currentIndex < 0 && root.placeholder !== ""
 
-    implicitHeight: compact ? 28 : 32
+    implicitHeight: pill ? 34 : (compact ? 28 : 32)
     // A disabled combo (e.g. a language locked by the file extension) looks it.
     opacity: enabled ? 1 : 0.55
     implicitWidth: 160
     hoverEnabled: true
-    leftPadding: compact ? 8 : 10
+    leftPadding: pill ? 12 : (compact ? 8 : 10)
     rightPadding: 26
 
     // Widest item text (px), so the popup can grow to show full names.
@@ -38,9 +40,9 @@ ComboBox {
     }
 
     background: Rectangle {
-        radius: Theme.radius
+        radius: root.pill ? height / 2 : Theme.radius
         color: root.compact ? (root.hovered || root.popup.visible ? Theme.sunken : "transparent") : Theme.panel
-        border.width: root.compact ? 0 : 1
+        border.width: root.compact && !root.pill ? 0 : 1
         border.color: root.activeFocus ? Theme.accent : Theme.border
     }
     contentItem: Text {
@@ -113,7 +115,7 @@ ComboBox {
         }
         padding: 4
         implicitHeight: Math.min(contentItem.implicitHeight + 8, 260)
-        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 100 } }
+        enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; easing.type: Theme.ease; duration: 100 } }
         contentItem: ListView {
             clip: true
             implicitHeight: contentHeight

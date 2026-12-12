@@ -60,6 +60,8 @@ isBlank
 isFinite
 isInfinite
 isNaN
+java
+javaClass
 joinAll
 joinTo
 keys

@@ -29,6 +29,7 @@ from .mapping import Mapping, _alias_parse
 NEW_PREFIX = "NEW_"
 WORD_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+FILE_ALIAS_RE = re.compile(r"File\d+")
 FULL_STR_RE = re.compile(r'^"STR_\d+"$')
 STR_INNER_RE = re.compile(r"\bSTR_\d+\b")
 DUP_MARKER_RE = re.compile(r" #\d+$")
@@ -103,6 +104,14 @@ def _alias_tables(mapping: Mapping):
     # Android resources and their derived forms; empty without resources.
     for alias, original in restore_table(mapping).items():
         symbols.setdefault(alias, original)
+    # Files without a symbol travel as File<n>.<ext>: File<n> in prose or a
+    # comment ("File1.kt #2") goes back to the real file's stem.
+    for original in sorted(mapping.files):
+        stem, _ = languages.split_filename(DUP_MARKER_RE.sub("", mapping.files[original]))
+        if FILE_ALIAS_RE.fullmatch(stem):
+            real_stem, _ = languages.split_filename(original.replace("\\", "/").rsplit("/", 1)[-1])
+            if real_stem:
+                symbols.setdefault(stem, real_stem)
     strings = dict(mapping.strings)
     return symbols, terms, strings
 
@@ -301,6 +310,9 @@ def _restore_comment(text: str, by_word: dict, strings: dict, result) -> str:
 
     def repl(match):
         word = match.group(0)
+        quoted = _quoted_str(word, strings, result)
+        if quoted is not None:
+            return quoted
         if word in by_word:
             return by_word[word]
         if not STR_INNER_RE.fullmatch(word):
@@ -311,7 +323,7 @@ def _restore_comment(text: str, by_word: dict, strings: dict, result) -> str:
             return word
         return literal
 
-    return WORD_RE.sub(repl, text)
+    return _QUOTED_STR_OR_WORD_RE.sub(repl, text)
 
 
 def _scan_incomplete(text: str, warnings: list, line_comment: str = "//") -> None:
@@ -370,6 +382,25 @@ def restore_code(text: str, mapping: Mapping, language=None) -> RestoreResult:
 
 # A whole quoted STR_n, or a word.
 _PLAIN_RE = re.compile(r'"STR_\d+"|[A-Za-z_][A-Za-z0-9_]*')
+# Prose and comments: a STR_n the AI already put in quotes ("STR_1" or
+# 'STR_1'), or a word. The quoted form becomes the whole literal, which
+# brings its own quotes (no doubled quotes).
+_QUOTED_STR_OR_WORD_RE = re.compile(r'"STR_\d+"|\'STR_\d+\'|[A-Za-z_][A-Za-z0-9_]*')
+
+
+def _quoted_str(word: str, strings: dict, result):
+    """The literal of a quoted "STR_n" / 'STR_n' word (noted as
+    restored), or None when the word is not one or the alias is unknown
+    (then the word stays and the alias is noted as unknown)."""
+    if len(word) < 3 or word[0] not in "\"'" or word[-1] != word[0]:
+        return None
+    alias = word[1:-1]
+    literal = strings.get(alias)
+    if literal is None:
+        _add_once(result.unknown_aliases, alias)
+        return word
+    result.note_restored(alias)
+    return literal
 
 
 def restore_plain(text: str, mapping: Mapping) -> RestoreResult:
@@ -450,11 +481,13 @@ def restore_prose(text: str, mapping: Mapping) -> RestoreResult:
         counter = {"line": number}
 
         def repl(match):
-            return _prose_word(
-                match.group(0), counter, by_word, index, strings, result
-            )
+            word = match.group(0)
+            quoted = _quoted_str(word, strings, result)
+            if quoted is not None:
+                return quoted
+            return _prose_word(word, counter, by_word, index, strings, result)
 
-        out_lines.append(WORD_RE.sub(repl, line_text))
+        out_lines.append(_QUOTED_STR_OR_WORD_RE.sub(repl, line_text))
     result.text = "\n".join(out_lines)
     return result
 
