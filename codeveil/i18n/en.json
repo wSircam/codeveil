@@ -234,7 +234,7 @@
     "startup.noKeyButton": "Add API key",
     "startup.guideTitle": "How to start",
     "startup.step1Title": "Attach your code",
-    "startup.step1": "Paste a snippet, or use + to add files or a folder.",
+    "startup.step1": "Use + to add files, a folder or a snippet. Code goes there, not in the message box.",
     "startup.step2Title": "Review before sending",
     "startup.step2": "The eye button or Ctrl+Enter shows exactly what leaves your computer, already obfuscated.",
     "startup.step3Title": "Send and talk",

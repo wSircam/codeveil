@@ -234,7 +234,7 @@
     "startup.noKeyButton": "Agregar API key",
     "startup.guideTitle": "C\u00f3mo empezar",
     "startup.step1Title": "Adjunta tu c\u00f3digo",
-    "startup.step1": "Pega un fragmento o usa + para agregar archivos o una carpeta.",
+    "startup.step1": "Usa + para agregar archivos, una carpeta o un snippet. El c\u00f3digo va ah\u00ed, no en el cuadro del mensaje.",
     "startup.step2Title": "Revisa antes de enviar",
     "startup.step2": "El bot\u00f3n del ojo o Ctrl+Enter muestra exactamente lo que sale de tu equipo, ya ofuscado.",
     "startup.step3Title": "Env\u00eda y conversa",
