@@ -120,7 +120,6 @@ Rectangle {
             ContextView {
                 anchors.fill: parent
                 visible: chats.menuView === "context"
-                onFragmentClicked: (blockId, name) => blockDialog.show(blockId, name)
             }
         }
         Item { Layout.fillHeight: true; visible: !root.expanded }
@@ -150,6 +149,4 @@ Rectangle {
             onClicked: appState.openSettings(-1)
         }
     }
-
-    BlockVersionsDialog { id: blockDialog; objectName: "blockVersionsDialog" }
 }

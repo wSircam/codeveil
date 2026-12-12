@@ -478,7 +478,7 @@ class TestBlockDialogQml(FakeProviderService):
         block = chats.current["blocks"][0]
         # Keep the window wrapper alive: a dropped temporary takes the QML tree with it.
         self.window = shell.window
-        dialog = self.window.findChild(QObject, "blockVersionsDialog")
+        dialog = self.window.findChild(QObject, "contextBlockDialog")
         self.assertIsNotNone(dialog)
         QMetaObject.invokeMethod(dialog, "show", Q_ARG("QVariant", block_id or block["blockId"]),
                                  Q_ARG("QVariant", block["name"]))

@@ -53,7 +53,6 @@
     "context.realNameRequired": "type the real name",
     "context.ignore": "Ignore",
     "context.ignoreTitle": "Remove it from the list without giving it a real name",
-    "context.fragments": "Chat fragments",
     "context.fragmentTitle": "See what was sent of this fragment",
     "context.chooseChat": "(choose a chat)",
     "context.tabs": "Context panel tabs",
