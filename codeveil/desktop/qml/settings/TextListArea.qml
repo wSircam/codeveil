@@ -74,7 +74,7 @@ ColumnLayout {
                 radius: Theme.radius
                 color: Theme.panel
                 border.width: area.activeFocus || indicator.invalid ? 2 : 1
-                border.color: indicator.invalid ? Theme.error : (area.activeFocus ? Theme.accent : Theme.border)
+                border.color: indicator.invalid ? Theme.error : (area.activeFocus ? Theme.accent : Theme.borderStrong)
             }
         }
     }

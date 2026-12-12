@@ -13,7 +13,7 @@ Switch {
         height: 22
         radius: 11
         color: root.checked ? Theme.accent : Theme.sunken
-        border.color: root.checked ? Theme.accent : Theme.border
+        border.color: root.checked ? Theme.accent : Theme.borderStrong
         opacity: root.enabled ? 1 : 0.5
         Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.animMs } }
 

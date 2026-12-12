@@ -93,7 +93,7 @@ Popup {
             radius: Theme.radius
             color: Theme.panel
             border.width: goalField.activeFocus ? 2 : 1
-            border.color: goalField.activeFocus ? Theme.accent : Theme.border
+            border.color: goalField.activeFocus ? Theme.accent : Theme.borderStrong
 
             Flickable {
                 id: goalFlick
