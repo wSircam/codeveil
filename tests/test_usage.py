@@ -43,6 +43,18 @@ class UsageLogTest(unittest.TestCase):
             text = handle.read()
         self.assertNotIn("message", text)
 
+    def test_days_and_months_newest_first(self):
+        log = UsageLog(self.home)
+        log.entries()
+        stamps = ["2026-10-03T12:00:00Z", "2026-11-20T12:00:00Z", "2026-11-20T13:00:00Z"]
+        log._append_locked([{"at": at, "provider": "p", "model": "m", "kind": "send",
+                             "input": 10, "output": 1} for at in stamps])
+        summary = log.summary()
+        self.assertEqual([(d["period"], d["calls"], d["input"]) for d in summary["days"]],
+                         [("2026-11-20", 2, 20), ("2026-10-03", 1, 10)])
+        self.assertEqual([(m["period"], m["calls"]) for m in summary["months"]],
+                         [("2026-11", 2), ("2026-10", 1)])
+
     def test_seeds_once_from_the_saved_chats(self):
         chat = SimpleNamespace(turns=[
             turn("message", {"tokens_title": {"input": 3, "output": 1}}),

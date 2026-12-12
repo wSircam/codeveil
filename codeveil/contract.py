@@ -549,6 +549,9 @@ class UsageSummary(TypedDict):
     total: Dict[str, int]
     # First time in the log (ISO UTC), "" when empty.
     since: str
+    # Per local day (newest first, capped) and per month: {period, calls, input, output}.
+    days: List[Dict[str, Any]]
+    months: List[Dict[str, Any]]
 
 
 class MessageSource(TypedDict):

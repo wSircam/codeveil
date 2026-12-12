@@ -499,6 +499,53 @@ class Tour:
         self.find_item("usageNav").clicked.emit()
         self.settle(900)
 
+    def seed_usage(self):
+        """Usage log with many models over a few months (scenes usage_*)."""
+        import random
+        from datetime import datetime, timedelta, timezone
+
+        log = self.service.usage
+        log.entries()  # seeds the log from the tour chats first
+        models = [("acme", "glm-5.3-flash"), ("acme", "glm-5.3"), ("openai", "gpt-5.2"),
+                  ("openai", "gpt-5.2-mini"), ("anthropic", "claude-sonnet-5-5"),
+                  ("anthropic", "claude-haiku-5-5"), ("openrouter", "deepseek-v4"),
+                  ("openrouter", "qwen-4-coder"), ("local", "llama-5-8b")]
+        rng = random.Random(7)
+        now = datetime(2026, 12, 12, 18, 0, tzinfo=timezone.utc)
+        entries = []
+        for n in range(320):
+            provider, model = models[min(len(models) - 1, int(rng.expovariate(0.45)))]
+            at = now - timedelta(hours=rng.uniform(0, 24 * 95))
+            entries.append({"at": at.strftime("%Y-%m-%dT%H:%M:%SZ"), "provider": provider,
+                            "model": model, "kind": "send",
+                            "input": rng.randint(800, 24000), "output": rng.randint(80, 3000)})
+        log._append_locked(entries)
+
+    def scene_usage_models(self):
+        """Usage section with many models."""
+        self.seed_usage()
+        self.open_chat("main")
+        self.find_item("usageNav").clicked.emit()
+        self.settle(900)
+
+    def scene_usage_days(self):
+        """Usage section, per-day view."""
+        self.seed_usage()
+        self.open_chat("main")
+        self.find_item("usageNav").clicked.emit()
+        self.settle(900)
+        self.find_objects("UsageDialog")[0].setProperty("mode", "day")
+        self.settle(500)
+
+    def scene_usage_months(self):
+        """Usage section, per-month view."""
+        self.seed_usage()
+        self.open_chat("main")
+        self.find_item("usageNav").clicked.emit()
+        self.settle(900)
+        self.find_objects("UsageDialog")[0].setProperty("mode", "month")
+        self.settle(500)
+
     def scene_review_last_sent(self):
         """Review tab with the last message as sent and the full prompt button."""
         self.open_chat("main")
@@ -781,6 +828,9 @@ class Tour:
             "chat_goal": self.scene_chat_goal,
             "side_menu_archived": self.scene_side_menu_archived,
             "side_menu_status": self.scene_side_menu_status,
+            "usage_models": self.scene_usage_models,
+            "usage_days": self.scene_usage_days,
+            "usage_months": self.scene_usage_months,
             "side_menu_chats": self.scene_side_menu_chats,
             "right_panel_preview": self.scene_right_panel_preview,
             "right_panel_leaks": self.scene_right_panel_leaks,

@@ -666,6 +666,11 @@
     "usage.introSince": "Todos los tokens gastados con cada modelo desde el {date}, tambi\u00e9n en chats que borraste, editaste o bifurcaste.",
     "usage.calls": "Llamadas",
     "usage.model": "Modelo",
+    "usage.byModel": "Por modelo",
+    "usage.byDay": "Por d\u00eda",
+    "usage.byMonth": "Por mes",
+    "usage.day": "D\u00eda",
+    "usage.month": "Mes",
     "usage.empty": "Todav\u00eda no hay uso: aparece despu\u00e9s de la primera respuesta que reporte tokens."
   }
 }

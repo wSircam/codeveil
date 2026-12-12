@@ -28,6 +28,21 @@ SEED_MARK = {"seeded": True}
 _lock = threading.Lock()
 
 
+# Days listed in the per-day view (the newest ones).
+DAYS_SHOWN = 60
+
+
+def _local_day(stamp: str) -> str:
+    """YYYY-MM-DD of an ISO UTC stamp in local time ("" when unreadable)."""
+    try:
+        moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return ""
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment.astimezone().strftime("%Y-%m-%d")
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -107,8 +122,11 @@ class UsageLog:
 
     def summary(self) -> dict:
         """{"models": [{provider, model, calls, input, output}] (most tokens
-        first), "total": {calls, input, output}, "since": first time or ""}."""
+        first), "days" / "months": [{period, calls, input, output}] (newest
+        first, local time; at most DAYS_SHOWN days), "total": {calls, input,
+        output}, "since": first time or ""}."""
         models = {}
+        days, months = {}, {}
         total = {"calls": 0, "input": 0, "output": 0}
         since = ""
         for entry in self.entries():
@@ -122,9 +140,19 @@ class UsageLog:
             at = str(entry.get("at") or "")
             if at and (not since or at < since):
                 since = at
+            day = _local_day(at)
+            if day:
+                for table, period in ((days, day), (months, day[:7])):
+                    slot = table.setdefault(period, {"period": period, "calls": 0,
+                                                     "input": 0, "output": 0})
+                    slot["calls"] += 1
+                    slot["input"] += entry["input"]
+                    slot["output"] += entry["output"]
         ordered = sorted(models.values(), key=lambda r: (-(r["input"] + r["output"]),
                                                          r["provider"], r["model"]))
-        return {"models": ordered, "total": total, "since": since}
+        return {"models": ordered, "total": total, "since": since,
+                "days": [days[k] for k in sorted(days, reverse=True)][:DAYS_SHOWN],
+                "months": [months[k] for k in sorted(months, reverse=True)]}
 
 
 def _chat_entries(chat) -> list:

@@ -86,8 +86,22 @@ def usage_view(summary) -> dict:
     for item in models:
         name = " / ".join(part for part in (item.get("provider"), item.get("model")) if part)
         rows.append(dict(figures(item), name=name))
+    def periods(items):
+        # Bars against the biggest period of the same list.
+        items = list(items or [])
+        top = max([int(i.get("input", 0)) + int(i.get("output", 0)) for i in items] or [0])
+        out = []
+        for item in items:
+            row = figures(item)
+            whole = int(item.get("input", 0)) + int(item.get("output", 0))
+            row["share"] = (whole / top) if top else 0.0
+            row["name"] = str(item.get("period") or "")
+            out.append(row)
+        return out
+
     return {"rows": rows, "total": figures(summary.get("total") or {}),
-            "since": str(summary.get("since") or "")[:10]}
+            "since": str(summary.get("since") or "")[:10],
+            "days": periods(summary.get("days")), "months": periods(summary.get("months"))}
 
 
 def list_rows(chats) -> tuple:

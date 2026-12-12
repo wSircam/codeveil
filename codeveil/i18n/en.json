@@ -666,6 +666,11 @@
     "usage.introSince": "Every token spent with each model since {date}, also in chats you deleted, edited or forked.",
     "usage.calls": "Calls",
     "usage.model": "Model",
+    "usage.byModel": "By model",
+    "usage.byDay": "By day",
+    "usage.byMonth": "By month",
+    "usage.day": "Day",
+    "usage.month": "Month",
     "usage.empty": "No usage yet: it shows up after the first answer that reports tokens."
   }
 }

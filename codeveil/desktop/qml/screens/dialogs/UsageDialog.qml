@@ -18,6 +18,10 @@ Popup {
 
     property var usage: null
     property var error: null
+    // "model", "day" or "month": what each row of the table is.
+    property string mode: "model"
+    readonly property var shownRows: !usage ? []
+        : (mode === "day" ? usage.days : (mode === "month" ? usage.months : usage.rows))
     readonly property bool loading: usage === null && error === null
 
     onAboutToShow: { usage = null; error = null; chats.loadUsage() }
@@ -94,6 +98,16 @@ Popup {
             }
         }
 
+        Segmented {
+            objectName: "usageMode"
+            visible: !!dlg.usage && dlg.usage.rows.length > 0
+            current: dlg.mode
+            options: [{ value: "model", label: I18n.tr("usage.byModel") },
+                      { value: "day", label: I18n.tr("usage.byDay") },
+                      { value: "month", label: I18n.tr("usage.byMonth") }]
+            onPicked: (value) => dlg.mode = value
+        }
+
         Text {
             visible: !!dlg.usage && dlg.usage.rows.length === 0
             text: I18n.tr("usage.empty")
@@ -102,15 +116,28 @@ Popup {
             color: Theme.subtle
         }
 
-        // One row per model, biggest first, with a bar against the biggest.
-        GridLayout {
+        // One row per model (biggest first) or per day / month (newest
+        // first), with a bar against the biggest row. Scrolls when long.
+        Flickable {
+            id: tableScroll
             Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(grid.implicitHeight,
+                                             Math.max(200, (dlg.parent ? dlg.parent.height : 700) - 360))
             visible: !!dlg.usage && dlg.usage.rows.length > 0
+            contentWidth: width
+            contentHeight: grid.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: AppScrollBar {}
+        GridLayout {
+            id: grid
+            width: tableScroll.width - 12
             columns: 5
             columnSpacing: 12
             rowSpacing: 8
             Repeater {
-                model: ["usage.model", "tokens.input", "tokens.output", "tokens.total", "usage.calls"]
+                model: [dlg.mode === "day" ? "usage.day" : (dlg.mode === "month" ? "usage.month" : "usage.model"),
+                        "tokens.input", "tokens.output", "tokens.total", "usage.calls"]
                 delegate: Text {
                     required property string modelData
                     required property int index
@@ -124,7 +151,7 @@ Popup {
                 }
             }
             Repeater {
-                model: dlg.usage ? dlg.usage.rows : []
+                model: dlg.shownRows
                 delegate: ColumnLayout {
                     required property var modelData
                     Layout.row: 1 + index
@@ -155,7 +182,7 @@ Popup {
                 }
             }
             Repeater {
-                model: dlg.usage ? dlg.usage.rows : []
+                model: dlg.shownRows
                 delegate: Text {
                     required property var modelData
                     required property int index
@@ -165,7 +192,7 @@ Popup {
                 }
             }
             Repeater {
-                model: dlg.usage ? dlg.usage.rows : []
+                model: dlg.shownRows
                 delegate: Text {
                     required property var modelData
                     required property int index
@@ -175,7 +202,7 @@ Popup {
                 }
             }
             Repeater {
-                model: dlg.usage ? dlg.usage.rows : []
+                model: dlg.shownRows
                 delegate: Text {
                     required property var modelData
                     required property int index
@@ -185,7 +212,7 @@ Popup {
                 }
             }
             Repeater {
-                model: dlg.usage ? dlg.usage.rows : []
+                model: dlg.shownRows
                 delegate: Text {
                     required property var modelData
                     required property int index
@@ -194,6 +221,7 @@ Popup {
                     font.family: Theme.mono; font.pixelSize: Theme.fontSmall; color: Theme.text
                 }
             }
+        }
         }
     }
 }
