@@ -42,6 +42,13 @@ FILL_FALLBACKS = {
         " and host names that are hidden from you. Keep them exactly as they"
         " are; never guess or invent the real values."
     ),
+    "prompt.extra.androidResources": (
+        "- Android resources appear as {list}. Use them exactly as they are."
+    ),
+    "prompt.extra.androidResourcesBinding": (
+        "- Android resources appear as {list} (in View Binding they look like"
+        " {binding}). Use them exactly as they are."
+    ),
     "prompt.extra.sameNameFiles": (
         "- Some files share a name and are told apart by a number: Cls1.kt,"
         " Cls1.kt #2 and Cls1.kt #3 are different files. Keep the full name,"
@@ -55,6 +62,14 @@ SAME_NAME_KEY = "prompt.extra.sameNameFiles"
 # Conditional header line sent when the chat map has network markers
 # (URL_1, EMAIL_1, IP_1, HOST_1) that replaced values typed in the prose.
 NETWORK_KEY = "prompt.extra.networkMarkers"
+
+# Header line about Android resource aliases. It is built from what the
+# chat mapping holds: only the resource types that were really aliased are
+# named, and the View Binding forms only when code (not only XML) is sent.
+ANDROID_RESOURCES_KEY = "prompt.extra.androidResources"
+ANDROID_BINDING_KEY = "prompt.extra.androidResourcesBinding"
+# View Binding form of the alias of a resource type (ids and layouts only).
+BINDING_FORMS = (("id", "resIdN"), ("layout", "ResLayoutNBinding"))
 
 # Example of a new name and of an alias file name that fit any language.
 GENERIC_NEW_EXAMPLE = "NEW_Name"
@@ -170,6 +185,25 @@ def unit_name(catalog, language, variant_id: str = "") -> str:
     return _message(catalog, "language.withVariant", {"language": name, "variant": variant})
 
 
+def android_resources_line(catalog, mapping, with_code: bool):
+    """Header line naming the resource alias shapes in the chat mapping
+    (res_layout_N and res_string_N, in a fixed type order), plus their View
+    Binding forms when with_code (a code unit, not only XML, declared the
+    line); None when the mapping has no resource aliases."""
+    from ..android import resources
+
+    by_type = getattr(getattr(mapping, "resources", None), "by_type", None) or {}
+    types = [res_type for res_type in resources.PRIORITY if by_type.get(res_type)]
+    if not types:
+        return None
+    shapes = join_list(catalog, ["res_%s_N" % res_type for res_type in types], "prompt.listAnd")
+    binding = [form for res_type, form in BINDING_FORMS if with_code and res_type in types]
+    if binding:
+        return _message(catalog, ANDROID_BINDING_KEY,
+                        {"list": shapes, "binding": join_list(catalog, binding, "prompt.listAnd")})
+    return _message(catalog, ANDROID_RESOURCES_KEY, {"list": shapes})
+
+
 def header_fills(units=(), language=None, mapping=None, same_names=False) -> dict:
     """Values of the {{X}} gaps for the chat units (unit keys, see
     languages.unit_key) in the UI language. Everything specific to a
@@ -198,12 +232,15 @@ def header_fills(units=(), language=None, mapping=None, same_names=False) -> dic
     news = [GENERIC_NEW_EXAMPLE]
     files = []
     extra_keys = []
+    # Keys declared by a language itself (code), not only by a variant.
+    language_keys = set()
     seen = set()
     for found, variant_id, variant in present:
         names.append(unit_name(catalog, found, variant_id))
         keys = list(variant.prompt_extra_keys if variant else ())
         if found.prompt_extra_when is None or found.prompt_extra_when(mapping):
             keys = list(found.prompt_extra_keys) + keys
+            language_keys.update(found.prompt_extra_keys)
         for key in keys:
             if key not in extra_keys:
                 extra_keys.append(key)
@@ -227,7 +264,10 @@ def header_fills(units=(), language=None, mapping=None, same_names=False) -> dic
     if mapping is not None and getattr(mapping, "network", None):
         extra_keys.append(NETWORK_KEY)
     for key in extra_keys:
-        line = _message(catalog, key)
+        if key == ANDROID_RESOURCES_KEY:
+            line = android_resources_line(catalog, mapping, key in language_keys)
+        else:
+            line = _message(catalog, key)
         if line:
             extra += line + "\n"
     return {

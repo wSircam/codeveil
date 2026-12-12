@@ -308,7 +308,12 @@ class HeaderTests(SameNameApi):
         self.assertEqual(asked.count("prompt.extra.sameNameFiles"), 1)
 
     def test_extra_lines_keep_their_order(self):
-        text = template.load_api_system(["kotlin", "xml/android"], same_names=True)
+        from codeveil.core.mapping import Mapping
+
+        mapping = Mapping()
+        mapping.ensure_resource("id", "title_view")
+        text = template.load_api_system(["kotlin", "xml/android"], mapping=mapping,
+                                        same_names=True)
         self.assertLess(text.index("res_id_N"), text.index(self.LINE))
         self.assertEqual(text.count(self.LINE), 1)
 
