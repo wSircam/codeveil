@@ -31,7 +31,13 @@ AbstractButton {
         }
     }
 
-    ToolTip.visible: hovered && tip !== ""
+    // A click hides the tooltip until the pointer leaves: the content may
+    // move under it (a sliding list), and the tooltip must not follow.
+    property bool tipSuppressed: false
+    onPressed: tipSuppressed = true
+    onHoveredChanged: if (!hovered) tipSuppressed = false
+
+    ToolTip.visible: hovered && tip !== "" && !tipSuppressed
     ToolTip.text: tip
     ToolTip.delay: 500
 }

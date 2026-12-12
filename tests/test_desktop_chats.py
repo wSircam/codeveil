@@ -301,6 +301,18 @@ class TestChatsBridge(BridgeCase, ServiceHome):
         self.bridge.archivedExpanded = True
         self.assertTrue(self.bridge.archivedExpanded)
 
+    def test_side_menu_sections(self):
+        self.assertEqual(self.bridge.section, "chats")
+        self.bridge.openSection("archived")
+        self.assertEqual(self.bridge.section, "archived")
+        self.assertEqual(self.bridge.menuView, "list")
+        self.bridge.showSections()
+        self.assertEqual(self.bridge.section, "")
+        self.bridge.openSection("bogus")
+        self.assertEqual(self.bridge.section, "")
+        self.bridge.openSection("chats")
+        self.assertEqual(self.bridge.ui_state()["section"], "chats")
+
     def test_section_flags_are_kept_for_the_session(self):
         self.assertTrue(self.bridge.uiFlag("context.fragments", True))
         self.bridge.setUiFlag("context.fragments", False)
