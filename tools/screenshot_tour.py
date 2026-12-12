@@ -483,6 +483,32 @@ class Tour:
             self.settle(700)
         return scene
 
+    def scene_provider_open(self):
+        """Settings > Providers with the provider card open (its blocks)."""
+        self.open_chat("main")
+        self.state.openSettings(0)
+        self.settle(600)
+        pages = self.find_objects("ProvidersPage")
+        if not pages:
+            raise RuntimeError("ProvidersPage not found")
+        pages[0].setProperty("openName", "fake")
+        self.settle(700)
+
+    def scene_provider_edit(self):
+        """The Connection block of the open provider in edit mode."""
+        self.scene_provider_open()
+        cards = []
+        stack = [self.window.contentItem()]
+        while stack:
+            item = stack.pop()
+            if item.metaObject().className().split("_QML")[0] == "ProviderCard":
+                cards.append(item)
+            stack.extend(item.childItems())
+        if not cards:
+            raise RuntimeError("ProviderCard not found")
+        cards[0].setProperty("fieldsShown", True)
+        self.settle(500)
+
     def scene_edit_chat_dialog(self):
         self.open_chat("goal")
         dialogs = self.find_objects("EditChatDialog")
@@ -600,6 +626,8 @@ class Tour:
         scenes["delete_chat_dialog"] = self.scene_delete_chat_dialog
         scenes["chat_title_editing"] = self.scene_chat_title_editing
         scenes["edit_chat_dialog"] = self.scene_edit_chat_dialog
+        scenes["provider_open"] = self.scene_provider_open
+        scenes["provider_edit"] = self.scene_provider_edit
         scenes["model_selector"] = self.scene_model_selector
         scenes["tokens_popover"] = self.scene_tokens_popover
         return scenes
