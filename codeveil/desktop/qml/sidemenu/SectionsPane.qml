@@ -23,7 +23,7 @@ Item {
         x: root.inSection ? -root.width : 0
         visible: x > -root.width
         spacing: 4
-        Behavior on x { NumberAnimation { duration: Theme.animMs; easing.type: Easing.OutCubic } }
+        Behavior on x { NumberAnimation { duration: Theme.motion ? 220 : 0; easing.type: Easing.OutCubic } }
 
         NavItem {
             objectName: "sectionChats"
@@ -55,7 +55,7 @@ Item {
         height: root.height
         x: root.inSection ? 0 : root.width
         visible: x < root.width
-        Behavior on x { NumberAnimation { duration: Theme.animMs; easing.type: Easing.OutCubic } }
+        Behavior on x { NumberAnimation { duration: Theme.motion ? 220 : 0; easing.type: Easing.OutCubic } }
 
         RowLayout {
             id: header
