@@ -3,7 +3,8 @@ import "../theme"
 
 // Markdown text of a response. `html` is ALWAYS the output of
 // codeveil.rendering.markdown.to_rich_text (escaped subset, no images); only
-// the fixed style sheet below is added here. Links open only on click and
+// the fixed style sheet below is added here (".path" tints the names of the
+// files the chat sent). Links open only on click and
 // only after the bridge's safe_href check.
 TextEdit {
     id: root
@@ -13,6 +14,7 @@ TextEdit {
         "a { color: " + Theme.accent + "; }"
         + " tt { font-family: '" + Theme.mono + "'; background-color: " + Theme.sunken + "; }"
         + " blockquote { color: " + Theme.subtle + "; }"
+        + " .path { color: " + Theme.pathTint + "; }"
         + " h3 { font-size: 18px; } h4 { font-size: 16px; } h5 { font-size: 14px; }"
         + " p, li { line-height: 140%; }"
 

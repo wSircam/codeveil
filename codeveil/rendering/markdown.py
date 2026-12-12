@@ -438,21 +438,51 @@ def _add_text(output: list, text: str) -> None:
 # ---------------------------------------------------------------------
 
 
-def spans_to_rich_text(spans: list) -> str:
-    """Escaped HTML subset of inline spans (b, i, tt, a, br)."""
+def _tinted(text: str, names) -> str:
+    """Escaped text with every occurrence of the given names (file names the
+    chat sent) wrapped in <span class="path">. Longest names win."""
+    if not names or not text:
+        return escape(text)
+    pattern = _names_pattern(tuple(names))
+    parts, last = [], 0
+    for match in pattern.finditer(text):
+        parts.append(escape(text[last:match.start()]))
+        parts.append('<span class="path">%s</span>' % escape(match.group(0)))
+        last = match.end()
+    parts.append(escape(text[last:]))
+    return "".join(parts)
+
+
+_PATTERNS: dict = {}
+
+
+def _names_pattern(names: tuple):
+    pattern = _PATTERNS.get(names)
+    if pattern is None:
+        ordered = sorted(set(names), key=len, reverse=True)
+        pattern = re.compile(r"(?<![\w/.])(?:%s)(?![\w])" % "|".join(re.escape(n) for n in ordered))
+        if len(_PATTERNS) > 64:
+            _PATTERNS.clear()
+        _PATTERNS[names] = pattern
+    return pattern
+
+
+def spans_to_rich_text(spans: list, tint=()) -> str:
+    """Escaped HTML subset of inline spans (b, i, tt, a, br). ``tint``: file
+    names to mark with <span class="path"> (in text and inline code)."""
     parts = []
     for span in spans or []:
         kind = span.get("type")
         if kind == "text":
-            parts.append(escape(span.get("text", "")))
+            parts.append(_tinted(span.get("text", ""), tint))
         elif kind == "break":
             parts.append("<br/>")
         elif kind == "code":
-            parts.append("<tt>%s</tt>" % escape(span.get("text", "")))
+            parts.append("<tt>%s</tt>" % _tinted(span.get("text", ""), tint))
         elif kind == "bold":
-            parts.append("<b>%s</b>" % spans_to_rich_text(span.get("spans")))
+            parts.append("<b>%s</b>" % spans_to_rich_text(span.get("spans"), tint))
         elif kind == "italic":
-            parts.append("<i>%s</i>" % spans_to_rich_text(span.get("spans")))
+            parts.append("<i>%s</i>" % spans_to_rich_text(span.get("spans"), tint))
         elif kind == "link":
             href = span.get("href", "")
             label = escape(span.get("text", ""))
@@ -463,15 +493,15 @@ def spans_to_rich_text(spans: list) -> str:
     return "".join(parts)
 
 
-def block_to_rich_text(block: dict) -> str:
+def block_to_rich_text(block: dict, tint=()) -> str:
     """Escaped HTML subset of one block."""
     kind = block.get("type")
     if kind == "heading":
         tag = HEADING_TAGS.get(block.get("level"), "h5")
-        return "<%s>%s</%s>" % (tag, spans_to_rich_text(block.get("spans")), tag)
+        return "<%s>%s</%s>" % (tag, spans_to_rich_text(block.get("spans"), tint), tag)
     if kind == "list":
         items = "".join(
-            "<li>%s</li>" % spans_to_rich_text(item) for item in block.get("items", [])
+            "<li>%s</li>" % spans_to_rich_text(item, tint) for item in block.get("items", [])
         )
         if not block.get("ordered"):
             return "<ul>%s</ul>" % items
@@ -479,24 +509,24 @@ def block_to_rich_text(block: dict) -> str:
         attribute = ' start="%d"' % start if start != 1 else ""
         return "<ol%s>%s</ol>" % (attribute, items)
     if kind == "quote":
-        return "<blockquote>%s</blockquote>" % spans_to_rich_text(block.get("spans"))
+        return "<blockquote>%s</blockquote>" % spans_to_rich_text(block.get("spans"), tint)
     if kind == "rule":
         return "<hr/>"
     if kind == "table":
-        return _table_rich_text(block)
+        return _table_rich_text(block, tint)
     if kind == "code_block":
         return "<pre>%s</pre>" % escape(block.get("code", ""))
-    return "<p>%s</p>" % spans_to_rich_text(block.get("spans"))
+    return "<p>%s</p>" % spans_to_rich_text(block.get("spans"), tint)
 
 
-def _table_rich_text(block: dict) -> str:
+def _table_rich_text(block: dict, tint=()) -> str:
     """Escaped table for Qt rich text: header row in bold, column alignment."""
     align = block.get("align") or []
 
     def cell(tag, spans, column):
         side = align[column] if column < len(align) else ""
         attribute = ' align="%s"' % side if side in ("left", "center", "right") else ""
-        return "<%s%s>%s</%s>" % (tag, attribute, spans_to_rich_text(spans), tag)
+        return "<%s%s>%s</%s>" % (tag, attribute, spans_to_rich_text(spans, tint), tag)
 
     head = "".join(cell("th", spans, n) for n, spans in enumerate(block.get("header") or []))
     body = "".join(
@@ -507,6 +537,8 @@ def _table_rich_text(block: dict) -> str:
             "<thead><tr>%s</tr></thead>%s</table>" % (head, body))
 
 
-def to_rich_text(blocks: list) -> str:
-    """Escaped HTML subset of all blocks (never contains img or script)."""
-    return "".join(block_to_rich_text(block) for block in blocks or [])
+def to_rich_text(blocks: list, tint=()) -> str:
+    """Escaped HTML subset of all blocks (never contains img or script).
+    ``tint``: file names to mark with <span class="path">."""
+    tint = tuple(name for name in tint or () if name)
+    return "".join(block_to_rich_text(block, tint) for block in blocks or [])

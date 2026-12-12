@@ -362,5 +362,20 @@ class TestTables(unittest.TestCase):
         self.assertIn('<th align="center">', to_rich_text(parse_markdown("| a |\n|:-:|")))
 
 
+class TestPathTint(unittest.TestCase):
+    def test_sent_file_names_are_tinted_in_text_and_code(self):
+        blocks = parse_markdown("See BookRepository.kt and `search/ui/Screen.kt`, not MyBookRepository.kt.")
+        html = to_rich_text(blocks, ("BookRepository.kt", "Screen.kt", "search/ui/Screen.kt"))
+        self.assertIn('See <span class="path">BookRepository.kt</span> and', html)
+        self.assertIn('<tt><span class="path">search/ui/Screen.kt</span></tt>', html)
+        self.assertIn("MyBookRepository.kt", html)
+        self.assertEqual(html.count('class="path"'), 2)
+
+    def test_tint_is_escaped_and_optional(self):
+        blocks = parse_markdown("<b>A.kt</b>")
+        self.assertEqual(to_rich_text(blocks), "<p>&lt;b&gt;A.kt&lt;/b&gt;</p>")
+        self.assertIn('&lt;b&gt;<span class="path">A.kt</span>&lt;/b&gt;', to_rich_text(blocks, ("A.kt",)))
+
+
 if __name__ == "__main__":
     unittest.main()

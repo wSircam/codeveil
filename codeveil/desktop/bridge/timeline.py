@@ -23,6 +23,7 @@ import sys
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
+from ..highlighter import CodeHighlighter
 from ...rendering.markdown import blocks_from_segments, parse_markdown, safe_href, to_rich_text
 from ...ui_logic import attachments as att
 from ...ui_logic import compose, menu
@@ -79,7 +80,21 @@ def code_part(segment, index: int, entries=None) -> dict:
             "source": state["source"], "auto": state["auto"], "unknown": state["unknown"]}
 
 
-def response_parts(turn, entries=None) -> list:
+def sent_file_names(chat) -> tuple:
+    """Names of the files the chat sent (real and display names), tinted in
+    the answers' prose."""
+    names = []
+    for block in (chat or {}).get("blocks") or []:
+        if block.get("deleted"):
+            continue
+        for name in (block.get("filename_real"),
+                     att.display_name(block.get("filename_real"), block.get("label"))):
+            if name and name not in names:
+                names.append(str(name))
+    return tuple(names)
+
+
+def response_parts(turn, entries=None, tint=()) -> list:
     """Body of a response: consecutive non-code blocks joined into one rich
     text part (to_rich_text, never raw input) and code blocks apart. A code
     block carries its segment index (the position in the turn's segments,
@@ -99,7 +114,7 @@ def response_parts(turn, entries=None) -> list:
 
     def flush() -> None:
         if pending:
-            parts.append({"type": "rich", "html": to_rich_text(pending)})
+            parts.append({"type": "rich", "html": to_rich_text(pending, tint)})
             pending.clear()
 
     for block in blocks:
@@ -116,6 +131,7 @@ def build_entries(chat, fragments=None) -> list:
     """Rows of TimelineModel for a ChatView. fragments: message turn n ->
     labels of the fragments sent with it."""
     entries = att.language_entries()
+    tint = sent_file_names(chat)
     rows = []
     responses = 0
     for turn in (chat or {}).get("turns") or []:
@@ -127,7 +143,7 @@ def build_entries(chat, fragments=None) -> list:
                 "modelName": str(turn.get("model") or ""),
                 "reasoning": str(turn.get("reasoning") or ""),
                 "notices": [server_text(text) for text in turn.get("warnings") or []],
-                "parts": response_parts(turn, entries),
+                "parts": response_parts(turn, entries, tint),
                 "text": str(turn.get("text") or ""),
             })
         else:
@@ -192,6 +208,8 @@ class TimelineBridge(QObject):
         super().__init__(parent)
         # BridgeContext: service, tasks, app_state, events (None in shell tests).
         self.ctx = ctx
+        # Syntax highlighters of the code blocks, by id of their document.
+        self._highlighters = {}
         self._model = TimelineModel(self)
         self._chat_id = ""
         self._chat = None
@@ -351,6 +369,26 @@ class TimelineBridge(QObject):
             self.stateChanged.emit()
 
         self.ctx.tasks.run(lambda: service.unarchive(chat_id), done, failed)
+
+    @Slot(QObject, str, "QVariantMap")
+    def highlightCode(self, text_document, language: str, colors) -> None:
+        """Syntax colors on a code block (QQuickTextDocument of its TextEdit)
+        for that language, with the theme colors by kind. Called again when
+        the language or the theme changes: the old highlighter is dropped."""
+        if text_document is None:
+            return
+        document = text_document.textDocument()
+        if document is None:
+            return
+        key = id(document)
+        old = self._highlighters.pop(key, None)
+        if old is not None:
+            old.setDocument(None)
+            old.deleteLater()
+        else:
+            # Forget the highlighter when its block goes away.
+            document.destroyed.connect(lambda *_args, key=key: self._highlighters.pop(key, None))
+        self._highlighters[key] = CodeHighlighter(document, language or "", dict(colors or {}))
 
     @Slot(str)
     def copyText(self, text: str) -> None:

@@ -28,6 +28,8 @@ QtObject {
     // Background of a leaked value highlighted in the send preview.
     property color leakBg: dark ? "#6b2c25" : "#f5cdc4"
     property color bubble: dark ? "#383630" : "#e4ddd0"
+    // Names of sent files in the answers' prose.
+    property color pathTint: dark ? "#8ec5e8" : "#1f5f8b"
     // Kind badges of the new names (class, function, property).
     property color kindClass: dark ? "#e0b860" : "#8a5a00"
     property color kindFunction: dark ? "#b9a3e3" : "#6a3fa0"
@@ -75,6 +77,7 @@ QtObject {
     Behavior on kindClass { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on kindFunction { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on kindProperty { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
+    Behavior on pathTint { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on focusRing { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
 
     readonly property string sans: Qt.platform.os === "windows" ? "Segoe UI" : "Sans Serif"
