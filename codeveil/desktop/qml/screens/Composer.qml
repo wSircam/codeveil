@@ -158,8 +158,13 @@ Item {
                 GridLayout {
                     id: toolbar
                     objectName: "composerToolbar"
-                    readonly property bool narrow: inner.width < 640
-                    readonly property bool stacked: inner.width < 470
+                    // Width the row needs with full or short combos (fixed
+                    // parts + the tokens button, whose text varies), plus a
+                    // little free space: below it the layout steps down.
+                    readonly property real fixedWidth: 34 + tokensButton.implicitWidth + 30 + 34
+                                                       + columnSpacing * 6 + 24
+                    readonly property bool narrow: inner.width < fixedWidth + 260 + 140
+                    readonly property bool stacked: inner.width < fixedWidth + 170 + 110
                     Layout.fillWidth: true
                     columns: 7
                     columnSpacing: 6
@@ -245,6 +250,7 @@ Item {
                     }
 
                     TokensButton {
+                        id: tokensButton
                         Layout.row: toolbar.stacked ? 1 : 0
                         Layout.column: 4
                     }
