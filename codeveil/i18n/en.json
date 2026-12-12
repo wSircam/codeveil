@@ -624,6 +624,11 @@
     "timeline.copyResponse": "Copy response",
     "timeline.copySelection": "Copy selection",
     "review.lastSentTitle": "Last message as sent",
-    "review.lastSentHint": "What the AI received for your last message, already obfuscated."
+    "review.lastSentHint": "What the AI received for your last message, already obfuscated.",
+    "context.group.snippet": "Snippets",
+    "context.group.file": "Files",
+    "context.group.folder": "Folders",
+    "context.group.pr": "Pull request",
+    "context.group.image": "Images"
   }
 }

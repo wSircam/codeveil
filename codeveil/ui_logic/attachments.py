@@ -391,6 +391,24 @@ def fragments_payload(fragments) -> list:
             for f in fragments]
 
 
+# Groups of the Files tab, in their order.
+ATTACHMENT_GROUPS = ("snippet", "file", "folder", "pr", "image")
+_PR_LABEL_PREFIXES = ("base/", "head/")
+
+
+def attachment_group(label, source) -> str:
+    """Group of a snippet or a sent block in the Files tab: "file" (picked
+    from disk), "folder" (from a chosen folder: it keeps a folder label),
+    "pr" (a pull request piece: base/ or head/ label, no local source) or
+    "snippet" (typed or pasted)."""
+    label = str(label or "")
+    if source:
+        return "folder" if label else "file"
+    if label.startswith(_PR_LABEL_PREFIXES):
+        return "pr"
+    return "snippet"
+
+
 def is_attachment(fragment) -> bool:
     """True if the snippet came from a file and keeps its whole text."""
     return isinstance(fragment.get("full"), str)

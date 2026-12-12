@@ -624,6 +624,11 @@
     "timeline.copyResponse": "Copiar respuesta",
     "timeline.copySelection": "Copiar selecci\u00f3n",
     "review.lastSentTitle": "\u00daltimo mensaje como se envi\u00f3",
-    "review.lastSentHint": "Lo que recibi\u00f3 la IA de tu \u00faltimo mensaje, ya ofuscado."
+    "review.lastSentHint": "Lo que recibi\u00f3 la IA de tu \u00faltimo mensaje, ya ofuscado.",
+    "context.group.snippet": "Snippets",
+    "context.group.file": "Archivos",
+    "context.group.folder": "Carpetas",
+    "context.group.pr": "Pull request",
+    "context.group.image": "Im\u00e1genes"
   }
 }

@@ -22,6 +22,7 @@ from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from ...errors import AppError, ErrorCode
+from ...ui_logic import attachments as attachment_rules
 from ...ui_logic import compose as compose_rules
 from ...ui_logic import menu as menu_rules
 from ..models.chat_list import ChatListModel
@@ -101,7 +102,8 @@ def chat_context(view) -> dict:
         "menuItems": menu_items_view(chat),
         "blocks": [
             {"blockId": block["block_id"], "name": menu_rules.fragment_label(block),
-             "version": block.get("version", 1)}
+             "version": block.get("version", 1),
+             "group": attachment_rules.attachment_group(block.get("label"), block.get("source"))}
             for block in menu_rules.context_blocks(chat)
         ],
         "newPending": [
