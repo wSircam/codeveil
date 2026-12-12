@@ -14,6 +14,7 @@ Rectangle {
     required property string updatedAt
     required property string timeKey
     required property int timeN
+    required property bool fresh
 
     signal editRequested(string chatId)
     signal deleteRequested(string chatId, string title)
@@ -24,7 +25,20 @@ Rectangle {
         ? I18n.tr("chatList.archivedLine", { date: archivedAt.substring(0, 10) })
         : (timeKey !== "" ? I18n.tr(timeKey, { n: timeN }) : updatedAt.substring(0, 10))
 
-    implicitHeight: 48
+    // A chat that arrives while the list is shown grows in from 0 height, so
+    // the rows below slide down instead of jumping.
+    property real grow: fresh && Theme.motion ? 0 : 1
+    implicitHeight: 48 * grow
+    opacity: grow
+    clip: grow < 1
+    Component.onCompleted: if (grow < 1) growIn.start()
+    NumberAnimation on grow {
+        id: growIn
+        running: false
+        to: 1
+        duration: Theme.slideMs
+        easing.type: Theme.ease
+    }
     radius: Theme.radius
     color: selected ? Theme.accentSoft : (hover.hovered ? Theme.sunken : "transparent")
     Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }

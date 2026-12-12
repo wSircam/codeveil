@@ -140,6 +140,27 @@ class TestChatListModel(unittest.TestCase):
         self.assertEqual(model.data(index, names["timeN"]), 2)
         self.assertIsNone(model.data(model.index(5), names["chatId"]))
 
+    def test_later_fills_insert_move_and_remove_rows(self):
+        def row(chat_id):
+            return {"chatId": chat_id, "title": chat_id, "isNew": False, "archived": False,
+                    "updatedAt": stamp(minutes=1), "archivedAt": ""}
+        model = ChatListModel()
+        model.set_rows([row("a"), row("b"), row("c")])
+        names = {bytes(v).decode(): k for k, v in model.roleNames().items()}
+        events = []
+        model.modelReset.connect(lambda: events.append("reset"))
+        model.rowsInserted.connect(lambda _p, first, _l: events.append(("insert", first)))
+        model.rowsRemoved.connect(lambda _p, first, _l: events.append(("remove", first)))
+        model.rowsMoved.connect(lambda *_args: events.append("move"))
+        model.set_rows([row("new"), row("c"), row("a")])
+        self.assertEqual([r["chatId"] for r in model.rows()], ["new", "c", "a"])
+        self.assertNotIn("reset", events)
+        self.assertIn(("insert", 0), events)
+        self.assertIn(("remove", 1), events)
+        self.assertTrue(model.data(model.index(0), names["fresh"]))
+        self.assertFalse(model.data(model.index(1), names["fresh"]))
+        self.assertNotIn("_fresh", model.rows()[0])
+
 
 class BridgeCase:
     """Bridge on a real service; mixed into a ServiceHome/FakeProviderService case."""
