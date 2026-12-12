@@ -12,6 +12,40 @@ Card {
 
     function canSendNow() { return typeof composer.sendReviewed === "function" }
 
+    function escapeHtml(text) {
+        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    }
+
+    // Segment text with its leaks highlighted (parts from the bridge).
+    function highlighted(parts) {
+        let html = ""
+        for (let i = 0; i < parts.length; i++) {
+            const piece = escapeHtml(parts[i].text)
+            html += parts[i].leak
+                ? "<span style=\"background-color:" + Theme.leakBg + ";\"><b>" + piece + "</b></span>"
+                : piece
+        }
+        return "<div style=\"white-space:pre-wrap;\">" + html + "</div>"
+    }
+
+    function placeText(place) {
+        const key = place.count === 1 ? "preview.leakLine" : "preview.leakLines"
+        const lines = place.more > 0
+            ? I18n.tr("preview.leakMoreLines", { lines: place.lines, more: place.more })
+            : place.lines
+        return I18n.tr(key, { segment: I18n.tr(place.titleKey), lines: lines })
+    }
+
+    function leakText(leak) {
+        let places = []
+        for (let i = 0; i < leak.places.length; i++) places.push(root.placeText(leak.places[i]))
+        return I18n.tr("preview.leakItem", {
+            value: leak.value,
+            kind: I18n.tr(leak.kindKey),
+            places: places.length > 0 ? places.join("; ") : I18n.tr("preview.leakNotFound")
+        })
+    }
+
     Text {
         text: I18n.tr("preview.title")
         font.family: Theme.sans
@@ -65,6 +99,42 @@ Card {
     }
 
     Text {
+        visible: (root.pv.leaks || []).length > 0
+        Layout.fillWidth: true
+        text: I18n.tr("preview.leaksTitle", { count: (root.pv.leaks || []).length })
+        wrapMode: Text.Wrap
+        font.family: Theme.sans
+        font.pixelSize: Theme.fontBody
+        font.weight: Font.DemiBold
+        color: Theme.error
+    }
+    Text {
+        visible: (root.pv.leaks || []).length > 0
+        Layout.fillWidth: true
+        text: I18n.tr("preview.leaksNote")
+        wrapMode: Text.Wrap
+        font.family: Theme.sans
+        font.pixelSize: Theme.fontSmall
+        color: Theme.subtle
+    }
+    Repeater {
+        model: root.pv.leaks || []
+        TextEdit {
+            required property var modelData
+            Layout.fillWidth: true
+            readOnly: true
+            selectByMouse: true
+            text: "\u2022 " + root.leakText(modelData)
+            wrapMode: TextEdit.Wrap
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontBody
+            color: Theme.text
+            selectionColor: Theme.accent
+            selectedTextColor: Theme.textOnAccent
+        }
+    }
+
+    Text {
         text: I18n.tr("preview.finalText")
         font.family: Theme.sans
         font.pixelSize: Theme.fontBody
@@ -100,7 +170,9 @@ Card {
                         width: segFlick.width
                         readOnly: true
                         selectByMouse: true
-                        text: seg.modelData.text
+                        textFormat: seg.modelData.parts.length > 0 ? TextEdit.RichText : TextEdit.PlainText
+                        text: seg.modelData.parts.length > 0
+                            ? root.highlighted(seg.modelData.parts) : seg.modelData.text
                         wrapMode: TextEdit.Wrap
                         font.family: Theme.mono
                         font.pixelSize: Theme.fontSmall

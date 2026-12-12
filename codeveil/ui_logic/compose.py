@@ -7,7 +7,9 @@ them. Strings come back as `Msg`.
 
 from __future__ import annotations
 
+import bisect
 import json
+import re
 
 from .messages import Msg, msg
 
@@ -171,6 +173,101 @@ def preview_segments(data) -> list:
     segments.append({"key": "new", "title": msg("preview.segmentNew"),
                      "text": messages[-1].get("content") or "", "open": True})
     return segments
+
+
+# ---------------------------------------------------------------------------
+# Leaks in the preview text
+# ---------------------------------------------------------------------------
+
+LEAK_KINDS = ("name", "term", "url", "email", "ip", "host")
+# Line numbers listed per leak and segment; the rest is counted.
+MAX_LEAK_LINES = 10
+# Highlighted spans per segment (a huge text stays plain past this).
+MAX_LEAK_SPANS = 500
+
+
+def _leak_pattern(kind: str, value: str):
+    """Regex that finds one leak in the text the way the scan saw it: a
+    name as a whole word (case matters), a term as a substring and a host
+    as a whole word (any case), the rest literally."""
+    escaped = re.escape(value)
+    if kind == "name":
+        return re.compile(r"(?<!\w)" + escaped + r"(?!\w)")
+    if kind == "term":
+        return re.compile(escaped, re.IGNORECASE)
+    if kind == "host":
+        return re.compile(r"(?<![\w.-])" + escaped + r"(?![\w-])", re.IGNORECASE)
+    return re.compile(escaped)
+
+
+def _merge_spans(spans: list) -> list:
+    """Sorted spans with the overlapping ones joined."""
+    merged = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return merged
+
+
+def _parts(text: str, spans: list) -> list:
+    """The text cut into [{text, leak}] at the spans."""
+    parts = []
+    position = 0
+    for start, end in spans:
+        if start > position:
+            parts.append({"text": text[position:start], "leak": False})
+        parts.append({"text": text[start:end], "leak": True})
+        position = end
+    if position < len(text):
+        parts.append({"text": text[position:], "leak": False})
+    return parts
+
+
+def leak_spots(segments: list, leaks) -> dict:
+    """Where each leak is in the preview segments (from preview_segments).
+
+    Returns {"leaks": [{kind, value, places: [{key, title: Msg, lines,
+    more}]}], "parts": {segment key: [{text, leak}]}}. lines are 1-based
+    line numbers inside the segment (at most MAX_LEAK_LINES, more counts
+    the rest); a segment without leaks has no entry in parts. A leak that
+    is not found in any segment keeps an empty places list.
+    """
+    found = []
+    spans_by_key = {}
+    newlines = {}
+    for segment in segments:
+        text = segment.get("text") or ""
+        newlines[segment["key"]] = [i for i, char in enumerate(text) if char == "\n"]
+    for item in leaks or []:
+        kind = str((item or {}).get("kind") or "")
+        value = str((item or {}).get("value") or "")
+        if kind not in LEAK_KINDS or not value:
+            continue
+        pattern = _leak_pattern(kind, value)
+        places = []
+        for segment in segments:
+            text = segment.get("text") or ""
+            lines = []
+            for match in pattern.finditer(text):
+                spans = spans_by_key.setdefault(segment["key"], [])
+                if len(spans) < MAX_LEAK_SPANS:
+                    spans.append((match.start(), match.end()))
+                line = bisect.bisect_left(newlines[segment["key"]], match.start()) + 1
+                if not lines or lines[-1] != line:
+                    lines.append(line)
+            if lines:
+                places.append({"key": segment["key"], "title": segment["title"],
+                               "lines": lines[:MAX_LEAK_LINES],
+                               "more": max(0, len(lines) - MAX_LEAK_LINES)})
+        found.append({"kind": kind, "value": value, "places": places})
+    parts = {}
+    for segment in segments:
+        spans = spans_by_key.get(segment["key"])
+        if spans:
+            parts[segment["key"]] = _parts(segment.get("text") or "", _merge_spans(spans))
+    return {"leaks": found, "parts": parts}
 
 
 # ---------------------------------------------------------------------------
