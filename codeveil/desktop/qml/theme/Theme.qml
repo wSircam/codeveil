@@ -6,20 +6,23 @@ import QtQuick
 QtObject {
     readonly property bool dark: appState.dark
 
-    readonly property color bg: dark ? "#1c1b18" : "#f4f1ec"
-    readonly property color panel: dark ? "#262521" : "#ffffff"
-    readonly property color sunken: dark ? "#2e2d29" : "#ece8e1"
-    readonly property color text: dark ? "#e2e0da" : "#26241e"
-    readonly property color subtle: dark ? "#aeaa9f" : "#5f5a50"
+    readonly property color bg: dark ? "#1a1917" : "#f4f1ec"
+    readonly property color panel: dark ? "#262520" : "#ffffff"
+    readonly property color sunken: dark ? "#302e29" : "#ebe6de"
+    readonly property color text: dark ? "#eeebe4" : "#211f1a"
+    readonly property color subtle: dark ? "#c0bbaf" : "#55504a"
     // Hint text of empty fields: clearly dimmer than typed text and than `subtle`.
-    readonly property color placeholder: dark ? "#77746b" : "#8c8678"
-    readonly property color border: dark ? "#3a3833" : "#d8d2c6"
-    readonly property color accent: dark ? "#d97757" : "#b8552f"
-    readonly property color accentHover: dark ? "#e68d70" : "#9c4524"
-    readonly property color accentSoft: dark ? "#4a3328" : "#f3e2d8"
-    readonly property color textOnAccent: dark ? "#1c1b18" : "#fffaf5"
-    readonly property color error: dark ? "#e5857a" : "#a83232"
-    readonly property color bubble: dark ? "#33312c" : "#e6e0d4"
+    readonly property color placeholder: dark ? "#928e83" : "#78726a"
+    // Dividers and card edges (decorative).
+    readonly property color border: dark ? "#4a4740" : "#d2cbbe"
+    // Edges of controls you type in or toggle: at least 3:1 against the surfaces (WCAG 1.4.11).
+    readonly property color borderStrong: dark ? "#757064" : "#8e877a"
+    readonly property color accent: dark ? "#e2825f" : "#a54a26"
+    readonly property color accentHover: dark ? "#eb9a7c" : "#8c3d1e"
+    readonly property color accentSoft: dark ? "#4d3428" : "#f5e3d9"
+    readonly property color textOnAccent: dark ? "#1a1917" : "#fffaf5"
+    readonly property color error: dark ? "#f08f84" : "#a12e2e"
+    readonly property color bubble: dark ? "#383630" : "#e4ddd0"
 
     readonly property int radius: 6
     readonly property int radiusLarge: 14
@@ -31,7 +34,7 @@ QtObject {
     readonly property int fastMs: motion ? 90 : 0
     readonly property int slowMs: motion ? 400 : 0
     // Keyboard focus ring.
-    readonly property color focusRing: dark ? "#7cb7ff" : "#1a5fb4"
+    readonly property color focusRing: dark ? "#86bdff" : "#1a5fb4"
 
     readonly property string sans: Qt.platform.os === "windows" ? "Segoe UI" : "Sans Serif"
     readonly property string mono: Qt.platform.os === "windows" ? "Consolas" : "Monospace"

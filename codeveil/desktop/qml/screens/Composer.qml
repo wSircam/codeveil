@@ -65,7 +65,7 @@ Item {
             color: Theme.panel
             opacity: composer.archived ? 0.6 : 1
             border.width: field.activeFocus ? 2 : 1
-            border.color: field.activeFocus ? Theme.accent : Theme.border
+            border.color: field.activeFocus ? Theme.accent : Theme.borderStrong
             Behavior on border.color { ColorAnimation { duration: 120 } }
 
             ColumnLayout {

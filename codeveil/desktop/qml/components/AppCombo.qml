@@ -41,7 +41,7 @@ ComboBox {
         radius: Theme.radius
         color: root.compact ? (root.hovered || root.popup.visible ? Theme.sunken : "transparent") : Theme.panel
         border.width: root.compact ? 0 : 1
-        border.color: root.activeFocus ? Theme.accent : Theme.border
+        border.color: root.activeFocus ? Theme.accent : Theme.borderStrong
     }
     contentItem: Text {
         text: root.showsPlaceholder ? root.placeholder : root.displayText

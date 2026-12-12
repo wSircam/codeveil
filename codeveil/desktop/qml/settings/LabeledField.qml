@@ -34,7 +34,7 @@ ColumnLayout {
             color: Theme.panel
             border.width: field.activeFocus || root.invalid ? 2 : 1
             border.color: root.invalid ? Theme.error
-                : (field.activeFocus ? Theme.accent : (field.hovered ? Theme.subtle : Theme.border))
+                : (field.activeFocus ? Theme.accent : (field.hovered ? Theme.subtle : Theme.borderStrong))
         }
     }
 }

@@ -331,7 +331,7 @@ Popup {
                 radius: Theme.radius
                 color: dlg.info.attachment === true || dlg.info.large === true ? Theme.sunken : Theme.panel
                 border.width: codeArea.activeFocus ? 2 : 1
-                border.color: codeArea.activeFocus ? Theme.accent : Theme.border
+                border.color: codeArea.activeFocus ? Theme.accent : Theme.borderStrong
 
                 ScrollView {
                     anchors.fill: parent

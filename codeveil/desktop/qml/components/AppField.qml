@@ -22,6 +22,6 @@ TextField {
         radius: Theme.radius
         color: Theme.panel
         border.width: root.activeFocus ? 2 : 1
-        border.color: root.activeFocus ? Theme.accent : (root.hovered ? Theme.subtle : Theme.border)
+        border.color: root.activeFocus ? Theme.accent : (root.hovered ? Theme.subtle : Theme.borderStrong)
     }
 }
