@@ -641,6 +641,9 @@
     "names.kind.property": "propiedad",
     "names.group.responses": "Solo en respuestas",
     "names.alsoIn": "tambi\u00e9n en {places}",
-    "names.named": "Ya asignados ({count})"
+    "names.named": "Ya asignados ({count})",
+    "review.showPrompt": "Ver el prompt completo",
+    "review.promptTitle": "Prompt completo del \u00faltimo env\u00edo",
+    "review.promptHint": "Todo lo que recibi\u00f3 la IA en ese env\u00edo, ofuscado: el encabezado, los mensajes y respuestas anteriores y el \u00faltimo mensaje. Se reconstruye con el mapa actual del chat."
   }
 }

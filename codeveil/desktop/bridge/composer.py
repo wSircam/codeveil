@@ -1186,6 +1186,22 @@ class ComposerBridge(QObject):
             self.stateChanged.emit()
 
         run_long(self.ctx.tasks, work, done, failed, on_event if live else None)
+        self._preview_sent(chat_id, body)
+
+    def _preview_sent(self, chat_id: str, body: dict) -> None:
+        """Builds what the send that just started carries (a preview of the
+        same body, read only) so the Review tab shows it at once instead of
+        after the answer. A failed preview is ignored: the send's own result
+        refreshes the tab anyway."""
+        service = self._service
+        body = {key: value for key, value in body.items() if key not in ("force", "risk_accepted")}
+        if chat_id:
+            work = lambda: service.preview(chat_id, body)  # noqa: E731
+        else:
+            work = lambda: service.draft_preview(body)  # noqa: E731
+        events = self.ctx.events
+        self.ctx.tasks.run(work, lambda result: events.sendPreviewed.emit(chat_id, result),
+                           lambda _error: None)
 
     @Slot()
     def retryFailed(self) -> None:

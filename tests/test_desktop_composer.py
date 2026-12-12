@@ -58,7 +58,7 @@ class Recorder:
     """Every AppEvents signal, in order: (name, args)."""
 
     NAMES = ("chatsChanged", "chatOpened", "chatChanged", "previewReady", "sendStarted",
-             "sendStartedWithText", "sendFinished", "liveEvent")
+             "sendStartedWithText", "sendFinished", "liveEvent", "sendPreviewed")
 
     def __init__(self, events):
         self.seen = []
@@ -214,6 +214,12 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         raw = self.fake.received[0]["raw"]
         for name in REAL_NAMES:
             self.assertNotIn(name, raw)
+        # What the send carried was built while it ran, for the Review tab.
+        self.assertTrue(spin_until(lambda: self.recorder.named("sendPreviewed")))
+        previewed_id, previewed = self.recorder.named("sendPreviewed")[0]
+        self.assertEqual(previewed_id, "")
+        sent = self.fake.received[0]["body"]["messages"][-1]["content"]
+        self.assertEqual(previewed["messages"][-1]["content"], sent)
 
     def test_only_base_name_and_code_travel(self):
         bridge = self.make_bridge()

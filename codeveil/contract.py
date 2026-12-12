@@ -555,6 +555,8 @@ class LastSent(TypedDict):
 
     turn: int
     text: str
+    # The whole request of that send (header and history), rebuilt.
+    prompt: str
 
 
 class PreviewResult(TypedDict):
@@ -713,7 +715,7 @@ class CodeveilApi(Protocol):
 
     def load_chat(self, chat_id: str) -> ChatView: ...
 
-    def last_sent(self, chat_id: str) -> Optional[LastSent]: ...
+    def last_sent(self, chat_id: str, language: Optional[str] = None) -> Optional[LastSent]: ...
 
     def create_chat(self, data: CreateChatRequest) -> ChatView: ...
 

@@ -163,6 +163,18 @@ class TestChatActions(BaseService):
         for real in REAL_NAMES:
             self.assertNotIn(real, last["text"])
 
+    def test_last_sent_prompt_is_the_whole_request(self):
+        chat = self.chat()
+        self.assertTrue(self.service.send(chat["id"], INPUT_DOC)["ok"])
+        self.assertTrue(self.service.send(
+            chat["id"], {"message": "And the tests?", "fragments": []})["ok"])
+        last = self.service.last_sent(chat["id"])
+        body = self.fake.received[-1]["body"]["messages"]
+        expected = "\n\n".join("=== %s ===\n%s" % (m["role"], m["content"]) for m in body)
+        self.assertEqual(last["prompt"], expected)
+        for real in REAL_NAMES:
+            self.assertNotIn(real, last["prompt"])
+
     def test_preview_matches_send_and_blocks(self):
         chat = self.chat()
         preview = self.service.preview(chat["id"], INPUT_DOC)

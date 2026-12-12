@@ -300,10 +300,12 @@ class CodeveilService:
         """Full view of a chat (restored turns)."""
         return chat_view(self.store.load(validate_id(chat_id)), self.config)
 
-    def last_sent(self, chat_id: str) -> Optional[LastSent]:
-        """The last message of the chat as it was sent (obfuscated):
-        {"turn", "text"}, or None before the first send."""
-        return last_sent_message(self.store.load(validate_id(chat_id)))
+    def last_sent(self, chat_id: str, language: Optional[str] = None) -> Optional[LastSent]:
+        """The last message of the chat as it was sent (obfuscated) and the
+        whole request rebuilt: {"turn", "text", "prompt"}, or None before
+        the first send. ``language``: the header language, as in a send."""
+        return last_sent_message(self.store.load(validate_id(chat_id)),
+                                 language=language or None, home=self.home)
 
     def create_chat(self, data: CreateChatRequest) -> ChatView:
         """Creates and saves a chat ({title?, goal?, terms?,

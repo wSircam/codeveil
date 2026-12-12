@@ -126,13 +126,30 @@ class TestBridge(PanelCase):
 
     def test_last_sent_message_follows_the_open_chat(self):
         chat = self.create_chat()
-        sent = {chat["id"]: {"turn": 1, "text": "class Cls1"}}
-        self.service.last_sent = lambda chat_id: sent.get(chat_id)
+        sent = {chat["id"]: {"turn": 1, "text": "class Cls1", "prompt": "=== system ===\nh"}}
+        self.service.last_sent = lambda chat_id, language=None: sent.get(chat_id)
         self.state.setOpenChatId(chat["id"])
         self.events.chatOpened.emit(chat["id"])
         self.assertTrue(spin_until(lambda: self.bridge.lastSent == "class Cls1", 3000))
+        self.assertEqual(self.bridge.lastPrompt, "=== system ===\nh")
+        self.bridge.copyLastPrompt()
+        self.assertEqual(QGuiApplication.clipboard().text(), "=== system ===\nh")
         self.events.chatOpened.emit("")
         self.assertEqual(self.bridge.lastSent, "")
+        self.assertEqual(self.bridge.lastPrompt, "")
+
+    def test_a_started_send_shows_what_it_carries_at_once(self):
+        chat = self.create_chat()
+        self.state.setOpenChatId(chat["id"])
+        preview = {"system": "h", "markdown": "=== system ===\nh\n\n=== user ===\nfn1",
+                   "messages": [{"role": "user", "content": "old"},
+                                {"role": "assistant", "content": "ok"},
+                                {"role": "user", "content": "fn1"}]}
+        self.events.sendPreviewed.emit("other", preview)
+        self.assertEqual(self.bridge.lastSent, "")
+        self.events.sendPreviewed.emit(chat["id"], preview)
+        self.assertEqual(self.bridge.lastSent, "fn1")
+        self.assertEqual(self.bridge.lastPrompt, preview["markdown"])
 
     def test_preview_of_a_chat_no_longer_open_is_not_shown(self):
         chat = self.create_chat()

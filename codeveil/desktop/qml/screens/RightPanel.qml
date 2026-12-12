@@ -102,11 +102,34 @@ Rectangle {
             }
 
             // The last message exactly as the AI received it (obfuscated),
-            // always at hand, not only right after a preview.
+            // always at hand, not only right after a preview. It shows what a
+            // send carries as soon as it starts, and fades when it changes.
             Card {
+                id: lastSentCard
                 Layout.fillWidth: true
-                visible: review.lastSent !== ""
+                visible: shownSent !== ""
                 objectName: "lastSentCard"
+                // What is on screen: it follows review.lastSent through a fade.
+                property string shownSent: review.lastSent
+                Connections {
+                    target: review
+                    function onLastSentChanged() {
+                        if (lastSentCard.shownSent === "" || review.lastSent === "" || !Theme.motion) {
+                            swap.stop()
+                            lastSentCard.shownSent = review.lastSent
+                            lastSentBox.opacity = 1
+                        } else if (review.lastSent !== lastSentCard.shownSent) {
+                            swap.restart()
+                        }
+                    }
+                }
+                SequentialAnimation {
+                    id: swap
+                    NumberAnimation { target: lastSentBox; property: "opacity"; to: 0; duration: Theme.animMs; easing.type: Theme.easeExit }
+                    ScriptAction { script: lastSentCard.shownSent = review.lastSent }
+                    NumberAnimation { target: lastSentBox; property: "opacity"; to: 1; duration: Theme.slideMs; easing.type: Theme.ease }
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
                     Text {
@@ -133,6 +156,7 @@ Rectangle {
                     color: Theme.subtle
                 }
                 Rectangle {
+                    id: lastSentBox
                     Layout.fillWidth: true
                     implicitHeight: lastSentText.implicitHeight + 16
                     radius: Theme.radius
@@ -142,7 +166,7 @@ Rectangle {
                         x: 8
                         y: 8
                         width: parent.width - 16
-                        text: review.lastSent
+                        text: lastSentCard.shownSent
                         textFormat: TextEdit.PlainText
                         readOnly: true
                         selectByMouse: true
@@ -154,9 +178,17 @@ Rectangle {
                         selectedTextColor: Theme.text
                     }
                 }
+                AccentButton {
+                    objectName: "showPromptButton"
+                    outlined: true
+                    visible: review.lastPrompt !== ""
+                    text: I18n.tr("review.showPrompt")
+                    onClicked: promptDialog.open()
+                }
             }
         }
     }
 
+    PromptDialog { id: promptDialog }
     BlockVersionsDialog { id: blockDialog; objectName: "contextBlockDialog" }
 }

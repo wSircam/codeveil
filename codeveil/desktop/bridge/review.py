@@ -132,6 +132,8 @@ class ReviewBridge(QObject):
         self._chat_token = 0
         # The last message of the open chat as it was sent (obfuscated).
         self._last_sent = ""
+        # The whole request of that send (header and history), rebuilt.
+        self._last_prompt = ""
         self._sent_token = 0
         if ctx is not None:
             events = ctx.events
@@ -140,6 +142,7 @@ class ReviewBridge(QObject):
             events.chatChanged.connect(self._on_chat_changed)
             events.sendStarted.connect(lambda _id: self.hidePreview())
             events.sendFinished.connect(self._on_send_finished)
+            events.sendPreviewed.connect(self._on_send_previewed)
             # The composer drops its reviewed payload when settings or the
             # open chat change: the preview's Send would do nothing then.
             events.settingsChanged.connect(self.hidePreview)
@@ -179,11 +182,23 @@ class ReviewBridge(QObject):
         the first send): always visible in the Review tab."""
         return self._last_sent
 
+    @Property(str, notify=lastSentChanged)
+    def lastPrompt(self) -> str:
+        """The whole request of the last send (header, earlier messages and
+        answers, and the last message), obfuscated; "" before the first send."""
+        return self._last_prompt
+
     @Slot()
     def copyLastSent(self) -> None:
         clipboard = QGuiApplication.clipboard()
         if self._last_sent and clipboard is not None:
             clipboard.setText(self._last_sent)
+
+    @Slot()
+    def copyLastPrompt(self) -> None:
+        clipboard = QGuiApplication.clipboard()
+        if self._last_prompt and clipboard is not None:
+            clipboard.setText(self._last_prompt)
 
     @Property("QVariant", notify=lastReviewChanged)
     def lastReview(self):
@@ -256,10 +271,25 @@ class ReviewBridge(QObject):
             self._load_review(chat_id)
             self._load_last_sent(chat_id)
 
-    def _set_last_sent(self, text: str) -> None:
-        if text != self._last_sent:
+    def _set_last_sent(self, text: str, prompt: str = "") -> None:
+        if text != self._last_sent or prompt != self._last_prompt:
             self._last_sent = text
+            self._last_prompt = prompt
             self.lastSentChanged.emit()
+
+    def _on_send_previewed(self, chat_id: str, result) -> None:
+        """A send started: show what it carries now, not after the answer."""
+        if (chat_id or "") != (self._open_chat_id() or ""):
+            return
+        result = dict(result or {})
+        messages = [dict(m) for m in result.get("messages") or []]
+        users = [m for m in messages if m.get("role") == "user"]
+        if not users:
+            return
+        # A load started before this send must not overwrite it.
+        self._sent_token += 1
+        # "markdown" is the whole request as the preview renders it.
+        self._set_last_sent(str(users[-1].get("content") or ""), str(result.get("markdown") or ""))
 
     def _load_last_sent(self, chat_id: str) -> None:
         self._sent_token += 1
@@ -271,13 +301,15 @@ class ReviewBridge(QObject):
 
         def on_ok(last):
             if token == self._sent_token:
-                self._set_last_sent(str((last or {}).get("text") or ""))
+                last = last or {}
+                self._set_last_sent(str(last.get("text") or ""), str(last.get("prompt") or ""))
 
         def on_error(_error):
             if token == self._sent_token:
                 self._set_last_sent("")
 
-        self.ctx.tasks.run(lambda: service.last_sent(chat_id), on_ok, on_error)
+        language = str(getattr(self.ctx.app_state, "language", "") or "") or None
+        self.ctx.tasks.run(lambda: service.last_sent(chat_id, language), on_ok, on_error)
 
     def _on_send_finished(self, chat_id: str, result) -> None:
         result = dict(result or {})

@@ -249,31 +249,34 @@ def _compose(work, message, fragments, options, allowlist,
             "prompt_obf": result.doc.prompt}
 
 
-def last_sent_message(chat, options: Options = None):
+def last_sent_message(chat, options: Options = None, language=None, home=None):
     """The last message of the chat as it travelled to the model (obfuscated:
     its text through the current map plus its snippets as sent), or None
-    when the chat has sent nothing. Read only."""
+    when the chat has sent nothing. Read only.
+
+    "prompt" is the whole request of that send, rebuilt: the header (system
+    message) and every earlier message and answer, as the preview shows
+    them. It is rebuilt with the current map and header, so a header line
+    that depends on the map may differ from the one that travelled then.
+    """
     options = options or Options()
     messages = [turn for turn in chat.turns if turn.role == "message"]
     if not messages:
         return None
     turn = messages[-1]
     work = copy.deepcopy(chat)
+    work.turns = [t for t in work.turns if t.n <= turn.n]
     allowlist = _build_allowlist(work, options)
     report = Report()
 
     def reobfuscate(text):
         return transform_prose(text or "", work.mapping, allowlist, options, report)
 
-    first = turn is messages[0]
-    content = _user_content(
-        reobfuscate(work.goal) if first else None,
-        reobfuscate(turn.text),
-        [tuple(item) for item in turn.meta.get("sent") or []],
-        list(turn.meta.get("unchanged") or []),
-        NO_MESSAGE,
-    )
-    return {"turn": turn.n, "text": content}
+    conversation = _history(work, reobfuscate(work.goal), reobfuscate)
+    system = load_api_system(chat_units(work), language, home, work.mapping,
+                             _has_same_names(work))
+    return {"turn": turn.n, "text": conversation[-1]["content"],
+            "prompt": render_conversation(system, conversation)}
 
 
 def render_conversation(system: str, messages: list) -> str:

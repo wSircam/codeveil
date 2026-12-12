@@ -446,6 +446,18 @@ class Tour:
                 self.call(child, "open")
         self.settle(500)
 
+    def scene_review_last_sent(self):
+        """Review tab with the last message as sent and the full prompt button."""
+        self.open_chat("main")
+        self.state.showContext("review")
+        self.settle(800)
+
+    def scene_review_prompt(self):
+        """The full prompt dialog of the last send."""
+        self.scene_review_last_sent()
+        self.find_item("showPromptButton").clicked.emit()
+        self.settle(600)
+
     def scene_right_panel_preview(self):
         self.open_chat("main")
         composer = self.bridges["composer"]
@@ -722,6 +734,8 @@ class Tour:
             "right_panel_leaks": self.scene_right_panel_leaks,
             "context_files": self.scene_context_files,
             "names_tab": self.scene_names_tab,
+            "review_last_sent": self.scene_review_last_sent,
+            "review_prompt": self.scene_review_prompt,
             "names_info": self.scene_names_info,
             "name_suggestions": self.scene_name_suggestions,
             "failed_send": self.scene_failed_send,
