@@ -1,0 +1,68 @@
+# Getting started
+
+## Download
+
+No Python or git needed: download a file from the
+[Releases](https://github.com/wSircam/codeveil/releases) page.
+
+=== "Windows"
+
+    `codeveil-<version>-windows-x64-setup.exe` installs for the current user (no admin rights)
+    and adds a Start menu shortcut. A plain `codeveil-<version>-windows-x64.zip` with just
+    `codeveil.exe` is also available.
+
+    The build is not signed yet, so Windows SmartScreen may warn about it: choose
+    **More info** > **Run anyway**.
+
+=== "macOS"
+
+    `codeveil-<version>-macos-arm64.dmg` (Apple Silicon) or `codeveil-<version>-macos-x86_64.dmg`
+    (Intel). Open it, copy the files to a folder and double-click `Start codeveil.command`.
+
+    The build is not signed yet: the first time, right-click the file and choose **Open**, or run
+    `xattr -dr com.apple.quarantine <folder>`.
+
+Either way codeveil opens its own window; close it to stop codeveil.
+
+## Install from source
+
+Python 3.9 or newer. The `desktop` extra pulls in PySide6:
+
+```
+pip install ".[desktop]"
+codeveil                        # opens the desktop app
+```
+
+Or run it from a checkout without installing (PySide6 must be installed in that Python, for
+example `pip install "PySide6>=6.12"`):
+
+```
+python -m codeveil              # opens the desktop app (same as: python -m codeveil desktop)
+python -m codeveil check-allowlist
+```
+
+Without PySide6, `python -m codeveil` prints how to install it and exits with code 2. The core and
+`check-allowlist` need no dependencies.
+
+## First run
+
+1. Open **Settings > Providers and models** and add a provider: a name, the type (`openai` for any
+   OpenAI-compatible API) and its base URL, for example `https://api.openai.com/v1` or
+   `http://localhost:11434/v1` for Ollama.
+2. Add at least one model and paste the provider's API key. The key goes to the system keychain
+   (see [API keys and security](api-keys.md)).
+3. Start a chat: type your question, paste code or attach files.
+4. Open the **Review** tab before sending to see the exact veiled text that will reach the model,
+   and any possible leaks.
+
+![Adding a provider in Settings](assets/screenshots/settings-provider.png)
+
+## Run the tests
+
+```
+pip install pytest
+python -m pytest -q
+```
+
+They are plain `unittest` tests, so `python -m unittest discover -s tests` also works without
+installing anything. The desktop tests are skipped when PySide6 is missing.

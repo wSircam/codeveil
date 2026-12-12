@@ -1,6 +1,6 @@
 # CONTRIBUTING
 
-## Proposing words for the allowlist (04, section B.2)
+## Proposing words for the allowlist
 
 Every name added to the allowlist stops being obfuscated for everyone who
 uses the tool, so the process is strict:
