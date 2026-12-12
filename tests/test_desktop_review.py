@@ -124,6 +124,16 @@ class TestBridge(PanelCase):
         self.events.sendFinished.emit(chat["id"], {"ok": False, "report": REPORT})
         self.assertEqual(self.bridge.lastReview["stringsTotal"], 4)
 
+    def test_last_sent_message_follows_the_open_chat(self):
+        chat = self.create_chat()
+        sent = {chat["id"]: {"turn": 1, "text": "class Cls1"}}
+        self.service.last_sent = lambda chat_id: sent.get(chat_id)
+        self.state.setOpenChatId(chat["id"])
+        self.events.chatOpened.emit(chat["id"])
+        self.assertTrue(spin_until(lambda: self.bridge.lastSent == "class Cls1", 3000))
+        self.events.chatOpened.emit("")
+        self.assertEqual(self.bridge.lastSent, "")
+
     def test_preview_of_a_chat_no_longer_open_is_not_shown(self):
         chat = self.create_chat()
         other = self.create_chat()

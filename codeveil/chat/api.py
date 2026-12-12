@@ -244,6 +244,33 @@ def _compose(work, message, fragments, options, allowlist,
             "prompt_obf": result.doc.prompt}
 
 
+def last_sent_message(chat, options: Options = None):
+    """The last message of the chat as it travelled to the model (obfuscated:
+    its text through the current map plus its snippets as sent), or None
+    when the chat has sent nothing. Read only."""
+    options = options or Options()
+    messages = [turn for turn in chat.turns if turn.role == "message"]
+    if not messages:
+        return None
+    turn = messages[-1]
+    work = copy.deepcopy(chat)
+    allowlist = _build_allowlist(work, options)
+    report = Report()
+
+    def reobfuscate(text):
+        return transform_prose(text or "", work.mapping, allowlist, options, report)
+
+    first = turn is messages[0]
+    content = _user_content(
+        reobfuscate(work.goal) if first else None,
+        reobfuscate(turn.text),
+        [tuple(item) for item in turn.meta.get("sent") or []],
+        list(turn.meta.get("unchanged") or []),
+        NO_MESSAGE,
+    )
+    return {"turn": turn.n, "text": content}
+
+
 def render_conversation(system: str, messages: list) -> str:
     """Readable text of what is sent (preview)."""
     parts = ["=== system ===\n" + system]

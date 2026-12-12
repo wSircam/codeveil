@@ -116,6 +116,7 @@ class ReviewBridge(QObject):
     previewChanged = Signal()
     riskAcceptedChanged = Signal()
     lastReviewChanged = Signal()
+    lastSentChanged = Signal()
 
     def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
@@ -129,6 +130,9 @@ class ReviewBridge(QObject):
         # go out); they win over the saved one of the last send.
         self._memory: dict = {}
         self._chat_token = 0
+        # The last message of the open chat as it was sent (obfuscated).
+        self._last_sent = ""
+        self._sent_token = 0
         if ctx is not None:
             events = ctx.events
             events.previewReady.connect(self.showPreview)
@@ -168,6 +172,18 @@ class ReviewBridge(QObject):
         if not self._visible or self._preview.get("blocking"):
             return False
         return not self._preview.get("hasErrors") or self._risk
+
+    @Property(str, notify=lastSentChanged)
+    def lastSent(self) -> str:
+        """Obfuscated text of the last message sent in the open chat ("" before
+        the first send): always visible in the Review tab."""
+        return self._last_sent
+
+    @Slot()
+    def copyLastSent(self) -> None:
+        clipboard = QGuiApplication.clipboard()
+        if self._last_sent and clipboard is not None:
+            clipboard.setText(self._last_sent)
 
     @Property("QVariant", notify=lastReviewChanged)
     def lastReview(self):
@@ -232,11 +248,36 @@ class ReviewBridge(QObject):
     def _on_chat_opened(self, chat_id: str) -> None:
         self.hidePreview()
         self._load_review(chat_id)
+        self._load_last_sent(chat_id)
 
     def _on_chat_changed(self, chat_id: str) -> None:
         if chat_id == self._open_chat_id():
             self.hidePreview()
             self._load_review(chat_id)
+            self._load_last_sent(chat_id)
+
+    def _set_last_sent(self, text: str) -> None:
+        if text != self._last_sent:
+            self._last_sent = text
+            self.lastSentChanged.emit()
+
+    def _load_last_sent(self, chat_id: str) -> None:
+        self._sent_token += 1
+        token = self._sent_token
+        if not chat_id or chat_id == "new" or self.ctx is None or self.ctx.service is None:
+            self._set_last_sent("")
+            return
+        service = self.ctx.service
+
+        def on_ok(last):
+            if token == self._sent_token:
+                self._set_last_sent(str((last or {}).get("text") or ""))
+
+        def on_error(_error):
+            if token == self._sent_token:
+                self._set_last_sent("")
+
+        self.ctx.tasks.run(lambda: service.last_sent(chat_id), on_ok, on_error)
 
     def _on_send_finished(self, chat_id: str, result) -> None:
         result = dict(result or {})
@@ -251,6 +292,7 @@ class ReviewBridge(QObject):
             return
         if key == self._open_chat_id() and key:
             self._load_review(key)
+            self._load_last_sent(key)
 
     def _load_review(self, chat_id: str) -> None:
         self._chat_token += 1

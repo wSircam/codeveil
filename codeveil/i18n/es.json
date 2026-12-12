@@ -622,6 +622,8 @@
     "variant.xml.android": "Android",
     "timeline.copyMessage": "Copiar mensaje",
     "timeline.copyResponse": "Copiar respuesta",
-    "timeline.copySelection": "Copiar selecci\u00f3n"
+    "timeline.copySelection": "Copiar selecci\u00f3n",
+    "review.lastSentTitle": "\u00daltimo mensaje como se envi\u00f3",
+    "review.lastSentHint": "Lo que recibi\u00f3 la IA de tu \u00faltimo mensaje, ya ofuscado."
   }
 }
