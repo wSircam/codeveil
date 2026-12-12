@@ -134,6 +134,7 @@ def build_entries(chat, fragments=None) -> list:
             rows.append({
                 "key": "t%d" % n, "kind": "message", "turn": n,
                 "text": str(turn.get("text") or ""),
+                "prReview": bool(turn.get("pr_review")),
                 "summary": send_summary_view(summary),
                 "fragments": list((fragments or {}).get(n, [])),
             })
@@ -480,10 +481,10 @@ class TimelineBridge(QObject):
         key = payload.get("send_key") if isinstance(payload, dict) else None
         return key is None or key == self._send_key
 
-    def _show_pending(self, text: str, fragments) -> None:
+    def _show_pending(self, text: str, fragments, pr_review: bool = False) -> None:
         self._sending = True
         self._model.remove("live")
-        row = {"key": "pending", "kind": "pending", "text": text or "",
+        row = {"key": "pending", "kind": "pending", "text": text or "", "prReview": pr_review,
                "fragments": [str(name) for name in fragments or []], "status": "sending",
                "error": {}}
         if not self._model.update("pending", **row):
@@ -503,9 +504,11 @@ class TimelineBridge(QObject):
         if isinstance(payload, dict):
             self._send_key = payload.get("send_key")
             fragments = payload.get("fragments") or []
+            pr_review = bool(payload.get("prReview"))
         else:
             fragments = payload
-        self._show_pending(text, fragments)
+            pr_review = False
+        self._show_pending(text, fragments, pr_review)
 
     def _on_failed_dismissed(self, chat_id: str) -> None:
         position = self._model.index_of("pending")

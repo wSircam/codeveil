@@ -107,6 +107,28 @@ def _no_window() -> dict:
     return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
 
 
+# Characters that may stick to a link pasted in a sentence ("see <link>.").
+_TRAILING = ".,;:!?)]}>\"'"
+
+
+def find_link(text: str):
+    """(link, rest) for the first pull request or compare link written
+    anywhere in the text, with `rest` the text without it (spaces
+    collapsed around it); None when there is no such link."""
+    text = text or ""
+    for match in re.finditer(r"\S+", text):
+        token = match.group(0)
+        candidate = token.rstrip(_TRAILING)
+        if parse_link(candidate) is None:
+            continue
+        before = text[:match.start()].rstrip()
+        after = token[len(candidate):] + text[match.end():]
+        after = after.lstrip(_TRAILING).strip() if not after[:1].isspace() else after.strip()
+        rest = (before + (" " if before and after else "") + after).strip()
+        return candidate, rest
+    return None
+
+
 def run_gh(args, accept_raw: bool = False) -> str:
     """Runs `gh api ...` and returns its standard output.
 

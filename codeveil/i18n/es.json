@@ -118,6 +118,7 @@
     "timeline.snippets.one": "{count} snippet",
     "timeline.snippets.other": "{count} snippets",
     "timeline.sending": "enviando...",
+    "timeline.prReview": "Revisi\u00f3n de pull request",
     "timeline.notSent": "No se envi\u00f3: {reason}",
     "timeline.retry": "Reintentar",
     "timeline.edit": "Editar",

@@ -302,6 +302,9 @@ class _TurnViewOptional(TypedDict, total=False):
     tokens: TokenCounts
     # Response turns with reasoning that is not hidden only.
     reasoning: str
+    # Message turns that are a pull request review request: text is then
+    # the user's own note (maybe empty), not the request sent to the AI.
+    pr_review: bool
 
 
 class TurnView(_TurnViewOptional):
@@ -502,6 +505,9 @@ class TurnRequest(TypedDict, total=False):
     # The "errors" of the preview the user accepted. A forced send whose
     # turn now has any other error is rejected as if it was not forced.
     reviewed_errors: List[str]
+    # Set when the message is a pull request review request: {"note": the
+    # user's own words around the link}. The chat shows the note.
+    pr_review: Dict[str, str]
     # The "findings" of that preview. A forced send whose turn now has a
     # finding not in this list (a new leak, even of an already reviewed
     # kind) is rejected the same way. Missing: no finding is covered.

@@ -626,6 +626,7 @@ class CodeveilService:
                 on_progress=on_progress,
                 title=title,
                 language=str(data.get("language") or "") or None,
+                pr_review=data.get("pr_review") if isinstance(data.get("pr_review"), dict) else None,
             )
             ok = result.ok
         finally:
