@@ -3,10 +3,41 @@
 @ecosystem jvm
 @packages androidx.room.
 
+Builder
+ColumnInfo
 Dao
 Database
+Delete
+Embedded
 Entity
+ForeignKey
+Ignore
+Index
 Insert
+Migration
+OnConflictStrategy
 PrimaryKey
 Query
+RawQuery
+Relation
+Room
+RoomDatabase
+Transaction
+TypeConverter
+TypeConverters
 Update
+Upsert
+
+# Members
+addCallback
+addMigrations
+allowMainThreadQueries
+autoGenerate
+build
+databaseBuilder
+entities
+exportSchema
+fallbackToDestructiveMigration
+inMemoryDatabaseBuilder
+onConflict
+version

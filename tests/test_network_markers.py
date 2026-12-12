@@ -39,6 +39,10 @@ class TestValues(unittest.TestCase):
         self.assertEqual(network_values("see (https://a.com/x), then"),
                          [("url", "https://a.com/x")])
 
+    def test_url_inside_pasted_code_stops_at_the_quote(self):
+        text = 'val r = Retrofit.Builder().baseUrl("https://api.acme.com/v1/").build()'
+        self.assertEqual(network_values(text), [("url", "https://api.acme.com/v1/")])
+
     def test_android_namespace_is_exempt(self):
         text = 'xmlns:android="http://schemas.android.com/apk/res/android"'
         self.assertEqual(network_values(text), [])

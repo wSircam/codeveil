@@ -1,0 +1,26 @@
+# AndroidX Navigation component.
+@name Navigation
+@ecosystem jvm
+@packages androidx.navigation.
+
+Builder
+NavController
+NavDirections
+NavGraph
+NavHost
+NavHostController
+NavHostFragment
+NavOptions
+
+# Members
+composable
+findNavController
+navArgs
+navController
+navigate
+navigateUp
+navigation
+popBackStack
+previousBackStackEntry
+rememberNavController
+setupWithNavController

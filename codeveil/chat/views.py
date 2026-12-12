@@ -333,6 +333,9 @@ def api_preview_view(result) -> dict:
         # Fingerprints of the leaks found (report.finding_id): a forced
         # send covers only these (reviewed_findings). Not stored anywhere.
         "findings": list(getattr(result.report, "findings", None) or []),
+        # The same leaks with their raw value ({kind, value}) so the
+        # preview can point at them. Local only, never stored.
+        "leaks": [dict(item) for item in getattr(result.report, "leaks", None) or []],
         "error": result.error,
         "blocking": bool(result.blocking),
     }

@@ -284,3 +284,24 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRunGh(unittest.TestCase):
+    """gh runs without a console window on Windows and without stdin."""
+
+    def run_with(self, platform):
+        completed = mock.Mock(returncode=0, stdout="{}", stderr="")
+        with mock.patch.object(pr_review.sys, "platform", platform), \
+                mock.patch.object(pr_review.subprocess, "run", return_value=completed) as run:
+            self.assertEqual(pr_review.run_gh(["repos/o/r/pulls/1"]), "{}")
+        return run.call_args.kwargs
+
+    def test_windows_hides_the_console(self):
+        kwargs = self.run_with("win32")
+        self.assertEqual(kwargs["creationflags"], 0x08000000)
+        self.assertIs(kwargs["stdin"], pr_review.subprocess.DEVNULL)
+
+    def test_other_platforms_pass_no_flags(self):
+        kwargs = self.run_with("linux")
+        self.assertNotIn("creationflags", kwargs)
+        self.assertIs(kwargs["stdin"], pr_review.subprocess.DEVNULL)

@@ -96,6 +96,7 @@ class TestBridge(PanelCase):
         self.events.previewReady.emit(result)
         self.assertTrue(self.bridge.previewVisible)
         self.assertTrue(self.state.panelOpen)
+        self.assertEqual(self.state.contextTab, "review")
         self.assertEqual(self.bridge.preview["segments"][-1]["key"], "new")
         self.assertTrue(self.bridge.lastReview)  # the preview report is the review in memory
         self.assertEqual(self.bridge.canSend, not self.bridge.preview["hasErrors"])

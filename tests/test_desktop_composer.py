@@ -301,6 +301,20 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         bridge.removeAttachment(0)
         self.assertEqual(bridge.attachments.count, 0)
 
+    def test_context_panel_opens_and_clears_attachments(self):
+        bridge = self.make_bridge()
+        requested = []
+        bridge.snippetRequested.connect(requested.append)
+        self.assertEqual(bridge.saveSnippet(-1, "A", "kotlin", "", True, "class A", "", ""), {})
+        self.assertEqual(bridge.saveSnippet(-1, "B", "kotlin", "", True, "class B", "", ""), {})
+        bridge.openAttachment(1)
+        bridge.openAttachment(5)  # out of range: nothing
+        self.assertEqual(requested, [1])
+        bridge.clearAttachments()
+        self.assertEqual(bridge.attachments.count, 0)
+        bridge.clearAttachments()  # already empty: no error
+        self.assertEqual(bridge.attachments.count, 0)
+
     def test_suggests_names_of_the_attached_snippets(self):
         bridge = self.make_bridge()
         code = ("class ServiceDeskAPI {\n"
@@ -470,6 +484,9 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertEqual(self.recorder.named("sendStarted"), [])
         bridge.removeAttachment(0)
         self.assertIsNone(bridge.error)
+        bridge.attachImages([QUrl.fromLocalFile(os.path.join(folder, "shot.png"))])
+        bridge.clearAttachments()
+        self.assertIsNone(bridge.error)
 
     def test_review_then_send_the_reviewed_payload(self):
         bridge = self.make_bridge()
@@ -482,6 +499,7 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertTrue(preview["ok"], preview)
         self.assertIn("Cls1", preview["markdown"])
         self.assertTrue(self.app_state.panelOpen)
+        self.assertEqual(self.app_state.contextTab, "review")
         self.assertEqual(self.fake.received, [])
         # Text typed after the review stays in the box; the reviewed one goes.
         bridge.text = MESSAGE + " (edited)"
@@ -974,6 +992,7 @@ class TestComposerLive(BridgeMixin, FakeProviderService):
         # The created chat loads with its token usage.
         self.assertTrue(spin_until(lambda: not bridge.isDraft and bridge.tokens["enabled"]))
         self.assertEqual(bridge.tokens["summary"], "11 / 7")
+        self.assertEqual((bridge.tokens["input"], bridge.tokens["output"]), ("11", "7"))
         self.assertEqual(bridge.tokensPopover["total"], "18")
 
     def test_mid_stream_error_restores_the_box(self):

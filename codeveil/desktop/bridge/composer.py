@@ -142,6 +142,8 @@ class ComposerBridge(QObject):
     # The selection dialog data changed / is ready to be shown.
     selectionChanged = Signal()
     selectionReady = Signal()
+    # The Context panel asks the composer to open an attachment (index).
+    snippetRequested = Signal(int)
 
     def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
@@ -468,6 +470,7 @@ class ComposerBridge(QObject):
     def tokens(self) -> dict:
         state = token_rules.tokens_button(self._chat)
         return {"enabled": state["enabled"], "summary": state["summary"],
+                "input": state["input"], "output": state["output"],
                 "title": msg_dict(state["title"]),
                 "partialSuffix": msg_dict(state["partial_suffix"])}
 
@@ -477,6 +480,7 @@ class ComposerBridge(QObject):
         if data is None:
             return {}
         return {"input": data["input"], "output": data["output"], "total": data["total"],
+                "inputShare": data["input_share"], "outputShare": data["output_share"],
                 "partial": data["partial"], "partialNote": msg_dict(data["partial_note"])}
 
     @Property("QVariant", notify=stateChanged)
@@ -689,6 +693,24 @@ class ComposerBridge(QObject):
                 self._error = None
         else:
             return
+        self._refresh_chips()
+
+    @Slot(int)
+    def openAttachment(self, index: int) -> None:
+        """Opens a snippet or file chip in the snippet dialog (from the
+        Context panel); images cannot be opened."""
+        if 0 <= index < len(self._fragments) and self.inputEnabled:
+            self.snippetRequested.emit(index)
+
+    @Slot()
+    def clearAttachments(self) -> None:
+        """Removes every chip (the Context panel's "Remove all")."""
+        if not self._fragments and not self._images:
+            return
+        self._fragments = []
+        self._images = []
+        if self._error == msg_dict(att.image_notice()):
+            self._error = None
         self._refresh_chips()
 
     # ------------------------------------------------------------------
@@ -1026,7 +1048,7 @@ class ComposerBridge(QObject):
             self.stateChanged.emit()
             result["chat_id"] = chat_id
             self.ctx.events.previewReady.emit(result)
-            self.ctx.app_state.setPanelOpen(True)
+            self.ctx.app_state.showContext("review")
 
         def failed(error):
             self._reviewing = False
