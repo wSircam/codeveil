@@ -187,6 +187,21 @@ class TestStrings(unittest.TestCase):
         result = restore_code("//@ai review STR_1 and Cls1", self.mapping, KOTLIN)
         self.assertEqual(result.text, '//@ai review "hello world" and BookRepository')
 
+    def test_quoted_in_comment_keeps_one_pair_of_quotes(self):
+        result = restore_code('//@ai review "STR_1" and Cls1', self.mapping, KOTLIN)
+        self.assertEqual(result.text, '//@ai review "hello world" and BookRepository')
+
+    def test_prose_bare_and_quoted(self):
+        result = restore_prose('Use STR_1, "STR_1" or \'STR_1\' in `"STR_1"`.', self.mapping)
+        self.assertEqual(result.text, 'Use "hello world", "hello world" or "hello world"'
+                                      ' in `"hello world"`.')
+        self.assertEqual(result.unknown_aliases, [])
+
+    def test_prose_quoted_unknown_alias_stays(self):
+        result = restore_prose('See "STR_99".', self.mapping)
+        self.assertEqual(result.text, 'See "STR_99".')
+        self.assertEqual(result.unknown_aliases, ["STR_99"])
+
 
 class TestNamesWithSpaces(unittest.TestCase):
     """Names with spaces are restored between backticks."""
@@ -318,3 +333,30 @@ class TestPlainRestore(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFileAliases(unittest.TestCase):
+    """A file without a symbol travels as File<n>.<ext>; prose and comments
+    that name it get the real stem back."""
+
+    def setUp(self):
+        from codeveil.core.allowlist import Allowlist
+        self.mapping = Mapping()
+        doc = InputDoc(prompt="", blocks=[Block("app/src/DeskUtils.kt", "fun retrieveDeskInfo() = 1\n")],
+                       terms=[])
+        result = obfuscate(doc, Options(), mapping=self.mapping, allowlist=Allowlist.load_default())
+        self.assertEqual(result.doc.blocks[0].filename, "File1.kt")
+
+    def test_prose_with_duplicate_marker(self):
+        result = restore_prose("Compare File1.kt and File1.kt #2.", self.mapping)
+        self.assertEqual(result.text, "Compare DeskUtils.kt and DeskUtils.kt #2.")
+        self.assertEqual(result.unknown_aliases, [])
+
+    def test_comment(self):
+        result = restore_code("// moved from File1.kt\nfun fn1() = 1", self.mapping, KOTLIN)
+        self.assertEqual(result.text, "// moved from DeskUtils.kt\nfun retrieveDeskInfo() = 1")
+
+    def test_unknown_file_alias_is_noted(self):
+        result = restore_prose("See File7.kt.", self.mapping)
+        self.assertEqual(result.text, "See File7.kt.")
+        self.assertEqual(result.unknown_aliases, ["File7"])
