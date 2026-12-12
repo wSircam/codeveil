@@ -427,6 +427,20 @@ class Tour:
         self.settle(400)
         composer._notice = None
 
+    def scene_pr_bubble(self):
+        """A pull request review being sent: tag, the user's note and long
+        path labels cut in the middle."""
+        self.open_chat("main")
+        labels = ["base/projects/core/books-core-coroutines/src/commonMain/kotlin/org/books/"
+                  "core/coroutine/BooksCoroutineScope.kt",
+                  "head/projects/core/books-core-coroutines/src/commonMain/kotlin/org/books/"
+                  "core/coroutine/BooksCoroutineScope.kt",
+                  "head/projects/core/books-core-coroutines/src/commonTest/kotlin/StartJobsTest.kt"]
+        self.events.sendStartedWithText.emit(
+            self.ids["main"], "Focus on null handling, please",
+            {"fragments": labels, "prReview": True})
+        self.settle(500)
+
     def settings_scene(self, tab: int):
         def scene():
             self.open_chat("main")
@@ -535,6 +549,7 @@ class Tour:
             "failed_send": self.scene_failed_send,
             "pr_loading": self.scene_pr_loading,
             "pr_skipped_notice": self.scene_pr_skipped_notice,
+            "pr_bubble": self.scene_pr_bubble,
         }
         count = len(self.bridges["settings"].sections) or SETTINGS_TABS
         for tab in range(count):

@@ -158,6 +158,11 @@ class ComposerBridge(QObject):
         self._text = ""
         self._fragments = []
         self._images = []
+        # Pull request review: the user's words around the link and the
+        # message built from them (see _fetch_pr); the note goes with the
+        # send while the box still holds that message.
+        self._pr_note = None
+        self._pr_message = ""
         self._model_value = ""
         self._error = None
         self._notice = None
@@ -245,6 +250,8 @@ class ComposerBridge(QObject):
         self.stateChanged.emit()
 
     def _replace_text(self, text: str) -> None:
+        if text != self._pr_message:
+            self._pr_note = None
         if text != self._text:
             self._text = text
             self.textChanged.emit()
@@ -345,6 +352,8 @@ class ComposerBridge(QObject):
         value = str(value or "")
         if value != self._text:
             self._text = value
+            if value != self._pr_message:
+                self._pr_note = None
             self.textChanged.emit()
 
     text = Property(str, _get_text, _set_text, notify=textChanged)
@@ -863,6 +872,9 @@ class ComposerBridge(QObject):
             "chat_id": self._chat_id(chat),
             "draft": compose.draft_data(chat),
             "message": self._text,
+            "pr_review": ({"note": self._pr_note}
+                          if self._pr_note is not None and self._text == self._pr_message
+                          else None),
             "fragments": att.fragments_payload(self._fragments),
             "provider": chosen["provider"],
             "model": chosen["model"],
@@ -892,6 +904,8 @@ class ComposerBridge(QObject):
             body["reviewed_findings"] = list(snapshot.get("reviewed_findings") or [])
         if snapshot.get("language"):
             body["language"] = snapshot["language"]
+        if snapshot.get("pr_review"):
+            body["pr_review"] = dict(snapshot["pr_review"])
         body.update(snapshot["draft"])
         return body
 
@@ -902,15 +916,15 @@ class ComposerBridge(QObject):
         payload["send_key"] = snapshot["key"]
         return payload
 
-    def _pr_link(self) -> Optional[str]:
-        """The message when it is only a GitHub pull request or compare
-        link and nothing else is attached; None otherwise."""
+    def _pr_link(self):
+        """(link, the rest of the message) when the message holds a GitHub
+        pull request or compare link and nothing else is attached; None
+        otherwise (pr_review.find_link)."""
         if self._fragments or self._images:
             return None
-        text = (self._text or "").strip()
-        return text if pr_review.parse_link(text) is not None else None
+        return pr_review.find_link(self._text or "")
 
-    def _fetch_pr(self, link: str, then) -> None:
+    def _fetch_pr(self, found, then) -> None:
         """Reads the pull request with gh on a worker, then replaces the
         link with the review message and the base/head snippets and runs
         `then` (the send or the review the user asked for). The link itself
@@ -925,15 +939,21 @@ class ComposerBridge(QObject):
         key = self._chat_key
         request = self._load_request
         language = self._ui_language()
+        link, note = found
+        typed = self._text
 
         def done(result):
             self._fetching_pr = False
-            if key != self._chat_key or request != self._load_request \
-                    or (self._text or "").strip() != link:
+            if key != self._chat_key or request != self._load_request or self._text != typed:
                 self.stateChanged.emit()
                 return
             self._fragments.extend(pr_fragments(result.get("fragments") or []))
-            self._replace_text(str(result.get("message") or ""))
+            request_text = str(result.get("message") or "")
+            # The user's own words go first; the review request follows.
+            message = note + "\n\n" + request_text if note else request_text
+            self._pr_message = message
+            self._replace_text(message)
+            self._pr_note = note
             self._refresh_chips()
             then()
             # After `then`: a new send or review clears the last notice.
@@ -958,9 +978,9 @@ class ComposerBridge(QObject):
         if self._reviewing or not self.canSend:
             return
         self._notice = None
-        link = self._pr_link()
-        if link is not None:
-            self._fetch_pr(link, self.review)
+        found = self._pr_link()
+        if found is not None:
+            self._fetch_pr(found, self.review)
             return
         self._error = None
         if not self._can_write():
@@ -1012,9 +1032,9 @@ class ComposerBridge(QObject):
         if not self.canSend:
             return
         self._notice = None
-        link = self._pr_link()
-        if link is not None:
-            self._fetch_pr(link, self.send)
+        found = self._pr_link()
+        if found is not None:
+            self._fetch_pr(found, self.send)
             return
         self._error = None
         if not self._can_write():
@@ -1060,11 +1080,14 @@ class ComposerBridge(QObject):
             self._last_send = snapshot
         events = self.ctx.events
         events.sendStarted.emit(chat_id)
+        pr = snapshot.get("pr_review")
+        started = {"fragments": [att.display_name(f.get("filename"), f.get("label"))
+                                 for f in snapshot["fragments"]]}
+        if pr:
+            started["prReview"] = True
         events.sendStartedWithText.emit(
-            chat_id, snapshot["message"],
-            self._send_payload(snapshot, {
-                "fragments": [att.display_name(f.get("filename"), f.get("label"))
-                              for f in snapshot["fragments"]]}))
+            chat_id, pr["note"] if pr else snapshot["message"],
+            self._send_payload(snapshot, started))
         self.stateChanged.emit()
         live_error = []
 

@@ -147,6 +147,11 @@ def _turn_view(chat, turn, config=None) -> dict:
     if turn.role == "message":
         view["text"] = turn.text
         view["summary"] = _meta_summary(turn.meta)
+        pr_review = (turn.meta or {}).get("pr_review")
+        if isinstance(pr_review, dict):
+            # The chat shows what the user wrote, not the review request.
+            view["text"] = str(pr_review.get("note") or "")
+            view["pr_review"] = True
     else:
         restored = restore_response(turn.text or "", chat.mapping,
                                     BlockContext.for_chat(chat, turn))

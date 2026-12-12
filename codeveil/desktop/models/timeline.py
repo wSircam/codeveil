@@ -42,6 +42,7 @@ ROLE_NAMES = (
     "parts",
     "summary",
     "fragments",
+    "prReview",
     "status",
     "error",
 )
@@ -49,7 +50,7 @@ _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 _DEFAULTS = {
     "kind": "", "text": "", "modelName": "", "reasoning": "", "notices": [],
     "turn": 0, "key": "", "number": 0, "parts": [], "summary": {},
-    "fragments": [], "status": "", "error": {},
+    "fragments": [], "prReview": False, "status": "", "error": {},
 }
 
 

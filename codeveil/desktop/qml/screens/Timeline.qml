@@ -112,6 +112,7 @@ Item {
                         required property var parts
                         required property var summary
                         required property var fragments
+                        required property bool prReview
                         required property string status
                         required property var error
 
@@ -130,6 +131,7 @@ Item {
                             UserBubble {
                                 width: row.width
                                 text: row.text
+                                prReview: row.prReview
                                 fragments: row.fragments
                                 summary: row.summary
                                 status: row.status

@@ -105,6 +105,21 @@ class TestLinks(unittest.TestCase):
             self.assertIsNone(pr_review.parse_link(text), text)
 
 
+class TestFindLink(unittest.TestCase):
+    def test_link_inside_a_sentence(self):
+        self.assertEqual(pr_review.find_link(LINK), (LINK, ""))
+        self.assertEqual(pr_review.find_link("please check " + LINK + " for leaks"),
+                         (LINK, "please check for leaks"))
+        self.assertEqual(pr_review.find_link("see (" + LINK + ")."), None)  # glued before
+        self.assertEqual(pr_review.find_link("see " + LINK + ")."), (LINK, "see"))
+        self.assertEqual(pr_review.find_link(LINK + "/files\nfocus on nulls"),
+                         (LINK + "/files", "focus on nulls"))
+
+    def test_no_link(self):
+        for text in ("", "no link here", "https://github.com/a/b/issues/1 x"):
+            self.assertIsNone(pr_review.find_link(text), text)
+
+
 class TestRanges(unittest.TestCase):
     def test_hunks(self):
         patch = "@@ -10,3 +10,4 @@ fun a()\n x\n@@ -50 +51 @@\n"
@@ -262,6 +277,33 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         self.assertIn("@ai base, lines 36-45", raw)
         self.assertIn("7 + 1500", raw)
 
+    def test_link_with_text_sends_both_and_the_chat_shows_the_text(self):
+        bridge = self.make_bridge()
+        gh = FakeGh()
+        with mock.patch.object(pr_review, "run_gh", gh):
+            bridge.text = "Focus on null handling " + LINK
+            bridge.send()
+            chat_id, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        raw = self.fake.received[0]["raw"]
+        self.assertIn("Focus on null handling", raw)
+        self.assertIn("Review this pull request.", raw)
+        self.assertNotIn("/pull/42", raw)
+        turn = self.service.load_chat(result["chat_id"])["turns"][0]
+        self.assertTrue(turn["pr_review"])
+        self.assertEqual(turn["text"], "Focus on null handling")
+
+    def test_link_only_shows_an_empty_note(self):
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh()):
+            bridge.text = LINK
+            bridge.send()
+            chat_id, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        turn = self.service.load_chat(result["chat_id"])["turns"][0]
+        self.assertTrue(turn["pr_review"])
+        self.assertEqual(turn["text"], "")
+
     def test_gh_error_keeps_the_link_and_shows_it(self):
         bridge = self.make_bridge()
         failing = FakeGh(fail=PullRequestError(ErrorCode.PR_GH_MISSING, "no gh"))
@@ -280,6 +322,8 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         self.assertIsNone(bridge._pr_link())
         bridge.text = "look at " + LINK
         self.assertIsNone(bridge._pr_link())
+        bridge.removeAttachment(0)
+        self.assertEqual(bridge._pr_link(), (LINK, "look at"))
 
 
 if __name__ == "__main__":
