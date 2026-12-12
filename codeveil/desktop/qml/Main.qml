@@ -77,12 +77,16 @@ ApplicationWindow {
             // Animate only the open/close fraction so dragging the handle stays instant.
             property real shown: appState.panelOpen ? 1 : 0
             Behavior on shown { NumberAnimation { duration: Theme.slideMs; easing.type: Theme.ease } }
-            Layout.preferredWidth: appState.panelWidth * shown
+            // The chosen width, narrowed (down to the panel minimum) so the
+            // chat column keeps room when the side menu is open too.
+            readonly property real fitWidth: Math.max(300, Math.min(appState.panelWidth,
+                win.width - (appState.sideMenuOpen ? 264 : 56) - 440))
+            Layout.preferredWidth: fitWidth * shown
             clip: true
             // A closed panel must leave the Tab order and ignore keys.
             visible: shown > 0
             RightPanel {
-                width: appState.panelWidth
+                width: parent.fitWidth
                 height: parent.height
             }
         }

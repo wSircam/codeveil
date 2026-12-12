@@ -291,7 +291,7 @@ Item {
                     // Width the row needs with full or short combos (fixed
                     // parts + the tokens button, whose text varies), plus a
                     // little free space: below it the layout steps down.
-                    readonly property real fixedWidth: 34 + tokensButton.implicitWidth + 30 + 34
+                    readonly property real fixedWidth: 34 + tokensButton.fullWidth + 30 + 34
                                                        + columnSpacing * 6 + 24
                     // Combos sized to their content: the model gets more room
                     // (capped, then elided) than the reasoning effort.
@@ -305,8 +305,10 @@ Item {
                     readonly property bool stacked: inner.width < fixedWidth + modelShort + reasoningWidth + 40
                     // A stacked row only holds the two combos: full names fit
                     // more often there.
-                    readonly property real modelWidth: stacked
-                        ? Math.min(modelFull, inner.width - reasoningWidth - columnSpacing)
+                    readonly property bool tiny: stacked
+                        && inner.width < modelShort + reasoningWidth + columnSpacing
+                    readonly property real modelWidth: tiny ? inner.width
+                        : stacked ? Math.min(modelFull, inner.width - reasoningWidth - columnSpacing)
                         : (narrow ? modelShort : modelFull)
                     readonly property bool shortNames: modelWidth < modelFull
                     Layout.fillWidth: true
@@ -348,11 +350,15 @@ Item {
 
                     // Model and reasoning effort, each sized to its content
                     // (the model gets more room); on their own row when stacked.
-                    RowLayout {
+                    GridLayout {
                         Layout.row: 0
                         Layout.column: toolbar.stacked ? 0 : 1
                         Layout.columnSpan: toolbar.stacked ? 7 : 2
-                        spacing: toolbar.columnSpacing
+                        Layout.fillWidth: toolbar.tiny
+                        // Too narrow for both side by side: one above the other.
+                        columns: toolbar.tiny ? 1 : 2
+                        columnSpacing: toolbar.columnSpacing
+                        rowSpacing: toolbar.rowSpacing
 
                         AppCombo {
                             id: modelCombo
@@ -378,6 +384,7 @@ Item {
                             compact: true
                             pill: true
                             implicitWidth: toolbar.reasoningWidth
+                            Layout.fillWidth: toolbar.tiny
                             model: composer.reasoningOptions.map(m => Msg.tr(m))
                             currentIndex: composer.reasoningIndex
                             enabled: composer.reasoningEnabled
@@ -400,6 +407,8 @@ Item {
                         id: tokensButton
                         Layout.row: toolbar.stacked ? 1 : 0
                         Layout.column: 4
+                        // The button row of a very narrow box cannot hold the figures.
+                        iconOnly: toolbar.stacked && inner.width < toolbar.fixedWidth + 8
                     }
 
                     IconButton {

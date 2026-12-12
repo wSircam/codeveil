@@ -475,6 +475,13 @@ class Tour:
         composer._refresh_chips()
         self.settle(700)
 
+    def scene_composer_narrow(self):
+        """Narrowest composer: side menu and Context panel open at once."""
+        self.open_chat("main")
+        self.state.setSideMenuOpen(True)
+        self.state.setPanelOpen(True)
+        self.settle(700)
+
     def scene_name_suggestions(self):
         """Code name suggestions above the caret while typing."""
         from PySide6.QtCore import Q_ARG, QMetaObject, Qt
@@ -707,6 +714,7 @@ class Tour:
         scenes["provider_edit"] = self.scene_provider_edit
         scenes["model_selector"] = self.scene_model_selector
         scenes["tokens_popover"] = self.scene_tokens_popover
+        scenes["composer_narrow"] = self.scene_composer_narrow
         return scenes
 
     def render(self, names, lang: str, theme: str) -> None:
