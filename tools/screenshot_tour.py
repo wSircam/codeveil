@@ -65,6 +65,14 @@ NAMES_RESPONSE = {"content": (
     "File: NEW_LanguageFilter.kt\n```kotlin\nclass NEW_LanguageFilter(private val prop1: Cls2) {\n"
     "    val NEW_isActive: Boolean = true\n"
     "    fun NEW_apply(prop2: String): List<Cls3> = prop1.fn2(prop2, NEW_language)\n}\n```\n")}
+# A markdown table and two code blocks (one gets folded in its scene).
+TABLE_RESPONSE = {"content": (
+    "Here is how the three calls compare:\n\n"
+    "| Call | Cache | Time (ms) |\n|:-----|:-----:|----------:|\n"
+    "| `fn1` | **yes** | 12 |\n| `fn2` | no | 340 |\n| `Cls2.fn2` | no | 355 |\n\n"
+    "File: Cls1.kt\n```kotlin\nclass Cls1(private val prop1: Cls2) {\n"
+    "    fun fn1(prop2: String): List<Cls3> = prop1.fn2(prop2)\n}\n```\n\n"
+    "```kotlin\ninterface Cls2 {\n    fun fn2(prop1: String): List<Cls3>\n}\n```\n")}
 SHORT_RESPONSE = {"content": "Understood. I will keep that in mind for the next change to Cls1."}
 TITLE_REQUEST_MARK = "Write a short title"  # the system prompt of the automatic title request
 LONG_FIRST_MESSAGE = ("Please look at how the search screen handles the empty state and tell me "
@@ -154,6 +162,10 @@ def seed_home(home: Path, provider_url: str) -> None:
     keystore.write(home, config, "fake", FAKE_KEY, _provider_target(config["providers"][0]))
 
 
+def draft_send_first(service, doc, message):
+    return service.draft_send(dict(doc, message=message))
+
+
 def seed_chats(service, provider: ScriptedProvider) -> dict:
     """Creates the demo chats through the real service. Returns their ids."""
     doc = {"message": "`searchBooks` in BookRepository calls `BookApi.search`. "
@@ -193,6 +205,11 @@ def seed_chats(service, provider: ScriptedProvider) -> dict:
         provider.queue[:] = [response]
         service.send(ids["pending"], {"message": message, "fragments": [], "provider": None,
                                       "model": None})
+
+    provider.queue[:] = [TABLE_RESPONSE]
+    result = draft_send_first(service, doc, "Compare the three calls.")
+    ids["table"] = result["chat_id"]
+    service.edit_chat(ids["table"], {"title": "Compare calls", "goal": ""})
 
     # A title with markup characters: the delete dialog must show it escaped.
     provider.queue[:] = [SHORT_RESPONSE]
@@ -445,6 +462,22 @@ class Tour:
             if child.objectName() == "namesBalloon":
                 self.call(child, "open")
         self.settle(500)
+
+    def scene_md_table(self):
+        """A response with a markdown table and code blocks, the first folded."""
+        self.open_chat("table")
+        self.settle(500)
+        folds = []
+        root = self.window.contentItem()
+        stack = [root]
+        while stack:
+            item = stack.pop()
+            if item.objectName() == "codeFold":
+                folds.append(item)
+            stack.extend(item.childItems())
+        if folds:
+            min(folds, key=lambda b: b.mapToScene(b.position()).y()).clicked.emit()
+        self.settle(700)
 
     def scene_review_last_sent(self):
         """Review tab with the last message as sent and the full prompt button."""
@@ -734,6 +767,7 @@ class Tour:
             "right_panel_leaks": self.scene_right_panel_leaks,
             "context_files": self.scene_context_files,
             "names_tab": self.scene_names_tab,
+            "md_table": self.scene_md_table,
             "review_last_sent": self.scene_review_last_sent,
             "review_prompt": self.scene_review_prompt,
             "names_info": self.scene_names_info,

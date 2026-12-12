@@ -10,7 +10,8 @@ import "../components"
 // that language (timeline.setBlockLanguage, stored in the turn). A language
 // guessed for the user (single chat language, lexer trial, detected variant)
 // shows the "auto" tag; a block restored as plain text because no language
-// fit shows a warning.
+// fit shows a warning. The chevron on the left folds the code away (it
+// starts open); folded, the header tells how many lines are hidden.
 Rectangle {
     id: root
     property string code: ""
@@ -24,6 +25,8 @@ Rectangle {
     property string variant: ""
     property bool auto: false
     property bool unknown: false
+    property bool collapsed: false
+    readonly property int lineCount: root.code === "" ? 0 : root.code.split("\n").length
 
     readonly property var options: timeline.blockLanguages || ({})
     readonly property var items: root.options.items || []
@@ -83,6 +86,28 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
+            IconButton {
+                id: foldButton
+                objectName: "codeFold"
+                implicitWidth: 22
+                implicitHeight: 22
+                iconSize: 12
+                iconName: "chevronRight"
+                tip: I18n.tr(root.collapsed ? "timeline.expandCode" : "timeline.collapseCode")
+                Accessible.checkable: true
+                Accessible.checked: !root.collapsed
+                onClicked: root.collapsed = !root.collapsed
+                contentItem: Item {
+                    Icon {
+                        anchors.centerIn: parent
+                        name: "chevronRight"
+                        size: 12
+                        color: Theme.subtle
+                        rotation: root.collapsed ? 0 : 90
+                        Behavior on rotation { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
+                    }
+                }
+            }
             Text {
                 visible: text !== ""
                 Layout.maximumWidth: Math.max(80, col.width * 0.45)
@@ -130,6 +155,15 @@ Rectangle {
                 ToolTip.text: I18n.tr("timeline.blockLanguageUnknown")
                 ToolTip.delay: 300
             }
+            Text {
+                visible: root.collapsed
+                opacity: root.collapsed ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
+                text: I18n.tr("timeline.codeLines", { count: root.lineCount })
+                font.family: Theme.sans
+                font.pixelSize: 11
+                color: Theme.subtle
+            }
             Item { Layout.fillWidth: true }
             AbstractButton {
                 id: copyButton
@@ -176,8 +210,18 @@ Rectangle {
             }
         }
 
-        TextEdit {
+        Item {
+            id: codeWrap
             Layout.fillWidth: true
+            Layout.topMargin: root.collapsed ? -6 : 0
+            implicitHeight: root.collapsed ? 0 : codeText.implicitHeight
+            clip: true
+            Behavior on implicitHeight { NumberAnimation { duration: Theme.slideMs; easing.type: Theme.ease } }
+        TextEdit {
+            id: codeText
+            width: codeWrap.width
+            opacity: root.collapsed ? 0 : 1
+            Behavior on opacity { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
             text: root.code
             textFormat: TextEdit.PlainText
             readOnly: true
@@ -189,6 +233,7 @@ Rectangle {
             color: Theme.text
             selectionColor: Theme.accent
             selectedTextColor: Theme.textOnAccent
+        }
         }
     }
 }

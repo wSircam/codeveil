@@ -21,6 +21,9 @@ Block schema (every block has "type"):
         ("start" is 1 for bullet lists)
     {"type": "quote", "spans": [...]}                       (extension)
     {"type": "rule"}                                        (extension)
+    {"type": "table", "align": ["left" | "center" | "right" | "", ...],
+     "header": [[span, ...], ...], "rows": [[[span, ...], ...], ...]}
+        (extension: GFM tables; every row has as many cells as the header)
     {"type": "code_block", "lang": str, "name": str, "code": str}
         (only from segments: fenced blocks are split by response.py)
 
@@ -77,6 +80,9 @@ INDENTED_RE = re.compile(r"^[ \t]")
 CODE_PADDING_RE = re.compile(r"^ .* $")
 WHITESPACE_RE = re.compile(r"\s")
 HREF_RE = re.compile(r"^(?:https?://[^/?#\s]+|mailto:[^\s]+)", re.IGNORECASE)
+# GFM table delimiter row: | --- | :--: | ---: |
+TABLE_DELIMITER_RE = re.compile(r"^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$")
+MAX_TABLE_COLUMNS = 40
 HREF_FORBIDDEN_RE = re.compile(r"[\s\x00-\x1f\x7f<>\"'`\\]")
 
 HEADING_TAGS = {1: "h3", 2: "h4", 3: "h5"}
@@ -123,10 +129,30 @@ def parse_markdown(text: str, extended: bool = True) -> list:
             blocks.append({"type": "quote", "spans": inline.parse("\n".join(state["quote"]))})
         state.update(paragraph=None, list=None, item=None, quote=None)
 
-    for line in text.split("\n"):
+    lines = text.split("\n")
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        index += 1
         if not line.strip():
             close()
             continue
+        if extended and state["item"] is None and index < len(lines):
+            table = _table_start(line, lines[index])
+            if table is not None:
+                close()
+                rows = []
+                index += 1
+                while index < len(lines) and "|" in lines[index] and lines[index].strip():
+                    rows.append(_table_cells(lines[index], len(table)))
+                    index += 1
+                header = _table_cells(line, len(table))
+                blocks.append({
+                    "type": "table", "align": table,
+                    "header": [inline.parse(cell) for cell in header],
+                    "rows": [[inline.parse(cell) for cell in row] for row in rows],
+                })
+                continue
         if extended and RULE_RE.match(line):
             close()
             blocks.append({"type": "rule"})
@@ -174,6 +200,52 @@ def parse_markdown(text: str, extended: bool = True) -> list:
     if rest:
         blocks.append({"type": "paragraph", "spans": _plain_spans(rest)})
     return blocks
+
+
+def _split_row(line: str) -> list:
+    """Cells of a table row: split on "|" (not "\\|"), outer pipes dropped."""
+    text = line.strip()
+    if text.startswith("|"):
+        text = text[1:]
+    if text.endswith("|") and not text.endswith("\\|"):
+        text = text[:-1]
+    cells, current, i = [], [], 0
+    while i < len(text):
+        char = text[i]
+        if char == "\\" and i + 1 < len(text) and text[i + 1] == "|":
+            current.append("|")
+            i += 2
+            continue
+        if char == "|":
+            cells.append("".join(current).strip())
+            current = []
+        else:
+            current.append(char)
+        i += 1
+    cells.append("".join(current).strip())
+    return cells
+
+
+def _table_start(line: str, next_line: str):
+    """Column alignments if line + next_line open a GFM table, else None.
+    The header needs a pipe and as many cells as the delimiter row."""
+    if "|" not in line or not TABLE_DELIMITER_RE.match(next_line) or "|" not in next_line:
+        return None
+    delimiters = _split_row(next_line)
+    if len(_split_row(line)) != len(delimiters) or len(delimiters) > MAX_TABLE_COLUMNS:
+        return None
+    align = []
+    for cell in delimiters:
+        left, right = cell.startswith(":"), cell.endswith(":")
+        align.append("center" if left and right else "right" if right else
+                     "left" if left else "")
+    return align
+
+
+def _table_cells(line: str, count: int) -> list:
+    """Exactly ``count`` cells: missing ones are empty, extra ones dropped."""
+    cells = _split_row(line)[:count]
+    return cells + [""] * (count - len(cells))
 
 
 def blocks_from_segments(segments: list, extended: bool = True) -> list:
@@ -410,9 +482,29 @@ def block_to_rich_text(block: dict) -> str:
         return "<blockquote>%s</blockquote>" % spans_to_rich_text(block.get("spans"))
     if kind == "rule":
         return "<hr/>"
+    if kind == "table":
+        return _table_rich_text(block)
     if kind == "code_block":
         return "<pre>%s</pre>" % escape(block.get("code", ""))
     return "<p>%s</p>" % spans_to_rich_text(block.get("spans"))
+
+
+def _table_rich_text(block: dict) -> str:
+    """Escaped table for Qt rich text: header row in bold, column alignment."""
+    align = block.get("align") or []
+
+    def cell(tag, spans, column):
+        side = align[column] if column < len(align) else ""
+        attribute = ' align="%s"' % side if side in ("left", "center", "right") else ""
+        return "<%s%s>%s</%s>" % (tag, attribute, spans_to_rich_text(spans), tag)
+
+    head = "".join(cell("th", spans, n) for n, spans in enumerate(block.get("header") or []))
+    body = "".join(
+        "<tr>%s</tr>" % "".join(cell("td", spans, n) for n, spans in enumerate(row))
+        for row in block.get("rows") or [])
+    return ('<table border="1" cellspacing="0" cellpadding="5" '
+            'style="border-collapse: collapse; border-color: #8a8478;">'
+            "<thead><tr>%s</tr></thead>%s</table>" % (head, body))
 
 
 def to_rich_text(blocks: list) -> str:

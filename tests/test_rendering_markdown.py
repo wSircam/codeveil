@@ -329,5 +329,38 @@ class TestLimits(unittest.TestCase):
         self.assertEqual(parse_markdown(line), [plain_paragraph(text(line))])
 
 
+class TestTables(unittest.TestCase):
+    TABLE = ("| Name | Kind | Size |\n"
+             "|:-----|:----:|-----:|\n"
+             "| `a\\|b` | **cls** | 3 |\n"
+             "| x | y\n")
+
+    def test_gfm_table_with_alignment_and_inline_spans(self):
+        blocks = parse_markdown("Intro\n" + self.TABLE + "after")
+        self.assertEqual([b["type"] for b in blocks], ["paragraph", "table", "paragraph"])
+        table = blocks[1]
+        self.assertEqual(table["align"], ["left", "center", "right"])
+        self.assertEqual(table["header"][0], [{"type": "text", "text": "Name"}])
+        self.assertEqual(table["rows"][0][0], [{"type": "code", "text": "a|b"}])
+        self.assertEqual(table["rows"][0][1][0]["type"], "bold")
+        # A short row is padded to the header width.
+        self.assertEqual(len(table["rows"][1]), 3)
+        self.assertEqual(table["rows"][1][2], [])
+
+    def test_not_a_table(self):
+        for source in ("a | b\nno delimiter", "| a | b |\n|---|\n| 1 | 2 |",
+                       "just --- text\n---"):
+            self.assertNotIn("table", [b["type"] for b in parse_markdown(source)], source)
+        self.assertNotIn("table", [b["type"] for b in parse_markdown(self.TABLE, extended=False)])
+
+    def test_table_rich_text_is_escaped(self):
+        html = to_rich_text(parse_markdown("| <b>x</b> |\n|---|\n| <script> |"))
+        self.assertIn("<table", html)
+        self.assertIn("<th>&lt;b&gt;x&lt;/b&gt;</th>", html)
+        self.assertIn("<td>&lt;script&gt;</td>", html)
+        self.assertNotIn("<script>", html)
+        self.assertIn('<th align="center">', to_rich_text(parse_markdown("| a |\n|:-:|")))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -644,6 +644,9 @@
     "names.named": "Ya asignados ({count})",
     "review.showPrompt": "Ver el prompt completo",
     "review.promptTitle": "Prompt completo del \u00faltimo env\u00edo",
-    "review.promptHint": "Todo lo que recibi\u00f3 la IA en ese env\u00edo, ofuscado: el encabezado, los mensajes y respuestas anteriores y el \u00faltimo mensaje. Se reconstruye con el mapa actual del chat."
+    "review.promptHint": "Todo lo que recibi\u00f3 la IA en ese env\u00edo, ofuscado: el encabezado, los mensajes y respuestas anteriores y el \u00faltimo mensaje. Se reconstruye con el mapa actual del chat.",
+    "timeline.collapseCode": "Contraer c\u00f3digo",
+    "timeline.expandCode": "Expandir c\u00f3digo",
+    "timeline.codeLines": "{count} l\u00edneas"
   }
 }

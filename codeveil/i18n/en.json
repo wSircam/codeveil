@@ -644,6 +644,9 @@
     "names.named": "Already named ({count})",
     "review.showPrompt": "See the full prompt",
     "review.promptTitle": "Full prompt of the last send",
-    "review.promptHint": "Everything the AI received in that send, obfuscated: the header, the earlier messages and answers, and the last message. It is rebuilt with the chat's current map."
+    "review.promptHint": "Everything the AI received in that send, obfuscated: the header, the earlier messages and answers, and the last message. It is rebuilt with the chat's current map.",
+    "timeline.collapseCode": "Collapse code",
+    "timeline.expandCode": "Expand code",
+    "timeline.codeLines": "{count} lines"
   }
 }
