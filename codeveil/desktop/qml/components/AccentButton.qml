@@ -21,7 +21,7 @@ Button {
         border.width: root.visualFocus ? 2 : (root.outlined ? 1 : 0)
         border.color: root.visualFocus ? Theme.focusRing : Theme.border
         opacity: root.enabled ? 1 : 0.5
-        Behavior on color { ColorAnimation { duration: Theme.fastMs } }
+        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
     }
     contentItem: Item {
         // The control stretches contentItem to its own width, so the row is

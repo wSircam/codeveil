@@ -87,9 +87,10 @@ Canvas {
             from: 0
             to: 4 * Math.PI
             duration: 2600
+            easing.type: Theme.easeLoop
         }
         SequentialAnimation {
-            NumberAnimation { target: root; property: "opacity"; from: 0; to: 1; duration: 200 }
+            NumberAnimation { target: root; property: "opacity"; from: 0; to: 1; easing.type: Theme.ease; duration: 200 }
             PauseAnimation { duration: 1800 }
             NumberAnimation { target: root; property: "opacity"; to: 0; duration: 600; easing.type: Easing.InQuad }
         }

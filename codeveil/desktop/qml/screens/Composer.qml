@@ -66,7 +66,7 @@ Item {
             opacity: composer.archived ? 0.6 : 1
             border.width: field.activeFocus ? 2 : 1
             border.color: field.activeFocus ? Theme.accent : Theme.border
-            Behavior on border.color { ColorAnimation { duration: 120 } }
+            Behavior on border.color { ColorAnimation { easing.type: Theme.ease; duration: 120 } }
 
             ColumnLayout {
                 id: inner
@@ -241,7 +241,7 @@ Item {
                             radius: width / 2
                             color: sendButton.hovered && sendButton.enabled ? Theme.accentHover : Theme.accent
                             opacity: sendButton.enabled ? 1 : 0.4
-                            Behavior on color { ColorAnimation { duration: 90 } }
+                            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: 90 } }
                         }
                         contentItem: Item {
                             Icon {

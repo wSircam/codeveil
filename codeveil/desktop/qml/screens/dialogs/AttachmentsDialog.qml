@@ -26,10 +26,10 @@ Popup {
     onClosed: composer.cancelSelection()
 
     enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.animMs }
-        NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Theme.animMs; easing.type: Easing.OutCubic }
+        NumberAnimation { property: "opacity"; from: 0; to: 1; easing.type: Theme.ease; duration: Theme.animMs }
+        NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Theme.animMs; easing.type: Theme.ease }
     }
-    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.animMs } }
+    exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; easing.type: Theme.easeExit; duration: Theme.animMs } }
     Overlay.modal: Rectangle { color: "#66000000" }
     background: Rectangle {
         radius: Theme.radiusLarge

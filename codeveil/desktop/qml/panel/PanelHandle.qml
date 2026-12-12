@@ -26,7 +26,7 @@ Item {
         height: parent.height
         width: root.active ? 3 : 1
         color: root.active ? Theme.accent : Theme.border
-        Behavior on width { NumberAnimation { duration: Theme.fastMs } }
+        Behavior on width { NumberAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
     }
     MouseArea {
         id: dragArea

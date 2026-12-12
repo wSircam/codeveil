@@ -50,7 +50,7 @@ Rectangle {
                 color: selected ? Theme.accentSoft : (ma.containsMouse ? Theme.sunken : "transparent")
                 border.width: selected && root.activeFocus ? 2 : 0
                 border.color: Theme.focusRing
-                Behavior on color { ColorAnimation { duration: Theme.fastMs } }
+                Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: seg.modelData.label
                 Accessible.checkable: true

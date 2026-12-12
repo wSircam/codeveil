@@ -106,7 +106,7 @@ Flickable {
                     anchors.verticalCenter: parent.verticalCenter
                     name: "chevronRight"; size: 12; color: Theme.subtle
                     rotation: chats.archivedExpanded ? 90 : 0
-                    Behavior on rotation { NumberAnimation { duration: Theme.animMs; easing.type: Easing.OutCubic } }
+                    Behavior on rotation { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter

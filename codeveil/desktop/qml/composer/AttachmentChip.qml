@@ -33,7 +33,7 @@ Rectangle {
     color: openArea.hovered && chip.kind !== "image" ? Theme.border : Theme.sunken
     border.width: activeFocus ? 2 : 0
     border.color: Theme.focusRing
-    Behavior on color { ColorAnimation { duration: Theme.fastMs } }
+    Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
 
     // Images cannot be opened: no tab stop on them (the remove button still is one).
     activeFocusOnTab: chip.kind !== "image"
