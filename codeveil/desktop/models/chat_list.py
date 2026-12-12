@@ -117,13 +117,14 @@ class ChatListModel(QAbstractListModel):
                 self._rows[at] = row
                 continue
             if row["chatId"] in current:
+                # A move is a remove plus an insert: a Repeater inside a
+                # layout does not reorder its items on rowsMoved.
                 source = current.index(row["chatId"])
-                self.beginMoveRows(parent, source, source, parent, at)
+                self.beginRemoveRows(parent, source, source)
                 del self._rows[source]
-                self._rows.insert(at, row)
-                self.endMoveRows()
-                continue
-            row["_fresh"] = True
+                self.endRemoveRows()
+            else:
+                row["_fresh"] = True
             self.beginInsertRows(parent, at, at)
             self._rows.insert(at, row)
             self.endInsertRows()

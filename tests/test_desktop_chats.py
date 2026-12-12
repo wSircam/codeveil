@@ -156,6 +156,7 @@ class TestChatListModel(unittest.TestCase):
         self.assertEqual([r["chatId"] for r in model.rows()], ["new", "c", "a"])
         self.assertNotIn("reset", events)
         self.assertIn(("insert", 0), events)
+        self.assertNotIn("move", events)
         self.assertIn(("remove", 1), events)
         self.assertTrue(model.data(model.index(0), names["fresh"]))
         self.assertFalse(model.data(model.index(1), names["fresh"]))

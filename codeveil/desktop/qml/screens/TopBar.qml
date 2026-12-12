@@ -68,7 +68,12 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            readonly property bool showGoal: root.hasChat && root.chat.goal !== "" && !root.editing
+            // An archived chat says so here (read-only), before its goal.
+            readonly property string subline: !root.hasChat ? ""
+                : (root.chat.isArchived
+                   ? I18n.tr("chat.archivedReadOnly") + (root.chat.goal ? " \u00b7 " + root.chat.goal : "")
+                   : (root.chat.goal || ""))
+            readonly property bool showGoal: subline !== "" && !root.editing
 
             Item {
                 id: titleBox
@@ -121,7 +126,7 @@ Rectangle {
                 anchors.top: titleBox.bottom
                 anchors.topMargin: 1
                 width: parent.width
-                text: root.chat.goal
+                text: parent.subline
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 font.family: Theme.sans
@@ -129,7 +134,7 @@ Rectangle {
                 color: Theme.subtle
                 HoverHandler { id: goalHover }
                 ToolTip.visible: goalHover.hovered && goalText.truncated
-                ToolTip.text: root.chat.goal
+                ToolTip.text: parent.subline
                 ToolTip.delay: 500
             }
             AppField {

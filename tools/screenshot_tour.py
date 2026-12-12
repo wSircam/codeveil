@@ -424,7 +424,7 @@ class Tour:
     def scene_side_menu_archived(self):
         self.state.setSideMenuOpen(True)
         self.open_chat("main")
-        self.bridges["chats"].openSection("archived")
+        self.bridges["chats"].archivedExpanded = True
         self.settle(600)
 
     def scene_side_menu_chats(self):
@@ -433,17 +433,15 @@ class Tour:
         self.bridges["chats"].openSection("chats")
         self.settle(600)
 
-    def scene_side_menu_sections(self):
+    def scene_side_menu_status(self):
+        """Chat rows: a pulsing dot while a send runs, a still one for an unread answer."""
         self.state.setSideMenuOpen(True)
         self.open_chat("main")
-        self.bridges["chats"].showList()
-        self.bridges["chats"].showSections()
-        self.settle(600)
-
-    def scene_context_view(self):
-        self.state.setSideMenuOpen(True)
-        self.open_chat("pending")
-        self.bridges["chats"].showContext()
+        self.settle(300)
+        events = self.bridges["chats"].ctx.events
+        events.sendStarted.emit(self.ids["pending"])
+        events.sendStarted.emit(self.ids["table"])
+        events.sendFinished.emit(self.ids["table"], {"ok": True})
         self.settle(600)
 
     def scene_names_tab(self):
@@ -782,9 +780,8 @@ class Tour:
             "chat_timeline": self.scene_chat_timeline,
             "chat_goal": self.scene_chat_goal,
             "side_menu_archived": self.scene_side_menu_archived,
-            "side_menu_sections": self.scene_side_menu_sections,
+            "side_menu_status": self.scene_side_menu_status,
             "side_menu_chats": self.scene_side_menu_chats,
-            "context_view": self.scene_context_view,
             "right_panel_preview": self.scene_right_panel_preview,
             "right_panel_leaks": self.scene_right_panel_leaks,
             "context_files": self.scene_context_files,
