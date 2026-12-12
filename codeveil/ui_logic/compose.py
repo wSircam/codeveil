@@ -77,15 +77,17 @@ def model_id(model) -> str:
 
 
 def model_options(config) -> list:
-    """Options of the model selector: [{value, label}] with
-    "provider / name" labels; empty without providers (fillModelSelector)."""
+    """Options of the model selector: [{value, label, short}] with
+    "provider / name" labels and the bare model name as `short` (narrow
+    toolbar); empty without providers (fillModelSelector)."""
     options = []
     for provider in (config or {}).get("providers") or []:
         for model in provider.get("models") or []:
             ident = model_id(model)
             name = (model.get("name") if isinstance(model, dict) else None) or ident
             options.append({"value": model_value(provider["name"], ident),
-                            "label": "%s / %s" % (provider["name"], name)})
+                            "label": "%s / %s" % (provider["name"], name),
+                            "short": str(name)})
     return options
 
 

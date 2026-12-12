@@ -436,6 +436,7 @@ class ComposerBridge(QObject):
     def tokens(self) -> dict:
         state = token_rules.tokens_button(self._chat)
         return {"enabled": state["enabled"], "summary": state["summary"],
+                "input": state["input"], "output": state["output"],
                 "title": msg_dict(state["title"]),
                 "partialSuffix": msg_dict(state["partial_suffix"])}
 
@@ -445,6 +446,7 @@ class ComposerBridge(QObject):
         if data is None:
             return {}
         return {"input": data["input"], "output": data["output"], "total": data["total"],
+                "inputShare": data["input_share"], "outputShare": data["output_share"],
                 "partial": data["partial"], "partialNote": msg_dict(data["partial_note"])}
 
     @Property("QVariant", notify=stateChanged)
