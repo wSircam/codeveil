@@ -78,7 +78,7 @@ ColumnLayout {
                 color: rowHover.hovered && row.openable ? Theme.sunken : "transparent"
                 border.width: activeFocus ? 2 : 0
                 border.color: Theme.focusRing
-                Behavior on color { ColorAnimation { duration: Theme.fastMs } }
+                Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
 
                 activeFocusOnTab: row.openable
                 Keys.onReturnPressed: if (row.openable) composer.openAttachment(row.index)
