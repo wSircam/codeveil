@@ -45,6 +45,34 @@ Rectangle {
 
     Timer { id: resetTimer; interval: 1500; onTriggered: root.copied = false }
 
+    // Copy feedback: the block's edge flashes in the accent color and the
+    // check pops, so the copy is noticed even out of the corner of the eye.
+    Rectangle {
+        id: copyFlash
+        anchors.fill: parent
+        z: 2
+        radius: root.radius
+        color: Qt.alpha(Theme.accent, 0.06)
+        border.width: 2
+        border.color: Theme.accent
+        opacity: 0
+        visible: opacity > 0
+    }
+    SequentialAnimation {
+        id: copyFeedback
+        NumberAnimation { target: copyFlash; property: "opacity"; to: 1; duration: Theme.fastMs; easing.type: Theme.ease }
+        NumberAnimation { target: copyFlash; property: "opacity"; to: 0; duration: Theme.slowMs; easing.type: Theme.easeExit }
+    }
+    NumberAnimation {
+        id: checkPop
+        target: copyIcon
+        property: "scale"
+        from: 1.6
+        to: 1
+        duration: Theme.slowMs
+        easing.type: Easing.OutBack
+    }
+
     ColumnLayout {
         id: col
         x: 12
@@ -114,6 +142,10 @@ Rectangle {
                     timeline.copyText(root.code)
                     root.copied = true
                     resetTimer.restart()
+                    if (Theme.motion) {
+                        copyFeedback.restart()
+                        checkPop.restart()
+                    }
                 }
                 background: Rectangle {
                     radius: 4
@@ -125,6 +157,7 @@ Rectangle {
                         anchors.centerIn: parent
                         spacing: 5
                         Icon {
+                            id: copyIcon
                             anchors.verticalCenter: parent.verticalCenter
                             name: root.copied ? "check" : "copy"
                             size: 12
