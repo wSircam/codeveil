@@ -38,6 +38,8 @@
     "chatList.archive": "Archive",
     "chatList.delete": "Delete",
     "chatList.archivedLine": "archived {date}",
+    "chatList.working": "Working",
+    "chatList.unread": "New answer",
     "archived.summary.one": "Archived ({count})",
     "archived.summary.other": "Archived ({count})",
     "archived.note": "Read-only. They are deleted after some time archived (Settings).",

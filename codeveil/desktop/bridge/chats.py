@@ -201,6 +201,11 @@ class ChatsBridge(QObject):
         self._section = "chats"  # remembered across restarts (startup.save_state)
         self._ui_flags: dict = {}  # open/closed state of collapsible sections (remembered across restarts)
         self._focus_hint: list = []
+        # Chats with a send running (pulsing dot) and chats whose send ended
+        # while another chat was open (static dot until opened). Session only.
+        self._working: set = set()
+        self._unread: set = set()
+        self._last_chats = None
         self._list_token = 0
         self._load_token = 0
 
@@ -213,6 +218,7 @@ class ChatsBridge(QObject):
             ctx.events.chatsChanged.connect(self.refresh)
             ctx.events.chatChanged.connect(self._on_chat_changed)
             ctx.events.chatDeleted.connect(self._on_chat_deleted)
+            ctx.events.sendStarted.connect(self._on_send_started)
             ctx.events.sendFinished.connect(self._on_send_finished)
             ctx.events.forkStarted.connect(self._on_fork_started)
             ctx.app_state.openChatIdChanged.connect(self._on_open_chat_id)
@@ -357,7 +363,11 @@ class ChatsBridge(QObject):
         self._run(work, done, failed)
 
     def _apply_list(self, chats) -> None:
+        self._last_chats = chats
         active, archived, empty = list_rows(chats)
+        for row in active + archived:
+            row["working"] = row["chatId"] in self._working
+            row["unread"] = row["chatId"] in self._unread
         self._model.set_rows(active)
         self._archived_model.set_rows(archived)
         self._empty_key = empty
@@ -384,6 +394,9 @@ class ChatsBridge(QObject):
 
     # -- open chat ------------------------------------------------------------------
     def _on_open_chat_id(self) -> None:
+        if self._open_id in self._unread:
+            self._unread.discard(self._open_id)
+            self._restamp()
         self._load_current()
 
     def _load_current(self) -> None:
@@ -449,7 +462,22 @@ class ChatsBridge(QObject):
         if chat_id and chat_id == self._open_id:
             self._open_draft()
 
-    def _on_send_finished(self, chat_id: str, _result) -> None:
+    def _restamp(self) -> None:
+        """Re-applies the last list with the current working / unread dots."""
+        if self._last_chats is not None:
+            self._apply_list(self._last_chats)
+
+    def _on_send_started(self, chat_id: str) -> None:
+        if chat_id:
+            self._working.add(chat_id)
+            self._unread.discard(chat_id)
+            self._restamp()
+
+    def _on_send_finished(self, chat_id: str, result) -> None:
+        finished = chat_id or str((result or {}).get("chat_id") or "")
+        self._working.discard(chat_id)
+        if finished and finished != self._open_id:
+            self._unread.add(finished)
         self.refresh()
         if chat_id and chat_id == self._open_id:
             self._load_current()

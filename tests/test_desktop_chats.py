@@ -210,6 +210,24 @@ class TestChatsBridge(BridgeCase, ServiceHome):
         self.assertEqual(self.bridge.archivedCount, 0)
         self.assertEqual(self.bridge.emptyKey, "")
 
+    def status_of(self, chat_id):
+        rows = {r["chatId"]: r for r in self.bridge.model.rows()}
+        return rows[chat_id].get("working"), rows[chat_id].get("unread")
+
+    def test_working_then_unread_until_opened(self):
+        self.settle(lambda: self.bridge.model.rowCount() == 2)
+        self.bridge.openChat(self.first)
+        self.events.sendStarted.emit(self.second)
+        self.assertEqual(self.status_of(self.second), (True, False))
+        self.events.sendFinished.emit(self.second, {"ok": True})
+        self.settle(lambda: self.status_of(self.second) == (False, True))
+        # The open chat never gets the unread dot.
+        self.events.sendStarted.emit(self.first)
+        self.events.sendFinished.emit(self.first, {"ok": True})
+        self.settle(lambda: self.status_of(self.first) == (False, False))
+        self.bridge.openChat(self.second)
+        self.assertEqual(self.status_of(self.second), (False, False))
+
     def test_open_chat_loads_context_and_switches_the_view(self):
         self.settle(lambda: self.bridge.model.rowCount() == 2)
         self.assertEqual(self.bridge.menuView, "list")

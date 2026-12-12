@@ -15,6 +15,8 @@ Rectangle {
     required property string timeKey
     required property int timeN
     required property bool fresh
+    required property bool working
+    required property bool unread
 
     signal editRequested(string chatId)
     signal deleteRequested(string chatId, string title)
@@ -47,6 +49,8 @@ Rectangle {
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: root.displayTitle + ", " + root.timeText
+                     + (root.working ? ", " + I18n.tr("chatList.working")
+                        : (root.unread ? ", " + I18n.tr("chatList.unread") : ""))
     Accessible.selectable: true
     Accessible.selected: root.selected
     Accessible.onPressAction: chats.openChat(root.chatId)
@@ -92,6 +96,37 @@ Rectangle {
     }
 
     function focusRow() { forceActiveFocus() }
+
+    // Status dot (the app's accent dot): it breathes while a send of this
+    // chat runs and stays still when the answer arrived but the chat was not
+    // opened yet. The "..." button takes its place on hover.
+    Rectangle {
+        id: statusDot
+        objectName: "chatStatusDot"
+        anchors.right: parent.right
+        anchors.rightMargin: 16
+        anchors.verticalCenter: parent.verticalCenter
+        width: 8
+        height: 8
+        radius: 4
+        color: Theme.accent
+        visible: (root.working || root.unread) && moreButton.opacity < 1
+        Accessible.ignored: true
+        SequentialAnimation on scale {
+            running: root.working && statusDot.visible && Theme.motion
+            loops: Animation.Infinite
+            alwaysRunToEnd: true
+            NumberAnimation { from: 1; to: 0.55; duration: 650; easing.type: Theme.easeLoop }
+            NumberAnimation { from: 0.55; to: 1; duration: 650; easing.type: Theme.easeLoop }
+        }
+        SequentialAnimation on opacity {
+            running: root.working && statusDot.visible && Theme.motion
+            loops: Animation.Infinite
+            alwaysRunToEnd: true
+            NumberAnimation { from: 1; to: 0.5; duration: 650; easing.type: Theme.easeLoop }
+            NumberAnimation { from: 0.5; to: 1; duration: 650; easing.type: Theme.easeLoop }
+        }
+    }
 
     // "..." button: shown on hover, with the keyboard focus or while its menu is open.
     IconButton {

@@ -19,6 +19,10 @@ ROLE_NAMES = (
     # True for a row that a later refresh inserted (a new chat): its delegate
     # grows in, so the rows below slide down instead of jumping.
     "fresh",
+    # A send of this chat is running (pulsing dot) / it ended while another
+    # chat was open and the chat was not opened since (static dot).
+    "working",
+    "unread",
 )
 _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 _TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
@@ -81,6 +85,8 @@ class ChatListModel(QAbstractListModel):
         row = self._rows[index.row()]
         if name == "fresh":
             return bool(row.get("_fresh"))
+        if name in ("working", "unread"):
+            return bool(row.get(name))
         if name in ("timeKey", "timeN"):
             key, n = relative_time(row.get("updatedAt", ""))
             return key if name == "timeKey" else n
