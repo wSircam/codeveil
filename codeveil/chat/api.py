@@ -193,8 +193,13 @@ def _history(work, goal_obf, reobfuscate) -> list:
                 NO_MESSAGE,
             )
             _append(messages, "user", content)
-        else:
+        elif turn.role == "response":
             _append(messages, "assistant", turn.text or "")
+        else:
+            # Never send a turn of an unknown role as is: its text may be
+            # the human's real, unobfuscated words.
+            raise ChatError(ErrorCode.CHAT_CORRUPT_JSON,
+                            "corrupt chat: unknown turn role %r" % turn.role)
     return messages
 
 
