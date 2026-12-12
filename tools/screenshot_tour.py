@@ -88,7 +88,10 @@ class ScriptedProvider:
                 message = {"role": "assistant", "content": item["content"]}
                 if item.get("reasoning"):
                     message["reasoning_content"] = item["reasoning"]
-                body = json.dumps({"choices": [{"message": message}]}).encode("utf-8")
+                usage = {"prompt_tokens": len(body) // 4,
+                         "completion_tokens": len(item["content"]) // 4}
+                body = json.dumps({"choices": [{"message": message}],
+                                   "usage": usage}).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -427,6 +430,17 @@ class Tour:
         self.settle(400)
         composer._notice = None
 
+    def scene_tokens_popover(self):
+        """The tokens popover: input, output and total with bars."""
+        from PySide6.QtCore import QObject
+
+        self.open_chat("main")
+        button = self.find_objects("TokensButton")[0]
+        for child in button.findChildren(QObject):
+            if child.metaObject().indexOfMethod("open()") >= 0:
+                self.call(child, "open")
+        self.settle(400)
+
     def settings_scene(self, tab: int):
         def scene():
             self.open_chat("main")
@@ -549,6 +563,7 @@ class Tour:
         scenes["chat_title_editing"] = self.scene_chat_title_editing
         scenes["edit_chat_dialog"] = self.scene_edit_chat_dialog
         scenes["model_selector"] = self.scene_model_selector
+        scenes["tokens_popover"] = self.scene_tokens_popover
         return scenes
 
     def render(self, names, lang: str, theme: str) -> None:

@@ -446,6 +446,7 @@ class ComposerBridge(QObject):
         if data is None:
             return {}
         return {"input": data["input"], "output": data["output"], "total": data["total"],
+                "inputShare": data["input_share"], "outputShare": data["output_share"],
                 "partial": data["partial"], "partialNote": msg_dict(data["partial_note"])}
 
     @Property("QVariant", notify=stateChanged)
