@@ -980,6 +980,7 @@ class TestComposerLive(BridgeMixin, FakeProviderService):
         # The created chat loads with its token usage.
         self.assertTrue(spin_until(lambda: not bridge.isDraft and bridge.tokens["enabled"]))
         self.assertEqual(bridge.tokens["summary"], "11 / 7")
+        self.assertEqual((bridge.tokens["input"], bridge.tokens["output"]), ("11", "7"))
         self.assertEqual(bridge.tokensPopover["total"], "18")
 
     def test_mid_stream_error_restores_the_box(self):

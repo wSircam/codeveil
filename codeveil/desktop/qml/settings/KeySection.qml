@@ -217,5 +217,6 @@ ColumnLayout {
         id: testResult
         objectName: "test-result"
         autoClear: false
+        reserveSpace: true
     }
 }

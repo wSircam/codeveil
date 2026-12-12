@@ -78,15 +78,18 @@ def tokens_button(chat) -> dict:
     (`tokens.chatTitle` with the nested `tokens.inline` Msg as its
     `tokens` param, translate the inner one first) or `tokens.noData`;
     partial_suffix: a `tokens.partialSuffix` Msg to append to the title, or
-    None.
+    None; input / output: the compact figures ("" without data), for a
+    labeled summary.
     """
     total = (chat or {}).get("tokens")
     if total is None:
         return {"enabled": False, "summary": "", "title": msg("tokens.noData"),
-                "partial_suffix": None}
+                "partial_suffix": None, "input": "", "output": ""}
     return {
         "enabled": True,
         "summary": tokens_summary(total),
+        "input": compact_tokens(total.get("input")),
+        "output": compact_tokens(total.get("output")),
         "title": msg("tokens.chatTitle", tokens=tokens_inline(total)),
         "partial_suffix": msg("tokens.partialSuffix") if total.get("partial") else None,
     }
@@ -95,14 +98,19 @@ def tokens_button(chat) -> dict:
 def tokens_popover(chat):
     """Numbers of the tokens popover (renderTokens); None without data.
 
-    Returns input/output/total (already formatted with dots), `partial`
+    Returns input/output/total (already formatted with dots), the input and
+    output shares of the total (0..1, for the bars), `partial`
     and, when partial, `partial_note` (a `tokens.partialNote` Msg with the
     number of responses without usage).
     """
     total = (chat or {}).get("tokens")
     if total is None:
         return None
+    tokens_in, tokens_out = _whole(total.get("input")), _whole(total.get("output"))
+    whole = tokens_in + tokens_out
     result = {
+        "input_share": tokens_in / whole if whole else 0.0,
+        "output_share": tokens_out / whole if whole else 0.0,
         "input": format_thousands(total.get("input")),
         "output": format_thousands(total.get("output")),
         "total": format_thousands(_whole(total.get("input")) + _whole(total.get("output"))),

@@ -67,6 +67,12 @@ class BreakdownTests(unittest.TestCase):
         chat["tokens"]["partial"] = False
         self.assertIsNone(tokens.tokens_popover(chat)["partial_note"])
 
+    def test_popover_shares_feed_the_bars(self):
+        data = tokens.tokens_popover({"tokens": {"input": 3000, "output": 1000}})
+        self.assertEqual((data["input_share"], data["output_share"]), (0.75, 0.25))
+        empty = tokens.tokens_popover({"tokens": {"input": 0, "output": 0}})
+        self.assertEqual((empty["input_share"], empty["output_share"]), (0.0, 0.0))
+
     def test_msg_as_dict_nests(self):
         nested = tokens.tokens_button({"tokens": {"input": 1, "output": 2}})["title"].as_dict()
         self.assertEqual(nested["params"]["tokens"]["key"], "tokens.inline")
