@@ -19,6 +19,8 @@ QtObject {
     readonly property color accentSoft: dark ? "#4a3328" : "#f3e2d8"
     readonly property color textOnAccent: dark ? "#1c1b18" : "#fffaf5"
     readonly property color error: dark ? "#e5857a" : "#a83232"
+    // Background of a leaked value highlighted in the send preview.
+    readonly property color leakBg: dark ? "#6b2c25" : "#f5cdc4"
     readonly property color bubble: dark ? "#33312c" : "#e6e0d4"
 
     readonly property int radius: 6

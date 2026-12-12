@@ -4,8 +4,9 @@ import QtQuick.Layouts
 import "../theme"
 import "../components"
 
-// One provider. Collapsed: a summary with Edit and Remove. Open: the
-// fields (Save / Cancel), the models and the API key. Only one card is open
+// One provider. Collapsed: a summary with Edit and Remove. Open: the name
+// as the heading (with Close) and three blocks, each with its own actions:
+// Connection (the fields, Save / Cancel), API key and Models. Only one card is open
 // at a time (the page keeps the registry). Cancel of a card that was opened
 // folded goes back to the folded state.
 Rectangle {
@@ -146,76 +147,114 @@ Rectangle {
         width: root.width - 28
         spacing: 10
 
-        // Summary: name, a label/value list, and the buttons.
+        // Open saved provider: its name is the heading, with Close. Below it
+        // three blocks, each with its own actions: Connection, API key, Models.
         RowLayout {
+            objectName: "provider-heading-" + root.name
             Layout.fillWidth: true
-            visible: !root.fieldsShown && !root.isNew
+            visible: root.open && !root.isNew
             spacing: 10
-            ColumnLayout {
+            Text {
                 Layout.fillWidth: true
-                Layout.alignment: Qt.AlignTop
-                spacing: 4
-                Text {
+                text: root.name
+                elide: Text.ElideRight
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+                font.family: Theme.sans
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+                color: Theme.text
+            }
+            AccentButton {
+                objectName: "close-" + root.name
+                outlined: true
+                text: I18n.tr("common.close")
+                Accessible.name: I18n.tr("settings.provider.closeLabel", { name: root.name })
+                onClicked: root.closeCard()
+            }
+        }
+
+        SettingsBlock {
+            objectName: "connection-block-" + root.name
+            framed: root.open && !root.isNew
+            title: I18n.tr("settings.provider.connection")
+
+            // Summary: name, a label/value list, and the buttons. When open it
+            // becomes the read-only view of the Connection block.
+            RowLayout {
+                Layout.fillWidth: true
+                visible: !root.isNew && !(root.open && root.fieldsShown)
+                spacing: 10
+                ColumnLayout {
                     Layout.fillWidth: true
-                    text: root.name
-                    elide: Text.ElideRight
-                    font.family: Theme.sans
-                    font.pixelSize: 14
-                    font.weight: Font.DemiBold
-                    color: Theme.text
-                }
-                Repeater {
-                    model: root.info.rows || []
-                    delegate: RowLayout {
-                        id: detail
-                        required property var modelData
+                    Layout.alignment: Qt.AlignTop
+                    spacing: 4
+                    Text {
                         Layout.fillWidth: true
-                        spacing: 10
-                        Text {
-                            Layout.preferredWidth: 84
-                            Layout.alignment: Qt.AlignTop
-                            text: SettingsText.text(detail.modelData.label)
-                            font.family: Theme.sans
-                            font.pixelSize: Theme.fontSmall
-                            color: Theme.subtle
-                        }
-                        ColumnLayout {
+                        visible: !root.open
+                        text: root.name
+                        elide: Text.ElideRight
+                        font.family: Theme.sans
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                        color: Theme.text
+                    }
+                    Repeater {
+                        // Open: only the connection rows (the key and the models
+                    // have their own blocks below).
+                    model: (root.info.rows || []).filter(row => !root.open
+                        || (row.id !== "models" && row.id !== "key"))
+                        delegate: RowLayout {
+                            id: detail
+                            required property var modelData
                             Layout.fillWidth: true
-                            spacing: 1
-                            Repeater {
-                                model: detail.modelData.values
-                                delegate: Item {
-                                    id: valueItem
-                                    required property var modelData
-                                    readonly property bool isBadge: detail.modelData.status !== ""
-                                    Layout.fillWidth: true
-                                    implicitHeight: isBadge ? badge.height : plain.implicitHeight
-                                    Text {
-                                        id: plain
-                                        visible: !valueItem.isBadge
-                                        width: parent.width
-                                        text: SettingsText.text(valueItem.modelData)
-                                        wrapMode: Text.WrapAnywhere
-                                        font.family: detail.modelData.id === "url" ? Theme.mono : Theme.sans
-                                        font.pixelSize: Theme.fontBody
-                                        color: Theme.text
-                                    }
-                                    Rectangle {
-                                        id: badge
-                                        visible: valueItem.isBadge
-                                        width: badgeText.implicitWidth + 14
-                                        height: 20
-                                        radius: 4
-                                        color: detail.modelData.status === "saved" ? Theme.accentSoft : "transparent"
-                                        border.color: detail.modelData.status === "saved" ? Theme.border : Theme.error
+                            spacing: 10
+                            Text {
+                                Layout.preferredWidth: 84
+                                Layout.alignment: Qt.AlignTop
+                                text: SettingsText.text(detail.modelData.label)
+                                font.family: Theme.sans
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.subtle
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+                                Repeater {
+                                    model: detail.modelData.values
+                                    delegate: Item {
+                                        id: valueItem
+                                        required property var modelData
+                                        readonly property bool isBadge: detail.modelData.status !== ""
+                                        Layout.fillWidth: true
+                                        implicitHeight: isBadge ? badge.height : plain.implicitHeight
                                         Text {
-                                            id: badgeText
-                                            anchors.centerIn: parent
+                                            id: plain
+                                            visible: !valueItem.isBadge
+                                            width: parent.width
                                             text: SettingsText.text(valueItem.modelData)
-                                            font.family: Theme.sans
-                                            font.pixelSize: Theme.fontSmall
-                                            font.weight: detail.modelData.status === "saved" ? Font.Medium : Font.DemiBold
-                                            color: detail.modelData.status === "saved" ? Theme.text : Theme.error
+                                            wrapMode: Text.WrapAnywhere
+                                            font.family: detail.modelData.id === "url" ? Theme.mono : Theme.sans
+                                            font.pixelSize: Theme.fontBody
+                                            color: Theme.text
+                                        }
+                                        Rectangle {
+                                            id: badge
+                                            visible: valueItem.isBadge
+                                            width: badgeText.implicitWidth + 14
+                                            height: 20
+                                            radius: 4
+                                            color: detail.modelData.status === "saved" ? Theme.accentSoft : "transparent"
+                                            border.color: detail.modelData.status === "saved" ? Theme.border : Theme.error
+                                            Text {
+                                                id: badgeText
+                                                anchors.centerIn: parent
+                                                text: SettingsText.text(valueItem.modelData)
+                                                font.family: Theme.sans
+                                                font.pixelSize: Theme.fontSmall
+                                                font.weight: detail.modelData.status === "saved" ? Font.Medium : Font.DemiBold
+                                                color: detail.modelData.status === "saved" ? Theme.text : Theme.error
+                                            }
                                         }
                                     }
                                 }
@@ -223,129 +262,124 @@ Rectangle {
                         }
                     }
                 }
-            }
-            ColumnLayout {
-                Layout.alignment: Qt.AlignTop
-                spacing: 6
-                AccentButton {
-                    id: editButton
-                    objectName: "edit-" + root.name
-                    Layout.minimumWidth: 88
-                    outlined: true
-                    text: I18n.tr("common.edit")
-                    Accessible.name: I18n.tr("settings.provider.editLabel", { name: root.name })
-                    onClicked: {
-                        if (!root.page.release(root)) return
-                        root.foldedOrigin = root.open
-                        root.page.openName = root.name
-                        root.fieldsShown = true
-                        fields.load()
-                        fields.focusField("")
-                    }
-                }
-                AccentButton {
-                    id: removeButton
-                    objectName: "remove-" + root.name
-                    Layout.minimumWidth: 88
-                    outlined: true
-                    text: root.open ? I18n.tr("common.close") : I18n.tr("common.remove")
-                    Accessible.name: root.open ? I18n.tr("settings.provider.closeLabel", { name: root.name })
-                                               : I18n.tr("settings.provider.removeLabel", { name: root.name })
-                    onClicked: {
-                        if (root.open) {
-                            root.closeCard()
-                            return
+                ColumnLayout {
+                    Layout.alignment: Qt.AlignTop
+                    spacing: 6
+                    AccentButton {
+                        id: editButton
+                        objectName: "edit-" + root.name
+                        Layout.minimumWidth: 88
+                        outlined: true
+                        text: I18n.tr("common.edit")
+                        Accessible.name: I18n.tr("settings.provider.editLabel", { name: root.name })
+                        onClicked: {
+                            if (!root.page.release(root)) return
+                            root.foldedOrigin = root.open
+                            root.page.openName = root.name
+                            root.fieldsShown = true
+                            fields.load()
+                            fields.focusField("")
                         }
-                        if (!root.page.release(null)) return
-                        confirm.show()
+                    }
+                    AccentButton {
+                        id: removeButton
+                        objectName: "remove-" + root.name
+                        Layout.minimumWidth: 88
+                        visible: !root.open
+                        outlined: true
+                        text: root.open ? I18n.tr("common.close") : I18n.tr("common.remove")
+                        Accessible.name: root.open ? I18n.tr("settings.provider.closeLabel", { name: root.name })
+                                                   : I18n.tr("settings.provider.removeLabel", { name: root.name })
+                        onClicked: {
+                            if (root.open) {
+                                root.closeCard()
+                                return
+                            }
+                            if (!root.page.release(null)) return
+                            confirm.show()
+                        }
                     }
                 }
             }
-        }
 
-        ConfirmRow {
-            id: confirm
-            ident: root.name
-            text: I18n.tr("settings.provider.removeConfirm", { name: root.name })
-            onDismissed: removeButton.forceActiveFocus()
-            onConfirmed: {
-                const tag = SettingsText.newTag("prov")
-                root.page.pending[tag] = { kind: "remove", card: root, name: root.name }
-                root.notify(I18n.tr("settings.removing"), "")
-                settings.removeProvider(tag, root.name)
+            ConfirmRow {
+                id: confirm
+                ident: root.name
+                text: I18n.tr("settings.provider.removeConfirm", { name: root.name })
+                onDismissed: removeButton.forceActiveFocus()
+                onConfirmed: {
+                    const tag = SettingsText.newTag("prov")
+                    root.page.pending[tag] = { kind: "remove", card: root, name: root.name }
+                    root.notify(I18n.tr("settings.removing"), "")
+                    settings.removeProvider(tag, root.name)
+                }
             }
-        }
 
-        // The fields.
-        ColumnLayout {
-            Layout.fillWidth: true
-            visible: root.fieldsShown || root.isNew
-            spacing: 10
-            Text {
+            // The fields.
+            ColumnLayout {
                 Layout.fillWidth: true
-                text: root.isNew ? I18n.tr("settings.provider.new")
-                                 : I18n.tr("settings.provider.cardLabel", { name: root.name })
-                font.family: Theme.sans
-                font.pixelSize: 14
-                font.weight: Font.DemiBold
-                color: Theme.text
+                visible: root.fieldsShown || root.isNew
+                spacing: 10
+                Text {
+                    Layout.fillWidth: true
+                    visible: root.isNew
+                    text: I18n.tr("settings.provider.new")
+                    font.family: Theme.sans
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                    color: Theme.text
+                }
+                ProviderFields {
+                    id: fields
+                    info: root.info
+                    saved: !root.isNew
+                }
+                SectionTitle {
+                    visible: root.isNew
+                    text: I18n.tr("settings.provider.firstModel")
+                }
+                ModelFields {
+                    id: firstModel
+                    visible: root.isNew
+                    initial: ({})
+                }
             }
-            ProviderFields {
-                id: fields
-                info: root.info
-                saved: !root.isNew
+            CardMessage { id: msg; objectName: "card-message-" + root.name }
+            EditButtons {
+                ident: "provider-"
+                visible: root.fieldsShown || root.isNew
+                what: root.isNew ? I18n.tr("settings.provider.whatNew")
+                                 : I18n.tr("settings.provider.what", { name: root.name })
+                busy: root.busy
+                onSave: root.save()
+                onCancel: root.cancel()
             }
-            SectionTitle {
-                visible: root.isNew
-                text: I18n.tr("settings.provider.firstModel")
-            }
-            ModelFields {
-                id: firstModel
-                visible: root.isNew
-                initial: ({})
-            }
-        }
-        CardMessage { id: msg; objectName: "card-message-" + root.name }
-        EditButtons {
-            ident: "provider-"
-            visible: root.fieldsShown || root.isNew
-            what: root.isNew ? I18n.tr("settings.provider.whatNew")
-                             : I18n.tr("settings.provider.what", { name: root.name })
-            busy: root.busy
-            onSave: root.save()
-            onCancel: root.cancel()
         }
 
-        // Models and API key of a saved provider that is open.
-        Rectangle {
-            Layout.fillWidth: true
+        // API key and models of a saved provider that is open, each in its
+        // own block with its own actions.
+        SettingsBlock {
+            objectName: "key-block-" + root.name
             visible: root.open && !root.isNew
-            height: 1
-            color: Theme.border
+            KeySection {
+                id: keySection
+                Layout.fillWidth: true
+                providerName: root.name
+                keyStatus: root.info.keyStatus || "not_configured"
+                keyStorage: root.info.keyStorage || ""
+                models: root.modelsList
+            }
         }
-        SectionTitle {
+        SettingsBlock {
+            objectName: "models-block-" + root.name
             visible: root.open && !root.isNew
-            text: I18n.tr("settings.model.title")
-        }
-        ModelsSection {
-            id: modelsSection
-            visible: root.open && !root.isNew
-            providerName: root.name
-            models: root.modelsList
-        }
-        Rectangle {
-            Layout.fillWidth: true
-            visible: root.open && !root.isNew
-            height: 1
-            color: Theme.border
-        }
-        KeySection {
-            id: keySection
-            visible: root.open && !root.isNew
-            providerName: root.name
-            keyStatus: root.info.keyStatus || "not_configured"
-            keyStorage: root.info.keyStorage || ""
-            models: root.modelsList
+            title: I18n.tr("settings.model.title")
+            ModelsSection {
+                id: modelsSection
+                Layout.fillWidth: true
+                providerName: root.name
+                models: root.modelsList
+            }
         }
         Note {
             visible: root.isNew

@@ -6,9 +6,11 @@ import "../components"
 import "../sidemenu"
 import "dialogs"
 
-// Left column. Narrow: an icon rail (New chat, Chats, Archived, Theme, Settings).
-// Wide: brand, the same entries with text, the chat list or the context of the
-// open chat, and Theme/Settings at the bottom. Data comes from the `chats` bridge.
+// Left column. Narrow: an icon rail (New chat, Chats, Archived, Theme, Settings);
+// Chats and Archived open the menu at that section. Wide: brand, New chat, the
+// sections (entries, or the open section's list with a back arrow) or the
+// context of the open chat, and Theme/Settings at the bottom. Data comes from
+// the `chats` bridge.
 Rectangle {
     id: root
     color: Theme.panel
@@ -27,12 +29,11 @@ Rectangle {
     }
     function showChats() {
         appState.setSideMenuOpen(true)
-        chats.showList()
+        chats.openSection("chats")
     }
     function showArchived() {
         appState.setSideMenuOpen(true)
-        chats.showList()
-        chats.archivedExpanded = true
+        chats.openSection("archived")
     }
 
     Rectangle {
@@ -86,6 +87,7 @@ Rectangle {
             Layout.rightMargin: 8
             Layout.bottomMargin: 4
             expanded: root.expanded
+            visible: !root.expanded
             iconName: "chat"
             text: I18n.tr("sideMenu.chats")
             tip: I18n.tr("sideMenu.chats")
@@ -97,6 +99,7 @@ Rectangle {
             Layout.rightMargin: 8
             Layout.bottomMargin: 8
             expanded: root.expanded
+            visible: !root.expanded
             iconName: "archive"
             text: I18n.tr("desktop.rail.archived")
             tip: I18n.tr("desktop.rail.archived")
@@ -110,7 +113,7 @@ Rectangle {
             clip: true
             visible: root.expanded
 
-            ChatListView {
+            SectionsPane {
                 anchors.fill: parent
                 visible: chats.menuView === "list"
             }

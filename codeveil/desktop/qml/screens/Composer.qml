@@ -31,7 +31,17 @@ Item {
             if (field.text !== text) field.text = text
         }
         function onSelectionReady() { attachmentsDialog.open() }
+        function onSnippetRequested(index) { root.openSnippet(index) }
     }
+
+    // The first attachment opens the Context panel at the Files tab, where
+    // the attachments are listed (the box only shows how many there are).
+    property int attachmentCount: composer.attachments.count
+    onAttachmentCountChanged: {
+        if (attachmentCount > 0 && !root.hadAttachments) appState.showContext("files")
+        root.hadAttachments = attachmentCount > 0
+    }
+    property bool hadAttachments: false
 
     // A chat or a draft was opened: type right away.
     Connections {
@@ -43,6 +53,51 @@ Item {
     // (the field handles its own focus first; keys bubble up to this item).
     Keys.onPressed: (event) => {
         if (event.matches(StandardKey.Paste) && composer.pasteImage()) event.accepted = true
+    }
+
+    // -- Name autocomplete (composer.suggestNames, local only) ---------------
+    // Suggestions for the words before the caret: {start, items}.
+    property var suggestion: ({ start: -1, items: [] })
+    property int suggestionIndex: 0
+    // Set when the user typed: a caret move alone closes the list.
+    property bool namesDirty: false
+    readonly property bool suggesting: suggestion.items.length > 0 && field.activeFocus
+
+    function closeNames() {
+        if (suggestion.items.length > 0) suggestion = ({ start: -1, items: [] })
+        suggestionIndex = 0
+    }
+    function refreshNames() {
+        if (!namesDirty) { closeNames(); return }
+        namesDirty = false
+        const found = composer.suggestNames(field.text, field.cursorPosition)
+        suggestion = found
+        suggestionIndex = 0
+        if (found.items.length > 0)
+            announce(I18n.tr("compose.suggestionsCount", { count: found.items.length }))
+    }
+    function acceptName(index) {
+        const name = suggestion.items[index]
+        const start = suggestion.start
+        const end = field.cursorPosition
+        closeNames()
+        if (!name || start < 0 || start > end) return
+        field.remove(start, end)
+        field.insert(start, name)
+        namesDirty = false
+        field.cursorPosition = start + name.length
+    }
+    function suggestionKey(event) {
+        const count = suggestion.items.length
+        if (event.key === Qt.Key_Down) { suggestionIndex = (suggestionIndex + 1) % count; return true }
+        if (event.key === Qt.Key_Up) { suggestionIndex = (suggestionIndex + count - 1) % count; return true }
+        if (event.key === Qt.Key_Escape) { closeNames(); return true }
+        const plain = !(event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier))
+        if (plain && (event.key === Qt.Key_Tab || event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+            acceptName(suggestionIndex)
+            return true
+        }
+        return false
     }
 
     function announce(message) {
@@ -75,17 +130,55 @@ Item {
                 width: parent.width - 28
                 spacing: 8
 
-                // Attachment chips
-                Flow {
-                    Layout.fillWidth: true
+                // Compact attachments indicator: the list lives in the
+                // Context panel (Files tab) so many files do not crowd the box.
+                AbstractButton {
+                    id: filesIndicator
+                    objectName: "filesIndicator"
                     visible: composer.attachments.count > 0
-                    spacing: 6
-                    Repeater {
-                        model: composer.attachments
-                        delegate: AttachmentChip {
-                            removable: composer.inputEnabled
-                            onOpenRequested: if (composer.inputEnabled) root.openSnippet(index)
-                            onRemoveRequested: composer.removeAttachment(index)
+                    hoverEnabled: true
+                    focusPolicy: Qt.TabFocus
+                    implicitHeight: 26
+                    implicitWidth: filesRow.implicitWidth + 16
+                    onClicked: appState.showContext("files")
+                    Accessible.name: I18n.tr("compose.files", { count: composer.attachments.count })
+                    Accessible.description: I18n.tr("compose.filesLabel")
+                    ToolTip.visible: hovered
+                    ToolTip.text: I18n.tr("compose.filesLabel")
+                    ToolTip.delay: 600
+                    background: Rectangle {
+                        radius: 6
+                        color: filesIndicator.hovered ? Theme.border : Theme.sunken
+                        border.width: filesIndicator.visualFocus ? 2 : 0
+                        border.color: Theme.focusRing
+                        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
+                    }
+                    contentItem: Item {
+                        implicitWidth: filesRow.implicitWidth
+                        implicitHeight: filesRow.implicitHeight
+                        Row {
+                            id: filesRow
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: "file"
+                                size: 13
+                                color: Theme.subtle
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: I18n.tr("compose.files", { count: composer.attachments.count })
+                                font.family: Theme.sans
+                                font.pixelSize: 12
+                                color: Theme.text
+                            }
+                            Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: "panel"
+                                size: 13
+                                color: Theme.subtle
+                            }
                         }
                     }
                 }
@@ -103,9 +196,9 @@ Item {
 
                     TextArea {
                         id: field
+                        objectName: "messageField"
                         width: fieldFlick.width
                         enabled: composer.inputEnabled
-                        onTextChanged: composer.text = text
                         wrapMode: TextArea.Wrap
                         padding: 0
                         leftPadding: 2
@@ -134,9 +227,21 @@ Item {
                             else if (r.y + r.height > fieldFlick.contentY + fieldFlick.height)
                                 fieldFlick.contentY = r.y + r.height - fieldFlick.height
                         }
-                        // Enter sends, Shift+Enter is a new line, Ctrl+Enter reviews.
+                        onTextChanged: {
+                            composer.text = text
+                            root.namesDirty = true
+                            Qt.callLater(root.refreshNames)
+                        }
+                        onCursorPositionChanged: Qt.callLater(root.refreshNames)
+                        // While name suggestions are open: arrows move, Tab or
+                        // Enter insert, Esc closes. Otherwise Enter sends,
+                        // Shift+Enter is a new line, Ctrl+Enter reviews.
                         // Ctrl+V with an image in the clipboard adds an image chip.
                         Keys.onPressed: (event) => {
+                            if (root.suggesting && root.suggestionKey(event)) {
+                                event.accepted = true
+                                return
+                            }
                             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                                 if (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) {
                                     composer.review()
@@ -152,13 +257,57 @@ Item {
                     }
                 }
 
-                // Toolbar
+                // Loading a pull request: shown inside the box, next to the
+                // link, while the field and the send buttons are blocked.
                 RowLayout {
+                    objectName: "prLoadingRow"
                     Layout.fillWidth: true
-                    spacing: 4
+                    visible: composer.fetchingPr
+                    spacing: 8
+                    onVisibleChanged: if (visible) root.announce(I18n.tr("desktop.composer.loadingPr"))
+                    BusyIndicator {
+                        running: composer.fetchingPr
+                        Layout.preferredWidth: 20
+                        Layout.preferredHeight: 20
+                        padding: 0
+                        palette.dark: Theme.accent
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: I18n.tr("desktop.composer.loadingPr")
+                        wrapMode: Text.Wrap
+                        font.family: Theme.sans
+                        font.pixelSize: Theme.fontBody
+                        font.weight: Font.DemiBold
+                        color: Theme.accent
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: text
+                    }
+                }
+
+                // Toolbar. Narrow box: short model names and a narrower
+                // reasoning combo; very narrow: the combos move to their own
+                // row above the buttons.
+                GridLayout {
+                    id: toolbar
+                    objectName: "composerToolbar"
+                    // Width the row needs with full or short combos (fixed
+                    // parts + the tokens button, whose text varies), plus a
+                    // little free space: below it the layout steps down.
+                    readonly property real fixedWidth: 34 + tokensButton.implicitWidth + 30 + 34
+                                                       + columnSpacing * 6 + 24
+                    readonly property bool narrow: inner.width < fixedWidth + 260 + 140
+                    readonly property bool stacked: inner.width < fixedWidth + 170 + 110
+                    Layout.fillWidth: true
+                    columns: 7
+                    columnSpacing: 6
+                    rowSpacing: 6
 
                     IconButton {
                         id: plusButton
+                        Layout.row: toolbar.stacked ? 1 : 0
+                        Layout.column: 0
+                        round: true
                         iconName: "plus"
                         tip: I18n.tr("attach.title")
                         Accessible.name: I18n.tr("attach.label")
@@ -187,10 +336,16 @@ Item {
                     }
 
                     AppCombo {
+                        objectName: "modelCombo"
+                        Layout.row: 0
+                        Layout.column: toolbar.stacked ? 0 : 1
+                        Layout.columnSpan: toolbar.stacked ? 4 : 1
+                        Layout.fillWidth: toolbar.stacked
                         compact: true
-                        implicitWidth: 260
+                        pill: true
+                        implicitWidth: toolbar.narrow ? 170 : 260
                         model: composer.modelOptions.length > 0
-                               ? composer.modelOptions.map(o => o.label)
+                               ? composer.modelOptions.map(o => toolbar.narrow ? o.short : o.label)
                                : [I18n.tr("model.none")]
                         currentIndex: composer.modelOptions.length > 0 ? composer.modelIndex : 0
                         enabled: composer.modelOptions.length > 0
@@ -202,8 +357,14 @@ Item {
                     }
 
                     AppCombo {
+                        objectName: "reasoningCombo"
+                        Layout.row: 0
+                        Layout.column: toolbar.stacked ? 4 : 2
+                        Layout.columnSpan: toolbar.stacked ? 3 : 1
+                        Layout.fillWidth: toolbar.stacked
                         compact: true
-                        implicitWidth: 140
+                        pill: true
+                        implicitWidth: toolbar.narrow ? 110 : 140
                         model: composer.reasoningOptions.map(m => Msg.tr(m))
                         currentIndex: composer.reasoningIndex
                         enabled: composer.reasoningEnabled
@@ -214,11 +375,22 @@ Item {
                         ToolTip.delay: 600
                     }
 
-                    Item { Layout.fillWidth: true }
+                    Item {
+                        Layout.row: toolbar.stacked ? 1 : 0
+                        Layout.column: toolbar.stacked ? 1 : 3
+                        Layout.columnSpan: toolbar.stacked ? 3 : 1
+                        Layout.fillWidth: true
+                    }
 
-                    TokensButton {}
+                    TokensButton {
+                        id: tokensButton
+                        Layout.row: toolbar.stacked ? 1 : 0
+                        Layout.column: 4
+                    }
 
                     IconButton {
+                        Layout.row: toolbar.stacked ? 1 : 0
+                        Layout.column: 5
                         iconName: "eye"
                         tip: I18n.tr("compose.reviewTitle")
                         Accessible.name: I18n.tr("compose.review")
@@ -230,6 +402,8 @@ Item {
                     // Round accent send button (direct send, no preview)
                     AbstractButton {
                         id: sendButton
+                        Layout.row: toolbar.stacked ? 1 : 0
+                        Layout.column: 6
                         implicitWidth: 34
                         implicitHeight: 34
                         enabled: composer.canSend
@@ -302,8 +476,7 @@ Item {
             Layout.fillWidth: true
             visible: text !== ""
             text: composer.scanning ? I18n.tr("desktop.composer.reading")
-                  : composer.fetchingPr ? I18n.tr("desktop.composer.loadingPr")
-                  : Msg.tr(composer.notice)
+                  : composer.fetchingPr ? "" : Msg.tr(composer.notice)
             wrapMode: Text.Wrap
             font.family: Theme.sans
             font.pixelSize: Theme.fontSmall
@@ -383,6 +556,15 @@ Item {
         fileMode: FileDialog.OpenFiles
         nameFilters: [I18n.tr("desktop.composer.imageFiles") + " (*.png *.jpg *.jpeg *.gif *.webp *.bmp)"]
         onAccepted: composer.attachImages(selectedFiles)
+    }
+
+    NameSuggestions {
+        id: nameList
+        target: field
+        items: root.suggestion.items
+        current: root.suggestionIndex
+        shown: root.suggesting
+        onPicked: (index) => root.acceptName(index)
     }
 
     SnippetDialog { id: snippetDialog }

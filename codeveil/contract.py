@@ -359,6 +359,8 @@ class ChatView(TypedDict):
     new_pending: Dict[str, List[str]]
     # NEW_x -> real name given to it.
     new_named: Dict[str, str]
+    # Real code names of the chat map, most recent first (autocomplete).
+    names: List[str]
 
 
 class ChatTitle(TypedDict):
@@ -532,6 +534,14 @@ class PromptMessage(TypedDict):
     content: str
 
 
+class LeakItem(TypedDict):
+    """One leak of a preview: its kind (name, term, url, email, ip, host)
+    and the leaked value as it appears in the text."""
+
+    kind: str
+    value: str
+
+
 class PreviewResult(TypedDict):
     """preview() and draft_preview(): what would be sent."""
 
@@ -544,6 +554,9 @@ class PreviewResult(TypedDict):
     # leaked value, valid only while the app runs). A forced send passes
     # them back as reviewed_findings.
     findings: List[str]
+    # The same leaks with their raw value, so the preview can point at
+    # them in the text. Local only: never stored or logged.
+    leaks: List[LeakItem]
     error: Optional[ErrorPayload]
     blocking: bool
 

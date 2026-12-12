@@ -104,6 +104,61 @@ class TestChatPacks(BaseApi):
         self.assertIn("Call<", sent_text(preview))
 
 
+
+ANDROID_APP = (
+    "package com.shop.books\n\n"
+    "import android.content.Context\n"
+    "import android.widget.ImageView\n"
+    "import androidx.lifecycle.ViewModel\n"
+    "import androidx.lifecycle.viewModelScope\n"
+    "import androidx.work.OneTimeWorkRequestBuilder\n"
+    "import androidx.work.WorkManager\n"
+    "import coil.load\n"
+    "import com.google.gson.Gson\n"
+    "import com.squareup.picasso.Picasso\n"
+    "import okhttp3.OkHttpClient\n"
+    "import retrofit2.Retrofit\n"
+    "import retrofit2.converter.gson.GsonConverterFactory\n\n"
+    "class ShelfViewModel(private val context: Context) : ViewModel() {\n"
+    "    private val shelfClient = OkHttpClient.Builder().addInterceptor { it.proceed(it.request()) }.build()\n"
+    "    private val shelfApi = Retrofit.Builder()\n"
+    '        .baseUrl("https://books.example.com/")\n'
+    "        .client(shelfClient)\n"
+    "        .addConverterFactory(GsonConverterFactory.create())\n"
+    "        .build()\n"
+    "        .create(ShelfService::class.java)\n\n"
+    "    fun refreshShelf(cover: ImageView, thumb: ImageView, shelf: Shelf) {\n"
+    "        val shelfJson = Gson().toJson(shelf)\n"
+    "        WorkManager.getInstance(context).enqueue(OneTimeWorkRequestBuilder<ShelfSyncWorker>().build())\n"
+    "        Picasso.get().load(shelf.coverUrl).into(cover)\n"
+    "        thumb.load(shelf.coverUrl) { crossfade(true) }\n"
+    "    }\n"
+    "}\n"
+)
+
+
+class TestAndroidPacks(BaseApi):
+    """Members of the common Android libraries stay once their imports are seen."""
+
+    def test_library_members_stay_and_project_names_do_not(self):
+        preview = preview_turn_api(self.chat, "check", [Fragment("ShelfViewModel.kt", ANDROID_APP)])
+        self.assertTrue(preview.ok, preview.error)
+        text = sent_text(preview)
+        for kept in ("Retrofit.Builder()", ".baseUrl(", ".client(", ".addConverterFactory(",
+                     "GsonConverterFactory.create()", "::class.java", "Gson().toJson(",
+                     "OkHttpClient.Builder().addInterceptor", "WorkManager.getInstance(",
+                     ".enqueue(OneTimeWorkRequestBuilder<", "Picasso.get().load(", ".into(",
+                     "crossfade(true)"):
+            self.assertIn(kept, text)
+        for hidden in ("ShelfViewModel", "ShelfService", "refreshShelf", "shelfClient",
+                       "ShelfSyncWorker", "com.shop"):
+            self.assertNotIn(hidden, text)
+
+    def test_detects_the_new_packs(self):
+        found = detect_packs([Fragment("ShelfViewModel.kt", ANDROID_APP)])
+        self.assertTrue({"lifecycle", "workmanager", "coil", "gson", "picasso", "okhttp",
+                         "retrofit"} <= found, found)
+
 class TestOldChats(unittest.TestCase):
     def test_version_1_chat_gets_every_builtin_pack(self):
         from test_chats import build_chat

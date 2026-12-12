@@ -40,7 +40,10 @@ AbstractButton {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: text !== ""
-                text: root.info.summary || ""
+                // Labeled so "299 / 270" is not read as "used / limit".
+                text: root.info.enabled === true
+                      ? I18n.tr("tokens.summary", { input: root.info.input, output: root.info.output })
+                      : ""
                 font.family: Theme.sans
                 font.pixelSize: Theme.fontSmall
                 color: Theme.subtle
@@ -57,7 +60,7 @@ AbstractButton {
         y: -height - 6
         x: root.width - width
         padding: 14
-        width: 260
+        width: 300
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
         enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; easing.type: Theme.ease; duration: Theme.animMs } }
         background: Rectangle { radius: 8; color: Theme.panel; border.color: Theme.border }
@@ -89,25 +92,64 @@ AbstractButton {
                 font.weight: Font.Medium
                 color: Theme.subtle
             }
-            Repeater {
-                model: [
-                    { k: "tokens.input", v: root.numbers.input || "0" },
-                    { k: "tokens.output", v: root.numbers.output || "0" },
-                    { k: "tokens.total", v: root.numbers.total || "0" }
-                ]
-                delegate: RowLayout {
-                    id: line
-                    required property var modelData
-                    Layout.fillWidth: true
-                    Text {
-                        Layout.fillWidth: true
-                        text: I18n.tr(line.modelData.k)
+            // One bar per figure, against the total: input, output and the full total.
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 3
+                columnSpacing: 10
+                rowSpacing: 8
+                Repeater {
+                    model: ["tokens.input", "tokens.output", "tokens.total"]
+                    delegate: Text {
+                        required property var modelData
+                        required property int index
+                        Layout.row: index
+                        Layout.column: 0
+                        text: I18n.tr(modelData)
                         font.family: Theme.sans
                         font.pixelSize: Theme.fontBody
                         color: Theme.subtle
                     }
-                    Text {
-                        text: line.modelData.v
+                }
+                Repeater {
+                    model: [root.numbers.inputShare || 0, root.numbers.outputShare || 0,
+                            root.numbers.total ? 1 : 0]
+                    delegate: Rectangle {
+                        id: track
+                        required property var modelData
+                        required property int index
+                        Layout.row: index
+                        Layout.column: 1
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 110
+                        height: 6
+                        radius: 3
+                        color: Theme.sunken
+                        objectName: "tokensBar" + index
+                        Rectangle {
+                            height: parent.height
+                            radius: parent.radius
+                            // A non-zero figure always shows a sliver.
+                            width: track.modelData > 0
+                                   ? Math.max(radius * 2, parent.width * track.modelData) : 0
+                            color: track.index === 0 ? Theme.accent
+                                 : track.index === 1 ? Theme.focusRing : Theme.subtle
+                            Behavior on width {
+                                NumberAnimation { duration: Theme.animMs; easing.type: Easing.OutCubic }
+                            }
+                        }
+                    }
+                }
+                Repeater {
+                    model: [root.numbers.input || "0", root.numbers.output || "0",
+                            root.numbers.total || "0"]
+                    delegate: Text {
+                        required property var modelData
+                        required property int index
+                        Layout.row: index
+                        Layout.column: 2
+                        Layout.alignment: Qt.AlignRight
+                        text: modelData
                         font.family: Theme.mono
                         font.pixelSize: Theme.fontBody
                         color: Theme.text

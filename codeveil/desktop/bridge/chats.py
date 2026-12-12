@@ -5,6 +5,8 @@ Exposed to QML as ``chats``:
 - ``model`` / ``archivedModel``: the active and the archived chats.
 - ``current``: the open chat as a plain map (see ``chat_context``).
 - ``menuView``: "list" or "context" (the two exclusive side menu views).
+- ``section``: the list shown in the side menu: "chats", "archived", or ""
+  for the section entries (remembered across restarts).
 - ``block``: slots to read the versions of a chat fragment.
 
 Every service call that touches the disk runs on the task runner. After an
@@ -26,6 +28,8 @@ from ..models.chat_list import ChatListModel
 from .tasks import error_dict
 
 TIME_REFRESH_MS = 60_000
+# Lists of the side menu (sections); "" shows the entries.
+SECTIONS = ("chats", "archived")
 
 _MENTIONED_ONE = re.compile(r"^mentioned in response (\d+)$")
 _MENTIONED_MANY = re.compile(r"^mentioned in responses (.+) and (\d+)$")
@@ -118,6 +122,7 @@ class ChatsBridge(QObject):
     currentChanged = Signal()
     menuViewChanged = Signal()
     archivedExpandedChanged = Signal()
+    sectionChanged = Signal()
     # After archive, unarchive or delete: chat ids that may take the keyboard focus,
     # best first (the moved chat in its new place, then its old neighbours).
     focusChatRequested = Signal("QVariantList")
@@ -146,6 +151,7 @@ class ChatsBridge(QObject):
         self._requested_view = "list"
         self._menu_view = "list"
         self._archived_expanded = False  # remembered across restarts (startup.save_state)
+        self._section = "chats"  # remembered across restarts (startup.save_state)
         self._ui_flags: dict = {}  # open/closed state of collapsible sections (remembered across restarts)
         self._focus_hint: list = []
         self._list_token = 0
@@ -176,6 +182,10 @@ class ChatsBridge(QObject):
         return self._archived_model
 
     @Property(int, notify=listChanged)
+    def chatCount(self) -> int:
+        return self._model.rowCount()
+
+    @Property(int, notify=listChanged)
     def archivedCount(self) -> int:
         return self._archived_model.rowCount()
 
@@ -201,6 +211,17 @@ class ChatsBridge(QObject):
 
     archivedExpanded = Property(
         bool, _get_archived_expanded, _set_archived_expanded, notify=archivedExpandedChanged)
+
+    @Property(str, notify=sectionChanged)
+    def section(self) -> str:
+        """The side menu list: "chats", "archived", or "" (section entries)."""
+        return self._section
+
+    def _set_section(self, name: str) -> None:
+        name = name if name in SECTIONS else ""
+        if name != self._section:
+            self._section = name
+            self.sectionChanged.emit()
 
     # -- helpers ------------------------------------------------------------------
     @property
@@ -238,12 +259,16 @@ class ChatsBridge(QObject):
         self._ui_flags[key] = bool(value)
 
     def ui_state(self) -> dict:
-        """The remembered UI state: {"archivedExpanded": bool, "flags": {key: bool}}."""
-        return {"archivedExpanded": self._archived_expanded, "flags": dict(self._ui_flags)}
+        """The remembered UI state: {"archivedExpanded": bool, "section": str,
+        "flags": {key: bool}}."""
+        return {"archivedExpanded": self._archived_expanded, "section": self._section,
+                "flags": dict(self._ui_flags)}
 
-    def restore_ui_state(self, archived_expanded: bool, flags: dict) -> None:
+    def restore_ui_state(self, archived_expanded: bool, flags: dict, section=None) -> None:
         self._set_archived_expanded(archived_expanded)
         self._ui_flags.update({str(k): bool(v) for k, v in flags.items()})
+        if section is not None and (str(section) in SECTIONS or str(section) == ""):
+            self._set_section(str(section))
 
     def _set_menu_view(self) -> None:
         chat = self._current if not self._current.get("isDraft") else {"draft": True}
@@ -378,6 +403,17 @@ class ChatsBridge(QObject):
     def showList(self) -> None:
         self._requested_view = "list"
         self._set_menu_view()
+
+    @Slot(str)
+    def openSection(self, name: str) -> None:
+        """Shows the list of one section ("chats" or "archived")."""
+        self._set_section(name)
+        self.showList()
+
+    @Slot()
+    def showSections(self) -> None:
+        """Back to the section entries."""
+        self._set_section("")
 
     @Slot()
     def showContext(self) -> None:
