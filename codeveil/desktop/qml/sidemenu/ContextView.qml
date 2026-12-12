@@ -4,19 +4,13 @@ import QtQuick.Layouts
 import "../theme"
 import "../components"
 
-// Context view of the open chat: back button, title and pending NEW_ names.
-// The fragments sent are listed in the Context panel (Files tab).
+// Context view of the open chat: back button and title. The fragments sent
+// are listed in the Context panel (Files tab) and the pending NEW_ names in
+// its Names tab.
 Flickable {
     id: root
 
     readonly property var chat: chats.current
-    // Typed real names by NEW_ name: the rows are rebuilt on every change of the chat.
-    property var drafts: ({})
-    property string draftsChatId: ""
-    onChatChanged: {
-        const id = chat.chatId || ""
-        if (id !== draftsChatId) { draftsChatId = id; drafts = ({}) }
-    }
 
     contentWidth: width
     contentHeight: column.implicitHeight + 12
@@ -86,45 +80,6 @@ Flickable {
             font.family: Theme.sans
             font.pixelSize: Theme.fontSmall
             color: Theme.subtle
-        }
-
-        // NEW_ names to rename
-        Section {
-            Layout.fillWidth: true
-            title: I18n.tr("context.newPending")
-            stateKey: "context.newPending"
-            Text {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: root.chat.newPending && root.chat.newPending.length > 0
-                      ? I18n.tr("context.newIntro") : I18n.tr("common.none")
-                font.family: Theme.sans
-                font.pixelSize: Theme.fontSmall
-                color: Theme.subtle
-            }
-            Repeater {
-                model: root.chat.newPending || []
-                delegate: NewNameRow {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    name: modelData.name
-                    places: modelData.places
-                    draft: root.drafts[modelData.name] || ""
-                    onDraftEdited: (text) => root.drafts[modelData.name] = text
-                }
-            }
-            Repeater {
-                model: root.chat.newNamed || []
-                delegate: Text {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    text: modelData.name + " = " + modelData.real
-                    elide: Text.ElideRight
-                    font.family: Theme.mono
-                    font.pixelSize: 11
-                    color: Theme.subtle
-                }
-            }
         }
     }
 }

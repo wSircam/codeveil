@@ -360,6 +360,8 @@ class ChatView(TypedDict):
     last_review: Optional[ReviewReport]
     # NEW_x -> places where it appears (file names or "mentioned in ...").
     new_pending: Dict[str, List[str]]
+    # NEW_x -> "class", "function" or "property", when its kind is clear.
+    new_kinds: Dict[str, str]
     # NEW_x -> real name given to it.
     new_named: Dict[str, str]
     # Real code names of the chat map, most recent first (autocomplete).
