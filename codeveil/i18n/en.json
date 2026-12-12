@@ -653,6 +653,7 @@
     "timeline.forkMessage": "Fork from here",
     "timeline.messageActions": "Message actions",
     "compose.editingMessage": "Editing message {number}. Sending it removes everything below it.",
-    "compose.forking": "New chat forked from \"{title}\". Nothing is saved until you send."
+    "compose.forking": "New chat forked from \"{title}\". Nothing is saved until you send.",
+    "tokens.spentAll": "Spent in this chat, including answers removed by edits: {total} (input {input}, output {output})."
   }
 }

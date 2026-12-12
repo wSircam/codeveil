@@ -511,7 +511,8 @@ class ComposerBridge(QObject):
             return {}
         return {"input": data["input"], "output": data["output"], "total": data["total"],
                 "inputShare": data["input_share"], "outputShare": data["output_share"],
-                "partial": data["partial"], "partialNote": msg_dict(data["partial_note"])}
+                "partial": data["partial"], "partialNote": msg_dict(data["partial_note"]),
+                "spent": msg_dict(data["spent"])}
 
     @Property("QVariant", notify=stateChanged)
     def error(self):

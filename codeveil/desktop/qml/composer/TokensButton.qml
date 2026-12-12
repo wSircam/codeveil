@@ -162,6 +162,23 @@ AbstractButton {
                     }
                 }
             }
+            // Everything the chat spent, also the answers an edit removed.
+            Rectangle {
+                Layout.fillWidth: true
+                visible: !!root.numbers.spent
+                implicitHeight: 1
+                color: Theme.border
+            }
+            Text {
+                Layout.fillWidth: true
+                objectName: "tokensSpent"
+                visible: !!root.numbers.spent
+                text: root.numbers.spent ? Msg.tr(root.numbers.spent) : ""
+                wrapMode: Text.Wrap
+                font.family: Theme.sans
+                font.pixelSize: Theme.fontSmall
+                color: Theme.text
+            }
             Text {
                 Layout.fillWidth: true
                 visible: root.numbers.partial === true

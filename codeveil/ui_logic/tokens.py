@@ -120,4 +120,12 @@ def tokens_popover(chat):
     if result["partial"]:
         missing = sum(1 for row in tokens_breakdown(chat) if row["tokens"] is None)
         result["partial_note"] = msg("tokens.partialNote", count=missing)
+    # Calls an edit dropped: what the chat spent in all, beyond the current
+    # conversation ("" when nothing was dropped).
+    discarded = (chat or {}).get("discarded_tokens") or {}
+    spent_in = tokens_in + _whole(discarded.get("input"))
+    spent_out = tokens_out + _whole(discarded.get("output"))
+    result["spent"] = (msg("tokens.spentAll", total=format_thousands(spent_in + spent_out),
+                           input=format_thousands(spent_in), output=format_thousands(spent_out))
+                       if discarded else None)
     return result

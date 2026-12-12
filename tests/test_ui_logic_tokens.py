@@ -73,6 +73,13 @@ class BreakdownTests(unittest.TestCase):
         empty = tokens.tokens_popover({"tokens": {"input": 0, "output": 0}})
         self.assertEqual((empty["input_share"], empty["output_share"]), (0.0, 0.0))
 
+    def test_popover_spent_counts_the_calls_edits_dropped(self):
+        self.assertIsNone(tokens.tokens_popover({"tokens": {"input": 1, "output": 1}})["spent"])
+        data = tokens.tokens_popover({"tokens": {"input": 1000, "output": 200},
+                                      "discarded_tokens": {"input": 500, "output": 50}})
+        self.assertEqual(data["spent"], msg("tokens.spentAll", total="1.750",
+                                            input="1.500", output="250"))
+
     def test_msg_as_dict_nests(self):
         nested = tokens.tokens_button({"tokens": {"input": 1, "output": 2}})["title"].as_dict()
         self.assertEqual(nested["params"]["tokens"]["key"], "tokens.inline")
