@@ -233,3 +233,44 @@ class TestChatVersion(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLegacySpanishChat(unittest.TestCase):
+    """Chats saved before the code was translated (version 2, Spanish keys)."""
+
+    LEGACY = {
+        "version": 2,
+        "turns": [
+            {"n": 1, "role": "mensaje", "text": "hi", "meta": {  # allow-spanish
+                "nuevos": ["Cls1.kt"], "actualizados": [], "sin_cambios": [],
+                "enviados": [["Cls1.kt", "class Cls1"]], "rebuild": False,
+                "proveedor": "p", "modelo": "m",  # allow-spanish
+                "revision": {"kept": {"corto": ["id"], "acceso_vistas": ["x"], "android": ["View"]}}}},
+            {"n": 2, "role": "respuesta", "text": "ok", "meta": {  # allow-spanish
+                "modelo": "m", "proveedor": "p", "tokens": {"entrada": 10, "salida": 3}}},  # allow-spanish
+            {"n": 3, "role": "message", "text": ".", "meta": {"sent": [], "unchanged": []}},
+        ],
+        "blocks": [{"block_id": "b1", "versions": [{"n": 1, "origin": "humano", "turn": 1}]}],
+    }
+
+    def test_roles_and_keys_become_english(self):
+        data, changed = migrations.upgrade(migrations.CHAT, self.LEGACY)
+        self.assertTrue(changed)
+        self.assertEqual(data["version"], migrations.CHAT.current)
+        self.assertEqual([t["role"] for t in data["turns"]], ["message", "response", "message"])
+        first = data["turns"][0]["meta"]
+        self.assertEqual(first["sent"], [["Cls1.kt", "class Cls1"]])
+        self.assertEqual((first["new"], first["unchanged"], first["provider"], first["model"]),
+                         (["Cls1.kt"], [], "p", "m"))
+        self.assertEqual(first["review"]["kept"], {"short": ["id"], "view_access": ["x"],
+                                                   "android": ["View"]})
+        self.assertEqual(data["turns"][1]["meta"]["tokens"], {"input": 10, "output": 3})
+        self.assertEqual(data["blocks"][0]["versions"][0]["origin"], "human")
+        # The input is left as it was.
+        self.assertEqual(self.LEGACY["turns"][0]["role"], "mensaje")  # allow-spanish
+
+    def test_english_keys_win_over_legacy_ones(self):
+        data = {"version": 2, "turns": [{"n": 1, "role": "message", "text": "",
+                                          "meta": {"sent": [["A.kt", "x"]], "enviados": []}}]}
+        upgraded, _ = migrations.upgrade(migrations.CHAT, data)
+        self.assertEqual(upgraded["turns"][0]["meta"]["sent"], [["A.kt", "x"]])

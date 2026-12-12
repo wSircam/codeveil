@@ -699,3 +699,15 @@ class TestResponse(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestHistoryRoles(unittest.TestCase):
+    def test_a_turn_of_unknown_role_is_never_sent(self):
+        from types import SimpleNamespace
+
+        from codeveil.chat import api
+        from codeveil.chat.chats import Turn
+
+        work = SimpleNamespace(turns=[Turn(1, "mensaje", "real words", "")])  # allow-spanish
+        with self.assertRaises(ChatError):
+            api._history(work, None, lambda text: text)

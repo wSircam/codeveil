@@ -68,10 +68,73 @@ def _chat_1_to_2(data: dict) -> dict:
     return data
 
 
+# Chats written before the code was translated to English (still version
+# 2) keep Spanish roles and meta keys. Unknown keys pass through.
+_LEGACY_ROLES = {"mensaje": "message", "respuesta": "response"}  # allow-spanish
+_LEGACY_META = {
+    "nuevos": "new", "actualizados": "updated", "sin_cambios": "unchanged",
+    "enviados": "sent", "proveedor": "provider", "modelo": "model",  # allow-spanish
+    "revision": "review", "resumen": "summary", "tokens_titulo": "tokens_title",
+}
+_LEGACY_TOKENS = {"entrada": "input", "salida": "output"}
+_LEGACY_KEPT = {"corto": "short", "acceso_vistas": "view_access"}
+_LEGACY_ORIGINS = {"humano": "human"}
+
+
+def _renamed(values: dict, names: dict) -> dict:
+    """values with the legacy keys renamed; a key already present under its
+    new name wins over the legacy one."""
+    result = {}
+    for key, value in values.items():
+        new = names.get(key, key)
+        if new in result and new != key:
+            continue
+        result[new] = value
+    return result
+
+
+def _chat_2_to_3(data: dict) -> dict:
+    """Chat 2 -> 3: legacy Spanish roles, meta keys,
+    token keys, kept categories and version origins become the English
+    names the code reads. Without this the history left those turns out
+    (or sent a legacy message as an assistant turn) and the chat view hid
+    them."""
+    turns = []
+    for turn in data.get("turns") or []:
+        if not isinstance(turn, dict):
+            turns.append(turn)
+            continue
+        turn = dict(turn)
+        role = turn.get("role")
+        turn["role"] = _LEGACY_ROLES.get(role, role)
+        meta = turn.get("meta")
+        if isinstance(meta, dict):
+            meta = _renamed(meta, _LEGACY_META)
+            for key in ("tokens", "tokens_title"):
+                if isinstance(meta.get(key), dict):
+                    meta[key] = _renamed(meta[key], _LEGACY_TOKENS)
+            review = meta.get("review")
+            if isinstance(review, dict) and isinstance(review.get("kept"), dict):
+                meta["review"] = dict(review, kept=_renamed(review["kept"], _LEGACY_KEPT))
+            turn["meta"] = meta
+        turns.append(turn)
+    data["turns"] = turns
+    blocks = []
+    for block in data.get("blocks") or []:
+        if isinstance(block, dict) and isinstance(block.get("versions"), list):
+            block = dict(block, versions=[
+                dict(v, origin=_LEGACY_ORIGINS.get(v.get("origin"), v.get("origin")))
+                if isinstance(v, dict) and "origin" in v else v
+                for v in block["versions"]])
+        blocks.append(block)
+    data["blocks"] = blocks
+    return data
+
+
 # Formats of CODEVEIL_HOME.
 CONFIG = Format("config.json", "schema_version", 1)
 KEYS_INDEX = Format("keys.json", "version", 1)
-CHAT = Format("chat", "version", 2, {1: _chat_1_to_2})
+CHAT = Format("chat", "version", 3, {1: _chat_1_to_2, 2: _chat_2_to_3})
 MAP = Format("chat map", "version", 1)
 FORMATS = (CONFIG, KEYS_INDEX, CHAT, MAP)
 
