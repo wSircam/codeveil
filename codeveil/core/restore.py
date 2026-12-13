@@ -21,6 +21,7 @@ import re
 from dataclasses import dataclass, field
 
 from .. import languages
+from . import interpolation
 from ..android import view_access
 from ..android.code import restore_table
 from .lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_STRING
@@ -316,9 +317,12 @@ def _term_word(word: str, by_word: dict):
     return replaced if found else None
 
 
-def _restore_string(token, strings: dict, result, language, terms=None) -> str:
+def _restore_string(token, strings: dict, result, language, terms=None,
+                    tables=None, line: int = 1) -> str:
     """STRING rules: whole literal or inserted body; sensitive-term
-    aliases inside the literal become their terms."""
+    aliases inside the literal become their terms. With `tables` (the
+    restore_code tables), the interpolations of a literal the AI wrote
+    ("x=$prop1", "x=\\(fn1())") are restored as code."""
 
     def repl(match):
         alias = match.group(0)
@@ -347,11 +351,64 @@ def _restore_string(token, strings: dict, result, language, terms=None) -> str:
             return text
         result.note_restored(alias)
         return literal
-    if terms:
-        text = _restore_terms(text, terms, result)
-    if "STR_" not in text:
-        return text
-    return STR_INNER_RE.sub(repl, text)
+
+    def literal_text(piece):
+        if terms:
+            piece = _restore_terms(piece, terms, result)
+        if "STR_" not in piece:
+            return piece
+        return STR_INNER_RE.sub(repl, piece)
+
+    if tables is None or not language.interpolation.search(text):
+        return literal_text(text)
+    out = []
+    for kind, piece in interpolation.split(text, language):
+        if kind == "text":
+            out.append(literal_text(piece))
+        elif kind == "expr":
+            out.append(_restore_tokens(piece, language, tables, result, line))
+        else:
+            out.append(_template_name(piece, tables, result, line))
+    return "".join(out)
+
+
+def _template_name(path: str, tables, result, line: int) -> str:
+    """Simple template "$name" (Groovy "$name.field"): each name of the
+    path restored like an identifier. A real name that is not a simple
+    identifier cannot follow a bare "$", so the template becomes "{...}"
+    (the "$" is already in the text before it)."""
+    by_word, index, _, _ = tables
+    names = [
+        _restore_ident(_Word(name), by_word, index, result, line)
+        for name in path.split(".")
+    ]
+    if all(IDENT_RE.match(name) for name in names):
+        return ".".join(names)
+    return "{%s}" % ".".join(names)
+
+
+@dataclass(frozen=True)
+class _Word:
+    """Stand-in for an IDENT token (_restore_ident only reads .text)."""
+
+    text: str
+
+
+def _restore_tokens(text: str, language, tables, result, line: int = 1) -> str:
+    """Token-by-token restore of code (also an interpolation's expression)."""
+    by_word, index, strings, terms = tables
+    out = []
+    for token in language.tokenize(text):
+        if token.type == TOKEN_IDENT:
+            out.append(_restore_ident(token, by_word, index, result, line))
+        elif token.type == TOKEN_STRING:
+            out.append(_restore_string(token, strings, result, language, terms, tables, line))
+        elif token.type == TOKEN_COMMENT:
+            out.append(_restore_comment(token.text, by_word, strings, result))
+        else:
+            out.append(token.text)
+        line += token.text.count("\n")
+    return "".join(out)
 
 
 def _restore_comment(text: str, by_word: dict, strings: dict, result) -> str:
@@ -412,19 +469,8 @@ def restore_code(text: str, mapping: Mapping, language=None) -> RestoreResult:
     by_word = dict(symbols)
     by_word.update(terms)
     index = _embedded_index(_by_lower(symbols, terms))
-    out = []
-    line = 1
-    for token in language.tokenize(_normalize(text)):
-        if token.type == TOKEN_IDENT:
-            out.append(_restore_ident(token, by_word, index, result, line))
-        elif token.type == TOKEN_STRING:
-            out.append(_restore_string(token, strings, result, language, terms))
-        elif token.type == TOKEN_COMMENT:
-            out.append(_restore_comment(token.text, by_word, strings, result))
-        else:
-            out.append(token.text)
-        line += token.text.count("\n")
-    result.text = "".join(out)
+    tables = (by_word, index, strings, terms)
+    result.text = _restore_tokens(_normalize(text), language, tables, result)
     _scan_incomplete(result.text, result.warnings, language.line_comment)
     return result
 
