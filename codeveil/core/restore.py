@@ -34,6 +34,11 @@ FULL_STR_RE = re.compile(r'^"STR_\d+"$')
 STR_INNER_RE = re.compile(r"\bSTR_\d+\b")
 DUP_MARKER_RE = re.compile(r" #\d+$")
 DUP_SUFFIX_RE = re.compile(r"__\d+$")
+# A sensitive-term alias in any case (the AI may write TERM_1 as term_1,
+# e.g. inside a URL it made up), also glued to the start or end of a name
+# it invented (term_1Config, my_term_1). Not when a letter or digit comes
+# right before it (xterm_1) or a digit right after it (TERM_12 is another).
+TERM_ANY_CASE_RE = re.compile(r"(?<![A-Za-z0-9])[Tt][Ee][Rr][Mm]_(\d+)(?!\d)")
 # Comments that reveal incomplete code. The Spanish phrases are what the
 # AI writes when answering in Spanish.
 INCOMPLETE_COMMENTS = frozenset(("...", "rest unchanged", "existing code", "no changes"))
@@ -250,6 +255,11 @@ def _restore_ident(token, by_word: dict, index, result, line: int) -> str:
     if name.startswith(NEW_PREFIX):
         result.new_names[name] = result.new_names.get(name, 0) + 1
         return token.text
+    term = _term_word(name, by_word)
+    if term is not None:
+        for match in TERM_ANY_CASE_RE.finditer(name):
+            result.note_restored("TERM_" + match.group(1))
+        return term
     android = _android_form(name)
     if android == "new":
         result.new_names[name] = result.new_names.get(name, 0) + 1
@@ -270,8 +280,45 @@ def _restore_ident(token, by_word: dict, index, result, line: int) -> str:
     return token.text
 
 
-def _restore_string(token, strings: dict, result, language) -> str:
-    """STRING rules: whole literal or inserted body."""
+def _restore_terms(text: str, terms: dict, result) -> str:
+    """Sensitive-term aliases (TERM_n in any case) inside text that is
+    otherwise kept as is (string literals): each becomes its term."""
+    if "_" not in text:
+        return text
+
+    def repl(match):
+        alias = "TERM_" + match.group(1)
+        original = terms.get(alias)
+        if original is None:
+            return match.group(0)
+        result.note_restored(alias)
+        return original
+
+    return TERM_ANY_CASE_RE.sub(repl, text)
+
+
+def _term_word(word: str, by_word: dict):
+    """The word with its TERM_n aliases (any case, also glued to the rest
+    of an invented name: term_1Config) replaced by their terms; None when
+    it holds none that the map knows."""
+    if "_" not in word:
+        return None
+    found = []
+
+    def repl(match):
+        original = by_word.get("TERM_" + match.group(1))
+        if original is None:
+            return match.group(0)
+        found.append(match.group(0))
+        return original
+
+    replaced = TERM_ANY_CASE_RE.sub(repl, word)
+    return replaced if found else None
+
+
+def _restore_string(token, strings: dict, result, language, terms=None) -> str:
+    """STRING rules: whole literal or inserted body; sensitive-term
+    aliases inside the literal become their terms."""
 
     def repl(match):
         alias = match.group(0)
@@ -300,6 +347,8 @@ def _restore_string(token, strings: dict, result, language) -> str:
             return text
         result.note_restored(alias)
         return literal
+    if terms:
+        text = _restore_terms(text, terms, result)
     if "STR_" not in text:
         return text
     return STR_INNER_RE.sub(repl, text)
@@ -369,7 +418,7 @@ def restore_code(text: str, mapping: Mapping, language=None) -> RestoreResult:
         if token.type == TOKEN_IDENT:
             out.append(_restore_ident(token, by_word, index, result, line))
         elif token.type == TOKEN_STRING:
-            out.append(_restore_string(token, strings, result, language))
+            out.append(_restore_string(token, strings, result, language, terms))
         elif token.type == TOKEN_COMMENT:
             out.append(_restore_comment(token.text, by_word, strings, result))
         else:
@@ -450,6 +499,11 @@ def _prose_word(word, counter, by_word, index, strings, result) -> str:
         return word
     if word in strings:
         return strings[word]
+    term = _term_word(word, by_word)
+    if term is not None:
+        for match in TERM_ANY_CASE_RE.finditer(word):
+            result.note_restored("TERM_" + match.group(1))
+        return term
     if _alias_shape(word) is not None:
         _add_once(result.unknown_aliases, word)
         return word

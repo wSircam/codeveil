@@ -18,7 +18,7 @@ Rectangle {
     radius: Theme.radius
     color: accent ? (hover.hovered ? Theme.accentHover : Theme.accent)
                   : (hover.hovered ? Theme.sunken : "transparent")
-    Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
+    Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
     border.width: activeFocus ? 2 : 0
     border.color: Theme.focusRing
     activeFocusOnTab: true

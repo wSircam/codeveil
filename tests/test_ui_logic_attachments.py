@@ -515,3 +515,13 @@ class ImageTests(unittest.TestCase):
         self.assertEqual(att.has_something_to_send("  ", [], []), msg("send.nothing"))
         self.assertIsNone(att.has_something_to_send("  ", [{"filename": "a.kt"}], []))
         self.assertIsNone(att.has_something_to_send("hi", [], []))
+
+
+class GroupTests(unittest.TestCase):
+    def test_attachment_group(self):
+        self.assertEqual(att.attachment_group("", ""), "snippet")
+        self.assertEqual(att.attachment_group("notes", ""), "snippet")
+        self.assertEqual(att.attachment_group("", "/src/A.kt"), "file")
+        self.assertEqual(att.attachment_group("search/ui", "/src/search/ui/A.kt"), "folder")
+        self.assertEqual(att.attachment_group("base/core", ""), "pr")
+        self.assertEqual(att.attachment_group("head/core", ""), "pr")

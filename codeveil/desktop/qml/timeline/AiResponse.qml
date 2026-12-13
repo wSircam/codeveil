@@ -15,6 +15,8 @@ Item {
     property string reasoning: ""
     property var parts: []
     property var notices: []
+    // Restored markdown of the whole answer (the right-click copy).
+    property string text: ""
 
     implicitHeight: col.implicitHeight
 
@@ -24,6 +26,16 @@ Item {
         if (n.key)
             return I18n.tr(n.key, n.params || {})
         return n.text || ""
+    }
+
+    TapHandler {
+        acceptedButtons: Qt.RightButton
+        onTapped: responseMenu.popup()
+    }
+    MessageMenu {
+        id: responseMenu
+        text: root.text
+        copyLabel: I18n.tr("timeline.copyResponse")
     }
 
     ColumnLayout {

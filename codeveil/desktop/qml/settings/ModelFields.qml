@@ -52,6 +52,7 @@ ColumnLayout {
         effortBox.currentIndex = _index(settings.reasoningEffortOptions, root.initial.reasoningEffort || "default")
     }
 
+    Note { text: I18n.tr("settings.model.idNote") }
     GridLayout {
         Layout.fillWidth: true
         columns: root.width < 460 ? 1 : 2

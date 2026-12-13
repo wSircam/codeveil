@@ -14,6 +14,9 @@ Rectangle {
     required property string updatedAt
     required property string timeKey
     required property int timeN
+    required property bool fresh
+    required property bool working
+    required property bool unread
 
     signal editRequested(string chatId)
     signal deleteRequested(string chatId, string title)
@@ -24,15 +27,30 @@ Rectangle {
         ? I18n.tr("chatList.archivedLine", { date: archivedAt.substring(0, 10) })
         : (timeKey !== "" ? I18n.tr(timeKey, { n: timeN }) : updatedAt.substring(0, 10))
 
-    implicitHeight: 48
+    // A chat that arrives while the list is shown grows in from 0 height, so
+    // the rows below slide down instead of jumping.
+    property real grow: fresh && Theme.motion ? 0 : 1
+    implicitHeight: 48 * grow
+    opacity: grow
+    clip: grow < 1
+    Component.onCompleted: if (grow < 1) growIn.start()
+    NumberAnimation on grow {
+        id: growIn
+        running: false
+        to: 1
+        duration: Theme.slideMs
+        easing.type: Theme.ease
+    }
     radius: Theme.radius
     color: selected ? Theme.accentSoft : (hover.hovered ? Theme.sunken : "transparent")
-    Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
+    Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
     border.width: activeFocus ? 2 : 0
     border.color: Theme.focusRing
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: root.displayTitle + ", " + root.timeText
+                     + (root.working ? ", " + I18n.tr("chatList.working")
+                        : (root.unread ? ", " + I18n.tr("chatList.unread") : ""))
     Accessible.selectable: true
     Accessible.selected: root.selected
     Accessible.onPressAction: chats.openChat(root.chatId)
@@ -78,6 +96,37 @@ Rectangle {
     }
 
     function focusRow() { forceActiveFocus() }
+
+    // Status dot (the app's accent dot): it breathes while a send of this
+    // chat runs and stays still when the answer arrived but the chat was not
+    // opened yet. The "..." button takes its place on hover.
+    Rectangle {
+        id: statusDot
+        objectName: "chatStatusDot"
+        anchors.right: parent.right
+        anchors.rightMargin: 16
+        anchors.verticalCenter: parent.verticalCenter
+        width: 8
+        height: 8
+        radius: 4
+        color: Theme.accent
+        visible: (root.working || root.unread) && moreButton.opacity < 1
+        Accessible.ignored: true
+        SequentialAnimation on scale {
+            running: root.working && statusDot.visible && Theme.motion
+            loops: Animation.Infinite
+            alwaysRunToEnd: true
+            NumberAnimation { from: 1; to: 0.55; duration: 650; easing.type: Theme.easeLoop }
+            NumberAnimation { from: 0.55; to: 1; duration: 650; easing.type: Theme.easeLoop }
+        }
+        SequentialAnimation on opacity {
+            running: root.working && statusDot.visible && Theme.motion
+            loops: Animation.Infinite
+            alwaysRunToEnd: true
+            NumberAnimation { from: 1; to: 0.5; duration: 650; easing.type: Theme.easeLoop }
+            NumberAnimation { from: 0.5; to: 1; duration: 650; easing.type: Theme.easeLoop }
+        }
+    }
 
     // "..." button: shown on hover, with the keyboard focus or while its menu is open.
     IconButton {
