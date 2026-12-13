@@ -43,4 +43,15 @@ jobs:
         run: python -m pip install -e ".[desktop]" pytest
       - name: Run the tests
         run: |
-          for t in $(python -m pytest --collect-only -q tests/test_zz_diag_mac.py | grep '::'); do python -m pytest -q -p no:cacheprovider "$t" > /dev/null 2>&1 && echo "OK   $t" || echo "FAIL $t"; done
+          python - <<'PY'
+          import subprocess, sys
+          out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q",
+                                "tests/test_zz_diag_mac.py"], capture_output=True, text=True).stdout
+          for t in [l for l in out.splitlines() if "::" in l]:
+              try:
+                  r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", t],
+                                     capture_output=True, text=True, timeout=60)
+                  print("OK  " if r.returncode == 0 else "FAIL(%d)" % r.returncode, t, flush=True)
+              except subprocess.TimeoutExpired:
+                  print("HANG", t, flush=True)
+          PY
