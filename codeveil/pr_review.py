@@ -16,6 +16,11 @@ Privacy:
   chat (the AI gets the code under an alias of the file name).
 - A file whose language codeveil cannot obfuscate (no lexer for its
   extension) is never sent; it is listed back to the user as skipped.
+  Each side of a renamed file is checked under its own name: the old
+  content of a file renamed from an unsupported name is never sent.
+- File names travel as aliases like any snippet (File1.kt), so a
+  sensitive name in a path is not sent. Binary files have no patch and
+  are never sent.
 """
 
 from __future__ import annotations
@@ -280,11 +285,19 @@ def fetch_review(link: str, gh=None) -> Review:
             continue
         sides = []
         old_name = os.path.basename(old_path)
+        # A renamed file may have changed language: its base side is read
+        # with the language of its old name, and is left out (and listed
+        # as skipped) when codeveil cannot obfuscate that old name.
+        old_language = languages.by_filename(old_name) if old_path != path else language
+        with_base = status != "added"
+        if with_base and old_language is None:
+            with_base = False
+            review.skipped.append({"path": old_path, "reason": SKIP_UNSUPPORTED})
         try:
-            if status != "added":
+            if with_base:
                 text = _contents(target, old_path, merge_base, gh)
                 sides.append((SIDE_BASE, old_name, os.path.dirname(old_path),
-                              side_snippet(text, [(h[0], h[1]) for h in found], language,
+                              side_snippet(text, [(h[0], h[1]) for h in found], old_language,
                                            SIDE_BASE)))
             if status != "removed":
                 text = _contents(target, path, head_sha, gh)

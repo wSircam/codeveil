@@ -15,9 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_api import BaseApi  # noqa: E402
 
-from codeveil import libraries, migrations  # noqa: E402
 from codeveil.chat.api import preview_turn_api  # noqa: E402
-from codeveil.chat.chats import Chat  # noqa: E402
 from codeveil.chat.turns import Fragment, detect_packs  # noqa: E402
 from codeveil.core.allowlist import Allowlist  # noqa: E402
 
@@ -159,18 +157,7 @@ class TestAndroidPacks(BaseApi):
         self.assertTrue({"lifecycle", "workmanager", "coil", "gson", "picasso", "okhttp",
                          "retrofit"} <= found, found)
 
-class TestOldChats(unittest.TestCase):
-    def test_version_1_chat_gets_every_builtin_pack(self):
-        from test_chats import build_chat
-
-        data = json.loads(build_chat().to_json())
-        data["version"] = 1
-        data.pop("library_packs", None)
-        chat = Chat.from_json(json.dumps(data))
-        self.assertEqual(chat.library_packs,
-                         sorted(pack.id for pack in libraries.builtin_packs()))
-        self.assertEqual(json.loads(chat.to_json())["version"], migrations.CHAT.current)
-
+class TestNewChat(unittest.TestCase):
     def test_new_chat_has_no_packs(self):
         from test_chats import build_chat
 

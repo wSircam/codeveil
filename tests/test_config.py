@@ -72,11 +72,11 @@ class TestLoadConfig(_Home):
         for key, value in SAMPLE.items():
             self.assertEqual(config[key], value, key)
 
-    def test_old_spanish_keys_are_ignored(self):
-        config = self.load({"puerto": 1, "dias": 9, "proveedores": [{"nombre": "x"}]})  # allow-spanish: old keys must be ignored
+    def test_unknown_keys_are_ignored(self):
+        config = self.load({"port": 1, "days": 9, "provider_list": [{"name": "x"}]})
         self.assertEqual(config["chat_archive_after_days"], 7)
         self.assertEqual(config["providers"], [])
-        for key in ("puerto", "dias", "proveedores"):
+        for key in ("port", "days", "provider_list"):
             self.assertNotIn(key, config)
 
     def test_defaults(self):

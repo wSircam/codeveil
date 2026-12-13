@@ -49,6 +49,16 @@ base and head versions with only the changed lines and some context, and those g
 normal veiling. The link, owner, repository, branch names, title and description are never sent,
 and files in a language codeveil cannot veil are skipped and listed back to you.
 
+- File names and folders are not sent: each snippet travels under an alias (`File1.kt`), and the
+  folders stay in the label you see in the chat.
+- A renamed file is checked under both names. If its old name is in a language codeveil cannot
+  veil (say, `settings.env` renamed to `Settings.kt`), the old content is skipped and only the new
+  one is sent.
+- A deleted file sends only its base version; a new file only its head version.
+- Binary files have no text diff, so they are never sent.
+- Context lines around a change go through the same veiling as the changed ones, so a string or a
+  comment in an unchanged line is replaced or dropped like any other.
+
 ## What it does not do
 
 codeveil reduces what a model can learn from your code; it is not a guarantee. Logic, structure
