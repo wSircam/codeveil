@@ -3,8 +3,8 @@
 **Ask an AI model about your code without showing it your code.**
 
 !!! warning "Early work in progress"
-    The tool works end to end, but the CLI, docs and packaging are still being finished.
-    Expect breaking changes.
+    It works end to end for Kotlin, Java, Groovy, Swift and Android XML through the desktop app.
+    Expect breaking changes before 1.0. See the [roadmap](roadmap.md) for what is planned next.
 
 codeveil runs on your computer. Before a message goes to the model it replaces the sensitive parts
 of your code (identifiers, strings, comments and domain terms) with neutral aliases, sends that
