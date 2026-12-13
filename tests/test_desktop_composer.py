@@ -58,7 +58,7 @@ class Recorder:
     """Every AppEvents signal, in order: (name, args)."""
 
     NAMES = ("chatsChanged", "chatOpened", "chatChanged", "previewReady", "sendStarted",
-             "sendStartedWithText", "sendFinished", "liveEvent")
+             "sendStartedWithText", "sendFinished", "liveEvent", "sendPreviewed")
 
     def __init__(self, events):
         self.seen = []
@@ -180,6 +180,16 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         bridge.send()
         self.assertEqual(bridge.error, {"key": "send.nothing", "params": {}})
         self.assertEqual(self.fake.received, [])
+        # It goes away as soon as there is something to send.
+        bridge.text = "h"
+        self.assertIsNone(bridge.error)
+
+    def test_nothing_to_send_notice_goes_when_a_snippet_is_added(self):
+        bridge = self.make_bridge()
+        bridge.send()
+        self.assertIsNotNone(bridge.error)
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
+        self.assertIsNone(bridge.error)
 
     def test_draft_send_creates_and_opens_the_chat(self):
         bridge = self.make_bridge()
@@ -214,6 +224,12 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         raw = self.fake.received[0]["raw"]
         for name in REAL_NAMES:
             self.assertNotIn(name, raw)
+        # What the send carried was built while it ran, for the Review tab.
+        self.assertTrue(spin_until(lambda: self.recorder.named("sendPreviewed")))
+        previewed_id, previewed = self.recorder.named("sendPreviewed")[0]
+        self.assertEqual(previewed_id, "")
+        sent = self.fake.received[0]["body"]["messages"][-1]["content"]
+        self.assertEqual(previewed["messages"][-1]["content"], sent)
 
     def test_only_base_name_and_code_travel(self):
         bridge = self.make_bridge()
@@ -509,6 +525,31 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertTrue(result["ok"], result)
         self.assertIn("Cls1", self.fake.received[0]["raw"])
         self.assertNotIn("(edited)", self.fake.received[0]["raw"])
+
+    def test_first_obfuscated_sends_go_through_the_review(self):
+        bridge = self.make_bridge()
+        self.assertEqual((bridge.reviewGate["remaining"], bridge.reviewGate["locked"]), (3, True))
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
+        bridge.text = MESSAGE
+        bridge.sendOrReview()
+        self.assertTrue(spin_until(lambda: self.recorder.named("previewReady")))
+        self.assertEqual(self.recorder.named("sendStarted"), [])
+        bridge.sendReviewed(False)
+        _, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(bridge.reviewGate["remaining"], 2)
+        # Still locked: it cannot be turned off yet.
+        bridge.setAlwaysReview(False)
+        self.assertTrue(bridge.reviewGate["always"])
+        from codeveil import review_gate
+        for _ in range(2):
+            review_gate.record_send(self.service.home)
+        bridge.setAlwaysReview(False)
+        self.assertFalse(bridge.reviewGate["always"])
+        bridge.text = "And now?"
+        bridge.sendOrReview()
+        self.wait_finished(2)
+        self.assertEqual(len(self.recorder.named("previewReady")), 1)
 
     def test_review_uses_the_ui_language_for_the_system_instructions(self):
         bridge = self.make_bridge()
@@ -953,6 +994,88 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         self.assertTrue(bridge.isDraft)
         self.assertTrue(all(args[2]["send_key"] == sent_key
                             for args in self.recorder.named("liveEvent")))
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
+class TestComposerEditFork(BridgeMixin, FakeProviderService):
+    """Edit a sent message (drop what follows on send) and fork from it."""
+
+    def chat_with_two_sends(self):
+        bridge = self.make_bridge()
+        chat = self.create_chat()
+        self.app_state.setOpenChatId(chat["id"])
+        self.assertTrue(spin_until(lambda: not bridge.isDraft))
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
+        bridge.text = MESSAGE
+        bridge.send()
+        self.wait_finished(1)
+        bridge.text = "And the tests?"
+        bridge.send()
+        self.wait_finished(2)
+        self.assertTrue(spin_until(lambda: len(bridge._chat.get("turns") or []) == 4))
+        return bridge, chat["id"]
+
+    def test_edit_fills_the_box_and_cancel_restores_it(self):
+        bridge, _chat_id = self.chat_with_two_sends()
+        bridge.text = "half typed"
+        bridge.startEdit(1)
+        self.assertTrue(spin_until(lambda: bridge.editingTurn == 1))
+        self.assertEqual(bridge.editingNumber, 1)
+        self.assertEqual(bridge.text, MESSAGE)
+        self.assertEqual([c["name"] for c in bridge.attachments.items()], ["PetRepository.kt"])
+        bridge.cancelEdit()
+        self.assertEqual(bridge.editingTurn, 0)
+        self.assertEqual(bridge.text, "half typed")
+        self.assertEqual(bridge.attachments.count, 0)
+
+    def test_edit_send_replaces_the_message(self):
+        bridge, chat_id = self.chat_with_two_sends()
+        bridge.startEdit(3)
+        self.assertTrue(spin_until(lambda: bridge.editingTurn == 3))
+        bridge.text = "Only the docs."
+        bridge.send()
+        # The edit bar (and its Cancel) leaves as soon as the send starts.
+        self.assertEqual(bridge.editingTurn, 0)
+        started = self.recorder.named("sendStartedWithText")[-1]
+        self.assertEqual(started[2]["editFrom"], 3)
+        _id, result = self.wait_finished(3)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(bridge.editingTurn, 0)
+        view = self.service.load_chat(chat_id)
+        self.assertEqual([t["text"] for t in view["turns"] if t["role"] == "message"],
+                         [MESSAGE, "Only the docs."])
+
+    def test_fork_opens_a_draft_that_sends_with_the_history(self):
+        bridge, chat_id = self.chat_with_two_sends()
+        forks = []
+        self.events.forkStarted.connect(lambda *args: forks.append(args))
+        bridge.startFork(3)
+        self.assertTrue(spin_until(lambda: bridge.forkTitle != ""))
+        self.assertTrue(bridge.isDraft)
+        self.assertEqual(self.app_state.openChatId, "")
+        self.assertEqual(forks, [(chat_id, 3)])
+        self.assertEqual(bridge.text, "And the tests?")
+        bridge.text = "Another way."
+        bridge.send()
+        self.assertEqual(bridge.forkTitle, "")
+        _id, result = self.wait_finished(3)
+        self.assertTrue(result["ok"], result)
+        new_id = result["chat_id"]
+        self.assertNotEqual(new_id, chat_id)
+        fork = self.service.load_chat(new_id)
+        self.assertEqual([t["text"] for t in fork["turns"] if t["role"] == "message"],
+                         [MESSAGE, "Another way."])
+        self.assertEqual(len(self.service.load_chat(chat_id)["turns"]), 4)
+        self.assertEqual(bridge.forkTitle, "")
+
+    def test_cancel_fork_goes_back(self):
+        bridge, chat_id = self.chat_with_two_sends()
+        bridge.startFork(1)
+        self.assertTrue(spin_until(lambda: bridge.forkTitle != ""))
+        bridge.cancelFork()
+        self.assertEqual(self.app_state.openChatId, chat_id)
+        self.assertTrue(spin_until(lambda: not bridge.isDraft))
+        self.assertEqual(bridge.text, "")
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 is not installed")

@@ -251,6 +251,10 @@ class Chat:
     # imports of every send and kept, so later snippets without imports still
     # keep the library names (turns._build_allowlist).
     library_packs: list = field(default_factory=list)
+    # Tokens of the calls whose turns an edit dropped ({"input", "output"}):
+    # what the chat spent beyond its current conversation. Chats without
+    # the field: nothing discarded.
+    discarded_tokens: dict = field(default_factory=dict)
 
     @property
     def archived(self) -> bool:
@@ -318,6 +322,8 @@ class Chat:
             data["reasoning_effort"] = self.reasoning_effort
         if self.library_packs:
             data["library_packs"] = sorted(self.library_packs)
+        if self.discarded_tokens:
+            data["discarded_tokens"] = dict(self.discarded_tokens)
         return json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True)
 
     @classmethod
@@ -392,7 +398,21 @@ class Chat:
             updated=updated,
             reasoning_effort=_read_reasoning(data.get("reasoning_effort")),
             library_packs=_read_packs(data.get("library_packs")),
+            discarded_tokens=_read_discarded(data.get("discarded_tokens")),
         )
+
+
+def _read_discarded(value) -> dict:
+    """discarded_tokens of a chat file: {"input", "output"} or {}."""
+    if not isinstance(value, dict):
+        return {}
+    counts = {}
+    for key in ("input", "output"):
+        count = value.get(key)
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            return {}
+        counts[key] = count
+    return counts if any(counts.values()) else {}
 
 
 def _read_packs(value) -> list:

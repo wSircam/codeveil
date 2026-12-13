@@ -153,6 +153,45 @@ class TestDraft(BaseService):
 
 
 class TestChatActions(BaseService):
+    def test_last_sent_is_the_message_as_it_travelled(self):
+        chat = self.chat()
+        self.assertIsNone(self.service.last_sent(chat["id"]))
+        self.assertTrue(self.service.send(chat["id"], INPUT_DOC)["ok"])
+        last = self.service.last_sent(chat["id"])
+        travelled = self.fake.received[0]["body"]["messages"][-1]["content"]
+        self.assertEqual(last["text"], travelled)
+        for real in REAL_NAMES:
+            self.assertNotIn(real, last["text"])
+
+    def test_last_sent_prompt_is_the_whole_request(self):
+        chat = self.chat()
+        self.assertTrue(self.service.send(chat["id"], INPUT_DOC)["ok"])
+        self.assertTrue(self.service.send(
+            chat["id"], {"message": "And the tests?", "fragments": []})["ok"])
+        last = self.service.last_sent(chat["id"])
+        body = self.fake.received[-1]["body"]["messages"]
+        expected = "\n\n".join("=== %s ===\n%s" % (m["role"], m["content"]) for m in body)
+        self.assertEqual(last["prompt"], expected)
+        for real in REAL_NAMES:
+            self.assertNotIn(real, last["prompt"])
+        # The same request in parts, for the boxed view of the Review tab.
+        self.assertEqual(last["system"], body[0]["content"])
+        self.assertEqual(last["messages"], body[1:])
+
+    def test_prompt_parts_split_the_last_request(self):
+        chat = self.chat()
+        self.assertIsNone(self.service.prompt_parts(chat["id"]))
+        self.assertTrue(self.service.send(chat["id"], INPUT_DOC)["ok"])
+        self.assertTrue(self.service.send(
+            chat["id"], {"message": "And the tests?", "fragments": []})["ok"])
+        result = self.service.prompt_parts(chat["id"])
+        parts = result["parts"]
+        body = self.fake.received[-1]["body"]["messages"]
+        self.assertEqual(parts["header"], len(body[0]["content"]))
+        self.assertEqual(parts["message"], len("And the tests?"))
+        self.assertEqual(parts["files"] + parts["snippets"], 0)
+        self.assertGreater(parts["history"], 0)
+
     def test_preview_matches_send_and_blocks(self):
         chat = self.chat()
         preview = self.service.preview(chat["id"], INPUT_DOC)

@@ -6,9 +6,10 @@ import "../components"
 import "../panel"
 import "dialogs"
 
-// Context panel (right column): what the AI will see or has seen. Two tabs:
-// Files (attachments to send and fragments already sent in this chat) and
-// Review (preview before sending and the last send review). Width is set by
+// Context panel (right column): what the AI will see or has seen. Three tabs:
+// Files (attachments to send and fragments already sent in this chat), Names
+// (NEW_ names the AI invented that still need a real name) and Review
+// (preview before sending and the last send review). Width is set by
 // the parent (appState.panelWidth) and changed by the handle on its left edge.
 Rectangle {
     id: root
@@ -17,6 +18,7 @@ Rectangle {
     Accessible.name: I18n.tr("panel.label")
 
     readonly property bool onFiles: appState.contextTab === "files"
+    readonly property bool onNames: appState.contextTab === "names"
 
     PanelHandle {
         height: parent.height
@@ -31,6 +33,9 @@ Rectangle {
         Accessible.name: I18n.tr("context.tabs")
         options: [
             { value: "files", label: I18n.tr("context.tabFiles", { count: composer.attachments.count }) },
+            { value: "names", label: (chats.current.newCount || 0) > 0
+                                      ? I18n.tr("context.tabNamesCount", { count: chats.current.newCount })
+                                      : I18n.tr("context.tabNames") },
             { value: "review", label: I18n.tr("context.tabReview") }
         ]
         current: appState.contextTab
@@ -44,7 +49,8 @@ Rectangle {
         anchors.rightMargin: 14
         anchors.topMargin: tabs.y + tabs.height + 12
         contentWidth: width
-        contentHeight: (root.onFiles ? filesView.implicitHeight : reviewColumn.implicitHeight) + 14
+        contentHeight: (root.onFiles ? filesView.implicitHeight
+                        : root.onNames ? namesView.implicitHeight : reviewColumn.implicitHeight) + 14
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: AppScrollBar {}
@@ -66,30 +72,25 @@ Rectangle {
             onSentClicked: (blockId, name) => blockDialog.show(blockId, name)
         }
 
+        NamesView {
+            id: namesView
+            width: flick.width
+            visible: root.onNames
+        }
+
         ColumnLayout {
             id: reviewColumn
             width: flick.width
             spacing: 12
-            visible: !root.onFiles
+            visible: !root.onFiles && !root.onNames
 
-            PreviewCard { Layout.fillWidth: true }
-
-            Card {
+            ReviewCard {
                 Layout.fillWidth: true
-                Text {
-                    text: I18n.tr("review.lastSendTitle")
-                    font.family: Theme.sans
-                    font.pixelSize: 14
-                    font.weight: Font.DemiBold
-                    color: Theme.text
-                }
-                ReviewView {
-                    Layout.fillWidth: true
-                    report: review.lastReview
-                }
+                onPromptRequested: promptDialog.open()
             }
         }
     }
 
+    PromptDialog { id: promptDialog }
     BlockVersionsDialog { id: blockDialog; objectName: "contextBlockDialog" }
 }

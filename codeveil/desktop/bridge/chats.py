@@ -22,8 +22,11 @@ from PySide6.QtCore import Property, QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from ...errors import AppError, ErrorCode
+from ...ui_logic import attachments as attachment_rules
 from ...ui_logic import compose as compose_rules
 from ...ui_logic import menu as menu_rules
+from ...ui_logic import new_names as new_names_rules
+from ...ui_logic import tokens as token_rules
 from ..models.chat_list import ChatListModel
 from .tasks import error_dict
 
@@ -47,6 +50,58 @@ def place_view(text: str) -> dict:
         return {"key": "server.mentionedInMany",
                 "params": {"list": many.group(1), "last": many.group(2)}}
     return {"text": text}
+
+
+def new_groups_view(chat) -> list:
+    """Pending NEW_ names grouped for the Names tab, with the places as
+    place_view maps: [{group, count, files: [{place, names: [{name, kind,
+    also}]}]}]."""
+    groups = new_names_rules.group_new_names(
+        chat.get("new_pending") or {}, chat.get("blocks") or [], chat.get("new_kinds") or {})
+    for group in groups:
+        for entry in group["files"]:
+            entry["place"] = place_view(entry["place"])
+            for name in entry["names"]:
+                name["also"] = [place_view(place) for place in name["also"]]
+    return groups
+
+
+def usage_view(summary) -> dict:
+    """Usage section rows with the figures formatted: {rows: [{name, calls,
+    input, output, total, share}], total: {...}, since}. share: the row's
+    tokens against the biggest row (0..1, for the bars)."""
+    summary = summary or {}
+    models = list(summary.get("models") or [])
+    biggest = max([m["input"] + m["output"] for m in models] or [0])
+
+    def figures(item):
+        whole = int(item.get("input", 0)) + int(item.get("output", 0))
+        return {"calls": int(item.get("calls", 0)),
+                "input": token_rules.format_thousands(item.get("input", 0)),
+                "output": token_rules.format_thousands(item.get("output", 0)),
+                "total": token_rules.format_thousands(whole),
+                "share": (whole / biggest) if biggest else 0.0}
+
+    rows = []
+    for item in models:
+        name = " / ".join(part for part in (item.get("provider"), item.get("model")) if part)
+        rows.append(dict(figures(item), name=name))
+    def periods(items):
+        # Bars against the biggest period of the same list.
+        items = list(items or [])
+        top = max([int(i.get("input", 0)) + int(i.get("output", 0)) for i in items] or [0])
+        out = []
+        for item in items:
+            row = figures(item)
+            whole = int(item.get("input", 0)) + int(item.get("output", 0))
+            row["share"] = (whole / top) if top else 0.0
+            row["name"] = str(item.get("period") or "")
+            out.append(row)
+        return out
+
+    return {"rows": rows, "total": figures(summary.get("total") or {}),
+            "since": str(summary.get("since") or "")[:10],
+            "days": periods(summary.get("days")), "months": periods(summary.get("months"))}
 
 
 def list_rows(chats) -> tuple:
@@ -87,6 +142,7 @@ def chat_context(view) -> dict:
             "isNew": True, "goal": "",
             "titleEditable": False,
             "menuItems": [], "blocks": [], "newPending": [], "newNamed": [],
+            "newGroups": [], "newCount": 0,
         }
     chat = dict(view)
     title = menu_rules.display_title(chat)
@@ -101,13 +157,16 @@ def chat_context(view) -> dict:
         "menuItems": menu_items_view(chat),
         "blocks": [
             {"blockId": block["block_id"], "name": menu_rules.fragment_label(block),
-             "version": block.get("version", 1)}
+             "version": block.get("version", 1),
+             "group": attachment_rules.attachment_group(block.get("label"), block.get("source"))}
             for block in menu_rules.context_blocks(chat)
         ],
         "newPending": [
             {"name": name, "places": [place_view(p) for p in places]}
             for name, places in (chat.get("new_pending") or {}).items()
         ],
+        "newGroups": new_groups_view(chat),
+        "newCount": len(chat.get("new_pending") or {}),
         "newNamed": [
             {"name": name, "real": real}
             for name, real in (chat.get("new_named") or {}).items()
@@ -138,6 +197,8 @@ class ChatsBridge(QObject):
     blockFailed = Signal(str, "QVariant")
     # Title and goal of a chat loaded for the edit dialog.
     detailsLoaded = Signal("QVariant")
+    # Tokens spent per model, from the usage log (usage_view).
+    usageLoaded = Signal("QVariant")
 
     def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
@@ -154,6 +215,11 @@ class ChatsBridge(QObject):
         self._section = "chats"  # remembered across restarts (startup.save_state)
         self._ui_flags: dict = {}  # open/closed state of collapsible sections (remembered across restarts)
         self._focus_hint: list = []
+        # Chats with a send running (pulsing dot) and chats whose send ended
+        # while another chat was open (static dot until opened). Session only.
+        self._working: set = set()
+        self._unread: set = set()
+        self._last_chats = None
         self._list_token = 0
         self._load_token = 0
 
@@ -166,7 +232,9 @@ class ChatsBridge(QObject):
             ctx.events.chatsChanged.connect(self.refresh)
             ctx.events.chatChanged.connect(self._on_chat_changed)
             ctx.events.chatDeleted.connect(self._on_chat_deleted)
+            ctx.events.sendStarted.connect(self._on_send_started)
             ctx.events.sendFinished.connect(self._on_send_finished)
+            ctx.events.forkStarted.connect(self._on_fork_started)
             ctx.app_state.openChatIdChanged.connect(self._on_open_chat_id)
             if ctx.service is not None:
                 QTimer.singleShot(0, self.refresh)
@@ -309,7 +377,11 @@ class ChatsBridge(QObject):
         self._run(work, done, failed)
 
     def _apply_list(self, chats) -> None:
+        self._last_chats = chats
         active, archived, empty = list_rows(chats)
+        for row in active + archived:
+            row["working"] = row["chatId"] in self._working
+            row["unread"] = row["chatId"] in self._unread
         self._model.set_rows(active)
         self._archived_model.set_rows(archived)
         self._empty_key = empty
@@ -336,6 +408,9 @@ class ChatsBridge(QObject):
 
     # -- open chat ------------------------------------------------------------------
     def _on_open_chat_id(self) -> None:
+        if self._open_id in self._unread:
+            self._unread.discard(self._open_id)
+            self._restamp()
         self._load_current()
 
     def _load_current(self) -> None:
@@ -360,6 +435,37 @@ class ChatsBridge(QObject):
 
         self._run(lambda: service.load_chat(chat_id), done, failed)
 
+    @Slot()
+    def loadUsage(self) -> None:
+        """Reads the usage log on a worker; the answer comes as usageLoaded."""
+        service = self.ctx.service if self.ctx is not None else None
+        if service is None:
+            return
+        self._run(service.usage_summary, lambda summary: self.usageLoaded.emit(usage_view(summary)),
+                  lambda error: self.actionFailed.emit("usage", error))
+
+    def _on_fork_started(self, chat_id: str, _before: int) -> None:
+        """A fork draft: the Context panel keeps showing the chat it comes
+        from (files, names) until the first send, but as a draft, so no
+        action reaches that chat."""
+        service = self.ctx.service if self.ctx is not None else None
+        if self._open_id or service is None:
+            return
+        self._load_token += 1
+        token = self._load_token
+
+        def done(view):
+            if token == self._load_token and not self._open_id:
+                context = chat_context(view)
+                draft = chat_context(None)
+                for key in ("blocks", "newGroups", "newCount", "newPending", "newNamed"):
+                    draft[key] = context[key]
+                self._view = None
+                self._current = draft
+                self.currentChanged.emit()
+
+        self._run(lambda: service.load_chat(chat_id), done, lambda _error: None)
+
     def _on_chat_changed(self, chat_id: str) -> None:
         self.refresh()
         if chat_id and chat_id == self._open_id:
@@ -370,7 +476,22 @@ class ChatsBridge(QObject):
         if chat_id and chat_id == self._open_id:
             self._open_draft()
 
-    def _on_send_finished(self, chat_id: str, _result) -> None:
+    def _restamp(self) -> None:
+        """Re-applies the last list with the current working / unread dots."""
+        if self._last_chats is not None:
+            self._apply_list(self._last_chats)
+
+    def _on_send_started(self, chat_id: str) -> None:
+        if chat_id:
+            self._working.add(chat_id)
+            self._unread.discard(chat_id)
+            self._restamp()
+
+    def _on_send_finished(self, chat_id: str, result) -> None:
+        finished = chat_id or str((result or {}).get("chat_id") or "")
+        self._working.discard(chat_id)
+        if finished and finished != self._open_id:
+            self._unread.add(finished)
         self.refresh()
         if chat_id and chat_id == self._open_id:
             self._load_current()

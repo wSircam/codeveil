@@ -88,13 +88,40 @@ Item {
                 function onChatShown() {
                     flick.follow = true
                     Qt.callLater(flick.toEnd)
+                    // Entrance of the chat just opened: hidden until its
+                    // turns are loaded, then it rises and fades in.
+                    if (Theme.motion) {
+                        enterAnim.stop()
+                        column.enter = 0
+                        flick.enterPending = true
+                        flick.startEnter()
+                    }
                 }
+                function onStateChanged() { flick.startEnter() }
+            }
+            property bool enterPending: false
+            function startEnter() {
+                if (enterPending && !timeline.loading) {
+                    enterPending = false
+                    enterAnim.restart()
+                }
+            }
+            NumberAnimation {
+                id: enterAnim
+                target: column
+                property: "enter"
+                to: 1
+                duration: Theme.slowMs
+                easing.type: Theme.ease
             }
 
             Column {
                 id: column
+                // 0 -> 1 while a chat enters.
+                property real enter: 1
+                opacity: enter
                 x: (flick.width - root.contentW) / 2
-                y: 20
+                y: 20 + (1 - enter) * 16
                 width: root.contentW
                 spacing: 18
 
@@ -118,6 +145,11 @@ Item {
 
                         width: column.width
                         height: loader.item ? loader.item.implicitHeight : 0
+                        // While a sent message is being edited, it and what
+                        // follows (what the send will drop) are dimmed.
+                        readonly property bool replaced: composer.editingTurn > 0 && row.turn >= composer.editingTurn
+                        opacity: replaced ? 0.4 : 1
+                        Behavior on opacity { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
 
                         Loader {
                             id: loader
@@ -136,8 +168,11 @@ Item {
                                 summary: row.summary
                                 status: row.status
                                 error: row.error
+                                turn: row.kind === "message" ? row.turn : 0
                                 onRetryClicked: composer.retryFailed()
                                 onEditClicked: composer.editFailed()
+                                onEditMessage: (turn) => composer.startEdit(turn)
+                                onForkMessage: (turn) => composer.startFork(turn)
                             }
                         }
                         Component {
@@ -150,6 +185,7 @@ Item {
                                 reasoning: row.reasoning
                                 parts: row.parts
                                 notices: row.notices
+                                text: row.text
                             }
                         }
                         Component {
@@ -194,14 +230,10 @@ Item {
             font.pixelSize: Theme.fontBody
             color: Theme.subtle
         }
-        Text {
-            Layout.fillWidth: true
+        LoadingLabel {
+            Layout.alignment: Qt.AlignHCenter
             visible: timeline.loading
             text: I18n.tr("common.loading")
-            horizontalAlignment: Text.AlignHCenter
-            font.family: Theme.sans
-            font.pixelSize: Theme.fontBody
-            color: Theme.subtle
         }
         ErrorLabel {
             id: errorLabel

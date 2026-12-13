@@ -29,6 +29,7 @@ from PySide6.QtGui import QGuiApplication
 
 from ... import languages as _languages
 from ... import pr_review
+from ... import review_gate
 from ...errors import ErrorCode
 from ...ui_logic import attachments as att
 from ...ui_logic import autocomplete
@@ -186,6 +187,13 @@ class ComposerBridge(QObject):
         # True while a pull request link is read (pull_request); the box
         # and the send buttons are locked meanwhile.
         self._fetching_pr = False
+        # Editing a sent message: {"key", "turn", "number", "text", "fragments"}
+        # (the chat key, the message turn and ordinal, and the box before the
+        # edit, for Cancel); None when not editing.
+        self._token_parts = None
+        self._editing = None
+        # Fork: {"chat_id", "before", "title"} of the draft being forked, or None.
+        self._fork = None
         if ctx is not None:
             app_state = ctx.app_state
             events = ctx.events
@@ -255,6 +263,8 @@ class ComposerBridge(QObject):
     def _refresh_chips(self) -> None:
         self._attachments.reset_items(self._fragments, self._images, self._languages())
         self._draft_names = None
+        if self._fragments or self._images:
+            self._drop_nothing_error()
         self.stateChanged.emit()
 
     def _names(self) -> list:
@@ -326,6 +336,9 @@ class ComposerBridge(QObject):
         reloading a chat drops the last review: it must be made again."""
         self._load_request += 1
         self._reviewed = None
+        if fresh:
+            # Another chat: an error of the one left behind does not apply.
+            self._error = None
         if not chat_id:
             if fresh or not self._chat.get("draft"):
                 self._new_draft()
@@ -389,8 +402,29 @@ class ComposerBridge(QObject):
             if value != self._pr_message:
                 self._pr_note = None
             self.textChanged.emit()
+            self._drop_nothing_error()
+
+    def _drop_nothing_error(self) -> None:
+        """"Write a message or add a snippet" goes away once there is something."""
+        if isinstance(self._error, dict) and self._error.get("key") == "send.nothing":
+            self._set_error(None)
 
     text = Property(str, _get_text, _set_text, notify=textChanged)
+
+    @Property(int, notify=stateChanged)
+    def editingTurn(self) -> int:
+        """Turn of the sent message being edited in the box (0: none)."""
+        return self._editing["turn"] if self._editing_here() else 0
+
+    @Property(int, notify=stateChanged)
+    def editingNumber(self) -> int:
+        """Ordinal (1, 2, ...) of the message being edited (0: none)."""
+        return self._editing["number"] if self._editing_here() else 0
+
+    @Property(str, notify=stateChanged)
+    def forkTitle(self) -> str:
+        """Title of the chat the open draft forks from ("" when not a fork)."""
+        return str(self._fork.get("title") or "") if self._forking_here() else ""
 
     @Property(bool, notify=stateChanged)
     def ready(self) -> bool:
@@ -490,7 +524,39 @@ class ComposerBridge(QObject):
             return {}
         return {"input": data["input"], "output": data["output"], "total": data["total"],
                 "inputShare": data["input_share"], "outputShare": data["output_share"],
-                "partial": data["partial"], "partialNote": msg_dict(data["partial_note"])}
+                "partial": data["partial"], "partialNote": msg_dict(data["partial_note"]),
+                "spent": data["spent"]}
+
+    tokenPartsChanged = Signal()
+
+    @Property("QVariant", notify=tokenPartsChanged)
+    def tokenParts(self):
+        """Estimated split of the last request (loadTokenParts), or None."""
+        return self._token_parts
+
+    @Slot()
+    def loadTokenParts(self) -> None:
+        """Rebuilds the split of the open chat's last request on a worker
+        (when the tokens popover opens); the answer comes as tokenParts."""
+        chat_id = self._chat_id(self._chat)
+        service = self._service
+        if not chat_id or service is None or self.ctx is None:
+            self._set_token_parts(None)
+            return
+        language = self._ui_language()
+
+        def work():
+            return token_rules.estimated_parts(service.prompt_parts(chat_id, language))
+
+        def done(parts):
+            if self._chat_id(self._chat) == chat_id:
+                self._set_token_parts(parts)
+
+        self.ctx.tasks.run(work, done, lambda _error: self._set_token_parts(None))
+
+    def _set_token_parts(self, parts) -> None:
+        self._token_parts = parts
+        self.tokenPartsChanged.emit()
 
     @Property("QVariant", notify=stateChanged)
     def error(self):
@@ -935,6 +1001,7 @@ class ComposerBridge(QObject):
             # The system instructions follow the UI language of the moment
             # the turn was reviewed or sent: a reviewed send keeps it.
             "language": self._ui_language(),
+            "edit_from": self._editing["turn"] if self._editing_here() else 0,
         }
 
     def _ui_language(self) -> str:
@@ -960,6 +1027,8 @@ class ComposerBridge(QObject):
             body["language"] = snapshot["language"]
         if snapshot.get("pr_review"):
             body["pr_review"] = dict(snapshot["pr_review"])
+        if snapshot.get("edit_from"):
+            body["edit_from"] = int(snapshot["edit_from"])
         body.update(snapshot["draft"])
         return body
 
@@ -1096,6 +1165,48 @@ class ComposerBridge(QObject):
             return
         self._start_send(self._snapshot(), False)
 
+    # -- review before sending (review_gate.py) ---------------------------------
+    reviewGateChanged = Signal()
+
+    def _gate(self) -> dict:
+        service = self._service
+        home = getattr(service, "home", None)
+        if home is None:
+            return {"sends": 0, "required": review_gate.REQUIRED, "remaining": 0,
+                    "always": False, "locked": False}
+        return review_gate.load(home)
+
+    @Property("QVariantMap", notify=reviewGateChanged)
+    def reviewGate(self) -> dict:
+        """{sends, required, remaining, always, locked}: while `always`, the
+        send button and Enter open the Review first (sendOrReview)."""
+        return self._gate()
+
+    @Slot(bool)
+    def setAlwaysReview(self, always: bool) -> None:
+        home = getattr(self._service, "home", None)
+        if home is not None:
+            review_gate.set_always(home, bool(always))
+            self.reviewGateChanged.emit()
+
+    @Slot()
+    def sendOrReview(self) -> None:
+        """Send button and Enter: a direct send, or the Review first while
+        "Always review before sending" is on (always on for the first
+        sends that obfuscate something)."""
+        if self._gate()["always"]:
+            self.review()
+        else:
+            self.send()
+
+    def _count_for_gate(self, snapshot: dict, result: dict) -> None:
+        home = getattr(self._service, "home", None)
+        if home is None or not review_gate.obfuscated_something(snapshot, result):
+            return
+        if review_gate.load(home)["locked"]:
+            review_gate.record_send(home)
+            self.reviewGateChanged.emit()
+
     @Slot(bool)
     def sendReviewed(self, risk_accepted: bool) -> None:
         """Sends the payload of the last review (right panel). risk_accepted
@@ -1125,6 +1236,12 @@ class ComposerBridge(QObject):
         self._failed.pop(key, None)
         self._sending.add(key)
         self._reviewed = None
+        # The message is on its way: the edit / fork bar (and its Cancel)
+        # goes away now. A failed send brings it back (_send_failed).
+        if self._editing is not None and self._editing["key"] == key:
+            snapshot["editing_state"], self._editing = self._editing, None
+        if self._fork is not None and self._fork.get("key") == key:
+            snapshot["fork_state"], self._fork = self._fork, None
         self._error = None
         if taken_back is None:
             self._clear_box(snapshot)
@@ -1139,6 +1256,8 @@ class ComposerBridge(QObject):
                                  for f in snapshot["fragments"]]}
         if pr:
             started["prReview"] = True
+        if snapshot.get("edit_from"):
+            started["editFrom"] = int(snapshot["edit_from"])
         events.sendStartedWithText.emit(
             chat_id, pr["note"] if pr else snapshot["message"],
             self._send_payload(snapshot, started))
@@ -1186,6 +1305,22 @@ class ComposerBridge(QObject):
             self.stateChanged.emit()
 
         run_long(self.ctx.tasks, work, done, failed, on_event if live else None)
+        self._preview_sent(chat_id, body)
+
+    def _preview_sent(self, chat_id: str, body: dict) -> None:
+        """Builds what the send that just started carries (a preview of the
+        same body, read only) so the Review tab shows it at once instead of
+        after the answer. A failed preview is ignored: the send's own result
+        refreshes the tab anyway."""
+        service = self._service
+        body = {key: value for key, value in body.items() if key not in ("force", "risk_accepted")}
+        if chat_id:
+            work = lambda: service.preview(chat_id, body)  # noqa: E731
+        else:
+            work = lambda: service.draft_preview(body)  # noqa: E731
+        events = self.ctx.events
+        self.ctx.tasks.run(work, lambda result: events.sendPreviewed.emit(chat_id, result),
+                           lambda _error: None)
 
     @Slot()
     def retryFailed(self) -> None:
@@ -1224,6 +1359,129 @@ class ComposerBridge(QObject):
         # user only accepted the leaks of the review they saw. If it finds
         # leaks it is rejected and the user reviews again.
         self._start_send(snapshot, False, taken_back=taken)
+
+    # ------------------------------------------------------------------
+    # Edit a sent message / fork from it
+    # ------------------------------------------------------------------
+
+    def _editing_here(self) -> bool:
+        return self._editing is not None and self._editing["key"] == self._chat_key
+
+    def _forking_here(self) -> bool:
+        return self._fork is not None and bool(self._chat.get("draft")) \
+            and self._fork.get("key") == self._chat_key
+
+    def _message_number(self, turn: int) -> int:
+        number = 0
+        for item in (self._chat or {}).get("turns") or []:
+            if item.get("role") == "message":
+                number += 1
+                if int(item.get("n") or 0) == turn:
+                    return number
+        return 0
+
+    def _load_source(self, turn: int, done) -> None:
+        """Reads message `turn` of the open chat (text and real snippets)."""
+        chat_id = self._chat_id()
+        service = self._service
+        if not chat_id or service is None or turn < 1:
+            return
+        request = self._load_request
+        key = self._chat_key
+
+        def loaded(source):
+            if request == self._load_request and key == self._chat_key:
+                done(chat_id, dict(source or {}))
+
+        self.ctx.tasks.run(lambda: service.message_source(chat_id, int(turn)), loaded,
+                           self._set_error_from)
+
+    def _fill_box(self, source: dict) -> None:
+        """The box takes a message and its snippets (edit and fork)."""
+        fragments = []
+        for item in source.get("fragments") or []:
+            code = str(item.get("code") or "")
+            fragment = {"filename": str(item.get("filename") or ""),
+                        "label": str(item.get("label") or ""), "code": code, "mode": "auto",
+                        "variant": str(item.get("variant") or ""), "variant_auto": False,
+                        "source": str(item.get("source") or "")}
+            if fragment["source"]:
+                fragment.update(full=code, **{"from": None, "to": None})
+            fragments.append(fragment)
+        self._fragments = fragments
+        self._replace_text(str(source.get("text") or ""))
+        self._refresh_chips()
+
+    @Slot(int)
+    def startEdit(self, turn: int) -> None:
+        """Edit of sent message `turn`: its text and snippets go to the box
+        and nothing is dropped yet. Sending replaces that message and drops
+        everything after it; Cancel puts the box back as it was."""
+        if self._busy() or self._archived() or self._chat.get("draft"):
+            return
+        number = self._message_number(int(turn))
+
+        def done(_chat_id, source):
+            if self._editing_here():
+                backup_text, backup_fragments = self._editing["text"], self._editing["fragments"]
+            else:
+                backup_text, backup_fragments = self._text, list(self._fragments)
+            self._editing = {"key": self._chat_key, "turn": int(turn), "number": number,
+                             "text": backup_text, "fragments": backup_fragments}
+            self._reviewed = None
+            self._fill_box(source)
+            self.stateChanged.emit()
+
+        self._load_source(int(turn), done)
+
+    @Slot()
+    def cancelEdit(self) -> None:
+        """Leaves the edit: the box gets back what it had before."""
+        if not self._editing_here():
+            self._editing = None
+            return
+        editing, self._editing = self._editing, None
+        self._fragments = list(editing["fragments"])
+        self._replace_text(editing["text"])
+        self._reviewed = None
+        self._refresh_chips()
+        self.stateChanged.emit()
+
+    @Slot(int)
+    def startFork(self, turn: int) -> None:
+        """Fork from sent message `turn`: a new draft chat with the history
+        before that message, and the message and its snippets in the box.
+        Nothing is saved until the first send (the chat then gets its own
+        title)."""
+        if self._busy() or self._chat.get("draft"):
+            return
+        title = str(self._chat.get("title") or "")
+
+        def done(chat_id, source):
+            app_state = self.ctx.app_state
+            self._editing = None
+            app_state.setOpenChatId("")
+            self.ctx.events.chatOpened.emit("")
+            self._fork = {"chat_id": chat_id, "before": int(turn), "title": title,
+                          "key": self._chat_key}
+            self._chat["fork"] = {"chat_id": chat_id, "before": int(turn)}
+            self._fill_box(source)
+            self.stateChanged.emit()
+            self.ctx.events.forkStarted.emit(chat_id, int(turn))
+
+        self._load_source(int(turn), done)
+
+    @Slot()
+    def cancelFork(self) -> None:
+        """Leaves the fork draft and goes back to the chat it came from."""
+        if not self._forking_here():
+            return
+        chat_id = self._fork["chat_id"]
+        self._fork = None
+        self._fragments = []
+        self._replace_text("")
+        self.ctx.app_state.setOpenChatId(chat_id)
+        self.ctx.events.chatOpened.emit(chat_id)
 
     @Slot()
     def editFailed(self) -> None:
@@ -1291,6 +1549,10 @@ class ComposerBridge(QObject):
             "retryable": bool(retryable),
         }
         open_now = self._still_open(snapshot)
+        if snapshot.get("editing_state") and self._editing is None:
+            self._editing = snapshot["editing_state"]
+        if snapshot.get("fork_state") and self._fork is None:
+            self._fork = snapshot["fork_state"]
         self._restore(snapshot)
         if open_now:
             self._set_error(error)
@@ -1319,6 +1581,12 @@ class ComposerBridge(QObject):
 
     def _send_ok(self, snapshot: dict, result: dict) -> None:
         self._last_send = None
+        self._count_for_gate(snapshot, result)
+        if snapshot.get("edit_from") and self._editing is not None \
+                and self._editing["key"] == snapshot["key"]:
+            self._editing = None
+        if self._fork is not None and self._fork.get("key") == snapshot["key"]:
+            self._fork = None
         events = self.ctx.events
         app_state = self.ctx.app_state
         chat_id = snapshot["chat_id"]

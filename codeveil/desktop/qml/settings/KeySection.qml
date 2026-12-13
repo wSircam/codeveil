@@ -207,7 +207,7 @@ ColumnLayout {
                 const item = root.models[testModel.currentIndex]
                 if (!item) return
                 enabled = false
-                testResult.notify(I18n.tr("settings.test.testing"), "")
+                testResult.notify(I18n.tr("settings.test.testing"), "busy")
                 root.testTag = SettingsText.newTag("test")
                 settings.testConnection(root.testTag, root.providerName, item.id)
             }

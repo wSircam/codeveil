@@ -50,8 +50,12 @@ def draft_data(chat) -> dict:
     (draftData)."""
     if not chat or not chat.get("draft"):
         return {}
-    return {"terms": list(chat.get("terms") or []),
+    data = {"terms": list(chat.get("terms") or []),
             "reasoning_effort": chat.get("reasoning_effort") or None}
+    if isinstance(chat.get("fork"), dict):
+        # A fork draft starts with the history of its source chat.
+        data["fork"] = dict(chat["fork"])
+    return data
 
 
 def model_value(provider, model_id) -> str:

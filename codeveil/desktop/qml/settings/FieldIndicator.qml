@@ -1,5 +1,6 @@
 import QtQuick
 import "../theme"
+import "../components"
 
 // Autosave indicator next to a loose field: saving, saved (fades out),
 // error (stays until the field is edited) or nothing.
@@ -17,6 +18,7 @@ Text {
     }
 
     visible: kind !== ""
+    leftPadding: kind === "saving" ? spinner.width + 6 : 0
     text: kind === "saving" ? I18n.tr("settings.saving")
           : (kind === "ok" ? I18n.tr("settings.saved") : (kind === "error" ? SettingsText.text(message) : ""))
     wrapMode: Text.Wrap
@@ -26,6 +28,13 @@ Text {
     color: kind === "error" ? Theme.error : Theme.subtle
     Accessible.role: Accessible.StaticText
     Accessible.name: text
+
+    Spinner {
+        id: spinner
+        y: (root.height - height) / 2
+        size: 12
+        running: root.kind === "saving"
+    }
 
     Connections {
         target: settings

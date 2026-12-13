@@ -23,6 +23,7 @@ import sys
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
+from ..highlighter import CodeHighlighter
 from ...rendering.markdown import blocks_from_segments, parse_markdown, safe_href, to_rich_text
 from ...ui_logic import attachments as att
 from ...ui_logic import compose, menu
@@ -79,7 +80,21 @@ def code_part(segment, index: int, entries=None) -> dict:
             "source": state["source"], "auto": state["auto"], "unknown": state["unknown"]}
 
 
-def response_parts(turn, entries=None) -> list:
+def sent_file_names(chat) -> tuple:
+    """Names of the files the chat sent (real and display names), tinted in
+    the answers' prose."""
+    names = []
+    for block in (chat or {}).get("blocks") or []:
+        if block.get("deleted"):
+            continue
+        for name in (block.get("filename_real"),
+                     att.display_name(block.get("filename_real"), block.get("label"))):
+            if name and name not in names:
+                names.append(str(name))
+    return tuple(names)
+
+
+def response_parts(turn, entries=None, tint=()) -> list:
     """Body of a response: consecutive non-code blocks joined into one rich
     text part (to_rich_text, never raw input) and code blocks apart. A code
     block carries its segment index (the position in the turn's segments,
@@ -99,7 +114,7 @@ def response_parts(turn, entries=None) -> list:
 
     def flush() -> None:
         if pending:
-            parts.append({"type": "rich", "html": to_rich_text(pending)})
+            parts.append({"type": "rich", "html": to_rich_text(pending, tint)})
             pending.clear()
 
     for block in blocks:
@@ -116,6 +131,7 @@ def build_entries(chat, fragments=None) -> list:
     """Rows of TimelineModel for a ChatView. fragments: message turn n ->
     labels of the fragments sent with it."""
     entries = att.language_entries()
+    tint = sent_file_names(chat)
     rows = []
     responses = 0
     for turn in (chat or {}).get("turns") or []:
@@ -127,7 +143,8 @@ def build_entries(chat, fragments=None) -> list:
                 "modelName": str(turn.get("model") or ""),
                 "reasoning": str(turn.get("reasoning") or ""),
                 "notices": [server_text(text) for text in turn.get("warnings") or []],
-                "parts": response_parts(turn, entries),
+                "parts": response_parts(turn, entries, tint),
+                "text": str(turn.get("text") or ""),
             })
         else:
             summary = turn.get("summary") or ""
@@ -191,6 +208,8 @@ class TimelineBridge(QObject):
         super().__init__(parent)
         # BridgeContext: service, tasks, app_state, events (None in shell tests).
         self.ctx = ctx
+        # Syntax highlighters of the code blocks, by id of their document.
+        self._highlighters = {}
         self._model = TimelineModel(self)
         self._chat_id = ""
         self._chat = None
@@ -200,6 +219,11 @@ class TimelineBridge(QObject):
         self._load_seq = 0
         self._turn_rows: list = []
         self._sending = False
+        # Turn of the message an edit send replaces: while it runs, that
+        # message and everything after it are hidden (0: no edit send).
+        self._edit_from = 0
+        # True while the open draft is a fork (its history is another chat's).
+        self._forked = False
         # Composer key ("draft:N" / "chat:<id>") of the send whose rows are
         # shown; a draft's events only match the draft send that started here.
         self._send_key = None
@@ -224,6 +248,7 @@ class TimelineBridge(QObject):
             events.sendStartedWithText.connect(self._on_send_started_with_text)
             events.liveEvent.connect(self._on_live_event)
             events.sendFinished.connect(self._on_send_finished)
+            events.forkStarted.connect(self._on_fork_started)
             events.failedSendDismissed.connect(self._on_failed_dismissed)
         app_state = getattr(ctx, "app_state", None)
         if app_state is not None and app_state.openChatId:
@@ -298,6 +323,8 @@ class TimelineBridge(QObject):
         self._load_error = {}
         self._unarchive_error = {}
         self._sending = False
+        self._edit_from = 0
+        self._forked = False
         self._send_key = None
         self._model.clear()
         self.chatIdChanged.emit()
@@ -350,6 +377,26 @@ class TimelineBridge(QObject):
             self.stateChanged.emit()
 
         self.ctx.tasks.run(lambda: service.unarchive(chat_id), done, failed)
+
+    @Slot(QObject, str, "QVariantMap")
+    def highlightCode(self, text_document, language: str, colors) -> None:
+        """Syntax colors on a code block (QQuickTextDocument of its TextEdit)
+        for that language, with the theme colors by kind. Called again when
+        the language or the theme changes: the old highlighter is dropped."""
+        if text_document is None:
+            return
+        document = text_document.textDocument()
+        if document is None:
+            return
+        key = id(document)
+        old = self._highlighters.pop(key, None)
+        if old is not None:
+            old.setDocument(None)
+            old.deleteLater()
+        else:
+            # Forget the highlighter when its block goes away.
+            document.destroyed.connect(lambda *_args, key=key: self._highlighters.pop(key, None))
+        self._highlighters[key] = CodeHighlighter(document, language or "", dict(colors or {}))
 
     @Slot(str)
     def copyText(self, text: str) -> None:
@@ -436,7 +483,7 @@ class TimelineBridge(QObject):
         self._load_error = {}
         self._loading = False
         self._turn_rows = build_entries(chat, result.get("fragments"))
-        rows = list(self._turn_rows)
+        rows = self._visible_turn_rows()
         for row in self._model.rows:
             # A send still running keeps its provisional rows at the end; a
             # failed send keeps its bubble (Retry / Edit) until dismissed.
@@ -446,6 +493,38 @@ class TimelineBridge(QObject):
         self._model.set_entries(rows)
         self._apply_title(chat)
         self.stateChanged.emit()
+
+    def _visible_turn_rows(self) -> list:
+        """The chat's rows, minus what an edit send in progress replaces."""
+        if not (self._sending and self._edit_from):
+            return list(self._turn_rows)
+        return [row for row in self._turn_rows if int(row.get("turn") or 0) < self._edit_from]
+
+    def _show_turn_rows(self) -> None:
+        """Rows of the chat plus the provisional rows already shown."""
+        extra = [row for row in self._model.rows if row.get("kind") in ("pending", "live")]
+        self._model.set_entries(self._visible_turn_rows() + extra)
+
+    def _on_fork_started(self, chat_id: str, before: int) -> None:
+        """The open draft forks from chat `chat_id` at message `before`: it
+        shows that chat's history before the message (read only)."""
+        service = getattr(self.ctx, "service", None)
+        if self._chat_id or service is None:
+            return
+        self._load_seq += 1
+        seq = self._load_seq
+
+        def loaded(result):
+            if seq != self._load_seq or self._chat_id:
+                return
+            self._forked = True
+            rows = build_entries(result["chat"], result.get("fragments"))
+            self._turn_rows = [row for row in rows if int(row.get("turn") or 0) < int(before)]
+            self._show_turn_rows()
+            self.stateChanged.emit()
+            self.chatShown.emit()
+
+        self.ctx.tasks.run(lambda: load_view(service, chat_id), loaded, lambda _error: None)
 
     def _load_failed(self, seq: int, error) -> None:
         if seq != self._load_seq:
@@ -501,14 +580,20 @@ class TimelineBridge(QObject):
         the chat open in the composer, so its key becomes the shown one."""
         if (chat_id or "") != self._chat_id:
             return
+        edit_from = 0
         if isinstance(payload, dict):
             self._send_key = payload.get("send_key")
             fragments = payload.get("fragments") or []
             pr_review = bool(payload.get("prReview"))
+            edit_from = int(payload.get("editFrom") or 0)
         else:
             fragments = payload
             pr_review = False
         self._show_pending(text, fragments, pr_review)
+        if edit_from:
+            # An edit: the replaced message and what follows leave the view.
+            self._edit_from = edit_from
+            self._show_turn_rows()
 
     def _on_failed_dismissed(self, chat_id: str) -> None:
         position = self._model.index_of("pending")
@@ -536,8 +621,12 @@ class TimelineBridge(QObject):
         if not (self._matches(chat_id, result) or (new_id and new_id == self._chat_id)):
             return
         self._sending = False
+        edited = bool(self._edit_from)
+        self._edit_from = 0
         if result.get("ok"):
-            first = not any(row.get("kind") == "message" for row in self._turn_rows)
+            first = self._forked or not any(row.get("kind") == "message"
+                                            for row in self._turn_rows)
+            self._forked = False
             if new_id != self._chat_id:
                 # The draft became a saved chat: keep the provisional rows
                 # until the real turns arrive.
@@ -549,6 +638,9 @@ class TimelineBridge(QObject):
                 self._follow_title(new_id)
             return
         self._model.remove("live")
+        if edited:
+            # The edit did not go out: the chat is as it was.
+            self._show_turn_rows()
         error = result.get("error") if "error" in result else result
         if self._model.index_of("pending") < 0:
             self._show_pending("", [])

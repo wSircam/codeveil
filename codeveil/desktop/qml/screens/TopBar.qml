@@ -68,7 +68,12 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
 
-            readonly property bool showGoal: root.hasChat && root.chat.goal !== "" && !root.editing
+            // An archived chat says so here (read-only), before its goal.
+            readonly property string subline: !root.hasChat ? ""
+                : (root.chat.isArchived
+                   ? I18n.tr("chat.archivedReadOnly") + (root.chat.goal ? " \u00b7 " + root.chat.goal : "")
+                   : (root.chat.goal || ""))
+            readonly property bool showGoal: subline !== "" && !root.editing
 
             Item {
                 id: titleBox
@@ -121,7 +126,7 @@ Rectangle {
                 anchors.top: titleBox.bottom
                 anchors.topMargin: 1
                 width: parent.width
-                text: root.chat.goal
+                text: parent.subline
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 font.family: Theme.sans
@@ -129,7 +134,7 @@ Rectangle {
                 color: Theme.subtle
                 HoverHandler { id: goalHover }
                 ToolTip.visible: goalHover.hovered && goalText.truncated
-                ToolTip.text: root.chat.goal
+                ToolTip.text: parent.subline
                 ToolTip.delay: 500
             }
             AppField {
@@ -152,7 +157,7 @@ Rectangle {
             implicitHeight: 30
             radius: Theme.radius
             color: appState.panelOpen ? Theme.accentSoft : (panelHover.hovered ? Theme.sunken : "transparent")
-            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
+            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
             HoverHandler { id: panelHover; cursorShape: Qt.PointingHandCursor }
             TapHandler { onTapped: appState.togglePanel() }
             activeFocusOnTab: true
@@ -190,7 +195,17 @@ Rectangle {
 
         IconButton {
             id: moreButton
-            visible: root.hasChat && root.chat.menuItems.length > 0
+            // Shrinks and fades instead of vanishing, so the Context button
+            // slides into its place (a new chat has no actions).
+            readonly property bool wanted: root.hasChat && root.chat.menuItems.length > 0
+            property real fold: wanted ? 1 : 0
+            Behavior on fold { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
+            Layout.preferredWidth: implicitWidth * fold
+            Layout.leftMargin: -parent.spacing * (1 - fold)
+            opacity: fold
+            clip: true
+            visible: fold > 0
+            enabled: wanted
             iconName: "more"
             tip: I18n.tr("menu.chatActions")
             Accessible.name: I18n.tr("menu.chatActions")

@@ -413,7 +413,8 @@ def provider_rows(provider: dict) -> list:
     models = [m.get("name") or m.get("id") or "" for m in provider.get("models") or []]
     return [
         {"id": "type", "label": msg("settings.provider.type"),
-         "values": [provider.get("type") or "openai"]},
+         "values": [msg("settings.provider.typeAnthropic" if provider.get("type") == "anthropic"
+                        else "settings.provider.typeOpenai")]},
         {"id": "url", "label": msg("settings.provider.rowUrl"), "values": [provider.get("baseURL") or ""]},
         {"id": "models", "label": msg("settings.model.title"), "values": models},
         {"id": "key", "label": msg("settings.key.title"), "values": [key_text], "status": status},

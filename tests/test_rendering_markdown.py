@@ -329,5 +329,66 @@ class TestLimits(unittest.TestCase):
         self.assertEqual(parse_markdown(line), [plain_paragraph(text(line))])
 
 
+class TestTables(unittest.TestCase):
+    TABLE = ("| Name | Kind | Size |\n"
+             "|:-----|:----:|-----:|\n"
+             "| `a\\|b` | **cls** | 3 |\n"
+             "| x | y\n")
+
+    def test_gfm_table_with_alignment_and_inline_spans(self):
+        blocks = parse_markdown("Intro\n" + self.TABLE + "after")
+        self.assertEqual([b["type"] for b in blocks], ["paragraph", "table", "paragraph"])
+        table = blocks[1]
+        self.assertEqual(table["align"], ["left", "center", "right"])
+        self.assertEqual(table["header"][0], [{"type": "text", "text": "Name"}])
+        self.assertEqual(table["rows"][0][0], [{"type": "code", "text": "a|b"}])
+        self.assertEqual(table["rows"][0][1][0]["type"], "bold")
+        # A short row is padded to the header width.
+        self.assertEqual(len(table["rows"][1]), 3)
+        self.assertEqual(table["rows"][1][2], [])
+
+    def test_not_a_table(self):
+        for source in ("a | b\nno delimiter", "| a | b |\n|---|\n| 1 | 2 |",
+                       "just --- text\n---"):
+            self.assertNotIn("table", [b["type"] for b in parse_markdown(source)], source)
+        self.assertNotIn("table", [b["type"] for b in parse_markdown(self.TABLE, extended=False)])
+
+    def test_table_rich_text_is_escaped(self):
+        html = to_rich_text(parse_markdown("| <b>x</b> |\n|---|\n| <script> |"))
+        self.assertIn("<table", html)
+        self.assertIn("<th>&lt;b&gt;x&lt;/b&gt;</th>", html)
+        self.assertIn("<td>&lt;script&gt;</td>", html)
+        self.assertNotIn("<script>", html)
+        self.assertIn('<th align="center">', to_rich_text(parse_markdown("| a |\n|:-:|")))
+
+
+class TestPathTint(unittest.TestCase):
+    def test_sent_file_names_are_tinted_in_text_and_code(self):
+        blocks = parse_markdown("See BookRepository.kt and `search/ui/Screen.kt`, not MyBookRepository.kt.")
+        html = to_rich_text(blocks, ("BookRepository.kt", "Screen.kt", "search/ui/Screen.kt"))
+        self.assertIn('See <span class="path">BookRepository.kt</span> and', html)
+        self.assertIn('<tt><span class="path">search/ui/Screen.kt</span></tt>', html)
+        self.assertIn("MyBookRepository.kt", html)
+        self.assertEqual(html.count('class="path"'), 2)
+
+    def test_tint_is_escaped_and_optional(self):
+        blocks = parse_markdown("<b>A.kt</b>")
+        self.assertEqual(to_rich_text(blocks), "<p>&lt;b&gt;A.kt&lt;/b&gt;</p>")
+        self.assertIn('&lt;b&gt;<span class="path">A.kt</span>&lt;/b&gt;', to_rich_text(blocks, ("A.kt",)))
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEmphasisOpeningWithCode(unittest.TestCase):
+    def test_bold_that_starts_with_inline_code(self):
+        text = "y **`acme` is not in the code** of `X.kt`."
+        html = to_rich_text(parse_response(text))
+        self.assertIn("<b><tt>acme</tt> is not in the code</b>", html)
+        self.assertIn("<tt>X.kt</tt>", html)
+        self.assertNotIn("**", html)
+
+    def test_italic_that_starts_with_inline_code(self):
+        html = to_rich_text(parse_response("*`a` b* and `c`"))
+        self.assertIn("<i><tt>a</tt> b</i>", html)
