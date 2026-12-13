@@ -124,6 +124,43 @@ class TestBridge(PanelCase):
         self.events.sendFinished.emit(chat["id"], {"ok": False, "report": REPORT})
         self.assertEqual(self.bridge.lastReview["stringsTotal"], 4)
 
+    def test_last_sent_message_follows_the_open_chat(self):
+        chat = self.create_chat()
+        sent = {chat["id"]: {"turn": 1, "text": "class Cls1", "prompt": "=== system ===\nh",
+                             "system": "h",
+                             "messages": [{"role": "user", "content": "class Cls1"}]}}
+        self.service.last_sent = lambda chat_id, language=None: sent.get(chat_id)
+        self.state.setOpenChatId(chat["id"])
+        self.events.chatOpened.emit(chat["id"])
+        self.assertTrue(spin_until(lambda: self.bridge.lastSent == "class Cls1", 3000))
+        self.assertEqual(self.bridge.lastPrompt, "=== system ===\nh")
+        self.assertEqual([s["key"] for s in self.bridge.lastSegments], ["header", "new"])
+        self.bridge.copyLastPrompt()
+        self.assertEqual(QGuiApplication.clipboard().text(), "=== system ===\nh")
+        self.events.chatOpened.emit("")
+        self.assertEqual(self.bridge.lastSent, "")
+        self.assertEqual(self.bridge.lastPrompt, "")
+        self.assertEqual(self.bridge.lastSegments, [])
+
+    def test_a_started_send_shows_what_it_carries_at_once(self):
+        chat = self.create_chat()
+        self.state.setOpenChatId(chat["id"])
+        preview = {"system": "h", "markdown": "=== system ===\nh\n\n=== user ===\nfn1",
+                   "messages": [{"role": "user", "content": "old"},
+                                {"role": "assistant", "content": "ok"},
+                                {"role": "user", "content": "fn1"}]}
+        self.events.sendPreviewed.emit("other", preview)
+        self.assertEqual(self.bridge.lastSent, "")
+        self.events.sendPreviewed.emit(chat["id"], preview)
+        self.assertEqual(self.bridge.lastSent, "fn1")
+        self.assertEqual(self.bridge.lastPrompt, preview["markdown"])
+        # The same boxes as the preview, the last one titled as sent.
+        segments = self.bridge.lastSegments
+        self.assertEqual([s["key"] for s in segments], ["header", "previous", "new"])
+        self.assertEqual(segments[-1]["titleKey"], "review.segmentSent")
+        self.assertEqual(segments[-1]["text"], "fn1")
+        self.assertEqual(segments[0]["text"], "h")
+
     def test_preview_of_a_chat_no_longer_open_is_not_shown(self):
         chat = self.create_chat()
         other = self.create_chat()

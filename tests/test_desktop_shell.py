@@ -274,6 +274,8 @@ class TestAppState(unittest.TestCase):
         state.showContext("review")
         self.assertEqual(state.contextTab, "review")
         self.assertTrue(state.panelOpen)
+        state.setContextTab("names")
+        self.assertEqual(state.contextTab, "names")
         state.setContextTab("files")
         self.assertEqual(state.contextTab, "files")
         state.openSettings(2)

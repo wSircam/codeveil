@@ -15,7 +15,7 @@ Switch {
         color: root.checked ? Theme.accent : Theme.sunken
         border.color: root.checked ? Theme.accent : Theme.borderStrong
         opacity: root.enabled ? 1 : 0.5
-        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.animMs } }
+        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.stateMs } }
 
         Rectangle {
             x: root.checked ? parent.width - width - 3 : 3

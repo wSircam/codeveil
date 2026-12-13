@@ -13,7 +13,7 @@ from ..ui_logic.settings import SETTINGS_SECTIONS
 
 THEMES = ("system", "light", "dark")
 # Tabs of the Context side panel: attachments, and the preview/review.
-CONTEXT_TABS = ("files", "review")
+CONTEXT_TABS = ("files", "names", "review")
 MIN_PANEL_WIDTH = 280
 MAX_PANEL_WIDTH = 900
 
@@ -199,7 +199,7 @@ class AppState(QObject):
 
     @Slot(str)
     def showContext(self, tab: str) -> None:
-        """Opens the Context panel at a tab ("files" or "review")."""
+        """Opens the Context panel at a tab ("files", "names" or "review")."""
         self._set_context_tab(tab)
         self._set_panel_open(True)
 

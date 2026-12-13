@@ -61,6 +61,9 @@ Item {
     property int suggestionIndex: 0
     // Set when the user typed: a caret move alone closes the list.
     property bool namesDirty: false
+    // Something to review or send: with an empty box the eye, Send and
+    // Enter do nothing (no "write a message" error that moves the layout).
+    readonly property bool hasSomething: composer.text.trim() !== "" || composer.attachments.count > 0
     readonly property bool suggesting: suggestion.items.length > 0 && field.activeFocus
 
     function closeNames() {
@@ -112,6 +115,54 @@ Item {
         width: Math.min(920, parent.width - 48)
         spacing: 6
 
+        // Editing a sent message, or the first message of a fork: what the
+        // send will do, and Cancel.
+        Rectangle {
+            id: modeBar
+            objectName: "composerModeBar"
+            readonly property bool editing: composer.editingTurn > 0
+            readonly property bool forking: composer.forkTitle !== ""
+            Layout.fillWidth: true
+            Layout.preferredHeight: (editing || forking) ? modeRow.implicitHeight + 14 : 0
+            visible: Layout.preferredHeight > 0
+            opacity: (editing || forking) ? 1 : 0
+            clip: true
+            radius: Theme.radius
+            color: Theme.accentSoft
+            Behavior on Layout.preferredHeight { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
+            Behavior on opacity { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
+            RowLayout {
+                id: modeRow
+                x: 12
+                y: 7
+                width: parent.width - 24
+                spacing: 8
+                Icon {
+                    name: modeBar.forking ? "chat" : "back"
+                    size: 14
+                    color: Theme.accent
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: modeBar.editing
+                          ? I18n.tr("compose.editingMessage", { number: composer.editingNumber })
+                          : I18n.tr("compose.forking", { title: composer.forkTitle })
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    font.family: Theme.sans
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.text
+                }
+                AccentButton {
+                    objectName: "composerModeCancel"
+                    outlined: true
+                    implicitHeight: 26
+                    text: I18n.tr("common.cancel")
+                    onClicked: modeBar.editing ? composer.cancelEdit() : composer.cancelFork()
+                }
+            }
+        }
+
         Rectangle {
             id: box
             Layout.fillWidth: true
@@ -121,7 +172,7 @@ Item {
             opacity: composer.archived ? 0.6 : 1
             border.width: field.activeFocus ? 2 : 1
             border.color: field.activeFocus ? Theme.accent : Theme.borderStrong
-            Behavior on border.color { ColorAnimation { easing.type: Theme.ease; duration: 120 } }
+            Behavior on border.color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
 
             ColumnLayout {
                 id: inner
@@ -151,7 +202,7 @@ Item {
                         color: filesIndicator.hovered ? Theme.border : Theme.sunken
                         border.width: filesIndicator.visualFocus ? 2 : 0
                         border.color: Theme.focusRing
-                        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
+                        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
                     }
                     contentItem: Item {
                         implicitWidth: filesRow.implicitWidth
@@ -243,11 +294,13 @@ Item {
                                 return
                             }
                             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                                if (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) {
+                                if (!root.hasSomething && !(event.modifiers & Qt.ShiftModifier)) {
+                                    event.accepted = true
+                                } else if (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) {
                                     composer.review()
                                     event.accepted = true
                                 } else if (!(event.modifiers & Qt.ShiftModifier)) {
-                                    composer.send()
+                                    composer.sendOrReview()
                                     event.accepted = true
                                 }
                             } else if (event.matches(StandardKey.Paste)) {
@@ -265,12 +318,9 @@ Item {
                     visible: composer.fetchingPr
                     spacing: 8
                     onVisibleChanged: if (visible) root.announce(I18n.tr("desktop.composer.loadingPr"))
-                    BusyIndicator {
+                    Spinner {
                         running: composer.fetchingPr
-                        Layout.preferredWidth: 20
-                        Layout.preferredHeight: 20
-                        padding: 0
-                        palette.dark: Theme.accent
+                        size: 16
                     }
                     Text {
                         Layout.fillWidth: true
@@ -285,19 +335,41 @@ Item {
                     }
                 }
 
-                // Toolbar. Narrow box: short model names and a narrower
-                // reasoning combo; very narrow: the combos move to their own
-                // row above the buttons.
+                // Toolbar. Narrow box: the model combo shrinks (short name,
+                // then elided) so everything stays on one row; only when even
+                // the smallest combo does not fit do the combos move to their
+                // own row above the buttons.
                 GridLayout {
                     id: toolbar
                     objectName: "composerToolbar"
                     // Width the row needs with full or short combos (fixed
                     // parts + the tokens button, whose text varies), plus a
                     // little free space: below it the layout steps down.
-                    readonly property real fixedWidth: 34 + tokensButton.implicitWidth + 30 + 34
+                    readonly property real fixedWidth: 34 + tokensButton.fullWidth + 30 + 34
                                                        + columnSpacing * 6 + 24
-                    readonly property bool narrow: inner.width < fixedWidth + 260 + 140
-                    readonly property bool stacked: inner.width < fixedWidth + 170 + 110
+                    // Combos sized to their content: the model gets more room
+                    // (capped, then elided) than the reasoning effort.
+                    readonly property real modelFull: Math.min(240, Math.max(120,
+                        modelCombo.fitFor(composer.modelOptions.map(o => o.label))))
+                    readonly property real modelShort: Math.min(170, Math.max(100,
+                        modelCombo.fitFor(composer.modelOptions.map(o => o.short))))
+                    readonly property real reasoningWidth: Math.max(80,
+                        reasoningCombo.fitFor(composer.reasoningOptions.map(m => Msg.tr(m))))
+                    // Smallest model combo before the combos leave the row:
+                    // below the short name it elides with "...".
+                    readonly property real modelMin: 96
+                    // Room left for the model combo on the single row.
+                    readonly property real modelRoom: inner.width - fixedWidth - reasoningWidth - 8
+                    readonly property bool narrow: modelRoom < modelFull
+                    readonly property bool stacked: modelRoom < modelMin
+                    // A stacked row only holds the two combos: full names fit
+                    // more often there.
+                    readonly property bool tiny: stacked
+                        && inner.width < modelShort + reasoningWidth + columnSpacing
+                    readonly property real modelWidth: tiny ? inner.width
+                        : stacked ? Math.min(modelFull, inner.width - reasoningWidth - columnSpacing)
+                        : Math.min(modelFull, modelRoom)
+                    readonly property bool shortNames: modelWidth < modelFull
                     Layout.fillWidth: true
                     columns: 7
                     columnSpacing: 6
@@ -335,44 +407,52 @@ Item {
                         }
                     }
 
-                    AppCombo {
-                        objectName: "modelCombo"
+                    // Model and reasoning effort, each sized to its content
+                    // (the model gets more room); on their own row when stacked.
+                    GridLayout {
                         Layout.row: 0
                         Layout.column: toolbar.stacked ? 0 : 1
-                        Layout.columnSpan: toolbar.stacked ? 4 : 1
-                        Layout.fillWidth: toolbar.stacked
-                        compact: true
-                        pill: true
-                        implicitWidth: toolbar.narrow ? 170 : 260
-                        model: composer.modelOptions.length > 0
-                               ? composer.modelOptions.map(o => toolbar.narrow ? o.short : o.label)
-                               : [I18n.tr("model.none")]
-                        currentIndex: composer.modelOptions.length > 0 ? composer.modelIndex : 0
-                        enabled: composer.modelOptions.length > 0
-                        onActivated: (index) => composer.setModel(index)
-                        Accessible.name: I18n.tr("model.label")
-                        ToolTip.visible: hovered && !popup.visible
-                        ToolTip.text: I18n.tr("model.label")
-                        ToolTip.delay: 600
-                    }
+                        Layout.columnSpan: toolbar.stacked ? 7 : 2
+                        Layout.fillWidth: toolbar.tiny
+                        // Too narrow for both side by side: one above the other.
+                        columns: toolbar.tiny ? 1 : 2
+                        columnSpacing: toolbar.columnSpacing
+                        rowSpacing: toolbar.rowSpacing
 
-                    AppCombo {
-                        objectName: "reasoningCombo"
-                        Layout.row: 0
-                        Layout.column: toolbar.stacked ? 4 : 2
-                        Layout.columnSpan: toolbar.stacked ? 3 : 1
-                        Layout.fillWidth: toolbar.stacked
-                        compact: true
-                        pill: true
-                        implicitWidth: toolbar.narrow ? 110 : 140
-                        model: composer.reasoningOptions.map(m => Msg.tr(m))
-                        currentIndex: composer.reasoningIndex
-                        enabled: composer.reasoningEnabled
-                        onActivated: (index) => composer.setReasoning(index)
-                        Accessible.name: I18n.tr("reasoning.label")
-                        ToolTip.visible: hovered && !popup.visible
-                        ToolTip.text: I18n.tr("reasoning.title")
-                        ToolTip.delay: 600
+                        AppCombo {
+                            id: modelCombo
+                            objectName: "modelCombo"
+                            compact: true
+                            pill: true
+                            implicitWidth: toolbar.modelWidth
+                            model: composer.modelOptions.length > 0
+                                   ? composer.modelOptions.map(o => toolbar.shortNames ? o.short : o.label)
+                                   : [I18n.tr("model.none")]
+                            currentIndex: composer.modelOptions.length > 0 ? composer.modelIndex : 0
+                            enabled: composer.modelOptions.length > 0
+                            onActivated: (index) => composer.setModel(index)
+                            Accessible.name: I18n.tr("model.label")
+                            ToolTip.visible: hovered && !popup.visible
+                            ToolTip.text: I18n.tr("model.label")
+                            ToolTip.delay: 600
+                        }
+
+                        AppCombo {
+                            id: reasoningCombo
+                            objectName: "reasoningCombo"
+                            compact: true
+                            pill: true
+                            implicitWidth: toolbar.reasoningWidth
+                            Layout.fillWidth: toolbar.tiny
+                            model: composer.reasoningOptions.map(m => Msg.tr(m))
+                            currentIndex: composer.reasoningIndex
+                            enabled: composer.reasoningEnabled
+                            onActivated: (index) => composer.setReasoning(index)
+                            Accessible.name: I18n.tr("reasoning.label")
+                            ToolTip.visible: hovered && !popup.visible
+                            ToolTip.text: I18n.tr("reasoning.title")
+                            ToolTip.delay: 600
+                        }
                     }
 
                     Item {
@@ -386,6 +466,8 @@ Item {
                         id: tokensButton
                         Layout.row: toolbar.stacked ? 1 : 0
                         Layout.column: 4
+                        // The button row of a very narrow box cannot hold the figures.
+                        iconOnly: toolbar.stacked && inner.width < toolbar.fixedWidth + 8
                     }
 
                     IconButton {
@@ -394,7 +476,7 @@ Item {
                         iconName: "eye"
                         tip: I18n.tr("compose.reviewTitle")
                         Accessible.name: I18n.tr("compose.review")
-                        enabled: composer.canSend
+                        enabled: composer.canSend && root.hasSomething
                         opacity: enabled ? 1 : 0.5
                         onClicked: composer.review()
                     }
@@ -406,16 +488,16 @@ Item {
                         Layout.column: 6
                         implicitWidth: 34
                         implicitHeight: 34
-                        enabled: composer.canSend
+                        enabled: composer.canSend && root.hasSomething
                         hoverEnabled: true
                         focusPolicy: Qt.TabFocus
-                        onClicked: composer.send()
+                        onClicked: composer.sendOrReview()
                         Accessible.name: I18n.tr("compose.send")
                         background: Rectangle {
                             radius: width / 2
                             color: sendButton.hovered && sendButton.enabled ? Theme.accentHover : Theme.accent
                             opacity: sendButton.enabled ? 1 : 0.4
-                            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: 90 } }
+                            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
                         }
                         contentItem: Item {
                             Icon {
@@ -471,12 +553,17 @@ Item {
             Accessible.name: text
         }
 
-        // Reading files, loading a pull request, or a composer notice.
+        // Reading files (with the spinner), or a composer notice.
+        LoadingLabel {
+            visible: composer.scanning
+            text: I18n.tr("desktop.composer.reading")
+            pixelSize: Theme.fontSmall
+            onVisibleChanged: if (visible) root.announce(text)
+        }
         Text {
             Layout.fillWidth: true
             visible: text !== ""
-            text: composer.scanning ? I18n.tr("desktop.composer.reading")
-                  : composer.fetchingPr ? "" : Msg.tr(composer.notice)
+            text: composer.scanning || composer.fetchingPr ? "" : Msg.tr(composer.notice)
             wrapMode: Text.Wrap
             font.family: Theme.sans
             font.pixelSize: Theme.fontSmall

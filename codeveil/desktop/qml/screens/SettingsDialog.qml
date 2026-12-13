@@ -189,7 +189,7 @@ Popup {
                             color: selected ? Theme.accentSoft : (hover.hovered ? Theme.sunken : "transparent")
                             border.width: tabs.activeFocus && selected ? 2 : 0
                             border.color: Theme.accent
-                            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
+                            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
                             Accessible.role: Accessible.PageTab
                             Accessible.name: label.text
                             Accessible.selected: selected
@@ -282,13 +282,10 @@ Popup {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 2
-                        Text {
-                            Layout.fillWidth: true
+                        LoadingLabel {
                             visible: settings.loading
                             text: I18n.tr("common.loading")
-                            font.family: Theme.sans
-                            font.pixelSize: Theme.fontSmall
-                            color: Theme.subtle
+                            pixelSize: Theme.fontSmall
                         }
                         Text {
                             Layout.fillWidth: true
@@ -328,10 +325,11 @@ Popup {
         NumberAnimation { property: "scale"; from: 0.97; to: 1; duration: Theme.animMs; easing.type: Theme.ease }
     }
     exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; easing.type: Theme.easeExit; duration: Theme.animMs } }
-    Overlay.modal: Rectangle { color: "#66000000" }
+    // Darker dim in the dark theme: the page behind is dark already.
+    Overlay.modal: Rectangle { color: Theme.dark ? "#a6000000" : "#66000000" }
     background: Rectangle {
         radius: Theme.radiusLarge
         color: Theme.bg
-        border.color: Theme.border
+        border.color: Theme.borderStrong
     }
 }

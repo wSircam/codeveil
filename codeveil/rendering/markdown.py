@@ -21,6 +21,9 @@ Block schema (every block has "type"):
         ("start" is 1 for bullet lists)
     {"type": "quote", "spans": [...]}                       (extension)
     {"type": "rule"}                                        (extension)
+    {"type": "table", "align": ["left" | "center" | "right" | "", ...],
+     "header": [[span, ...], ...], "rows": [[[span, ...], ...], ...]}
+        (extension: GFM tables; every row has as many cells as the header)
     {"type": "code_block", "lang": str, "name": str, "code": str}
         (only from segments: fenced blocks are split by response.py)
 
@@ -77,6 +80,9 @@ INDENTED_RE = re.compile(r"^[ \t]")
 CODE_PADDING_RE = re.compile(r"^ .* $")
 WHITESPACE_RE = re.compile(r"\s")
 HREF_RE = re.compile(r"^(?:https?://[^/?#\s]+|mailto:[^\s]+)", re.IGNORECASE)
+# GFM table delimiter row: | --- | :--: | ---: |
+TABLE_DELIMITER_RE = re.compile(r"^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$")
+MAX_TABLE_COLUMNS = 40
 HREF_FORBIDDEN_RE = re.compile(r"[\s\x00-\x1f\x7f<>\"'`\\]")
 
 HEADING_TAGS = {1: "h3", 2: "h4", 3: "h5"}
@@ -123,10 +129,30 @@ def parse_markdown(text: str, extended: bool = True) -> list:
             blocks.append({"type": "quote", "spans": inline.parse("\n".join(state["quote"]))})
         state.update(paragraph=None, list=None, item=None, quote=None)
 
-    for line in text.split("\n"):
+    lines = text.split("\n")
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        index += 1
         if not line.strip():
             close()
             continue
+        if extended and state["item"] is None and index < len(lines):
+            table = _table_start(line, lines[index])
+            if table is not None:
+                close()
+                rows = []
+                index += 1
+                while index < len(lines) and "|" in lines[index] and lines[index].strip():
+                    rows.append(_table_cells(lines[index], len(table)))
+                    index += 1
+                header = _table_cells(line, len(table))
+                blocks.append({
+                    "type": "table", "align": table,
+                    "header": [inline.parse(cell) for cell in header],
+                    "rows": [[inline.parse(cell) for cell in row] for row in rows],
+                })
+                continue
         if extended and RULE_RE.match(line):
             close()
             blocks.append({"type": "rule"})
@@ -174,6 +200,52 @@ def parse_markdown(text: str, extended: bool = True) -> list:
     if rest:
         blocks.append({"type": "paragraph", "spans": _plain_spans(rest)})
     return blocks
+
+
+def _split_row(line: str) -> list:
+    """Cells of a table row: split on "|" (not "\\|"), outer pipes dropped."""
+    text = line.strip()
+    if text.startswith("|"):
+        text = text[1:]
+    if text.endswith("|") and not text.endswith("\\|"):
+        text = text[:-1]
+    cells, current, i = [], [], 0
+    while i < len(text):
+        char = text[i]
+        if char == "\\" and i + 1 < len(text) and text[i + 1] == "|":
+            current.append("|")
+            i += 2
+            continue
+        if char == "|":
+            cells.append("".join(current).strip())
+            current = []
+        else:
+            current.append(char)
+        i += 1
+    cells.append("".join(current).strip())
+    return cells
+
+
+def _table_start(line: str, next_line: str):
+    """Column alignments if line + next_line open a GFM table, else None.
+    The header needs a pipe and as many cells as the delimiter row."""
+    if "|" not in line or not TABLE_DELIMITER_RE.match(next_line) or "|" not in next_line:
+        return None
+    delimiters = _split_row(next_line)
+    if len(_split_row(line)) != len(delimiters) or len(delimiters) > MAX_TABLE_COLUMNS:
+        return None
+    align = []
+    for cell in delimiters:
+        left, right = cell.startswith(":"), cell.endswith(":")
+        align.append("center" if left and right else "right" if right else
+                     "left" if left else "")
+    return align
+
+
+def _table_cells(line: str, count: int) -> list:
+    """Exactly ``count`` cells: missing ones are empty, extra ones dropped."""
+    cells = _split_row(line)[:count]
+    return cells + [""] * (count - len(cells))
 
 
 def blocks_from_segments(segments: list, extended: bool = True) -> list:
@@ -324,7 +396,10 @@ class _Inline:
         """Where an emphasis opened at start closes; -1 if it does not."""
         if start >= len(text) or WHITESPACE_RE.match(text[start]):
             return -1
-        j = start + 1
+        # The emphasis may open with inline code (**`name` text**): skip it
+        # whole, or a backtick inside would pair with a later one.
+        opening = self.code(text, start) if text[start] == "`" else None
+        j = opening["end"] if opening is not None else start + 1
         while j < len(text):
             self.spend()
             if text[j] == "`":
@@ -366,21 +441,51 @@ def _add_text(output: list, text: str) -> None:
 # ---------------------------------------------------------------------
 
 
-def spans_to_rich_text(spans: list) -> str:
-    """Escaped HTML subset of inline spans (b, i, tt, a, br)."""
+def _tinted(text: str, names) -> str:
+    """Escaped text with every occurrence of the given names (file names the
+    chat sent) wrapped in <span class="path">. Longest names win."""
+    if not names or not text:
+        return escape(text)
+    pattern = _names_pattern(tuple(names))
+    parts, last = [], 0
+    for match in pattern.finditer(text):
+        parts.append(escape(text[last:match.start()]))
+        parts.append('<span class="path">%s</span>' % escape(match.group(0)))
+        last = match.end()
+    parts.append(escape(text[last:]))
+    return "".join(parts)
+
+
+_PATTERNS: dict = {}
+
+
+def _names_pattern(names: tuple):
+    pattern = _PATTERNS.get(names)
+    if pattern is None:
+        ordered = sorted(set(names), key=len, reverse=True)
+        pattern = re.compile(r"(?<![\w/.])(?:%s)(?![\w])" % "|".join(re.escape(n) for n in ordered))
+        if len(_PATTERNS) > 64:
+            _PATTERNS.clear()
+        _PATTERNS[names] = pattern
+    return pattern
+
+
+def spans_to_rich_text(spans: list, tint=()) -> str:
+    """Escaped HTML subset of inline spans (b, i, tt, a, br). ``tint``: file
+    names to mark with <span class="path"> (in text and inline code)."""
     parts = []
     for span in spans or []:
         kind = span.get("type")
         if kind == "text":
-            parts.append(escape(span.get("text", "")))
+            parts.append(_tinted(span.get("text", ""), tint))
         elif kind == "break":
             parts.append("<br/>")
         elif kind == "code":
-            parts.append("<tt>%s</tt>" % escape(span.get("text", "")))
+            parts.append("<tt>%s</tt>" % _tinted(span.get("text", ""), tint))
         elif kind == "bold":
-            parts.append("<b>%s</b>" % spans_to_rich_text(span.get("spans")))
+            parts.append("<b>%s</b>" % spans_to_rich_text(span.get("spans"), tint))
         elif kind == "italic":
-            parts.append("<i>%s</i>" % spans_to_rich_text(span.get("spans")))
+            parts.append("<i>%s</i>" % spans_to_rich_text(span.get("spans"), tint))
         elif kind == "link":
             href = span.get("href", "")
             label = escape(span.get("text", ""))
@@ -391,15 +496,15 @@ def spans_to_rich_text(spans: list) -> str:
     return "".join(parts)
 
 
-def block_to_rich_text(block: dict) -> str:
+def block_to_rich_text(block: dict, tint=()) -> str:
     """Escaped HTML subset of one block."""
     kind = block.get("type")
     if kind == "heading":
         tag = HEADING_TAGS.get(block.get("level"), "h5")
-        return "<%s>%s</%s>" % (tag, spans_to_rich_text(block.get("spans")), tag)
+        return "<%s>%s</%s>" % (tag, spans_to_rich_text(block.get("spans"), tint), tag)
     if kind == "list":
         items = "".join(
-            "<li>%s</li>" % spans_to_rich_text(item) for item in block.get("items", [])
+            "<li>%s</li>" % spans_to_rich_text(item, tint) for item in block.get("items", [])
         )
         if not block.get("ordered"):
             return "<ul>%s</ul>" % items
@@ -407,14 +512,36 @@ def block_to_rich_text(block: dict) -> str:
         attribute = ' start="%d"' % start if start != 1 else ""
         return "<ol%s>%s</ol>" % (attribute, items)
     if kind == "quote":
-        return "<blockquote>%s</blockquote>" % spans_to_rich_text(block.get("spans"))
+        return "<blockquote>%s</blockquote>" % spans_to_rich_text(block.get("spans"), tint)
     if kind == "rule":
         return "<hr/>"
+    if kind == "table":
+        return _table_rich_text(block, tint)
     if kind == "code_block":
         return "<pre>%s</pre>" % escape(block.get("code", ""))
-    return "<p>%s</p>" % spans_to_rich_text(block.get("spans"))
+    return "<p>%s</p>" % spans_to_rich_text(block.get("spans"), tint)
 
 
-def to_rich_text(blocks: list) -> str:
-    """Escaped HTML subset of all blocks (never contains img or script)."""
-    return "".join(block_to_rich_text(block) for block in blocks or [])
+def _table_rich_text(block: dict, tint=()) -> str:
+    """Escaped table for Qt rich text: header row in bold, column alignment."""
+    align = block.get("align") or []
+
+    def cell(tag, spans, column):
+        side = align[column] if column < len(align) else ""
+        attribute = ' align="%s"' % side if side in ("left", "center", "right") else ""
+        return "<%s%s>%s</%s>" % (tag, attribute, spans_to_rich_text(spans, tint), tag)
+
+    head = "".join(cell("th", spans, n) for n, spans in enumerate(block.get("header") or []))
+    body = "".join(
+        "<tr>%s</tr>" % "".join(cell("td", spans, n) for n, spans in enumerate(row))
+        for row in block.get("rows") or [])
+    return ('<table border="1" cellspacing="0" cellpadding="5" '
+            'style="border-collapse: collapse; border-color: #8a8478;">'
+            "<thead><tr>%s</tr></thead>%s</table>" % (head, body))
+
+
+def to_rich_text(blocks: list, tint=()) -> str:
+    """Escaped HTML subset of all blocks (never contains img or script).
+    ``tint``: file names to mark with <span class="path">."""
+    tint = tuple(name for name in tint or () if name)
+    return "".join(block_to_rich_text(block, tint) for block in blocks or [])

@@ -54,96 +54,123 @@ ColumnLayout {
             color: Theme.subtle
         }
 
+        // One section per kind of attachment (snippets, files, folders, a
+        // pull request, images); a kind with nothing in it is left out.
         Repeater {
-            model: composer.attachments
-            delegate: Rectangle {
-                id: row
-                required property int index
-                required property string name
-                required property string kind
-                required property string range
-                required property var detail
-                required property var pill
-                required property bool auto
-                readonly property bool openable: kind !== "image" && composer.inputEnabled
-                readonly property string label: kind === "image" ? name : Msg.tr(pill)
-                readonly property string detailText: {
-                    const lines = Msg.tr(row.detail)
-                    return row.range !== "" ? row.range + " (" + lines + ")" : lines
-                }
-
+            model: ["snippet", "file", "folder", "pr", "image"]
+            delegate: ColumnLayout {
+                id: section
+                required property string modelData
                 Layout.fillWidth: true
-                implicitHeight: 32
-                radius: Theme.radius
-                color: rowHover.hovered && row.openable ? Theme.sunken : "transparent"
-                border.width: activeFocus ? 2 : 0
-                border.color: Theme.focusRing
-                Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
+                spacing: 2
+                visible: (composer.attachments.groupCounts[section.modelData] || 0) > 0
 
-                activeFocusOnTab: row.openable
-                Keys.onReturnPressed: if (row.openable) composer.openAttachment(row.index)
-                Keys.onEnterPressed: if (row.openable) composer.openAttachment(row.index)
-                Keys.onSpacePressed: if (row.openable) composer.openAttachment(row.index)
-                Accessible.role: Accessible.Button
-                Accessible.name: row.label + " " + row.detailText
-                                 + (row.auto ? " " + I18n.tr("language.auto") : "")
-                Accessible.description: row.openable ? I18n.tr("context.openAttachment", { name: row.name }) : ""
-                Accessible.onPressAction: if (row.openable) composer.openAttachment(row.index)
-
-                HoverHandler {
-                    id: rowHover
-                    cursorShape: row.openable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                Text {
+                    Layout.topMargin: 4
+                    text: I18n.tr("context.group." + section.modelData) + " ("
+                          + (composer.attachments.groupCounts[section.modelData] || 0) + ")"
+                    font.family: Theme.sans
+                    font.pixelSize: Theme.fontSmall
+                    font.weight: Font.DemiBold
+                    color: Theme.subtle
+                    Accessible.role: Accessible.Heading
+                    Accessible.name: text
                 }
-                TapHandler {
-                    enabled: row.openable
-                    onTapped: composer.openAttachment(row.index)
-                }
-                ToolTip.visible: rowHover.hovered && row.openable
-                ToolTip.text: I18n.tr("context.openAttachment", { name: row.name })
-                ToolTip.delay: 600
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 2
-                    anchors.rightMargin: 6
-                    spacing: 6
-                    IconButton {
-                        implicitWidth: 24
-                        implicitHeight: 24
-                        iconSize: 11
-                        iconName: "close"
-                        enabled: composer.inputEnabled
-                        opacity: enabled ? 1 : 0.5
-                        tip: row.kind === "image"
-                             ? I18n.tr("images.removeLabel", { name: row.name })
-                             : I18n.tr("snippet.removeLabel", { name: row.name })
-                        Accessible.name: tip
-                        onClicked: composer.removeAttachment(row.index)
-                    }
-                    Icon {
-                        name: row.kind === "image" ? "image" : "file"
-                        size: 13
-                        color: Theme.subtle
-                    }
-                    Text {
+                Repeater {
+                    model: composer.attachments
+                    delegate: Rectangle {
+                        id: row
+                        required property int index
+                        required property string name
+                        required property string kind
+                        required property string range
+                        required property var detail
+                        required property var pill
+                        required property bool auto
+                        required property string group
+                        readonly property bool openable: kind !== "image" && composer.inputEnabled
+                        readonly property string label: kind === "image" ? name : Msg.tr(pill)
+                        readonly property string detailText: {
+                            const lines = Msg.tr(row.detail)
+                            return row.range !== "" ? row.range + " (" + lines + ")" : lines
+                        }
+
                         Layout.fillWidth: true
-                        Layout.minimumWidth: 40
-                        text: row.label
-                        textFormat: Text.PlainText
-                        elide: Text.ElideMiddle
-                        font.family: Theme.mono
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.text
-                    }
-                    Badge {
-                        visible: row.auto
-                        text: I18n.tr("language.auto")
-                    }
-                    Text {
-                        text: row.detailText
-                        font.family: Theme.sans
-                        font.pixelSize: 11
-                        color: Theme.subtle
+                        visible: row.group === section.modelData
+                        implicitHeight: 32
+                        radius: Theme.radius
+                        color: rowHover.hovered && row.openable ? Theme.sunken : "transparent"
+                        border.width: activeFocus ? 2 : 0
+                        border.color: Theme.focusRing
+                        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
+
+                        activeFocusOnTab: row.openable
+                        Keys.onReturnPressed: if (row.openable) composer.openAttachment(row.index)
+                        Keys.onEnterPressed: if (row.openable) composer.openAttachment(row.index)
+                        Keys.onSpacePressed: if (row.openable) composer.openAttachment(row.index)
+                        Accessible.role: Accessible.Button
+                        Accessible.name: row.label + " " + row.detailText
+                                         + (row.auto ? " " + I18n.tr("language.auto") : "")
+                        Accessible.description: row.openable ? I18n.tr("context.openAttachment", { name: row.name }) : ""
+                        Accessible.onPressAction: if (row.openable) composer.openAttachment(row.index)
+
+                        HoverHandler {
+                            id: rowHover
+                            cursorShape: row.openable ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        }
+                        TapHandler {
+                            enabled: row.openable
+                            onTapped: composer.openAttachment(row.index)
+                        }
+                        ToolTip.visible: rowHover.hovered && row.openable
+                        ToolTip.text: I18n.tr("context.openAttachment", { name: row.name })
+                        ToolTip.delay: 600
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 2
+                            anchors.rightMargin: 6
+                            spacing: 6
+                            IconButton {
+                                implicitWidth: 24
+                                implicitHeight: 24
+                                iconSize: 11
+                                iconName: "close"
+                                enabled: composer.inputEnabled
+                                opacity: enabled ? 1 : 0.5
+                                tip: row.kind === "image"
+                                     ? I18n.tr("images.removeLabel", { name: row.name })
+                                     : I18n.tr("snippet.removeLabel", { name: row.name })
+                                Accessible.name: tip
+                                onClicked: composer.removeAttachment(row.index)
+                            }
+                            Icon {
+                                name: row.kind === "image" ? "image" : "file"
+                                size: 13
+                                color: Theme.subtle
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 40
+                                text: row.label
+                                textFormat: Text.PlainText
+                                elide: Text.ElideMiddle
+                                font.family: Theme.mono
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.text
+                            }
+                            Badge {
+                                visible: row.auto
+                                text: I18n.tr("language.auto")
+                            }
+                            Text {
+                                text: row.detailText
+                                font.family: Theme.sans
+                                font.pixelSize: 11
+                                color: Theme.subtle
+                            }
+                        }
                     }
                 }
             }
@@ -175,49 +202,72 @@ ColumnLayout {
             color: Theme.subtle
         }
         Repeater {
-            model: root.blocks
-            delegate: Rectangle {
-                id: sent
-                required property var modelData
+            model: ["snippet", "file", "folder", "pr"]
+            delegate: ColumnLayout {
+                id: sentSection
+                required property string modelData
+                readonly property int count: root.blocks.filter(b => b.group === sentSection.modelData).length
                 Layout.fillWidth: true
-                implicitHeight: 30
-                radius: Theme.radius
-                color: sentHover.hovered ? Theme.sunken : "transparent"
-                border.width: activeFocus ? 2 : 0
-                border.color: Theme.focusRing
-                activeFocusOnTab: true
-                Accessible.role: Accessible.Button
-                Accessible.name: sent.modelData.name + " " + I18n.tr("block.versionShort", { n: sent.modelData.version })
-                Accessible.description: I18n.tr("context.fragmentTitle")
-                Accessible.onPressAction: root.sentClicked(sent.modelData.blockId, sent.modelData.name)
-                Keys.onReturnPressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name)
-                Keys.onEnterPressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name)
-                Keys.onSpacePressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name)
-                HoverHandler { id: sentHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: root.sentClicked(sent.modelData.blockId, sent.modelData.name) }
-                ToolTip.visible: sentHover.hovered
-                ToolTip.text: I18n.tr("context.fragmentTitle")
-                ToolTip.delay: 600
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: 6
-                    spacing: 6
-                    Icon { name: "file"; size: 13; color: Theme.subtle }
-                    Text {
+                spacing: 2
+                visible: count > 0
+
+                Text {
+                    Layout.topMargin: 4
+                    text: I18n.tr("context.group." + sentSection.modelData) + " (" + sentSection.count + ")"
+                    font.family: Theme.sans
+                    font.pixelSize: Theme.fontSmall
+                    font.weight: Font.DemiBold
+                    color: Theme.subtle
+                    Accessible.role: Accessible.Heading
+                    Accessible.name: text
+                }
+
+                Repeater {
+                    model: root.blocks.filter(b => b.group === sentSection.modelData)
+                    delegate: Rectangle {
+                        id: sent
+                        required property var modelData
                         Layout.fillWidth: true
-                        text: sent.modelData.name
-                        textFormat: Text.PlainText
-                        elide: Text.ElideMiddle
-                        font.family: Theme.mono
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.text
-                    }
-                    Text {
-                        text: I18n.tr("block.versionShort", { n: sent.modelData.version })
-                        font.family: Theme.sans
-                        font.pixelSize: 11
-                        color: Theme.subtle
+                        implicitHeight: 30
+                        radius: Theme.radius
+                        color: sentHover.hovered ? Theme.sunken : "transparent"
+                        border.width: activeFocus ? 2 : 0
+                        border.color: Theme.focusRing
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: sent.modelData.name + " " + I18n.tr("block.versionShort", { n: sent.modelData.version })
+                        Accessible.description: I18n.tr("context.fragmentTitle")
+                        Accessible.onPressAction: root.sentClicked(sent.modelData.blockId, sent.modelData.name)
+                        Keys.onReturnPressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name)
+                        Keys.onEnterPressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name)
+                        Keys.onSpacePressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name)
+                        HoverHandler { id: sentHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: root.sentClicked(sent.modelData.blockId, sent.modelData.name) }
+                        ToolTip.visible: sentHover.hovered
+                        ToolTip.text: I18n.tr("context.fragmentTitle")
+                        ToolTip.delay: 600
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 6
+                            spacing: 6
+                            Icon { name: "file"; size: 13; color: Theme.subtle }
+                            Text {
+                                Layout.fillWidth: true
+                                text: sent.modelData.name
+                                textFormat: Text.PlainText
+                                elide: Text.ElideMiddle
+                                font.family: Theme.mono
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.text
+                            }
+                            Text {
+                                text: I18n.tr("block.versionShort", { n: sent.modelData.version })
+                                font.family: Theme.sans
+                                font.pixelSize: 11
+                                color: Theme.subtle
+                            }
+                        }
                     }
                 }
             }

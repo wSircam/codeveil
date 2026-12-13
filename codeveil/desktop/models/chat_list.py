@@ -16,6 +16,13 @@ ROLE_NAMES = (
     "archivedAt",
     "timeKey",
     "timeN",
+    # True for a row that a later refresh inserted (a new chat): its delegate
+    # grows in, so the rows below slide down instead of jumping.
+    "fresh",
+    # A send of this chat is running (pulsing dot) / it ended while another
+    # chat was open and the chat was not opened since (static dot).
+    "working",
+    "unread",
 )
 _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 _TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
@@ -76,6 +83,10 @@ class ChatListModel(QAbstractListModel):
         if name is None:
             return None
         row = self._rows[index.row()]
+        if name == "fresh":
+            return bool(row.get("_fresh"))
+        if name in ("working", "unread"):
+            return bool(row.get(name))
         if name in ("timeKey", "timeN"):
             key, n = relative_time(row.get("updatedAt", ""))
             return key if name == "timeKey" else n
@@ -83,12 +94,45 @@ class ChatListModel(QAbstractListModel):
 
     # -- data ---------------------------------------------------------------
     def set_rows(self, rows: list) -> None:
-        self.beginResetModel()
-        self._rows = [dict(row) for row in rows]
-        self.endResetModel()
+        """Replaces the rows. The first fill resets the model; later ones
+        remove, move and insert row by row (matched by chatId) so the views
+        keep their delegates and can animate what changed."""
+        new = [dict(row) for row in rows]
+        ids = [row.get("chatId") for row in new]
+        if not self._rows or len(set(ids)) != len(ids):
+            self.beginResetModel()
+            self._rows = new
+            self.endResetModel()
+            return
+        wanted = set(ids)
+        parent = QModelIndex()
+        for at in range(len(self._rows) - 1, -1, -1):
+            if self._rows[at].get("chatId") not in wanted:
+                self.beginRemoveRows(parent, at, at)
+                del self._rows[at]
+                self.endRemoveRows()
+        for at, row in enumerate(new):
+            current = [r.get("chatId") for r in self._rows]
+            if at < len(current) and current[at] == row["chatId"]:
+                self._rows[at] = row
+                continue
+            if row["chatId"] in current:
+                # A move is a remove plus an insert: a Repeater inside a
+                # layout does not reorder its items on rowsMoved.
+                source = current.index(row["chatId"])
+                self.beginRemoveRows(parent, source, source)
+                del self._rows[source]
+                self.endRemoveRows()
+            else:
+                row["_fresh"] = True
+            self.beginInsertRows(parent, at, at)
+            self._rows.insert(at, row)
+            self.endInsertRows()
+        if self._rows:
+            self.dataChanged.emit(self.index(0), self.index(len(self._rows) - 1))
 
     def rows(self) -> list:
-        return [dict(row) for row in self._rows]
+        return [{k: v for k, v in row.items() if k != "_fresh"} for row in self._rows]
 
     def refresh_times(self) -> None:
         """The relative times move with the clock: tell the views to re-read them."""
