@@ -29,8 +29,6 @@ sequenceDiagram
 Your real names never leave your machine: only the veiled version reaches the model, and the alias
 map stays local.
 
-![The Review panel shows the exact text that will be sent and flags possible leaks](assets/screenshots/review-dark.png)
-
 ## Features
 
 - **Round trip:** obfuscate before sending, restore the answer when it comes back, with one alias

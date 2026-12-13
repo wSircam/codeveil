@@ -16,8 +16,6 @@
 
 The alias map and your real code never leave your machine.
 
-![A chat with restored answers](assets/screenshots/chat-dark.png)
-
 ## What stays readable: allowlists
 
 Veiling every name would leave the model with nothing to work with. Names from public APIs stay as
@@ -39,8 +37,6 @@ Before sending, codeveil scans the final text for anything that could still reve
 names that survived, emails, URLs, hosts, IPs and terms from your personal lists. Each finding is
 highlighted in the final text. While there are findings, sending needs an explicit
 "I understand the risk".
-
-![The Review tab with two findings](assets/screenshots/review-light.png)
 
 After the answer comes back, the **Review of the last send** summarizes what was veiled and warns
 about anything that could not be restored.

@@ -55,8 +55,6 @@ Without PySide6, `python -m codeveil` prints how to install it and exits with co
 4. Open the **Review** tab before sending to see the exact veiled text that will reach the model,
    and any possible leaks.
 
-![Adding a provider in Settings](assets/screenshots/settings-provider.png)
-
 ## Run the tests
 
 ```

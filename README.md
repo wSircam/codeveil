@@ -12,8 +12,6 @@ codeveil runs on your computer. It replaces the sensitive parts of your code (id
 strings, comments and domain terms) with neutral aliases, sends only that veiled version to the
 model, and restores the answer back to your real names. The alias map never leaves your machine.
 
-![The Review panel shows the exact text that will be sent and flags possible leaks](docs/assets/screenshots/review-dark.png)
-
 > **Status: early work in progress.** It works end to end for Kotlin, Java, Groovy, Swift and
 > Android XML, but expect breaking changes.
 
