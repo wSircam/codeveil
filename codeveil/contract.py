@@ -6,7 +6,7 @@ describe the plain dicts the API accepts and returns. They are derived
 from what the code builds (chat/views.py, chat/chats.py, service.py,
 configuration/settings_key.py, chat/live.py): nothing here changes them.
 
-Typing notes (Python 3.9 floor, no typing_extensions): optional keys
+Typing notes (standard library typing only): optional keys
 are declared in a `total=False` base class and the keys that are always
 present in a `total=True` subclass. A key that is always present but
 may be null is typed Optional[...].
