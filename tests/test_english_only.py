@@ -11,7 +11,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-SKIP_DIRS = {".git", ".claude", "__pycache__", ".pytest_cache", ".venv", "screenshots"}
+SKIP_DIRS = {".git", ".claude", "__pycache__", ".pytest_cache", ".venv", "screenshots", "site"}
 SKIP_FILES = {
     "LICENSE",
     os.path.join("codeveil", "i18n", "es.json"),

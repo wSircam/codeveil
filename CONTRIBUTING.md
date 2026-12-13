@@ -1,6 +1,16 @@
 # CONTRIBUTING
 
-## Proposing words for the allowlist (04, section B.2)
+## Synthetic data only
+
+Tests, fixtures and docs use synthetic code and fictional names only (`com.acme`,
+`api.acme.example`, `example.com`), and screenshots are not committed. Never commit proprietary code, real hosts or URLs of private
+services, or credentials, even when a real case found the bug: rewrite the reproduction with
+made-up names.
+
+`tools/check_private_terms.py` is an optional check against a list of terms you keep outside the
+repository (see the script's docstring); it can run as a pre-commit hook.
+
+## Proposing words for the allowlist
 
 Every name added to the allowlist stops being obfuscated for everyone who
 uses the tool, so the process is strict:
