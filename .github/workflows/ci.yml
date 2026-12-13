@@ -42,4 +42,4 @@ jobs:
       - name: Install the app and test dependencies
         run: python -m pip install -e ".[desktop]" pytest
       - name: Run the tests
-        run: python -m pytest -v -p no:cacheprovider tests/test_desktop_settings.py tests/test_desktop_shell.py tests/test_desktop_startup.py
+        run: python -m pytest -q

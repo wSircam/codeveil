@@ -1,11 +1,8 @@
 # Release builds: Windows installer + zip, macOS dmg (arm64 and x86_64), Linux tar.gz.
 # The app is a PyInstaller one-folder build (see packaging/codeveil.spec).
 #
-# Runs ONLY when a tag like v0.1.0 is pushed, or manually (workflow_dispatch).
-# It never runs on ordinary pushes or pull requests, to save Actions minutes.
-#
-# Billing note: on PRIVATE repositories macOS runners count 10x and Windows
-# runners 2x against the free minutes. GitHub Actions is free for PUBLIC repos.
+# Runs when a tag like v0.1.0 is pushed, or manually (workflow_dispatch).
+# It does not run on ordinary pushes or pull requests: ci.yml covers those.
 
 name: Release
 

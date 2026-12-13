@@ -21,10 +21,12 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+import time
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QLocale, QTimer, QUrl
+from PySide6.QtCore import (QCoreApplication, QEvent, QEventLoop, QLocale, QMetaObject,
+                            QObject, QTimer, QUrl)
 from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -131,10 +133,18 @@ class DesktopShell:
         # on macOS).
         self.tasks.shutdown()
         engine, self.engine = self.engine, None
-        # Hide the windows first and let open popups (Settings, dialogs) close:
+        # Close open popups (Settings, dialogs) and hide the windows first:
         # destroying a window while a popup is still open crashed on macOS
         # and Windows.
-        for root in engine.rootObjects():
+        roots = engine.rootObjects()
+        popups = [child for root in roots for child in root.findChildren(QObject)
+                  if child.inherits("QQuickPopup") and child.property("visible")]
+        for popup in popups:
+            QMetaObject.invokeMethod(popup, "close")
+        deadline = time.monotonic() + 1.0
+        while any(popup.property("visible") for popup in popups) and time.monotonic() < deadline:
+            QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 20)
+        for root in roots:
             if isinstance(root, QWindow):
                 root.hide()
         QCoreApplication.processEvents()
