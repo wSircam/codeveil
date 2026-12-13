@@ -77,8 +77,7 @@ class BreakdownTests(unittest.TestCase):
         self.assertIsNone(tokens.tokens_popover({"tokens": {"input": 1, "output": 1}})["spent"])
         data = tokens.tokens_popover({"tokens": {"input": 1000, "output": 200},
                                       "discarded_tokens": {"input": 500, "output": 50}})
-        self.assertEqual(data["spent"], msg("tokens.spentAll", total="1.750",
-                                            input="1.500", output="250"))
+        self.assertEqual(data["spent"], {"input": "1.500", "output": "250", "total": "1.750"})
 
     def test_msg_as_dict_nests(self):
         nested = tokens.tokens_button({"tokens": {"input": 1, "output": 2}})["title"].as_dict()

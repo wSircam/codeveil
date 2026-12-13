@@ -125,8 +125,8 @@ def tokens_popover(chat):
     discarded = (chat or {}).get("discarded_tokens") or {}
     spent_in = tokens_in + _whole(discarded.get("input"))
     spent_out = tokens_out + _whole(discarded.get("output"))
-    result["spent"] = (msg("tokens.spentAll", total=format_thousands(spent_in + spent_out),
-                           input=format_thousands(spent_in), output=format_thousands(spent_out))
+    result["spent"] = ({"input": format_thousands(spent_in), "output": format_thousands(spent_out),
+                        "total": format_thousands(spent_in + spent_out)}
                        if discarded else None)
     return result
 

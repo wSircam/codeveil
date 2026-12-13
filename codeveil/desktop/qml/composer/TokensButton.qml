@@ -266,9 +266,7 @@ AbstractButton {
                 Layout.fillWidth: true
                 visible: !!root.parts
                 text: !root.parts ? ""
-                      : (root.parts.measured
-                         ? I18n.tr("tokens.estimateNote", { input: root.parts.input, output: root.parts.output })
-                         : I18n.tr("tokens.estimateNoReport"))
+                      : I18n.tr(root.parts.measured ? "tokens.estimateNote" : "tokens.estimateNoReport")
                 wrapMode: Text.Wrap
                 font.family: Theme.sans
                 font.pixelSize: 11
@@ -285,11 +283,51 @@ AbstractButton {
                 Layout.fillWidth: true
                 objectName: "tokensSpent"
                 visible: !!root.numbers.spent
-                text: root.numbers.spent ? Msg.tr(root.numbers.spent) : ""
+                text: I18n.tr("tokens.spentTitle")
                 wrapMode: Text.Wrap
                 font.family: Theme.sans
                 font.pixelSize: Theme.fontSmall
-                color: Theme.text
+                font.weight: Font.Medium
+                color: Theme.subtle
+            }
+            GridLayout {
+                Layout.fillWidth: true
+                visible: !!root.numbers.spent
+                columns: 2
+                columnSpacing: 10
+                rowSpacing: 4
+                Repeater {
+                    model: root.numbers.spent
+                           ? [["tokens.input", root.numbers.spent.input],
+                              ["tokens.output", root.numbers.spent.output],
+                              ["tokens.total", root.numbers.spent.total]] : []
+                    delegate: Text {
+                        required property var modelData
+                        required property int index
+                        Layout.row: index
+                        Layout.column: 0
+                        Layout.fillWidth: true
+                        text: I18n.tr(modelData[0])
+                        font.family: Theme.sans
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.subtle
+                    }
+                }
+                Repeater {
+                    model: root.numbers.spent
+                           ? [root.numbers.spent.input, root.numbers.spent.output, root.numbers.spent.total] : []
+                    delegate: Text {
+                        required property var modelData
+                        required property int index
+                        Layout.row: index
+                        Layout.column: 1
+                        Layout.alignment: Qt.AlignRight
+                        text: modelData
+                        font.family: Theme.mono
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.text
+                    }
+                }
             }
             Text {
                 Layout.fillWidth: true
