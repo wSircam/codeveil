@@ -31,6 +31,8 @@ SettingsPage {
         linkColor: Theme.accent
         onLinkActivated: (link) => Qt.openUrlExternally(link)
         HoverHandler { cursorShape: parent.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
+        Accessible.role: Accessible.Link
+        Accessible.name: settings.repositoryUrl
     }
     FieldLabel { text: I18n.tr("settings.about.license") }
     Text {
