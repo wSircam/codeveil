@@ -25,7 +25,7 @@ import time
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import (QCoreApplication, QEvent, QEventLoop, QLocale, QMetaObject,
+from PySide6.QtCore import (QCoreApplication, QEventLoop, QLocale, QMetaObject,
                             QObject, QTimer, QUrl)
 from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlApplicationEngine
@@ -148,20 +148,29 @@ class DesktopShell:
             if isinstance(root, QWindow):
                 root.hide()
         QCoreApplication.processEvents()
+        # Delete the windows, then the engine, each inside a short real event
+        # loop: QML items die while the bridges and app state they bind to are
+        # still alive. Forcing the deferred deletes with sendPostedEvents
+        # outside an event loop crashed on macOS.
         for root in engine.rootObjects():
             root.deleteLater()
+        _drain_events()
         engine.deleteLater()
-        # Run the deferred deletes now: QML items die while the bridges and
-        # app state they bind to are still alive.
-        for _ in range(3):
-            QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
-            QCoreApplication.processEvents()
+        _drain_events()
         del engine
         self.bridges.clear()
         self.idle = self.tasks.wait_for_done(wait_ms)
         if not self.idle:
             log_event("exit: tasks still running after %d ms, their results are dropped" % wait_ms)
         return self.idle
+
+
+def _drain_events(ms: int = 50) -> None:
+    """Runs a short nested event loop, so pending deferred deletes and the
+    events they post are handled the way Qt expects."""
+    loop = QEventLoop()
+    QTimer.singleShot(ms, loop.quit)
+    loop.exec()
 
 
 # -- messages before the window exists -----------------------------------------
