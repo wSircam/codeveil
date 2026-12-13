@@ -106,6 +106,7 @@ class TestSwiftModules(unittest.TestCase):
         self.assertEqual(libraries.detect(["SwiftData"]), {"swiftdata"})
         self.assertEqual(libraries.detect(["Testing", "RegexBuilder"]),
                          {"swift-testing", "regexbuilder"})
+        self.assertEqual(libraries.detect(["XCTest"]), {"xctest"})
         self.assertEqual(libraries.detect(["SwiftDataKit", "MyTesting"]), set())
 
     def test_names_only_count_when_the_pack_is_on(self):
