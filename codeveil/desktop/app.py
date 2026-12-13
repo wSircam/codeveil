@@ -120,12 +120,16 @@ class DesktopShell:
 
     def close(self, wait_ms: int = SHUTDOWN_WAIT_MS) -> bool:
         """Destroys QML first (no binding sees a dead bridge object, and the
-        window goes away at once), then stops delivering task results and
+        window goes away at once), after it stops delivering task results, and
         waits up to wait_ms for the running tasks. The task runner stays
         alive, owned by the shell, so a late worker never emits on a dead
         object. Returns True when every task finished. Idempotent."""
         if self.engine is None:
             return self.idle
+        # Stop delivering task results first: a result handled while QML is
+        # being destroyed below would reach half-deleted items (a crash seen
+        # on macOS).
+        self.tasks.shutdown()
         engine, self.engine = self.engine, None
         for root in engine.rootObjects():
             root.deleteLater()
@@ -136,7 +140,6 @@ class DesktopShell:
             QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             QCoreApplication.processEvents()
         del engine
-        self.tasks.shutdown()
         self.bridges.clear()
         self.idle = self.tasks.wait_for_done(wait_ms)
         if not self.idle:
