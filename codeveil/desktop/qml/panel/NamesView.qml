@@ -53,7 +53,7 @@ ColumnLayout {
                 implicitHeight: 26
                 iconSize: 15
                 iconName: "info"
-                active: balloon.visible
+                active: balloon?.visible ?? false
                 tip: I18n.tr("names.infoLabel")
                 onClicked: balloon.visible ? balloon.close() : balloon.open()
 

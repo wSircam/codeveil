@@ -55,7 +55,7 @@ ComboBox {
 
     background: Rectangle {
         radius: root.pill ? height / 2 : Theme.radius
-        color: root.compact ? (root.hovered || root.popup.visible ? Theme.sunken : "transparent") : Theme.panel
+        color: root.compact ? (root.hovered || (root.popup?.visible ?? false) ? Theme.sunken : "transparent") : Theme.panel
         border.width: root.compact && !root.pill ? 0 : 1
         border.color: root.activeFocus ? Theme.accent : Theme.borderStrong
     }
