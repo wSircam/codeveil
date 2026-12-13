@@ -8,6 +8,7 @@ in parallel.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import threading
@@ -139,6 +140,24 @@ class TestAutoTitle(BaseTitle):
         self.assertNotIn("class Cls1", raw)
         self.assertEqual(title.request[1][0]["role"], "user")
         self.assertNotIn("max_tokens", requests[0]["body"])  # openai: not sent
+
+    def test_the_title_request_sends_nothing_the_main_request_does_not(self):
+        """Every line of the title message is already in the main request
+        (the obfuscated message and alias file names), so the title call can
+        never carry something the human did not review for the send."""
+        fake = self.fake()
+        self.send_with_title(fake)
+        title = fake.title_requests()[0]["body"]
+        main = [r["body"] for r in fake.received if not is_title(r["body"])][0]
+        main_text = json.dumps(main, ensure_ascii=False)
+        user = title["messages"][-1]["content"]
+        self.assertTrue(user.startswith("Message:\n"))
+        message, _, files = user[len("Message:\n"):].partition("\n\nFiles: ")
+        self.assertIn(json.dumps(message, ensure_ascii=False)[1:-1], main_text)
+        for alias in files.split(", "):
+            self.assertIn(alias, main_text)
+        for real in REAL_NAMES:
+            self.assertNotIn(real, json.dumps(title, ensure_ascii=False))
 
     def test_does_not_overwrite_a_manual_title(self):
         fake = self.fake()

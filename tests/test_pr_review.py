@@ -30,7 +30,8 @@ if HAVE_QT:
     from test_desktop_composer import BridgeMixin  # noqa: E402
     from test_desktop_shell import spin_until  # noqa: E402
 else:  # pragma: no cover
-    BridgeMixin = object
+    class BridgeMixin:  # `object` would break the MRO of TestComposerFlow
+        pass
 
 LINK = "https://github.com/acme-bank/payments-app/pull/42"
 BASE_SHA = "a" * 40
@@ -326,11 +327,7 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         self.assertEqual(bridge._pr_link(), (LINK, "look at"))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-class TestRunGh(unittest.TestCase):
+class TestRunGhProcess(unittest.TestCase):
     """gh runs without a console window on Windows and without stdin."""
 
     def run_with(self, platform):
@@ -349,3 +346,195 @@ class TestRunGh(unittest.TestCase):
         kwargs = self.run_with("linux")
         self.assertNotIn("creationflags", kwargs)
         self.assertIs(kwargs["stdin"], pr_review.subprocess.DEVNULL)
+
+
+# Edge cases of a pull request, checked on what would really be sent (the
+# preview of the snippets). All names, paths and values are made up.
+SECRET_KEY = "FAKE-acmebank-api-key-0000"
+SECRET_PASSWORD = "NotARealAcmePassword1"
+SECRET_HOST = "db.acmebank.internal"
+SECRET_COMMENT = "deploy token acmebank-ops-not-real"
+
+
+def _kotlin(name: str, body: str) -> str:
+    return "package com.acmebank.payroll\n\nclass %s {\n%s}\n" % (name, body)
+
+
+def _line_of(text: str, needle: str) -> int:
+    return next(n for n, line in enumerate(text.splitlines(), 1) if needle in line)
+
+
+class TestPullRequestEdgeCases(FakeProviderService):
+    def sent(self, files, contents):
+        """(review, text of the user message that would be sent)."""
+        review = pr_review.fetch_review(LINK, gh=FakeGh(files=files, contents=contents))
+        chat = self.create_chat()
+        result = self.call(self.service.preview, chat["id"],
+                           {"message": "review", "fragments": review.fragments})
+        self.assertTrue(result["ok"], result)
+        return review, result["messages"][-1]["content"]
+
+    def assertNothingSensitive(self, text, *extra):
+        for word in ("acmebank", "AcmeBank", "payroll", "Payroll", "Salary", "salary",
+                     "src/", "base/", "head/") + extra:
+            self.assertNotIn(word, text)
+
+    def test_renamed_file_sends_neither_name(self):
+        body = "".join("    val step%d = %d\n" % (n, n) for n in range(1, 6))
+        old = _kotlin("AcmeBankPayroll", body + "    fun fee() = 3\n")
+        new = old.replace("fee() = 3", "fee() = 7")
+        line = _line_of(new, "fun fee")
+        files = [{"filename": "src/acmebank/payroll/AcmeBankPayrollV2.kt",
+                  "previous_filename": "src/acmebank/payroll/AcmeBankPayroll.kt",
+                  "status": "renamed", "patch": "@@ -%d +%d @@\n" % (line, line)}]
+        contents = {("src/acmebank/payroll/AcmeBankPayroll.kt", MERGE_BASE): old,
+                    ("src/acmebank/payroll/AcmeBankPayrollV2.kt", HEAD_SHA): new}
+        review, text = self.sent(files, contents)
+        self.assertEqual([f["filename"] for f in review.fragments],
+                         ["AcmeBankPayroll.kt", "AcmeBankPayrollV2.kt"])
+        self.assertIn("fn1() = 3", text)
+        self.assertIn("fn1() = 7", text)
+        self.assertNothingSensitive(text, "V2")
+
+    def test_rename_from_an_unsupported_name_never_sends_the_old_content(self):
+        old = "DB_PASSWORD=%s\nDB_HOST=%s\n" % (SECRET_PASSWORD, SECRET_HOST)
+        new = _kotlin("Settings", '    val host = "%s"\n' % SECRET_HOST)
+        files = [{"filename": "config/Settings.kt", "previous_filename": "config/settings.env",
+                  "status": "renamed", "patch": "@@ -1,2 +1,4 @@\n"}]
+        contents = {("config/settings.env", MERGE_BASE): old,
+                    ("config/Settings.kt", HEAD_SHA): new}
+        review, text = self.sent(files, contents)
+        self.assertEqual([(f["filename"], f["label"]) for f in review.fragments],
+                         [("Settings.kt", "head/config")])
+        self.assertEqual(review.skipped,
+                         [{"path": "config/settings.env", "reason": pr_review.SKIP_UNSUPPORTED}])
+        self.assertNothingSensitive(text, SECRET_PASSWORD, SECRET_HOST, "DB_PASSWORD", ".env")
+
+    def test_rename_to_another_language_reads_the_base_with_the_old_one(self):
+        files = [{"filename": "res/limits.xml", "previous_filename": "res/Limits.kt",
+                  "status": "renamed", "patch": "@@ -1,3 +1,3 @@\n"}]
+        contents = {("res/Limits.kt", MERGE_BASE): _kotlin("Limits", "    val max = 9\n"),
+                    ("res/limits.xml", HEAD_SHA):
+                    '<resources>\n  <integer name="max">9</integer>\n</resources>\n'}
+        review, text = self.sent(files, contents)
+        base, head = review.fragments
+        self.assertTrue(base["code"].startswith("//@ai base"))
+        self.assertTrue(head["code"].startswith("<!--@ai head"))
+        self.assertNothingSensitive(text)
+
+    def test_rename_to_an_unsupported_name_sends_nothing_of_the_file(self):
+        files = [{"filename": "notes/payroll.txt", "previous_filename": "notes/Payroll.kt",
+                  "status": "renamed", "patch": "@@ -1 +1 @@\n"},
+                 {"filename": "Other.kt", "status": "added", "patch": "@@ -0,0 +1,3 @@\n"}]
+        contents = {("notes/Payroll.kt", MERGE_BASE): _kotlin("Payroll", "    val pin = 1\n"),
+                    ("Other.kt", HEAD_SHA): "class Other\n"}
+        review, text = self.sent(files, contents)
+        self.assertEqual(review.skipped,
+                         [{"path": "notes/payroll.txt", "reason": pr_review.SKIP_UNSUPPORTED}])
+        self.assertNotIn("pin", text)
+        self.assertNothingSensitive(text)
+
+    def test_deleted_file_sends_only_its_obfuscated_base(self):
+        files = [{"filename": "src/acmebank/SalaryExport.kt", "status": "removed",
+                  "patch": "@@ -1,5 +0,0 @@\n"}]
+        contents = {("src/acmebank/SalaryExport.kt", MERGE_BASE):
+                    _kotlin("SalaryExport", '    val url = "%s"\n' % SECRET_HOST)}
+        review, text = self.sent(files, contents)
+        self.assertEqual([f["label"] for f in review.fragments], ["base/src/acmebank"])
+        self.assertIn("@ai base, lines 1-5", text)
+        self.assertNotIn("@ai head", text)
+        self.assertNothingSensitive(text, SECRET_HOST)
+
+    def test_binary_files_are_never_sent(self):
+        # GitHub gives no patch for a binary file, whatever its extension.
+        files = [{"filename": "res/acmebank_logo.png", "status": "added"},
+                 {"filename": "libs/acmebank-sdk.jar", "status": "modified"},
+                 {"filename": "res/raw/AcmeBankKeys.kt", "status": "modified"},
+                 {"filename": "Other.kt", "status": "added", "patch": "@@ -0,0 +1,1 @@\n"}]
+        gh = FakeGh(files=files, contents={("Other.kt", HEAD_SHA): "class Other\n"})
+        review = pr_review.fetch_review(LINK, gh=gh)
+        self.assertEqual(review.skipped, [
+            {"path": "res/acmebank_logo.png", "reason": pr_review.SKIP_UNSUPPORTED},
+            {"path": "libs/acmebank-sdk.jar", "reason": pr_review.SKIP_UNSUPPORTED},
+            {"path": "res/raw/AcmeBankKeys.kt", "reason": pr_review.SKIP_NO_DIFF}])
+        # Their content is not even downloaded.
+        self.assertFalse([c for c in gh.calls if "/contents/" in c and "Other.kt" not in c])
+
+    def test_several_languages_each_with_its_own_lexer(self):
+        files = [{"filename": name, "status": "modified", "patch": "@@ -2 +2 @@\n"}
+                 for name in ("a/AcmeBankA.kt", "b/AcmeBankB.swift", "c/AcmeBankC.java",
+                              "res/values/acmebank_strings.xml", "build.gradle.kts",
+                              "tools/acmebank_deploy.py", "web/acmebank.ts")]
+        pairs = {
+            "a/AcmeBankA.kt": ("class AcmeBankA {\n  val a = 1\n}\n", "val a = 2"),
+            "b/AcmeBankB.swift": ("struct AcmeBankB {\n  let a = 1\n}\n", "let a = 2"),
+            "c/AcmeBankC.java": ("class AcmeBankC {\n  int a = 1;\n}\n", "int a = 2;"),
+            "res/values/acmebank_strings.xml": (
+                '<resources>\n  <string name="acmebank_title">AcmeBank payroll</string>\n'
+                '</resources>\n', '<string name="acmebank_title">AcmeBank payroll 2</string>'),
+            "build.gradle.kts": ('dependencies {\n  implementation("com.acmebank:payroll:1.0")\n}\n',
+                                 'implementation("com.acmebank:payroll:1.1")'),
+        }
+        contents = {}
+        for path, (base, changed) in pairs.items():
+            lines = base.splitlines()
+            lines[1] = "  " + changed
+            contents[(path, MERGE_BASE)] = base
+            contents[(path, HEAD_SHA)] = "\n".join(lines) + "\n"
+        review, text = self.sent(files, contents)
+        self.assertEqual(len(review.fragments), 10)
+        self.assertEqual(sorted(s["path"] for s in review.skipped),
+                         ["tools/acmebank_deploy.py", "web/acmebank.ts"])
+        for tag in ("```kotlin", "```swift", "```java", "```xml"):
+            self.assertIn(tag, text)
+        self.assertIn("<!--@ai head, lines 1-3 -->", text)
+        self.assertNothingSensitive(text, "AcmeBank", "deploy")
+
+    def test_secrets_in_unchanged_context_lines_are_not_sent(self):
+        body = ('    private val apiKey = "%s"\n'
+                '    val password = "%s"\n'
+                '    // %s\n'
+                '    val jdbc = "jdbc:postgresql://%s:5432/payroll"\n'
+                % (SECRET_KEY, SECRET_PASSWORD, SECRET_COMMENT, SECRET_HOST))
+        old = _kotlin("AcmeBankPayroll", body + "    fun fee() = 3\n")
+        new = old.replace("fee() = 3", "fee() = 7")
+        line = _line_of(new, "fun fee")
+        files = [{"filename": "AcmeBankPayroll.kt", "status": "modified",
+                  "patch": "@@ -%d +%d @@\n" % (line, line)}]
+        contents = {("AcmeBankPayroll.kt", MERGE_BASE): old,
+                    ("AcmeBankPayroll.kt", HEAD_SHA): new}
+        review, text = self.sent(files, contents)
+        # The secrets are inside the context sent around the change...
+        self.assertIn(SECRET_KEY, review.fragments[0]["code"])
+        self.assertIn(SECRET_COMMENT, review.fragments[1]["code"])
+        # ...but none of them travels.
+        self.assertIn("fn1() = 7", text)
+        self.assertNothingSensitive(text, SECRET_KEY, SECRET_PASSWORD, SECRET_HOST,
+                                    SECRET_COMMENT, "jdbc", "apiKey", "password")
+
+    def test_sensitive_file_names_and_folders_are_not_sent(self):
+        names = ["src/acmebank/payroll/AcmeBankPayroll.kt",
+                 "src/acmebank/payroll/acmebank-salary-rules.kt",
+                 "src/acmebank/payroll/acmebank.payroll.secrets.kt",
+                 "src/acmebank/payroll/ACMEBANK_SALARY_KEYS.kt",
+                 "src/acmebank/payroll/AcmeBankPayrollTest.kt",
+                 "ios/AcmeBank/SalaryViewController.swift",
+                 "res/values/acmebank_salary_strings.xml"]
+        files = [{"filename": name, "status": "added", "patch": "@@ -0,0 +1,1 @@\n"}
+                 for name in names]
+        contents = {(name, HEAD_SHA): ("<resources/>\n" if name.endswith(".xml")
+                                       else "class Holder\n")
+                    for name in names}
+        review, text = self.sent(files, contents)
+        self.assertEqual(len(review.fragments), len(names))
+        self.assertNothingSensitive(text, "ACME", "acme", "SALARY", "secrets", "Test",
+                                    "ViewController", "ios/", "res/")
+        # Each file still travels under an alias with its extension.
+        self.assertEqual(text.count("File: "), len(names))
+        self.assertIn(".swift\n", text)
+        self.assertIn(".xml\n", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
