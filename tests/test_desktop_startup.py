@@ -24,6 +24,7 @@ from codeveil.desktop.bridge.context import AppEvents, BridgeContext  # noqa: E4
 from codeveil.desktop.bridge.startup import (  # noqa: E402
     StartupBridge,
     diagnosis_dict,
+    keep_panels_saved,
     restore_app_state,
     restore_window,
     save_state,
@@ -251,6 +252,30 @@ class TestSettingsTarget(unittest.TestCase):
         third = AppState(Translator("en"))
         restore_app_state(settings, third)
         self.assertEqual(third.lastSettingsTab, 0)
+
+    def test_first_start_opens_with_the_context_panel_closed(self):
+        directory = tempfile.mkdtemp()
+        settings = QSettings(os.path.join(directory, "s.ini"), QSettings.Format.IniFormat)
+        state = AppState(Translator("en"))
+        restore_app_state(settings, state)
+        self.assertFalse(state.panelOpen)
+
+    def test_panels_are_saved_as_soon_as_they_change(self):
+        # A session that never quits cleanly (killed) still keeps them.
+        directory = tempfile.mkdtemp()
+        settings = QSettings(os.path.join(directory, "s.ini"), QSettings.Format.IniFormat)
+        state = AppState(Translator("en"))
+        keep_panels_saved(settings, state)
+        state.setPanelOpen(True)
+        state.setPanelOpen(False)
+        state.setSideMenuOpen(not state.sideMenuOpen)
+        menu = state.sideMenuOpen
+        again = AppState(Translator("en"))
+        again.setPanelOpen(True)
+        restore_app_state(QSettings(os.path.join(directory, "s.ini"),
+                                    QSettings.Format.IniFormat), again)
+        self.assertFalse(again.panelOpen)
+        self.assertEqual(again.sideMenuOpen, menu)
 
 
 class TestWindowState(unittest.TestCase):
