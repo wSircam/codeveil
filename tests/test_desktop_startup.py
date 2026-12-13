@@ -253,6 +253,13 @@ class TestSettingsTarget(unittest.TestCase):
         restore_app_state(settings, third)
         self.assertEqual(third.lastSettingsTab, 0)
 
+    def test_first_start_opens_with_the_context_panel_closed(self):
+        directory = tempfile.mkdtemp()
+        settings = QSettings(os.path.join(directory, "s.ini"), QSettings.Format.IniFormat)
+        state = AppState(Translator("en"))
+        restore_app_state(settings, state)
+        self.assertFalse(state.panelOpen)
+
     def test_panels_are_saved_as_soon_as_they_change(self):
         # A session that never quits cleanly (killed) still keeps them.
         directory = tempfile.mkdtemp()
