@@ -688,6 +688,7 @@
     "usage.month": "Mes",
     "usage.empty": "Todav\u00eda no hay uso: aparece despu\u00e9s de la primera respuesta que reporte tokens.",
     "review.segmentSent": "mensaje enviado",
-    "review.copyMessage": "Copiar mensaje"
+    "review.copyMessage": "Copiar mensaje",
+    "review.finalTextSent": "Texto final que recibi\u00f3 la IA"
   }
 }

@@ -12,6 +12,8 @@ Rectangle {
     property bool mono: false
     property bool open: false
     property bool boxed: false
+    // Opacity of the title and meta (the review card fades them on a swap).
+    property real labelOpacity: 1
     default property alias content: body.data
     readonly property int pad: boxed ? 8 : 0
 
@@ -59,6 +61,7 @@ Rectangle {
             }
             Text {
                 text: root.title
+                opacity: root.labelOpacity
                 font.family: root.mono ? Theme.mono : Theme.sans
                 font.pixelSize: Theme.fontBody
                 font.weight: Font.Medium
@@ -67,6 +70,7 @@ Rectangle {
             Text {
                 visible: root.meta !== ""
                 text: root.meta
+                opacity: root.labelOpacity
                 font.family: Theme.sans
                 font.pixelSize: Theme.fontSmall
                 color: Theme.subtle
