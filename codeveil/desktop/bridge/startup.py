@@ -197,6 +197,20 @@ def save_state(settings, window, app_state, chats=None) -> None:
     settings.sync()
 
 
+def keep_panels_saved(settings, app_state) -> None:
+    """Saves the open/closed state of the side menu and the Context panel as
+    soon as it changes, not only on a clean quit: a session that ends any
+    other way (killed, crashed, logged off) still opens them as they were."""
+    def save(key, read):
+        settings.setValue(key, read())
+        settings.sync()
+
+    app_state.panelOpenChanged.connect(
+        lambda: save("ui/panelOpen", lambda: app_state.panelOpen))
+    app_state.sideMenuOpenChanged.connect(
+        lambda: save("ui/sideMenuOpen", lambda: app_state.sideMenuOpen))
+
+
 def _as_bool(value, default):
     if value is None:
         return default
