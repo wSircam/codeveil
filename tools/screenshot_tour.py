@@ -506,7 +506,7 @@ class Tour:
 
         log = self.service.usage
         log.entries()  # seeds the log from the tour chats first
-        models = [("acme", "glm-5.3-flash"), ("acme", "glm-5.3"), ("openai", "gpt-5.2"),
+        models = [("gateway", "fast-model-5"), ("gateway", "big-model-5"), ("openai", "gpt-5.2"),
                   ("openai", "gpt-5.2-mini"), ("anthropic", "claude-sonnet-5-5"),
                   ("anthropic", "claude-haiku-5-5"), ("openrouter", "deepseek-v4"),
                   ("openrouter", "qwen-4-coder"), ("local", "llama-5-8b")]
