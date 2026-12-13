@@ -148,10 +148,15 @@ class DesktopShell:
             if isinstance(root, QWindow):
                 root.hide()
         QCoreApplication.processEvents()
-        # Delete the windows, then the engine, each inside a short real event
-        # loop: QML items die while the bridges and app state they bind to are
-        # still alive. Forcing the deferred deletes with sendPostedEvents
-        # outside an event loop crashed on macOS.
+        # Delete the popups, then the windows, then the engine, each inside a
+        # short real event loop: QML items die while the bridges and app state
+        # they bind to are still alive. A popup destroyed inside the window's
+        # destructor touched the dying window and crashed on macOS.
+        all_popups = [child for root in roots for child in root.findChildren(QObject)
+                      if child.inherits("QQuickPopup")]
+        for popup in all_popups:
+            popup.deleteLater()
+        _drain_events()
         for root in engine.rootObjects():
             root.deleteLater()
         _drain_events()

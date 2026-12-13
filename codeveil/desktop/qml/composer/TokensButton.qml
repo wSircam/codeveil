@@ -37,7 +37,7 @@ AbstractButton {
 
     background: Rectangle {
         radius: Theme.radius
-        color: root.hovered || popover.visible ? Theme.sunken : "transparent"
+        color: root.hovered || (popover?.visible ?? false) ? Theme.sunken : "transparent"
     }
     contentItem: Item {
         Row {
