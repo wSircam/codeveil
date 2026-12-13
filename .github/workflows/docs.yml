@@ -1,17 +1,13 @@
 # Publishes the docs site (docs/ + mkdocs.yml) to GitHub Pages.
 #
 # One-time setup: Settings > Pages > Build and deployment > Source: "GitHub Actions".
-# Pages on a private repository needs a paid plan, so this is meant to run once
-# the repository is public.
 
 name: Docs
 
 on:
-  # Manual only while the repository is private, like ci.yml. When it goes
-  # public, add:
-  #   push:
-  #     branches: [main]
-  #     paths: ["docs/**", "mkdocs.yml", ".github/workflows/docs.yml"]
+  push:
+    branches: [main]
+    paths: ["docs/**", "mkdocs.yml", ".github/workflows/docs.yml"]
   workflow_dispatch:
 
 permissions:

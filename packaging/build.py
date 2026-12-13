@@ -16,6 +16,7 @@ import os
 import platform
 import shutil
 import subprocess
+import time
 import sys
 import zipfile
 from pathlib import Path
@@ -103,8 +104,19 @@ def build_macos(exe: Path) -> None:
     dmg = RELEASE / ("codeveil-%s-macos-%s.dmg" % (VERSION, arch))
     if dmg.exists():
         dmg.unlink()
-    run(["hdiutil", "create", "-volname", "codeveil", "-srcfolder", staging,
-         "-ov", "-format", "UDZO", dmg])
+    cmd = ["hdiutil", "create", "-volname", "codeveil", "-srcfolder", staging,
+           "-ov", "-format", "UDZO", dmg]
+    # hdiutil fails now and then with "Resource busy" while macOS still scans
+    # the fresh bundle (seen on CI runners): wait and try again.
+    for attempt in range(1, 6):
+        try:
+            run(cmd)
+            break
+        except subprocess.CalledProcessError:
+            if attempt == 5:
+                raise
+            print("hdiutil failed (attempt %d of 5), retrying" % attempt, flush=True)
+            time.sleep(10 * attempt)
     print("Wrote", dmg)
 
 
