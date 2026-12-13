@@ -4,6 +4,9 @@ Lexer in swift_lexer.py and classification in swift_symbols.py. Swift
 has no package: only `import Module` (or `import struct Module.Type`).
 An import whose module is in the allowlist (UIKit, Foundation, SwiftUI,
 Combine...) stays as is; otherwise the module is obfuscated as pkgN.
+Apple frameworks with generic names (Testing, SwiftData...) are library
+packs of the "swift" ecosystem (data/libs): their names only count once
+a chat imports the module.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from __future__ import annotations
 import re
 
 from . import Language
+from ..libraries import LibraryPacks
 from .swift_lexer import tokenize
 from .swift_symbols import IMPORT_KINDS, scan_symbols
 from .clean_parse import parses_cleanly as _clean
@@ -32,6 +36,7 @@ SWIFT = Language(
         ("swift", "swift.txt"),
         ("apple", "apple_types.txt"),
         ("apple", "apple_members.txt"),
+        ("libs", LibraryPacks("swift")),
     ),
     package_prefixes=None,
     path_statements=("import",),

@@ -1,0 +1,39 @@
+# Swift Testing: Apple's test framework (Swift 6 toolchains).
+@name Swift Testing
+@ecosystem swift
+@modules Testing
+
+Bug
+Comment
+ConditionTrait
+Confirmation
+Issue
+ParameterizedTestTrait
+SourceLocation
+Suite
+SuiteTrait
+Tag
+Test
+Testing
+TestScoping
+TestTrait
+TimeLimitTrait
+Trait
+# Members, labels and macros
+arguments
+bug
+comments
+confirmation
+disabled
+displayName
+enabled
+expect
+expectedCount
+isolation
+record
+require
+serialized
+sourceLocation
+tags
+timeLimit
+withKnownIssue

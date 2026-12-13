@@ -42,6 +42,7 @@ class TestParse(unittest.TestCase):
             "repeated header": "@name R\n@name S\n@ecosystem jvm\nBody\n",
             "header after names": "@name R\nBody\n@ecosystem jvm\n",
             "bad package": "@name R\n@ecosystem jvm\n@packages Retrofit2\nBody\n",
+            "bad module": "@name R\n@ecosystem swift\n@modules Swift.Data\nBody\n",
             "bad identifier": "@name R\n@ecosystem jvm\nBo-dy\n",
             "duplicate": "@name R\n@ecosystem jvm\nBody\nBody\n",
             "bad tag": "@name R\n@ecosystem jvm\nBody @from 2\n",
@@ -89,6 +90,40 @@ class TestBuiltinPacks(unittest.TestCase):
     def test_swift_does_not_get_jvm_packs(self):
         allow = Allowlist.load_default(active_units=("swift",))
         self.assertNotEqual(allow.category_of("Retrofit"), "libs")
+
+    def test_kotlin_does_not_get_swift_packs(self):
+        allow = Allowlist.load_default(active_units=("kotlin",))
+        self.assertNotEqual(allow.category_of("ModelContainer"), "libs")
+
+
+class TestSwiftModules(unittest.TestCase):
+    def test_modules_header(self):
+        pack = parse_pack("data", "@name D\n@ecosystem swift\n@modules SwiftData\nModel\nSwiftData\n")
+        self.assertEqual(pack.modules, ("SwiftData",))
+        self.assertEqual(pack.packages, ())
+
+    def test_import_of_the_module_turns_the_pack_on(self):
+        self.assertEqual(libraries.detect(["SwiftData"]), {"swiftdata"})
+        self.assertEqual(libraries.detect(["Testing", "RegexBuilder"]),
+                         {"swift-testing", "regexbuilder"})
+        self.assertEqual(libraries.detect(["SwiftDataKit", "MyTesting"]), set())
+
+    def test_names_only_count_when_the_pack_is_on(self):
+        off = Allowlist.load_default(active_units=("swift",), active_packs=frozenset())
+        on = Allowlist.load_default(active_units=("swift",), active_packs=frozenset({"swiftdata"}))
+        for name in ("SwiftData", "Model", "ModelContext", "deleteRule"):
+            with self.subTest(name=name):
+                self.assertFalse(off.keeps(name))
+                self.assertTrue(on.keeps(name))
+
+    def test_swift_chat_keeps_imported_framework_names(self):
+        from codeveil.chat.turns import Fragment, detect_packs
+
+        code = "import SwiftData\nimport Testing\n@Model final class Note {}\n"
+        self.assertEqual(
+            detect_packs([Fragment(filename="Note.swift", code=code)]),
+            {"swiftdata", "swift-testing"},
+        )
 
 
 class TestCheckPacks(unittest.TestCase):
