@@ -1,6 +1,6 @@
 """Swift definition: the first language besides Kotlin.
 
-Lexer in swift_lexer.py and classification in swift_symbols.py. Swift
+Lexer in lexer.py and classification in symbols.py. Swift
 has no package: only `import Module` (or `import struct Module.Type`).
 An import whose module is in the allowlist (UIKit, Foundation, SwiftUI,
 Combine...) stays as is; otherwise the module is obfuscated as pkgN.
@@ -13,11 +13,11 @@ from __future__ import annotations
 
 import re
 
-from . import Language
-from ..libraries import LibraryPacks
-from .swift_lexer import tokenize
-from .swift_symbols import IMPORT_KINDS, scan_symbols
-from .clean_parse import parses_cleanly as _clean
+from ...libraries import LibraryPacks
+from .. import Language
+from ..clean_parse import parses_cleanly as _clean
+from .lexer import tokenize
+from .symbols import IMPORT_KINDS, scan_symbols
 
 
 def _parses_cleanly(text: str) -> bool:

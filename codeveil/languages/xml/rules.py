@@ -1,7 +1,7 @@
 """Android XML rules: what is kept and what is obfuscated.
 
 The rules are pure functions over a "sink" that does the map work: the
-obfuscating one (xml_obfuscate.Obfuscator) returns aliases and the
+obfuscating one (obfuscate.Obfuscator) returns aliases and the
 scanning one (xml.Scanner) returns the same name and records it. That
 way the pre-scan, the leaks and the obfuscation decide exactly the same.
 
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 
-from ..android import data, resources
+from ...android import data, resources
 
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 REF_RE = re.compile(

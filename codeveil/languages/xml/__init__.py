@@ -1,10 +1,10 @@
 """Android XML definition: layouts and resources.
 
-Own lexer in xml_lexer.py; the rules (what is kept and what is
-obfuscated) in xml_rules.py, applied by xml_traversal.py over a sink:
+Own lexer in lexer.py; the rules (what is kept and what is
+obfuscated) in rules.py, applied by traversal.py over a sink:
 Scanner (here) for the pre-scan, the resources of the submission and the
-leaks, and Obfuscator (xml_obfuscate.py) to obfuscate. Restoration is in
-xml_restore.py.
+leaks, and Obfuscator (obfuscate.py) to obfuscate. Restoration is in
+restore.py.
 
 Generic XML keeps only XML-standard names (data/base/xml/xml.txt) plus
 the common list. The `android` variant adds the Android lists of Kotlin
@@ -20,10 +20,10 @@ from __future__ import annotations
 
 import re
 
-from ..libraries import LibraryPacks
-from . import Language, Variant
-from .kotlin import KOTLIN
-from .xml_lexer import tokenize
+from ...libraries import LibraryPacks
+from .. import Language, Variant
+from ..kotlin import KOTLIN
+from .lexer import tokenize
 
 
 class Scanner:
@@ -70,10 +70,10 @@ class Scanner:
 
 
 def _scan(tokens, allowlist=None) -> Scanner:
-    from . import xml_traversal
+    from . import traversal
 
     scanner = Scanner(allowlist)
-    xml_traversal.traverse(tokens, scanner)
+    traversal.traverse(tokens, scanner)
     return scanner
 
 
@@ -89,7 +89,7 @@ def _leak_names(tokens, allowlist) -> list:
 
 def _resources(tokens, filename) -> list:
     """(type, name) of the resources of the block, including the file."""
-    from .xml_obfuscate import file_type
+    from .obfuscate import file_type
 
     found = list(_scan(tokens).resources)
     stem = filename.rsplit(".", 1)[0] if "." in filename else filename
@@ -100,19 +100,19 @@ def _resources(tokens, filename) -> list:
 
 
 def _obfuscate_block(tokens, ctx) -> str:
-    from .xml_obfuscate import obfuscate
+    from .obfuscate import obfuscate
 
     return obfuscate(tokens, ctx, XML)
 
 
 def _obfuscate_name(filename, tokens, ctx) -> str:
-    from .xml_obfuscate import obfuscate_name
+    from .obfuscate import obfuscate_name
 
     return obfuscate_name(filename, tokens, ctx)
 
 
 def _restore_block(text, mapping):
-    from .xml_restore import restore
+    from .restore import restore
 
     return restore(text, mapping)
 

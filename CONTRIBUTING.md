@@ -21,7 +21,7 @@ uses the tool, so the process is strict:
    `codeveil/data/base/<language>/` (per-language base lists: `kotlin/`,
    `swift/`) or to `codeveil/data/teams/<team>.txt` (team list, shared by
    all languages). A new base file is only loaded if it is registered in the
-   `lists` field of `codeveil/languages/<language>.py`.
+   `lists` field of `codeveil/languages/<language>/__init__.py`.
 3. Open a PR using the template below. Another team member reviews and
    approves it.
 4. Run `python -m codeveil check-allowlist` to validate the format.

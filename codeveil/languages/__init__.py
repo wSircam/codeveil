@@ -17,9 +17,14 @@ change which names are kept and which header lines are sent, never the
 lexer or the obfuscation rules. A block is handled by its unit, the pair
 (language, variant); "" is the generic variant.
 
-Languages are discovered: every module of this package that exposes a
-module-level LANGUAGE is registered (helper modules have none). Adding a
-language never requires editing this file.
+Each language lives in its own subpackage (kotlin/, swift/, xml/, ...)
+whose __init__ defines LANGUAGE; its helper modules (lexer, symbols,
+rules) sit next to it. Code shared by several languages stays at this
+level (clean_parse.py).
+
+Languages are discovered: every direct submodule or subpackage of this
+package that exposes a module-level LANGUAGE is registered (helper
+modules have none). Adding a language never requires editing this file.
 """
 
 from __future__ import annotations
@@ -343,10 +348,11 @@ _LOADING = False
 
 
 def _load() -> None:
-    """Register every module of this package that exposes LANGUAGE.
+    """Register every direct submodule or subpackage that exposes LANGUAGE.
 
-    Modules are imported in name order; helper modules (lexers, rules)
-    have no LANGUAGE and are skipped. Registration order is not
+    They are imported in name order; shared helper modules have no
+    LANGUAGE and are skipped (a language's own helpers live inside its
+    subpackage and are not walked here). Registration order is not
     significant anywhere.
     """
     for info in sorted(pkgutil.iter_modules(__path__), key=lambda item: item.name):

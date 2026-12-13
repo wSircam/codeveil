@@ -7,7 +7,7 @@
 - styles.txt: library style and theme segments.
 
 The three lists are also loaded into the allowlist when the submission
-carries an XML block (see languages/xml.py); here they are read once to
+carries an XML block (see languages/xml/); here they are read once to
 decide what is technical inside the XML.
 """
 
