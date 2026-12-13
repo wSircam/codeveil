@@ -1,15 +1,14 @@
 # CONTRIBUTING
 
-## No private data in tests, fixtures or docs
+## Synthetic data only
 
-codeveil exists to keep code private, so the repository itself must hold none. Tests, fixtures,
-docs, screenshots and commit messages use fictional data only (`com.acme`, `api.acme.example`,
-`example.com`). Never include names, hosts, URLs, package names or code from your employer, your
-clients or a real provider account, even when a real case found the bug: rewrite the reproduction
-with made-up names. Reviewers reject a PR that does.
+Tests, fixtures, docs and screenshots use synthetic code and fictional names only (`com.acme`,
+`api.acme.example`, `example.com`). Never commit proprietary code, real hosts or URLs of private
+services, or credentials, even when a real case found the bug: rewrite the reproduction with
+made-up names.
 
-Maintainers can keep a private list of terms outside the repository and run
-`python tools/check_private_terms.py` before committing (see the script's docstring).
+`tools/check_private_terms.py` is an optional check against a list of terms you keep outside the
+repository (see the script's docstring); it can run as a pre-commit hook.
 
 ## Proposing words for the allowlist
 

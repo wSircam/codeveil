@@ -8,6 +8,9 @@ The full rules live in
 important one: **anything added to an allowlist stops being veiled for every user**, so proposals
 need a public documentation link and a strict review. When in doubt, a name is not added.
 
+Tests, fixtures and screenshots use synthetic code and fictional names only: never proprietary
+code, real private hosts or credentials.
+
 ## Development setup
 
 ```

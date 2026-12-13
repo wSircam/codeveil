@@ -1,6 +1,6 @@
 """Developer tool: fails if any private term appears in the files about to be committed.
 
-The terms (employer names, provider hosts, package prefixes, model ids...) live
+The terms (names, hosts, package prefixes... that must never be committed) live
 OUTSIDE the repository, one per line, in the file named by the environment
 variable CODEVEIL_PRIVATE_TERMS (default: ~/.codeveil-dev/private-terms.txt).
 Lines starting with # and blank lines are ignored. Matching is case-insensitive.
