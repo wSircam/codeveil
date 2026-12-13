@@ -4,64 +4,71 @@ import QtQuick.Layouts
 import "../theme"
 import "../components"
 
-// The chats of the side menu, always in view: "Recent" (newest first, the
-// open chat highlighted) and, pinned at the bottom, the collapsible
-// "Archived (N)" group (`chats.archivedExpanded`, remembered). Projects will
-// join later as their own group.
+// The chats of the side menu as an accordion of two groups, "Recent"
+// (newest first, open by default) and "Archived": at most one is open.
+// Clicking a closed group opens it and closes the other; clicking the open
+// one closes it. The Archived header follows the last recent chat and, when
+// the list is longer than the column, stays pinned at the bottom (above
+// Usage). Remembered: chats.archivedExpanded and the "menu.recentOpen" flag.
+// Projects will join later as another group.
 ColumnLayout {
     id: root
     spacing: 0
 
-    Text {
-        objectName: "recentsTitle"
-        Layout.fillWidth: true
-        Layout.leftMargin: 18
-        Layout.topMargin: 6
-        Layout.bottomMargin: 4
-        text: I18n.tr("sideMenu.recents")
-        Accessible.role: Accessible.Heading
-        Accessible.name: text
-        font.family: Theme.sans
-        font.pixelSize: 11
-        font.weight: Font.DemiBold
-        font.letterSpacing: 0.4
-        color: Theme.subtle
+    property bool recentOpen: chats.uiFlag("menu.recentOpen", true) && !chats.archivedExpanded
+    readonly property bool archivedOpen: chats.archivedExpanded
+
+    function toggleRecent() {
+        const open = !root.recentOpen
+        if (open) chats.archivedExpanded = false
+        root.recentOpen = open
+        chats.setUiFlag("menu.recentOpen", open)
+    }
+    function toggleArchived() {
+        const open = !root.archivedOpen
+        if (open) { root.recentOpen = false; chats.setUiFlag("menu.recentOpen", false) }
+        chats.archivedExpanded = open
+    }
+    // The rail's Archived button opens the group from outside.
+    Connections {
+        target: chats
+        function onArchivedExpandedChanged() {
+            if (chats.archivedExpanded && root.recentOpen) {
+                root.recentOpen = false
+                chats.setUiFlag("menu.recentOpen", false)
+            }
+        }
     }
 
-    ChatListView {
-        objectName: "recentsList"
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        archived: false
-    }
+    // Height the open list may take: the column minus both headers.
+    readonly property real room: Math.max(0, root.height - recentHeader.height - archivedHeader.height - 8)
 
-    // "Archived (N)": click to fold or unfold the archived chats.
-    Rectangle {
-        id: archivedHeader
-        objectName: "archivedToggle"
+    component GroupHeader: Rectangle {
+        id: header
+        property string iconName: ""
+        property string label: ""
+        property bool open: false
+        signal toggled()
         Layout.fillWidth: true
         Layout.leftMargin: 8
         Layout.rightMargin: 8
-        Layout.topMargin: 4
         implicitHeight: 34
         radius: Theme.radius
-        color: archHover.hovered ? Theme.sunken : "transparent"
+        color: hov.hovered ? Theme.sunken : "transparent"
         Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
         border.width: activeFocus ? 2 : 0
         border.color: Theme.focusRing
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
-        Accessible.name: archivedLabel.text
+        Accessible.name: header.label
         Accessible.checkable: true
-        Accessible.checked: chats.archivedExpanded
-        function toggle() { chats.archivedExpanded = !chats.archivedExpanded }
-        Accessible.onPressAction: toggle()
-        Keys.onReturnPressed: toggle()
-        Keys.onEnterPressed: toggle()
-        Keys.onSpacePressed: toggle()
-        HoverHandler { id: archHover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: archivedHeader.toggle() }
-
+        Accessible.checked: header.open
+        Accessible.onPressAction: header.toggled()
+        Keys.onReturnPressed: header.toggled()
+        Keys.onEnterPressed: header.toggled()
+        Keys.onSpacePressed: header.toggled()
+        HoverHandler { id: hov; cursorShape: Qt.PointingHandCursor }
+        TapHandler { onTapped: header.toggled() }
         Row {
             anchors.verticalCenter: parent.verticalCenter
             x: 8
@@ -71,38 +78,73 @@ ColumnLayout {
                 name: "chevronRight"
                 size: 12
                 color: Theme.subtle
-                rotation: chats.archivedExpanded ? 90 : 0
+                rotation: header.open ? 90 : 0
                 Behavior on rotation { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
             }
             Icon {
                 anchors.verticalCenter: parent.verticalCenter
-                name: "archive"
+                name: header.iconName
                 size: 14
                 color: Theme.subtle
             }
             Text {
-                id: archivedLabel
                 anchors.verticalCenter: parent.verticalCenter
-                text: I18n.tr("desktop.sideMenu.section", { name: I18n.tr("desktop.rail.archived"),
-                                                             count: chats.archivedCount })
+                text: header.label
                 font.family: Theme.sans
                 font.pixelSize: Theme.fontBody
+                font.weight: header.open ? Font.Medium : Font.Normal
                 color: Theme.text
             }
         }
+    }
+
+    GroupHeader {
+        id: recentHeader
+        objectName: "recentToggle"
+        Layout.topMargin: 2
+        iconName: "chat"
+        label: I18n.tr("desktop.sideMenu.section", { name: I18n.tr("sideMenu.recents"),
+                                                     count: chats.chatCount })
+        open: root.recentOpen
+        onToggled: root.toggleRecent()
+    }
+
+    ChatListView {
+        id: recentList
+        objectName: "recentsList"
+        Layout.fillWidth: true
+        Layout.preferredHeight: root.recentOpen ? Math.min(contentHeight, root.room) : 0
+        Behavior on Layout.preferredHeight {
+            NumberAnimation { duration: Theme.slideMs; easing.type: Theme.ease }
+        }
+        visible: Layout.preferredHeight > 0
+        archived: false
+    }
+
+    GroupHeader {
+        id: archivedHeader
+        objectName: "archivedToggle"
+        Layout.topMargin: 2
+        iconName: "archive"
+        label: I18n.tr("desktop.sideMenu.section", { name: I18n.tr("desktop.rail.archived"),
+                                                     count: chats.archivedCount })
+        open: root.archivedOpen
+        onToggled: root.toggleArchived()
     }
 
     ChatListView {
         id: archivedList
         objectName: "archivedList"
         Layout.fillWidth: true
-        // Up to about half of the column; it slides open and closed.
-        Layout.preferredHeight: chats.archivedExpanded
-            ? Math.min(contentHeight, Math.max(120, root.height * 0.45)) : 0
+        Layout.preferredHeight: root.archivedOpen ? Math.min(contentHeight, root.room) : 0
         Behavior on Layout.preferredHeight {
             NumberAnimation { duration: Theme.slideMs; easing.type: Theme.ease }
         }
         visible: Layout.preferredHeight > 0
         archived: true
     }
+
+    // Free space goes below the groups: a short list keeps Archived right
+    // under its last chat.
+    Item { Layout.fillHeight: true }
 }
