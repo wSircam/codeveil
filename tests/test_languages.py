@@ -179,6 +179,28 @@ class SwiftObfuscation(unittest.TestCase):
         failure = check_roundtrip(code, output, result.mapping, languages.by_id("swift"))
         self.assertIsNone(failure)
 
+    def test_modern_swift_vocabulary_is_kept(self):
+        code = (
+            "struct Handle: ~Copyable {\n"
+            "    consuming func close() { discard self }\n"
+            "}\n"
+            "func pack<each Item>(_ items: repeat each Item) {}\n"
+            "func send(_ box: sending Handle) async throws(Failure) {}\n"
+            "nonisolated(nonsending) func load(_ a: isolated (any Actor)? = #isolation) async {}\n"
+            "@concurrent func decode() async {}\n"
+            "@attached(member, names: named(reset)) macro Resettable() = #externalMacro(module: \"M\", type: \"R\")\n"
+            "let grid: InlineArray<4, Int> = [1, 2, 3, 4]\n"
+            "@resultBuilder enum Lines { static func buildBlock(_ parts: String...) -> String { \"\" } }"
+        )
+        output = _obfuscate([Block("A.swift", code)]).doc.blocks[0].code
+        for word in (
+            "Copyable", "consuming", "discard", "each", "repeat", "sending",
+            "nonsending", "isolation", "concurrent", "attached", "member",
+            "named", "externalMacro", "InlineArray", "buildBlock",
+        ):
+            with self.subTest(word=word):
+                self.assertRegex(output, r"\b%s\b" % word)
+
     def test_kotlin_is_not_kept_in_swift(self):
         output = _obfuscate([Block("A.swift", "let intent = Intent()")]).doc.blocks[0].code
         self.assertNotIn("Intent", output)
