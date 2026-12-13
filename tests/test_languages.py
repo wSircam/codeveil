@@ -155,6 +155,30 @@ class SwiftObfuscation(unittest.TestCase):
         output = _obfuscate([Block("A.swift", code)]).doc.blocks[0].code
         self.assertEqual(output, "struct Cls1 {}\nlet x = 1\n//@ai review Cls1")
 
+    def test_regex_literals_are_hidden_like_strings(self):
+        code = (
+            "let digits = /\\d+/\n"
+            "let pattern = #/user: (?<year>\\w+)/#\n"
+            "let found = line.firstMatch(of: pattern)"
+        )
+        result = _obfuscate([Block("A.swift", code)])
+        output = result.doc.blocks[0].code
+        self.assertIn("/\\d+/", output)
+        self.assertIn('"STR_1"', output)
+        self.assertNotIn("user", output)
+        failure = check_roundtrip(code, output, result.mapping, languages.by_id("swift"))
+        self.assertIsNone(failure)
+
+    def test_wrapper_storage_shares_the_alias(self):
+        code = "struct Panel {\n    @Clamped var counter = 0\n    func reset() { _counter = Clamped() ; _ = $counter }\n}"
+        result = _obfuscate([Block("A.swift", code)])
+        output = result.doc.blocks[0].code
+        alias = result.mapping.alias_of("counter")
+        self.assertIn("_%s =" % alias, output)
+        self.assertIn("$%s }" % alias, output)
+        failure = check_roundtrip(code, output, result.mapping, languages.by_id("swift"))
+        self.assertIsNone(failure)
+
     def test_kotlin_is_not_kept_in_swift(self):
         output = _obfuscate([Block("A.swift", "let intent = Intent()")]).doc.blocks[0].code
         self.assertNotIn("Intent", output)

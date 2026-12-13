@@ -12,7 +12,16 @@ have (the single quote is PUNCT). Own rules:
 - Raw STRING `#"..."#` (with N hash marks, also multiline): the closing
   carries the same N hash marks; the escape and the interpolation
   become `\\#` and `\\#(`.
-- A `#` that does not open a raw string is PUNCT (`#if`, `#available`,
+- Regex literal as STRING: `#/.../#` (N hash marks; multiline when
+  `#/` ends the line) and bare `/.../` on one line. A bare `/` opens a
+  regex only where an expression starts (after an operator, an opening
+  bracket, a comma or a keyword such as return), when no space follows
+  it and a closing `/` without a space before it is on the same line;
+  otherwise it is the division operator.
+- A run of leading underscores right before a letter is PUNCT, so
+  `_name` (the storage of a property wrapper) shares the alias of
+  `name`. A lone `_` and `_1` stay IDENT.
+- A `#` that does not open a raw string or a regex is PUNCT (`#if`, `#available`,
   `#selector`: PUNCT plus IDENT). `@` is PUNCT too.
 - IDENT with full backticks (`` `default` ``), without line breaks.
 - NUMBER: decimal with `_`, fraction, exponent; `0x` (with hexadecimal
@@ -53,14 +62,21 @@ def tokenize(source: str) -> list:
     tokens = []
     position = 0
     length = len(source)
+    previous = None
     while position < length:
-        token, position = _next_token(source, position)
+        token, position = _next_token(source, position, previous)
         tokens.append(token)
+        if token.type not in (TOKEN_WS, TOKEN_COMMENT):
+            previous = token
     return tokens
 
 
-def _next_token(source: str, position: int):
-    """Produce the token starting at position and the next position."""
+def _next_token(source: str, position: int, previous):
+    """Produce the token starting at position and the next position.
+
+    previous is the last significant token (None at the start): it
+    decides whether a bare / opens a regex literal.
+    """
     char = source[position]
     if char in WS_CHARS:
         end = _skip_whitespace(source, position)
@@ -74,6 +90,17 @@ def _next_token(source: str, position: int):
     if char == '"' or (char == "#" and _raw_hashes(source, position)):
         end = _skip_string(source, position)
         return Token(TOKEN_STRING, source[position:end]), end
+    if char == "#" and _regex_hashes(source, position):
+        end = _skip_extended_regex(source, position)
+        return Token(TOKEN_STRING, source[position:end]), end
+    if char == "/" and _regex_may_start(previous):
+        end = _skip_bare_regex(source, position)
+        if end is not None:
+            return Token(TOKEN_STRING, source[position:end]), end
+    if char == "_":
+        end = _skip_underscores(source, position)
+        if end < len(source) and source[end].isalpha():
+            return Token(TOKEN_PUNCT, source[position:end]), end
     if char == "`":
         end = _skip_backtick_ident(source, position)
         if end is None:
@@ -172,6 +199,108 @@ def _skip_interpolation(source: str, start: int) -> int:
         else:
             position += 1
     return length
+
+
+# Keywords after which an expression starts: a / there opens a regex.
+REGEX_AFTER_KEYWORDS = frozenset(
+    (
+        "return", "case", "in", "try", "await", "throw", "where", "if",
+        "guard", "while", "else", "is", "as", "yield", "repeat", "each",
+        "some", "any", "switch", "for", "do",
+    )
+)
+# Punctuation after which an expression starts. A closing bracket, a dot
+# or a postfix ? / ! before it make the / a division.
+REGEX_AFTER_PUNCT = frozenset("([{,:;=+-*%<>&|^~!?")
+
+
+def _regex_may_start(previous) -> bool:
+    """True if a bare / after previous may open a regex literal."""
+    if previous is None:
+        return True
+    if previous.type == TOKEN_IDENT:
+        return previous.text in REGEX_AFTER_KEYWORDS
+    if previous.type == TOKEN_PUNCT:
+        return previous.text in REGEX_AFTER_PUNCT
+    return False
+
+
+def _skip_bare_regex(source: str, start: int):
+    """End of a bare /.../ regex starting at start, or None.
+
+    The content may not start or end with a space and must close on the
+    same line. A backslash escapes the next character and inside a
+    character class [...] (nested) a / does not close.
+    """
+    length = len(source)
+    position = start + 1
+    if position >= length or source[position] in " \t\n/*":
+        return None
+    depth = 0
+    while position < length:
+        char = source[position]
+        if char == "\n":
+            return None
+        if char == "\\":
+            if source[position + 1:position + 2] in ("", "\n"):
+                return None
+            position += 2
+            continue
+        if char == "[":
+            depth += 1
+        elif char == "]" and depth:
+            depth -= 1
+        elif char == "/" and not depth:
+            if source[position - 1] in " \t":
+                return None
+            return position + 1
+        position += 1
+    return None
+
+
+def _regex_hashes(source: str, start: int) -> int:
+    """Number of # that open an extended regex #/.../# at start (0 if
+    none)."""
+    position = start
+    length = len(source)
+    while position < length and source[position] == "#":
+        position += 1
+    if position < length and source[position] == "/":
+        return position - start
+    return 0
+
+
+def _skip_extended_regex(source: str, start: int) -> int:
+    """End of an extended regex #/.../# (same number of # at both ends).
+
+    It may span lines only when the opening #/ ends its line; otherwise
+    an unclosed one stops at the line break. A backslash escapes the next
+    character.
+    """
+    hashes = _regex_hashes(source, start)
+    closing = "/" + "#" * hashes
+    length = len(source)
+    position = start + hashes + 1
+    line_end = source.find("\n", position)
+    multiline = not source[position:line_end if line_end >= 0 else length].strip()
+    while position < length:
+        if source[position] == "\\":
+            position = min(position + 2, length)
+            continue
+        if source.startswith(closing, position):
+            return position + len(closing)
+        if source[position] == "\n" and not multiline:
+            return position
+        position += 1
+    return length
+
+
+def _skip_underscores(source: str, start: int) -> int:
+    """Position after the run of _ starting at start."""
+    position = start
+    while position < len(source) and source[position] == "_":
+        position += 1
+    return position
 
 
 def _skip_number(source: str, start: int) -> int:
