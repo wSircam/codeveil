@@ -1,0 +1,39 @@
+# RegexBuilder: the regex DSL of the Swift stdlib (Swift 5.7+).
+@name RegexBuilder
+@ecosystem swift
+@modules RegexBuilder
+
+Anchor
+Capture
+CharacterClass
+ChoiceOf
+Lookahead
+NegativeLookahead
+One
+OneOrMore
+Optionally
+Reference
+RegexBuilder
+RegexComponent
+Repeat
+TryCapture
+ZeroOrMore
+# Members and labels
+any
+anyNonNewline
+anyOf
+as
+count
+digit
+endOfLine
+endOfSubject
+hexDigit
+horizontalWhitespace
+newlineSequence
+startOfLine
+startOfSubject
+transform
+verticalWhitespace
+whitespace
+word
+wordBoundary

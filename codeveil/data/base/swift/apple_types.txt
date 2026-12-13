@@ -44,6 +44,7 @@ Thread
 TimeInterval
 Timer
 TimeZone
+UniformTypeIdentifiers
 URL
 URLComponents
 URLError
@@ -55,6 +56,7 @@ URLSessionConfiguration
 URLSessionDataTask
 URLSessionTask
 UserDefaults
+UTType
 UUID
 
 # Dispatch

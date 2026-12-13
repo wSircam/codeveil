@@ -1,0 +1,49 @@
+# XCTest: Apple's classic unit and UI test framework.
+@name XCTest
+@ecosystem swift
+@modules XCTest
+
+XCTAssert
+XCTAssertEqual
+XCTAssertFalse
+XCTAssertGreaterThan
+XCTAssertGreaterThanOrEqual
+XCTAssertIdentical
+XCTAssertLessThan
+XCTAssertLessThanOrEqual
+XCTAssertNil
+XCTAssertNotEqual
+XCTAssertNoThrow
+XCTAssertNotIdentical
+XCTAssertNotNil
+XCTAssertThrowsError
+XCTAssertTrue
+XCTContext
+XCTest
+XCTestCase
+XCTestExpectation
+XCTFail
+XCTSkip
+XCTSkipIf
+XCTSkipUnless
+XCTUnwrap
+XCUIApplication
+XCUIElement
+# Members and labels
+accuracy
+addTeardownBlock
+continueAfterFailure
+enforceOrder
+expectation
+expectedFulfillmentCount
+fulfill
+fulfillment
+isInverted
+launch
+measure
+setUp
+setUpWithError
+tearDown
+tearDownWithError
+timeout
+wait

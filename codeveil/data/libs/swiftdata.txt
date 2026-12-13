@@ -1,0 +1,51 @@
+# SwiftData: Apple's persistence framework (iOS 17+).
+@name SwiftData
+@ecosystem swift
+@modules SwiftData
+
+Attribute
+FetchDescriptor
+Model
+ModelActor
+ModelConfiguration
+ModelContainer
+ModelContext
+PersistentIdentifier
+PersistentModel
+Predicate
+Query
+Relationship
+Schema
+SchemaMigrationPlan
+SortDescriptor
+SwiftData
+Transient
+VersionedSchema
+# Members, labels and attribute options
+autosaveEnabled
+cascade
+delete
+deleteRule
+ephemeral
+externalStorage
+fetch
+fetchCount
+fetchLimit
+filter
+insert
+inverse
+isStoredInMemoryOnly
+mainContext
+modelContainer
+modelContext
+noAction
+nullify
+order
+originalName
+predicate
+rollback
+save
+schema
+sort
+spotlight
+unique

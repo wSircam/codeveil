@@ -1,0 +1,16 @@
+# Observation: the @Observable macro and its tracking (Swift 5.9+).
+@name Observation
+@ecosystem swift
+@modules Observation
+
+Observable
+Observation
+ObservationIgnored
+ObservationRegistrar
+Observations
+ObservationTracked
+# Members
+access
+onChange
+withMutation
+withObservationTracking

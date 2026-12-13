@@ -19,7 +19,11 @@ left unobfuscated:
 - @packages: package prefixes of the library (end in a dot,
   space-separated). An import under one of them turns the pack on for the
   chat (detect), and while the pack is on those imports are left as they
-  are. A pack without @packages is never detected.
+  are. A pack without @packages or @modules is never detected.
+- @modules: module names for languages without packages (Swift:
+  `import SwiftData`). An import whose first segment is one of them
+  turns the pack on. The module name itself must also be listed as a
+  name so that the import is left as it is.
 - Names are case-sensitive: a type and a member that differ only in case
   (Body and body) are two names. Types and members usually go in two
   blocks separated by a comment line; each block is sorted.
@@ -43,7 +47,7 @@ PACK_ID_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 PACKAGE_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+)*\.$")
 VERSION_RE = re.compile(r"^[0-9]+(\.[0-9]+)*$")
-HEADERS = ("name", "ecosystem", "packages")
+HEADERS = ("name", "ecosystem", "packages", "modules")
 NAME_TAGS = ("since", "until")
 
 _LOCK = threading.Lock()
@@ -65,6 +69,7 @@ class Pack:
     name: str
     ecosystem: str
     packages: tuple = ()
+    modules: tuple = ()
     # {name: (since, until)}; each is a version string or "".
     names: dict = field(default_factory=dict)
 
@@ -106,6 +111,8 @@ def parse_pack(pack_id: str, text: str) -> Pack:
                 raise PackFormatError("%d: empty header" % number)
             if key == "packages" and not all(PACKAGE_RE.match(value) for value in values):
                 raise PackFormatError("%d: invalid package prefix" % number)
+            if key == "modules" and not all(NAME_RE.match(value) for value in values):
+                raise PackFormatError("%d: invalid module name" % number)
             if key == "ecosystem" and (len(values) != 1 or not PACK_ID_RE.match(values[0])):
                 raise PackFormatError("%d: invalid ecosystem" % number)
             headers[key] = values
@@ -140,6 +147,7 @@ def parse_pack(pack_id: str, text: str) -> Pack:
         name=" ".join(headers["name"]),
         ecosystem=headers["ecosystem"][0],
         packages=tuple(headers.get("packages", ())),
+        modules=tuple(headers.get("modules", ())),
         names=names,
     )
 
@@ -202,7 +210,8 @@ def detect(routes, packs=None) -> set:
     """Ids of the packs that one of the import routes belongs to.
 
     A route is the dotted path of an import ("retrofit2.http.GET"); it
-    belongs to a pack when it starts with one of the pack's @packages.
+    belongs to a pack when it starts with one of the pack's @packages or
+    its first segment is one of the pack's @modules.
     Only imports turn a pack on: a library that is not imported stays off
     and its names are obfuscated (the safe failure).
     """
@@ -210,8 +219,11 @@ def detect(routes, packs=None) -> set:
     found = set()
     for route in routes:
         candidate = route + "."
+        module = route.split(".", 1)[0]
         for pack in packs:
-            if any(candidate.startswith(prefix) for prefix in pack.packages):
+            if module in pack.modules or any(
+                candidate.startswith(prefix) for prefix in pack.packages
+            ):
                 found.add(pack.id)
     return found
 

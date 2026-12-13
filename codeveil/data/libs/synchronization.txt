@@ -1,0 +1,25 @@
+# Synchronization: Mutex and atomics of the Swift stdlib (Swift 6+).
+@name Synchronization
+@ecosystem swift
+@modules Synchronization
+
+Atomic
+AtomicLazyReference
+AtomicRepresentable
+Mutex
+Synchronization
+WordPair
+# Members and orderings
+acquiring
+add
+compareExchange
+exchange
+load
+ordering
+relaxed
+releasing
+sequentiallyConsistent
+store
+subtract
+withLock
+withLockIfAvailable
