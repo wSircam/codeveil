@@ -209,7 +209,8 @@ Card {
             Timer { id: copiedTimer; interval: 1500; onTriggered: copyButton.copied = false }
         }
         AccentButton {
-            text: I18n.tr("compose.send")
+            objectName: "previewSend"
+            text: I18n.tr(composer.reviewGate.always ? "compose.confirmSend" : "compose.send")
             enabled: review.canSend && root.canSendNow()
             onClicked: composer.sendReviewed(review.riskAccepted)
         }
@@ -218,5 +219,45 @@ Card {
             text: I18n.tr("preview.backToEdit")
             onClicked: review.hidePreview()
         }
+    }
+
+    // "Always review before sending": on and locked for the first sends
+    // that obfuscate something, then the user may turn it off.
+    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 10
+        AppSwitch {
+            id: gateSwitch
+            objectName: "alwaysReviewSwitch"
+            checked: composer.reviewGate.always
+            enabled: !composer.reviewGate.locked
+            Accessible.name: I18n.tr("review.alwaysReview")
+            onToggled: composer.setAlwaysReview(checked)
+        }
+        Text {
+            Layout.fillWidth: true
+            text: I18n.tr("review.alwaysReview")
+            wrapMode: Text.Wrap
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontBody
+            color: Theme.text
+            TapHandler {
+                enabled: gateSwitch.enabled
+                onTapped: composer.setAlwaysReview(!gateSwitch.checked)
+            }
+        }
+    }
+    Text {
+        Layout.fillWidth: true
+        objectName: "alwaysReviewNote"
+        text: composer.reviewGate.locked
+              ? I18n.tr("review.gateLocked", { count: composer.reviewGate.remaining,
+                                               required: composer.reviewGate.required })
+              : I18n.tr("review.gateFree")
+        wrapMode: Text.Wrap
+        font.family: Theme.sans
+        font.pixelSize: Theme.fontSmall
+        color: Theme.subtle
     }
 }

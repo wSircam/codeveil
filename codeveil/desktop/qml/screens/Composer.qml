@@ -295,7 +295,7 @@ Item {
                                     composer.review()
                                     event.accepted = true
                                 } else if (!(event.modifiers & Qt.ShiftModifier)) {
-                                    composer.send()
+                                    composer.sendOrReview()
                                     event.accepted = true
                                 }
                             } else if (event.matches(StandardKey.Paste)) {
@@ -480,7 +480,7 @@ Item {
                         enabled: composer.canSend
                         hoverEnabled: true
                         focusPolicy: Qt.TabFocus
-                        onClicked: composer.send()
+                        onClicked: composer.sendOrReview()
                         Accessible.name: I18n.tr("compose.send")
                         background: Rectangle {
                             radius: width / 2

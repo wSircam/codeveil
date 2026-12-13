@@ -29,6 +29,7 @@ from PySide6.QtGui import QGuiApplication
 
 from ... import languages as _languages
 from ... import pr_review
+from ... import review_gate
 from ...errors import ErrorCode
 from ...ui_logic import attachments as att
 from ...ui_logic import autocomplete
@@ -1153,6 +1154,48 @@ class ComposerBridge(QObject):
             return
         self._start_send(self._snapshot(), False)
 
+    # -- review before sending (review_gate.py) ---------------------------------
+    reviewGateChanged = Signal()
+
+    def _gate(self) -> dict:
+        service = self._service
+        home = getattr(service, "home", None)
+        if home is None:
+            return {"sends": 0, "required": review_gate.REQUIRED, "remaining": 0,
+                    "always": False, "locked": False}
+        return review_gate.load(home)
+
+    @Property("QVariantMap", notify=reviewGateChanged)
+    def reviewGate(self) -> dict:
+        """{sends, required, remaining, always, locked}: while `always`, the
+        send button and Enter open the Review first (sendOrReview)."""
+        return self._gate()
+
+    @Slot(bool)
+    def setAlwaysReview(self, always: bool) -> None:
+        home = getattr(self._service, "home", None)
+        if home is not None:
+            review_gate.set_always(home, bool(always))
+            self.reviewGateChanged.emit()
+
+    @Slot()
+    def sendOrReview(self) -> None:
+        """Send button and Enter: a direct send, or the Review first while
+        "Always review before sending" is on (always on for the first
+        sends that obfuscate something)."""
+        if self._gate()["always"]:
+            self.review()
+        else:
+            self.send()
+
+    def _count_for_gate(self, snapshot: dict, result: dict) -> None:
+        home = getattr(self._service, "home", None)
+        if home is None or not review_gate.obfuscated_something(snapshot, result):
+            return
+        if review_gate.load(home)["locked"]:
+            review_gate.record_send(home)
+            self.reviewGateChanged.emit()
+
     @Slot(bool)
     def sendReviewed(self, risk_accepted: bool) -> None:
         """Sends the payload of the last review (right panel). risk_accepted
@@ -1527,6 +1570,7 @@ class ComposerBridge(QObject):
 
     def _send_ok(self, snapshot: dict, result: dict) -> None:
         self._last_send = None
+        self._count_for_gate(snapshot, result)
         if snapshot.get("edit_from") and self._editing is not None \
                 and self._editing["key"] == snapshot["key"]:
             self._editing = None

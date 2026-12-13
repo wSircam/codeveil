@@ -516,6 +516,31 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertIn("Cls1", self.fake.received[0]["raw"])
         self.assertNotIn("(edited)", self.fake.received[0]["raw"])
 
+    def test_first_obfuscated_sends_go_through_the_review(self):
+        bridge = self.make_bridge()
+        self.assertEqual((bridge.reviewGate["remaining"], bridge.reviewGate["locked"]), (3, True))
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
+        bridge.text = MESSAGE
+        bridge.sendOrReview()
+        self.assertTrue(spin_until(lambda: self.recorder.named("previewReady")))
+        self.assertEqual(self.recorder.named("sendStarted"), [])
+        bridge.sendReviewed(False)
+        _, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(bridge.reviewGate["remaining"], 2)
+        # Still locked: it cannot be turned off yet.
+        bridge.setAlwaysReview(False)
+        self.assertTrue(bridge.reviewGate["always"])
+        from codeveil import review_gate
+        for _ in range(2):
+            review_gate.record_send(self.service.home)
+        bridge.setAlwaysReview(False)
+        self.assertFalse(bridge.reviewGate["always"])
+        bridge.text = "And now?"
+        bridge.sendOrReview()
+        self.wait_finished(2)
+        self.assertEqual(len(self.recorder.named("previewReady")), 1)
+
     def test_review_uses_the_ui_language_for_the_system_instructions(self):
         bridge = self.make_bridge()
         self.app_state.language = "es"
