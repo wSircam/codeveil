@@ -47,6 +47,12 @@ jobs:
         if: runner.os == 'macOS' && always()
         continue-on-error: true
         run: |
-          lldb --batch -o run -k "thread backtrace all" -k "quit 1" -- \
+          lldb --batch -o "settings set target.process.stop-on-exec false" -o run -k "thread backtrace all" -k "quit 1" -- \
             "$(python -c 'import sys;print(sys.executable)')" -m pytest -q -x -p no:cacheprovider \
             tests/test_desktop_settings.py 2>&1 | grep -v "^\s*$" | tail -250
+      - name: "DIAG: macOS crash reports"
+        if: runner.os == 'macOS' && always()
+        continue-on-error: true
+        run: |
+          ls -la ~/Library/Logs/DiagnosticReports/ || true
+          for f in ~/Library/Logs/DiagnosticReports/Python*; do echo "== $f"; head -c 60000 "$f"; done || true
