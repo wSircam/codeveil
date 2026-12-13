@@ -122,6 +122,11 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+      - name: SHA-256 checksums
+        working-directory: artifacts
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
