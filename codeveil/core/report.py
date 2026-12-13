@@ -449,11 +449,20 @@ def scan_leaks(original, obfuscated, mapping, allowlist, report, tokens=None,
     _collect_warnings(text, report)
 
 
+def _ident_text(text: str) -> str:
+    """An identifier without redundant backticks: `name` and name are the
+    same name when name is simple (restore writes backticks only around a
+    name that needs them, so `fooBar` comes back as fooBar)."""
+    if len(text) > 2 and text[0] == text[-1] == "`" and IDENT_RE.match(text[1:-1]):
+        return text[1:-1]
+    return text
+
+
 def _significant_tokens(text: str, language) -> list:
     """Stream of (type, text) without WS or COMMENT, normalized."""
     normalized = (text or "").replace("\r\n", "\n").replace("\r", "\n")
     return [
-        (token.type, token.text)
+        (token.type, _ident_text(token.text) if token.type == TOKEN_IDENT else token.text)
         for token in language.tokenize(normalized)
         if token.type not in ROUNDTRIP_IGNORED
     ]

@@ -24,7 +24,7 @@ from .. import languages
 from .allowlist import Allowlist
 from ..android import code as android_code
 from .lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_STRING
-from .mapping import Mapping
+from .mapping import TERM_SHAPE_RE, Mapping
 from .report import scan_leaks
 from .statements import (
     imported_kept_names,
@@ -386,9 +386,18 @@ def _reserve(mapping, allowlist, symbols, valid_blocks, all_tokens, prompt,
         stem, _ = languages.split_filename(block.filename)
         if block_allow.keeps(stem):
             reserved.add(stem)
+    known = None
     for word in WORD_RE.findall(prompt):
         if allowlist.keeps(word):
             reserved.add(word)
+        elif mapping.is_alias(word) or TERM_SHAPE_RE.fullmatch(word):
+            # A word with the shape of an alias that this map never handed
+            # out is the human's own (a constant URL_1, a real fn7): no
+            # alias may take it, or the AI and restore would mix them up.
+            if known is None:
+                known = mapping.known_aliases()
+            if word not in known:
+                reserved.add(word)
     mapping.reserve(sorted(reserved))
 
 
