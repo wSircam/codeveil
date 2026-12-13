@@ -1,7 +1,7 @@
 # codeveil
 
 [![CI](https://github.com/wSircam/codeveil/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/wSircam/codeveil/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.9%2B-blue)](pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.12%2B-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Docs](https://img.shields.io/badge/docs-wsircam.github.io%2Fcodeveil-orange)](https://wsircam.github.io/codeveil/)
 
@@ -60,7 +60,7 @@ Your names, the string and the comment are gone. Language and library names (`Li
 
 ## Install
 
-Requires Python 3.9 or newer.
+Requires Python 3.12 or newer.
 
 ```
 git clone https://github.com/wSircam/codeveil.git
