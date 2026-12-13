@@ -396,7 +396,10 @@ class _Inline:
         """Where an emphasis opened at start closes; -1 if it does not."""
         if start >= len(text) or WHITESPACE_RE.match(text[start]):
             return -1
-        j = start + 1
+        # The emphasis may open with inline code (**`name` text**): skip it
+        # whole, or a backtick inside would pair with a later one.
+        opening = self.code(text, start) if text[start] == "`" else None
+        j = opening["end"] if opening is not None else start + 1
         while j < len(text):
             self.spend()
             if text[j] == "`":

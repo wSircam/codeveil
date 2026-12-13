@@ -12,6 +12,29 @@ Card {
 
     function canSendNow() { return typeof composer.sendReviewed === "function" }
 
+    // The scrolling ancestor of `item` (the panel), or null.
+    function outerFlickable(item) {
+        for (let p = item.parent; p; p = p.parent) {
+            if (p.contentY !== undefined && p.flicking !== undefined) return p
+        }
+        return null
+    }
+    // Wheel over a nested text box: it scrolls first, the panel gets the rest.
+    function wheelNested(flick, event) {
+        const step = event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y / 120 * 48
+        const innerMax = Math.max(0, flick.contentHeight - flick.height)
+        const wanted = flick.contentY - step
+        const inner = Math.max(0, Math.min(innerMax, wanted))
+        let rest = wanted - inner
+        flick.contentY = inner
+        const outer = root.outerFlickable(flick)
+        if (outer && rest !== 0) {
+            const outerMax = Math.max(0, outer.contentHeight - outer.height)
+            outer.contentY = Math.max(0, Math.min(outerMax, outer.contentY + rest))
+        }
+        event.accepted = true
+    }
+
     function escapeHtml(text) {
         return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     }
@@ -164,7 +187,15 @@ Card {
                     contentWidth: width
                     contentHeight: segText.implicitHeight
                     boundsBehavior: Flickable.StopAtBounds
+                    // Nested in the panel's scroll: dragging belongs to the
+                    // panel, and the wheel scrolls this text until it reaches
+                    // an end, then hands the rest to the panel (no fight).
+                    interactive: false
                     ScrollBar.vertical: AppScrollBar {}
+                    WheelHandler {
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                        onWheel: (event) => root.wheelNested(segFlick, event)
+                    }
                     TextEdit {
                         id: segText
                         width: segFlick.width

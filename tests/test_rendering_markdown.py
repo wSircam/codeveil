@@ -379,3 +379,16 @@ class TestPathTint(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestEmphasisOpeningWithCode(unittest.TestCase):
+    def test_bold_that_starts_with_inline_code(self):
+        text = "y **`acme` is not in the code** of `X.kt`."
+        html = to_rich_text(parse_response(text))
+        self.assertIn("<b><tt>acme</tt> is not in the code</b>", html)
+        self.assertIn("<tt>X.kt</tt>", html)
+        self.assertNotIn("**", html)
+
+    def test_italic_that_starts_with_inline_code(self):
+        html = to_rich_text(parse_response("*`a` b* and `c`"))
+        self.assertIn("<i><tt>a</tt> b</i>", html)

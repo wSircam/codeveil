@@ -330,9 +330,10 @@ Item {
                     }
                 }
 
-                // Toolbar. Narrow box: short model names and a narrower
-                // reasoning combo; very narrow: the combos move to their own
-                // row above the buttons.
+                // Toolbar. Narrow box: the model combo shrinks (short name,
+                // then elided) so everything stays on one row; only when even
+                // the smallest combo does not fit do the combos move to their
+                // own row above the buttons.
                 GridLayout {
                     id: toolbar
                     objectName: "composerToolbar"
@@ -349,15 +350,20 @@ Item {
                         modelCombo.fitFor(composer.modelOptions.map(o => o.short))))
                     readonly property real reasoningWidth: Math.max(80,
                         reasoningCombo.fitFor(composer.reasoningOptions.map(m => Msg.tr(m))))
-                    readonly property bool narrow: inner.width < fixedWidth + modelFull + reasoningWidth + 120
-                    readonly property bool stacked: inner.width < fixedWidth + modelShort + reasoningWidth + 40
+                    // Smallest model combo before the combos leave the row:
+                    // below the short name it elides with "...".
+                    readonly property real modelMin: 96
+                    // Room left for the model combo on the single row.
+                    readonly property real modelRoom: inner.width - fixedWidth - reasoningWidth - 8
+                    readonly property bool narrow: modelRoom < modelFull
+                    readonly property bool stacked: modelRoom < modelMin
                     // A stacked row only holds the two combos: full names fit
                     // more often there.
                     readonly property bool tiny: stacked
                         && inner.width < modelShort + reasoningWidth + columnSpacing
                     readonly property real modelWidth: tiny ? inner.width
                         : stacked ? Math.min(modelFull, inner.width - reasoningWidth - columnSpacing)
-                        : (narrow ? modelShort : modelFull)
+                        : Math.min(modelFull, modelRoom)
                     readonly property bool shortNames: modelWidth < modelFull
                     Layout.fillWidth: true
                     columns: 7
