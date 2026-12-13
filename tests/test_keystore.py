@@ -290,6 +290,27 @@ class TestFileBackend(HomeCase):
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(folder, "key-fake.txt")).st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.home, "keys.json")).st_mode), 0o600)
 
+    def test_every_write_makes_the_folder_private(self):
+        with mock.patch.object(keystore.home_perms, "restrict_to_owner") as restrict:
+            keystore.write(self.home, {}, "fake", KEY, TARGET)
+        restrict.assert_called_once_with(os.path.join(self.home, "keys"))
+
+    def test_no_key_file_when_the_folder_cannot_be_made_private(self):
+        with mock.patch.object(keystore.home_perms, "restrict_to_owner",
+                               side_effect=OSError(5, "denied")):
+            with self.assertRaises(keystore.KeyStoreError) as caught:
+                keystore.write(self.home, {}, "fake", KEY, TARGET)
+        self.assertNotIn(KEY, str(caught.exception))
+        self.assertFalse(os.path.exists(keystore.FileStore(self.home).path("fake")))
+
+    @unittest.skipIf(os.name == "nt", "POSIX permissions")
+    def test_a_loose_folder_is_made_private_again(self):
+        folder = os.path.join(self.home, "keys")
+        os.makedirs(folder)
+        os.chmod(folder, 0o755)
+        keystore.write(self.home, {}, "fake", KEY, TARGET)
+        self.assertEqual(stat.S_IMODE(os.stat(folder).st_mode), 0o700)
+
     def test_deleted_file_is_unreadable(self):
         keystore.write(self.home, {}, "fake", KEY, TARGET)
         os.remove(keystore.FileStore(self.home).path("fake"))

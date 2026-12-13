@@ -146,6 +146,28 @@ class TestWindows(_Base):
         self.assertFalse(home_perms.loose_permissions(home))
         self.assertFalse(home_perms.loose_permissions(chats_dir))
 
+    def assert_private(self, path):
+        api = home_perms._api()
+        user = home_perms._current_user_sid(api)
+        _, entries = home_perms.win_dacl(path)
+        self.assertEqual(sorted({sid for _, _, _, sid in entries}),
+                         sorted({user, home_perms.SID_SYSTEM}))
+        self.assertFalse(home_perms.loose_permissions(path))
+
+    def test_key_file_is_private_in_a_loose_home(self):
+        from codeveil.providers import keystore
+        import keyring_stub
+
+        keyring_stub.install(None)  # no keychain: the file fallback
+        self.grant_everyone_read(self.base)  # a home other accounts can read
+        self.assertTrue(home_perms.loose_permissions(self.base))
+        keystore.write(self.base, {}, "fake", "sk-synthetic-0000", ("openai", "https://x.test"))
+        folder = os.path.join(self.base, "keys")
+        protected, _ = home_perms.win_dacl(folder)
+        self.assertTrue(protected)
+        self.assert_private(folder)
+        self.assert_private(keystore.FileStore(self.base).path("fake"))
+
     def test_everyone_ace_is_loose_and_kept(self):
         self.grant_everyone_read(self.base)
         self.assertTrue(home_perms.loose_permissions(self.base))

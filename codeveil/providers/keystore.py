@@ -10,9 +10,12 @@ else touches key storage. There are two backends:
   used after an acceptance check (priority >= 1, not a fail/null/
   keyrings.alt backend, and a probe write/read/delete under
   "codeveil-probe" that reads back equal), cached per home.
-- "file": CODEVEIL_HOME/keys/key-<name>.txt (0o600 in a 0o700 folder),
-  used when no keychain is usable or when config.json sets
-  "key_storage": "file".
+- "file": CODEVEIL_HOME/keys/key-<name>.txt, used when no keychain is
+  usable or when config.json sets "key_storage": "file". Every write first
+  makes the keys folder private (home_perms.restrict_to_owner: 0o700 on
+  POSIX; on Windows a protected DACL with only the current user and
+  SYSTEM, which the key files inherit), whatever the permissions of the
+  home around it. If that fails, the key is not written.
 
 The index CODEVEIL_HOME/keys.json (no secrets) records which providers
 have a saved key, in which backend, and the target (type and normalized
@@ -42,7 +45,7 @@ import sys
 import threading
 import uuid
 
-from .. import migrations
+from .. import home_perms, migrations
 from ..chat.chats import atomic_write_text
 
 SERVICE = "codeveil"
@@ -113,7 +116,8 @@ class KeyringStore:
 
 
 class FileStore:
-    """Keys in CODEVEIL_HOME/keys/key-<name lower>.txt (0o600, folder 0o700).
+    """Keys in CODEVEIL_HOME/keys/key-<name lower>.txt (0o600, in a folder
+    readable only by the user: 0o700 on POSIX, user and SYSTEM on Windows).
 
     The fixed "key-" prefix keeps reserved Windows device names (a provider
     may be called "con" or "nul") from becoming file names.
@@ -141,8 +145,9 @@ class FileStore:
         folder = os.path.join(self._home, KEYS_DIR)
         try:
             os.makedirs(folder, mode=0o700, exist_ok=True)
-            if os.name != "nt":
-                os.chmod(folder, 0o700)
+            # Also on Windows, where the mode above is ignored and the folder
+            # would inherit the ACL of a home that other accounts can read.
+            home_perms.restrict_to_owner(folder)
             atomic_write_text(self.path(name), key + "\n", restricted=True)
         except OSError:
             raise KeyStoreError("the key file cannot be written") from None

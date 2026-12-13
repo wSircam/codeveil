@@ -152,6 +152,13 @@ def _decide_word(
 ) -> str:
     """Decision for a prose word."""
     if mapping.is_alias(word):
+        # An alias the human quotes back travels as it is. A real name that
+        # only looks like one (the code has its own fn1, sent as fn2) gets
+        # its alias; when it is also an alias in use the word is ambiguous
+        # and stays as is, and the leak scan reports it.
+        entry = mapping.symbols.get(word)
+        if entry is not None and word not in mapping.known_aliases():
+            return entry["alias"]
         return word
     alias = mapping.alias_of(word)
     # A word kept by some units of the send but not by all of them (title
