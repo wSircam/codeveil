@@ -364,6 +364,8 @@ class ChatView(TypedDict):
     new_kinds: Dict[str, str]
     # NEW_x -> real name given to it.
     new_named: Dict[str, str]
+    # Tokens of calls dropped by edits ({"input", "output"}), or None.
+    discarded_tokens: Optional[Dict[str, int]]
     # Real code names of the chat map, most recent first (autocomplete).
     names: List[str]
 
@@ -516,6 +518,9 @@ class TurnRequest(TypedDict, total=False):
     reviewed_findings: List[str]
     # UI language of the system instructions (default and unknown: English).
     language: str
+    # Edit: this send replaces message turn n (it and everything after it
+    # are dropped when the send is saved).
+    edit_from: int
 
 
 class DraftTurnRequest(TurnRequest, total=False):
@@ -524,6 +529,46 @@ class DraftTurnRequest(TurnRequest, total=False):
 
     terms: List[str]
     reasoning_effort: Optional[str]
+    # Fork: the draft starts with the history of chat "chat_id" before its
+    # message turn "before" (same map, goal, terms and snippets).
+    fork: Dict[str, Any]
+
+
+class UsageRow(TypedDict):
+    provider: str
+    model: str
+    calls: int
+    input: int
+    output: int
+
+
+class PromptParts(TypedDict):
+    """prompt_parts(): rough split of the last request (characters per part:
+    header, history, files, snippets, message) and the tokens its answer
+    reported ({"input", "output"} or None)."""
+
+    turn: int
+    parts: Dict[str, int]
+    tokens: Optional[Dict[str, int]]
+
+
+class UsageSummary(TypedDict):
+    """usage_summary(): tokens per model and in total, from the usage log."""
+
+    models: List[UsageRow]
+    total: Dict[str, int]
+    # First time in the log (ISO UTC), "" when empty.
+    since: str
+    # Per local day (newest first, capped) and per month: {period, calls, input, output}.
+    days: List[Dict[str, Any]]
+    months: List[Dict[str, Any]]
+
+
+class MessageSource(TypedDict):
+    """message_source(): a message as written and its snippets (real code)."""
+
+    text: str
+    fragments: List[Dict[str, str]]
 
 
 class ResolveNewRequest(TypedDict, total=False):
@@ -557,6 +602,9 @@ class LastSent(TypedDict):
     text: str
     # The whole request of that send (header and history), rebuilt.
     prompt: str
+    # The same request in parts: the header and the {role, content} messages.
+    system: str
+    messages: List[Dict[str, str]]
 
 
 class PreviewResult(TypedDict):
@@ -716,6 +764,12 @@ class CodeveilApi(Protocol):
     def load_chat(self, chat_id: str) -> ChatView: ...
 
     def last_sent(self, chat_id: str, language: Optional[str] = None) -> Optional[LastSent]: ...
+
+    def message_source(self, chat_id: str, turn: int) -> MessageSource: ...
+
+    def prompt_parts(self, chat_id: str, language: Optional[str] = None) -> Optional[PromptParts]: ...
+
+    def usage_summary(self) -> UsageSummary: ...
 
     def create_chat(self, data: CreateChatRequest) -> ChatView: ...
 

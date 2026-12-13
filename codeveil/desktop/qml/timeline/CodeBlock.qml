@@ -10,9 +10,26 @@ import "../components"
 // that language (timeline.setBlockLanguage, stored in the turn). A language
 // guessed for the user (single chat language, lexer trial, detected variant)
 // shows the "auto" tag; a block restored as plain text because no language
-// fit shows a warning.
+// fit shows a warning. The fold button on the left folds the code away (it
+// starts open); folded, the header tells how many lines are hidden.
 Rectangle {
     id: root
+
+    // The scrolling timeline this block sits in (for the sticky header).
+    readonly property Item scroller: {
+        for (let p = root.parent; p; p = p.parent) {
+            if (p.contentY !== undefined && p.flicking !== undefined) return p
+        }
+        return null
+    }
+    // How far the header is pushed down to stay in view (0: in place).
+    readonly property real stick: {
+        if (!scroller || root.collapsed) return 0
+        const scrolled = scroller.contentY + scroller.height  // re-evaluate on scroll and resize
+        const headerTop = root.mapToItem(scroller, 0, col.y).y
+        const room = root.height - col.y - headerBox.height - 12
+        return headerTop >= 0 || scrolled < 0 ? 0 : Math.max(0, Math.min(-headerTop + 6, room))
+    }
     property string code: ""
     property string lang: ""
     property string name: ""
@@ -24,6 +41,8 @@ Rectangle {
     property string variant: ""
     property bool auto: false
     property bool unknown: false
+    property bool collapsed: false
+    readonly property int lineCount: root.code === "" ? 0 : root.code.split("\n").length
 
     readonly property var options: timeline.blockLanguages || ({})
     readonly property var items: root.options.items || []
@@ -80,9 +99,43 @@ Rectangle {
         width: root.width - 24
         spacing: 6
 
-        RowLayout {
+        // Header (fold, file name, language, copy). Sticky: while the block
+        // is taller than the view and its top has scrolled away, the header
+        // stays at the top of the timeline until the block's end reaches it.
+        Item {
+            id: headerBox
             Layout.fillWidth: true
+            implicitHeight: headerRow.implicitHeight
+            z: 2
+            transform: Translate { y: root.stick }
+            Rectangle {
+                anchors.fill: parent
+                anchors.leftMargin: -12
+                anchors.rightMargin: -12
+                anchors.topMargin: -8
+                anchors.bottomMargin: -6
+                color: root.color
+                radius: Theme.radius
+                visible: root.stick > 0
+                border.color: Theme.border
+                border.width: root.stick > 0 ? 1 : 0
+            }
+        RowLayout {
+            id: headerRow
+            width: parent.width
             spacing: 6
+            IconButton {
+                id: foldButton
+                objectName: "codeFold"
+                implicitWidth: 22
+                implicitHeight: 22
+                iconSize: 12
+                iconName: root.collapsed ? "unfoldCode" : "foldCode"
+                tip: I18n.tr(root.collapsed ? "timeline.expandCode" : "timeline.collapseCode")
+                Accessible.checkable: true
+                Accessible.checked: !root.collapsed
+                onClicked: root.collapsed = !root.collapsed
+            }
             Text {
                 visible: text !== ""
                 Layout.maximumWidth: Math.max(80, col.width * 0.45)
@@ -96,9 +149,11 @@ Rectangle {
             AppCombo {
                 id: languageCombo
                 visible: root.selectable
+                // Outlined pill with its chevron, so it reads as a dropdown.
                 compact: true
+                pill: true
                 implicitWidth: 150
-                implicitHeight: 24
+                implicitHeight: 26
                 model: root.items.map(item => Msg.tr(item.label))
                 dividers: root.options.dividers || []
                 currentIndex: root.selectedIndex
@@ -129,6 +184,15 @@ Rectangle {
                 ToolTip.visible: unknownHover.hovered
                 ToolTip.text: I18n.tr("timeline.blockLanguageUnknown")
                 ToolTip.delay: 300
+            }
+            Text {
+                visible: root.collapsed
+                opacity: root.collapsed ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
+                text: I18n.tr("timeline.codeLines", { count: root.lineCount })
+                font.family: Theme.sans
+                font.pixelSize: 11
+                color: Theme.subtle
             }
             Item { Layout.fillWidth: true }
             AbstractButton {
@@ -176,8 +240,38 @@ Rectangle {
             }
         }
 
-        TextEdit {
+        }
+
+        Item {
+            id: codeWrap
             Layout.fillWidth: true
+            Layout.topMargin: root.collapsed ? -6 : 0
+            implicitHeight: root.collapsed ? 0 : codeText.implicitHeight
+            clip: true
+            Behavior on implicitHeight { NumberAnimation { duration: Theme.slideMs; easing.type: Theme.ease } }
+        TextEdit {
+            id: codeText
+            // Syntax colors (timeline.highlightCode): again when the language
+            // or the theme changes. Fixed values per theme, not Theme colors,
+            // which are still fading when the theme flips.
+            readonly property string paintKey: root.language + "|" + Theme.dark
+            onPaintKeyChanged: paint()
+            Component.onCompleted: paint()
+            function paint() {
+                timeline.highlightCode(codeText.textDocument, root.language, {
+                    keyword: Theme.dark ? "#d79be0" : "#8a3b9a",
+                    string: Theme.dark ? "#a8cf8e" : "#3d7a1f",
+                    comment: Theme.dark ? "#8f8a7f" : "#7a746a",
+                    number: Theme.dark ? "#e9a46b" : "#a2530c",
+                    type: Theme.dark ? "#e6c47a" : "#7c5800",
+                    function: Theme.dark ? "#86b8f0" : "#1f5fa8",
+                    annotation: Theme.dark ? "#d3a07c" : "#94512a",
+                    "new": Theme.dark ? "#f08f84" : "#a12e2e"
+                })
+            }
+            width: codeWrap.width
+            opacity: root.collapsed ? 0 : 1
+            Behavior on opacity { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
             text: root.code
             textFormat: TextEdit.PlainText
             readOnly: true
@@ -189,6 +283,7 @@ Rectangle {
             color: Theme.text
             selectionColor: Theme.accent
             selectedTextColor: Theme.textOnAccent
+        }
         }
     }
 }

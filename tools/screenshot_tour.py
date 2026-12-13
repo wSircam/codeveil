@@ -65,6 +65,20 @@ NAMES_RESPONSE = {"content": (
     "File: NEW_LanguageFilter.kt\n```kotlin\nclass NEW_LanguageFilter(private val prop1: Cls2) {\n"
     "    val NEW_isActive: Boolean = true\n"
     "    fun NEW_apply(prop2: String): List<Cls3> = prop1.fn2(prop2, NEW_language)\n}\n```\n")}
+# A markdown table and two code blocks (one gets folded in its scene).
+TABLE_RESPONSE = {"content": (
+    "Here is how the three calls compare:\n\n"
+    "| Call | Cache | Time (ms) |\n|:-----|:-----:|----------:|\n"
+    "| `fn1` | **yes** | 12 |\n| `fn2` | no | 340 |\n| `Cls2.fn2` | no | 355 |\n\n"
+    "File: Cls1.kt\n```kotlin\nclass Cls1(private val prop1: Cls2) {\n"
+    "    fun fn1(prop2: String): List<Cls3> = prop1.fn2(prop2)\n}\n```\n\n"
+    "```kotlin\ninterface Cls2 {\n    fun fn2(prop1: String): List<Cls3>\n}\n```\n")}
+# One long code block (sticky header scene).
+LONG_CODE_RESPONSE = {"content": (
+    "Here is the whole class:\n\nFile: Cls1.kt\n```kotlin\nclass Cls1(private val prop1: Cls2) {\n"
+    + "".join("    fun fn1Step%d(prop2: String): List<Cls3> = prop1.fn2(prop2)\n" % n
+              for n in range(1, 61))
+    + "}\n```\n\nThat is all.")}
 SHORT_RESPONSE = {"content": "Understood. I will keep that in mind for the next change to Cls1."}
 TITLE_REQUEST_MARK = "Write a short title"  # the system prompt of the automatic title request
 LONG_FIRST_MESSAGE = ("Please look at how the search screen handles the empty state and tell me "
@@ -154,6 +168,10 @@ def seed_home(home: Path, provider_url: str) -> None:
     keystore.write(home, config, "fake", FAKE_KEY, _provider_target(config["providers"][0]))
 
 
+def draft_send_first(service, doc, message):
+    return service.draft_send(dict(doc, message=message))
+
+
 def seed_chats(service, provider: ScriptedProvider) -> dict:
     """Creates the demo chats through the real service. Returns their ids."""
     doc = {"message": "`searchBooks` in BookRepository calls `BookApi.search`. "
@@ -193,6 +211,16 @@ def seed_chats(service, provider: ScriptedProvider) -> dict:
         provider.queue[:] = [response]
         service.send(ids["pending"], {"message": message, "fragments": [], "provider": None,
                                       "model": None})
+
+    provider.queue[:] = [TABLE_RESPONSE]
+    result = draft_send_first(service, doc, "Compare the three calls.")
+    ids["table"] = result["chat_id"]
+    service.edit_chat(ids["table"], {"title": "Compare calls", "goal": ""})
+
+    provider.queue[:] = [LONG_CODE_RESPONSE]
+    result = draft_send_first(service, doc, "Show me the whole class.")
+    ids["long"] = result["chat_id"]
+    service.edit_chat(ids["long"], {"title": "Whole class", "goal": ""})
 
     # A title with markup characters: the delete dialog must show it escaped.
     provider.queue[:] = [SHORT_RESPONSE]
@@ -407,7 +435,7 @@ class Tour:
     def scene_side_menu_archived(self):
         self.state.setSideMenuOpen(True)
         self.open_chat("main")
-        self.bridges["chats"].openSection("archived")
+        self.bridges["chats"].archivedExpanded = True
         self.settle(600)
 
     def scene_side_menu_chats(self):
@@ -416,18 +444,34 @@ class Tour:
         self.bridges["chats"].openSection("chats")
         self.settle(600)
 
-    def scene_side_menu_sections(self):
+    def scene_side_menu_status(self):
+        """Chat rows: a pulsing dot while a send runs, a still one for an unread answer."""
         self.state.setSideMenuOpen(True)
         self.open_chat("main")
-        self.bridges["chats"].showList()
-        self.bridges["chats"].showSections()
+        self.settle(300)
+        events = self.bridges["chats"].ctx.events
+        events.sendStarted.emit(self.ids["pending"])
+        events.sendStarted.emit(self.ids["table"])
+        events.sendFinished.emit(self.ids["table"], {"ok": True})
         self.settle(600)
 
-    def scene_context_view(self):
-        self.state.setSideMenuOpen(True)
-        self.open_chat("pending")
-        self.bridges["chats"].showContext()
+    def scene_sticky_code(self):
+        """A long code block scrolled half way: its header stays at the top."""
+        self.open_chat("long")
+        self.state.setSideMenuOpen(False)
         self.settle(600)
+
+        def walk(item):
+            for child in item.childItems():
+                yield child
+                yield from walk(child)
+
+        timeline = self.find_item("timeline")
+        flick = next(i for i in walk(timeline) if i.property("contentY") is not None
+                     and i.property("flicking") is not None)
+        flick.setProperty("follow", False)
+        flick.setProperty("contentY", (flick.property("contentHeight") - flick.property("height")) * 0.45)
+        self.settle(500)
 
     def scene_names_tab(self):
         """Context panel, Names tab: pending NEW_ names grouped by file."""
@@ -444,6 +488,91 @@ class Tour:
         for child in button.findChildren(QObject):
             if child.objectName() == "namesBalloon":
                 self.call(child, "open")
+        self.settle(500)
+
+    def scene_md_table(self):
+        """A response with a markdown table and code blocks, the first folded."""
+        self.open_chat("table")
+        self.settle(500)
+        folds = []
+        root = self.window.contentItem()
+        stack = [root]
+        while stack:
+            item = stack.pop()
+            if item.objectName() == "codeFold":
+                folds.append(item)
+            stack.extend(item.childItems())
+        if folds:
+            min(folds, key=lambda b: b.mapToScene(b.position()).y()).clicked.emit()
+        self.settle(700)
+
+    def scene_edit_message(self):
+        """Editing the second message: it is in the box, what follows is dimmed."""
+        self.open_chat("main")
+        self.settle(400)
+        self.bridges["composer"].startEdit(3)
+        self.wait(lambda: self.bridges["composer"].editingTurn == 3, 5000)
+        self.settle(700)
+
+    def scene_fork_message(self):
+        """Fork from the second message: a draft with the earlier history."""
+        self.open_chat("main")
+        self.settle(400)
+        self.bridges["composer"].startFork(3)
+        self.wait(lambda: self.bridges["composer"].forkTitle != "", 5000)
+        self.settle(900)
+
+    def scene_usage(self):
+        """The usage section: tokens per model from the usage log."""
+        self.open_chat("main")
+        self.find_item("usageNav").clicked.emit()
+        self.settle(900)
+
+    def seed_usage(self):
+        """Usage log with many models over a few months (scenes usage_*)."""
+        import random
+        from datetime import datetime, timedelta, timezone
+
+        log = self.service.usage
+        log.entries()  # seeds the log from the tour chats first
+        models = [("gateway", "fast-model-5"), ("gateway", "big-model-5"), ("openai", "gpt-5.2"),
+                  ("openai", "gpt-5.2-mini"), ("anthropic", "claude-sonnet-5-5"),
+                  ("anthropic", "claude-haiku-5-5"), ("openrouter", "deepseek-v4"),
+                  ("openrouter", "qwen-4-coder"), ("local", "llama-5-8b")]
+        rng = random.Random(7)
+        now = datetime(2026, 12, 12, 18, 0, tzinfo=timezone.utc)
+        entries = []
+        for n in range(320):
+            provider, model = models[min(len(models) - 1, int(rng.expovariate(0.45)))]
+            at = now - timedelta(hours=rng.uniform(0, 24 * 95))
+            entries.append({"at": at.strftime("%Y-%m-%dT%H:%M:%SZ"), "provider": provider,
+                            "model": model, "kind": "send",
+                            "input": rng.randint(800, 24000), "output": rng.randint(80, 3000)})
+        log._append_locked(entries)
+
+    def scene_usage_models(self):
+        """Usage section with many models."""
+        self.seed_usage()
+        self.open_chat("main")
+        self.find_item("usageNav").clicked.emit()
+        self.settle(900)
+
+    def scene_usage_days(self):
+        """Usage section, per-day view."""
+        self.seed_usage()
+        self.open_chat("main")
+        self.find_item("usageNav").clicked.emit()
+        self.settle(900)
+        self.find_objects("UsageDialog")[0].setProperty("mode", "day")
+        self.settle(500)
+
+    def scene_usage_months(self):
+        """Usage section, per-month view."""
+        self.seed_usage()
+        self.open_chat("main")
+        self.find_item("usageNav").clicked.emit()
+        self.settle(900)
+        self.find_objects("UsageDialog")[0].setProperty("mode", "month")
         self.settle(500)
 
     def scene_review_last_sent(self):
@@ -582,7 +711,7 @@ class Tour:
         for child in button.findChildren(QObject):
             if child.metaObject().indexOfMethod("open()") >= 0:
                 self.call(child, "open")
-        self.settle(400)
+        self.settle(900)
 
     def scene_pr_bubble(self):
         """A pull request review being sent: tag, the user's note and long
@@ -727,13 +856,20 @@ class Tour:
             "chat_timeline": self.scene_chat_timeline,
             "chat_goal": self.scene_chat_goal,
             "side_menu_archived": self.scene_side_menu_archived,
-            "side_menu_sections": self.scene_side_menu_sections,
+            "side_menu_status": self.scene_side_menu_status,
+            "usage_models": self.scene_usage_models,
+            "sticky_code": self.scene_sticky_code,
+            "usage_days": self.scene_usage_days,
+            "usage_months": self.scene_usage_months,
             "side_menu_chats": self.scene_side_menu_chats,
-            "context_view": self.scene_context_view,
             "right_panel_preview": self.scene_right_panel_preview,
             "right_panel_leaks": self.scene_right_panel_leaks,
             "context_files": self.scene_context_files,
             "names_tab": self.scene_names_tab,
+            "md_table": self.scene_md_table,
+            "edit_message": self.scene_edit_message,
+            "usage": self.scene_usage,
+            "fork_message": self.scene_fork_message,
             "review_last_sent": self.scene_review_last_sent,
             "review_prompt": self.scene_review_prompt,
             "names_info": self.scene_names_info,

@@ -229,7 +229,7 @@ class CardTests(unittest.TestCase):
         self.assertEqual(rows[3]["status"], "saved")
         rows = st.provider_rows({"key": {"status": "weird"}})
         self.assertEqual((rows[0]["values"], rows[3]["status"], rows[3]["values"]),
-                         (["openai"], "not_configured", [msg("settings.provider.noKey")]))
+                         ([msg("settings.provider.typeOpenai")], "not_configured", [msg("settings.provider.noKey")]))
         self.assertEqual(st.provider_rows({"key": {"status": "env"}})[3]["values"],
                          [msg("settings.provider.noKey")])
         for status in ("unreadable", "target_changed"):

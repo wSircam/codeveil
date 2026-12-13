@@ -4,10 +4,17 @@ import QtQuick.Layouts
 import "../theme"
 import "../components"
 
-// Personal sensitive terms (terms.txt) and names that are not obfuscated (user.txt).
+// Review before sending, personal sensitive terms (terms.txt) and names that
+// are not obfuscated (user.txt).
 SettingsPage {
     id: page
     title: I18n.tr("settings.privacy.title")
+
+    // Same switch as in the Review (one app-wide state).
+    ReviewGateRow {
+        Layout.fillWidth: true
+        Layout.bottomMargin: 12
+    }
 
     TextListArea {
         fieldId: "st-terms"

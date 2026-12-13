@@ -360,3 +360,38 @@ class TestFileAliases(unittest.TestCase):
         result = restore_prose("See File7.kt.", self.mapping)
         self.assertEqual(result.text, "See File7.kt.")
         self.assertEqual(result.unknown_aliases, ["File7"])
+
+
+class TestTermsInStringsAndOtherCase(unittest.TestCase):
+    """A sensitive term the AI writes inside a new string or in lower case."""
+
+    def setUp(self):
+        self.mapping = build_mapping()
+        self.kotlin = KOTLIN
+
+    def test_term_inside_a_new_string_literal(self):
+        code = 'val url = "https://TERM_1.internal/api"'
+        result = restore_code(code, self.mapping, self.kotlin)
+        self.assertIn('"https://shop.internal/api"', result.text)
+
+    def test_lowercase_term_alias_in_string_ident_and_prose(self):
+        code = 'val term_1 = "https://term_1.internal"'
+        result = restore_code(code, self.mapping, self.kotlin)
+        self.assertEqual(result.text, 'val shop = "https://shop.internal"')
+        self.assertEqual(restore_prose("Check term_1 and TERM_1.", self.mapping).text,
+                         "Check shop and shop.")
+        self.assertIn("https://shop.internal",
+                      restore_plain('url = "https://term_1.internal"', self.mapping).text)
+
+    def test_unknown_or_embedded_terms_stay(self):
+        code = 'val a = "xterm_1 TERM_9"'
+        self.assertEqual(restore_code(code, self.mapping, self.kotlin).text, code)
+
+    def test_term_glued_to_an_invented_name(self):
+        code = 'val term_1config = my_TERM_1 + TERM_1Api()'
+        result = restore_code(code, self.mapping, self.kotlin)
+        self.assertEqual(result.text, 'val shopconfig = my_shop + shopApi()')
+        self.assertEqual(restore_prose("see term_1config", self.mapping).text, "see shopconfig")
+        # Another alias (TERM_12) or a letter before it is not a term.
+        self.assertEqual(restore_code("val a = TERM_12 + xterm_1", self.mapping, self.kotlin).text,
+                         "val a = TERM_12 + xterm_1")

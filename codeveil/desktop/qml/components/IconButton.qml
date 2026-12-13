@@ -22,7 +22,7 @@ AbstractButton {
         color: root.down ? Theme.border : (root.hovered || root.active ? Theme.sunken : "transparent")
         border.width: root.visualFocus ? 2 : (root.round ? 1 : 0)
         border.color: root.visualFocus ? Theme.focusRing : Theme.border
-        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
+        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
     }
     contentItem: Item {
         Icon {

@@ -24,11 +24,22 @@ class NewKindsTest(unittest.TestCase):
             "NEW_Repo": "class", "NEW_count": "property",
             "NEW_load": "function", "NEW_helper": "function"})
 
-    def test_unknown_languages_and_deleted_blocks_give_nothing(self):
-        chat = SimpleNamespace(blocks=[record("notes.txt", "class NEW_A"),
+    def test_declarations_win_and_constants_are_properties(self):
+        chat = SimpleNamespace(blocks=[])
+        turns = [{"segments": [
+            {"type": "code", "language": "",
+             "code": "private var NEW_cachedValue: String? = null\n"
+                     "fun Cls1.NEW_reset() { NEW_cachedValue = null }\n"
+                     "val x = NEW_RAW_VALUE\nNEW_cachedValue(1)\n"}]}]
+        self.assertEqual(_new_kinds(chat, ["NEW_cachedValue", "NEW_reset", "NEW_RAW_VALUE"], turns),
+                         {"NEW_cachedValue": "property", "NEW_reset": "function",
+                          "NEW_RAW_VALUE": "property"})
+
+    def test_unknown_languages_and_deleted_blocks_give_no_guess(self):
+        chat = SimpleNamespace(blocks=[record("notes.txt", "NEW_A()"),
                                        record("A.kt", "class NEW_B", deleted=True)])
-        turns = [{"segments": [{"type": "code", "language": "", "code": "class NEW_C"}]}]
-        self.assertEqual(_new_kinds(chat, ["NEW_A", "NEW_B", "NEW_C"], turns), {})
+        turns = [{"segments": [{"type": "code", "language": "", "code": "NEW_c.x"}]}]
+        self.assertEqual(_new_kinds(chat, ["NEW_A", "NEW_B", "NEW_c"], turns), {})
         self.assertEqual(_new_kinds(chat, [], turns), {})
 
 

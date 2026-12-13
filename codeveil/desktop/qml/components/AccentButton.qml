@@ -7,9 +7,27 @@ Button {
     id: root
     property bool outlined: false
     property string iconName: ""
+    // Labels the button can switch between (e.g. "Copy" / "Copied"): its
+    // width fits the widest one, so it does not change size on click.
+    property var sizeTexts: []
+
+    function widestLabel() {
+        let widest = 0
+        for (let i = 0; i < sizeTexts.length; i++)
+            widest = Math.max(widest, Math.ceil(labelMetrics.advanceWidth(sizeTexts[i])))
+        return widest
+    }
+
+    FontMetrics {
+        id: labelMetrics
+        font.family: Theme.sans
+        font.pixelSize: Theme.fontBody
+        font.weight: Font.Medium
+    }
 
     implicitHeight: 32
-    implicitWidth: row.implicitWidth + 28
+    implicitWidth: Math.max(row.implicitWidth,
+                            root.widestLabel() + (root.iconName !== "" ? 20 : 0)) + 28
     hoverEnabled: true
     focusPolicy: Qt.TabFocus
 
@@ -21,7 +39,7 @@ Button {
         border.width: root.visualFocus ? 2 : (root.outlined ? 1 : 0)
         border.color: root.visualFocus ? Theme.focusRing : Theme.border
         opacity: root.enabled ? 1 : 0.5
-        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
+        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
     }
     contentItem: Item {
         // The control stretches contentItem to its own width, so the row is

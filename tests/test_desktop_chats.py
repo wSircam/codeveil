@@ -100,6 +100,19 @@ class TestPureViews(unittest.TestCase):
         self.assertFalse(archived["titleEditable"])
         self.assertEqual([i["id"] for i in archived["menuItems"]], ["edit", "unarchive", "delete"])
 
+    def test_usage_view_formats_the_rows(self):
+        from codeveil.desktop.bridge.chats import usage_view
+        view = usage_view({"models": [
+            {"provider": "p", "model": "big", "calls": 2, "input": 9000, "output": 1000},
+            {"provider": "p", "model": "small", "calls": 1, "input": 400, "output": 100}],
+            "total": {"calls": 3, "input": 9400, "output": 1100}, "since": "2026-12-01T10:00:00Z"})
+        self.assertEqual(view["since"], "2026-12-01")
+        self.assertEqual(view["rows"][0], {"name": "p / big", "calls": 2, "input": "9.000",
+                                           "output": "1.000", "total": "10.000", "share": 1.0})
+        self.assertEqual(view["rows"][1]["share"], 0.05)
+        self.assertEqual(view["total"]["total"], "10.500")
+        self.assertEqual(usage_view({})["rows"], [])
+
     def test_draft_context_has_no_menu(self):
         draft = chat_context(None)
         self.assertTrue(draft["isDraft"])
@@ -126,6 +139,28 @@ class TestChatListModel(unittest.TestCase):
         self.assertEqual(model.data(index, names["timeKey"]), "desktop.sideMenu.time.minutes")
         self.assertEqual(model.data(index, names["timeN"]), 2)
         self.assertIsNone(model.data(model.index(5), names["chatId"]))
+
+    def test_later_fills_insert_move_and_remove_rows(self):
+        def row(chat_id):
+            return {"chatId": chat_id, "title": chat_id, "isNew": False, "archived": False,
+                    "updatedAt": stamp(minutes=1), "archivedAt": ""}
+        model = ChatListModel()
+        model.set_rows([row("a"), row("b"), row("c")])
+        names = {bytes(v).decode(): k for k, v in model.roleNames().items()}
+        events = []
+        model.modelReset.connect(lambda: events.append("reset"))
+        model.rowsInserted.connect(lambda _p, first, _l: events.append(("insert", first)))
+        model.rowsRemoved.connect(lambda _p, first, _l: events.append(("remove", first)))
+        model.rowsMoved.connect(lambda *_args: events.append("move"))
+        model.set_rows([row("new"), row("c"), row("a")])
+        self.assertEqual([r["chatId"] for r in model.rows()], ["new", "c", "a"])
+        self.assertNotIn("reset", events)
+        self.assertIn(("insert", 0), events)
+        self.assertNotIn("move", events)
+        self.assertIn(("remove", 1), events)
+        self.assertTrue(model.data(model.index(0), names["fresh"]))
+        self.assertFalse(model.data(model.index(1), names["fresh"]))
+        self.assertNotIn("_fresh", model.rows()[0])
 
 
 class BridgeCase:
@@ -175,6 +210,24 @@ class TestChatsBridge(BridgeCase, ServiceHome):
         self.assertEqual(titles, {"First", "Second"})
         self.assertEqual(self.bridge.archivedCount, 0)
         self.assertEqual(self.bridge.emptyKey, "")
+
+    def status_of(self, chat_id):
+        rows = {r["chatId"]: r for r in self.bridge.model.rows()}
+        return rows[chat_id].get("working"), rows[chat_id].get("unread")
+
+    def test_working_then_unread_until_opened(self):
+        self.settle(lambda: self.bridge.model.rowCount() == 2)
+        self.bridge.openChat(self.first)
+        self.events.sendStarted.emit(self.second)
+        self.assertEqual(self.status_of(self.second), (True, False))
+        self.events.sendFinished.emit(self.second, {"ok": True})
+        self.settle(lambda: self.status_of(self.second) == (False, True))
+        # The open chat never gets the unread dot.
+        self.events.sendStarted.emit(self.first)
+        self.events.sendFinished.emit(self.first, {"ok": True})
+        self.settle(lambda: self.status_of(self.first) == (False, False))
+        self.bridge.openChat(self.second)
+        self.assertEqual(self.status_of(self.second), (False, False))
 
     def test_open_chat_loads_context_and_switches_the_view(self):
         self.settle(lambda: self.bridge.model.rowCount() == 2)

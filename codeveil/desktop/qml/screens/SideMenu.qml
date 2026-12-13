@@ -6,11 +6,10 @@ import "../components"
 import "../sidemenu"
 import "dialogs"
 
-// Left column. Narrow: an icon rail (New chat, Chats, Archived, Theme, Settings);
-// Chats and Archived open the menu at that section. Wide: brand, New chat, the
-// sections (entries, or the open section's list with a back arrow) or the
-// context of the open chat, and Theme/Settings at the bottom. Data comes from
-// the `chats` bridge.
+// Left column. Narrow: an icon rail (New chat, Chats, Archived, Usage, Theme,
+// Settings); Chats and Archived open the menu (Archived unfolds its group).
+// Wide: brand, New chat, the Recent chats with the Archived group at the
+// bottom, then Usage/Theme/Settings. Data comes from the `chats` bridge.
 Rectangle {
     id: root
     color: Theme.panel
@@ -29,11 +28,10 @@ Rectangle {
     }
     function showChats() {
         appState.setSideMenuOpen(true)
-        chats.openSection("chats")
     }
     function showArchived() {
         appState.setSideMenuOpen(true)
-        chats.openSection("archived")
+        chats.archivedExpanded = true
     }
 
     Rectangle {
@@ -106,31 +104,32 @@ Rectangle {
             onClicked: root.showArchived()
         }
 
-        // The two views never show together; both hide in the rail.
-        Item {
+        // The chat lists (hidden in the rail).
+        RecentsPane {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            clip: true
             visible: root.expanded
-
-            SectionsPane {
-                anchors.fill: parent
-                visible: chats.menuView === "list"
-            }
-            ContextView {
-                anchors.fill: parent
-                visible: chats.menuView === "context"
-            }
         }
         Item { Layout.fillHeight: true; visible: !root.expanded }
 
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
 
         NavItem {
+            objectName: "usageNav"
             Layout.fillWidth: true
             Layout.leftMargin: 8
             Layout.rightMargin: 8
             Layout.topMargin: 4
+            expanded: root.expanded
+            iconName: "chart"
+            text: I18n.tr("usage.title")
+            tip: I18n.tr("usage.title")
+            onClicked: usageDialog.open()
+        }
+        NavItem {
+            Layout.fillWidth: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
             expanded: root.expanded
             iconName: root.themeIcon
             text: root.themeTip
@@ -149,4 +148,6 @@ Rectangle {
             onClicked: appState.openSettings(-1)
         }
     }
+
+    UsageDialog { id: usageDialog }
 }

@@ -61,6 +61,9 @@ Item {
     property int suggestionIndex: 0
     // Set when the user typed: a caret move alone closes the list.
     property bool namesDirty: false
+    // Something to review or send: with an empty box the eye, Send and
+    // Enter do nothing (no "write a message" error that moves the layout).
+    readonly property bool hasSomething: composer.text.trim() !== "" || composer.attachments.count > 0
     readonly property bool suggesting: suggestion.items.length > 0 && field.activeFocus
 
     function closeNames() {
@@ -112,6 +115,54 @@ Item {
         width: Math.min(920, parent.width - 48)
         spacing: 6
 
+        // Editing a sent message, or the first message of a fork: what the
+        // send will do, and Cancel.
+        Rectangle {
+            id: modeBar
+            objectName: "composerModeBar"
+            readonly property bool editing: composer.editingTurn > 0
+            readonly property bool forking: composer.forkTitle !== ""
+            Layout.fillWidth: true
+            Layout.preferredHeight: (editing || forking) ? modeRow.implicitHeight + 14 : 0
+            visible: Layout.preferredHeight > 0
+            opacity: (editing || forking) ? 1 : 0
+            clip: true
+            radius: Theme.radius
+            color: Theme.accentSoft
+            Behavior on Layout.preferredHeight { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
+            Behavior on opacity { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
+            RowLayout {
+                id: modeRow
+                x: 12
+                y: 7
+                width: parent.width - 24
+                spacing: 8
+                Icon {
+                    name: modeBar.forking ? "chat" : "back"
+                    size: 14
+                    color: Theme.accent
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: modeBar.editing
+                          ? I18n.tr("compose.editingMessage", { number: composer.editingNumber })
+                          : I18n.tr("compose.forking", { title: composer.forkTitle })
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    font.family: Theme.sans
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.text
+                }
+                AccentButton {
+                    objectName: "composerModeCancel"
+                    outlined: true
+                    implicitHeight: 26
+                    text: I18n.tr("common.cancel")
+                    onClicked: modeBar.editing ? composer.cancelEdit() : composer.cancelFork()
+                }
+            }
+        }
+
         Rectangle {
             id: box
             Layout.fillWidth: true
@@ -121,7 +172,7 @@ Item {
             opacity: composer.archived ? 0.6 : 1
             border.width: field.activeFocus ? 2 : 1
             border.color: field.activeFocus ? Theme.accent : Theme.borderStrong
-            Behavior on border.color { ColorAnimation { easing.type: Theme.ease; duration: 120 } }
+            Behavior on border.color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
 
             ColumnLayout {
                 id: inner
@@ -151,7 +202,7 @@ Item {
                         color: filesIndicator.hovered ? Theme.border : Theme.sunken
                         border.width: filesIndicator.visualFocus ? 2 : 0
                         border.color: Theme.focusRing
-                        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.fastMs } }
+                        Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
                     }
                     contentItem: Item {
                         implicitWidth: filesRow.implicitWidth
@@ -243,11 +294,13 @@ Item {
                                 return
                             }
                             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                                if (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) {
+                                if (!root.hasSomething && !(event.modifiers & Qt.ShiftModifier)) {
+                                    event.accepted = true
+                                } else if (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) {
                                     composer.review()
                                     event.accepted = true
                                 } else if (!(event.modifiers & Qt.ShiftModifier)) {
-                                    composer.send()
+                                    composer.sendOrReview()
                                     event.accepted = true
                                 }
                             } else if (event.matches(StandardKey.Paste)) {
@@ -282,9 +335,10 @@ Item {
                     }
                 }
 
-                // Toolbar. Narrow box: short model names and a narrower
-                // reasoning combo; very narrow: the combos move to their own
-                // row above the buttons.
+                // Toolbar. Narrow box: the model combo shrinks (short name,
+                // then elided) so everything stays on one row; only when even
+                // the smallest combo does not fit do the combos move to their
+                // own row above the buttons.
                 GridLayout {
                     id: toolbar
                     objectName: "composerToolbar"
@@ -301,15 +355,20 @@ Item {
                         modelCombo.fitFor(composer.modelOptions.map(o => o.short))))
                     readonly property real reasoningWidth: Math.max(80,
                         reasoningCombo.fitFor(composer.reasoningOptions.map(m => Msg.tr(m))))
-                    readonly property bool narrow: inner.width < fixedWidth + modelFull + reasoningWidth + 120
-                    readonly property bool stacked: inner.width < fixedWidth + modelShort + reasoningWidth + 40
+                    // Smallest model combo before the combos leave the row:
+                    // below the short name it elides with "...".
+                    readonly property real modelMin: 96
+                    // Room left for the model combo on the single row.
+                    readonly property real modelRoom: inner.width - fixedWidth - reasoningWidth - 8
+                    readonly property bool narrow: modelRoom < modelFull
+                    readonly property bool stacked: modelRoom < modelMin
                     // A stacked row only holds the two combos: full names fit
                     // more often there.
                     readonly property bool tiny: stacked
                         && inner.width < modelShort + reasoningWidth + columnSpacing
                     readonly property real modelWidth: tiny ? inner.width
                         : stacked ? Math.min(modelFull, inner.width - reasoningWidth - columnSpacing)
-                        : (narrow ? modelShort : modelFull)
+                        : Math.min(modelFull, modelRoom)
                     readonly property bool shortNames: modelWidth < modelFull
                     Layout.fillWidth: true
                     columns: 7
@@ -417,7 +476,7 @@ Item {
                         iconName: "eye"
                         tip: I18n.tr("compose.reviewTitle")
                         Accessible.name: I18n.tr("compose.review")
-                        enabled: composer.canSend
+                        enabled: composer.canSend && root.hasSomething
                         opacity: enabled ? 1 : 0.5
                         onClicked: composer.review()
                     }
@@ -429,16 +488,16 @@ Item {
                         Layout.column: 6
                         implicitWidth: 34
                         implicitHeight: 34
-                        enabled: composer.canSend
+                        enabled: composer.canSend && root.hasSomething
                         hoverEnabled: true
                         focusPolicy: Qt.TabFocus
-                        onClicked: composer.send()
+                        onClicked: composer.sendOrReview()
                         Accessible.name: I18n.tr("compose.send")
                         background: Rectangle {
                             radius: width / 2
                             color: sendButton.hovered && sendButton.enabled ? Theme.accentHover : Theme.accent
                             opacity: sendButton.enabled ? 1 : 0.4
-                            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: 90 } }
+                            Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
                         }
                         contentItem: Item {
                             Icon {

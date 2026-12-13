@@ -195,17 +195,31 @@ def _code_symbols(language, code: str) -> dict:
         return {}
 
 
+# A NEW_ name right after a declaration keyword (Kotlin, Java, Swift,
+# Groovy): "fun NEW_x", "fun Type.NEW_x", "val NEW_x", "class NEW_X"...
+_NEW_DECLARATION_RE = re.compile(
+    r"\b(class|interface|object|typealias|struct|enum|protocol|fun|func|def|val|var|let)"
+    r"\s+(?:<[^>\n]*>\s*)?(?:[A-Za-z_][\w.]*\.)?(NEW_\w+)")
+_DECLARATION_KINDS = {"class": "class", "interface": "class", "object": "class",
+                      "typealias": "class", "struct": "class", "enum": "class",
+                      "protocol": "class", "fun": "function", "func": "function",
+                      "def": "function", "val": "property", "var": "property",
+                      "let": "property"}
+_CONSTANT_SHAPE_RE = re.compile(r"^NEW_[A-Z][A-Z0-9_]+$")
+
+
 def _new_kinds(chat, names, turn_views) -> dict:
     """Kind of each pending NEW_ name: "class", "function" or "property".
 
     Read from the obfuscated last version of the blocks and from the code
-    segments of the responses, with each language's own symbol rules. Only
-    names whose kind is clear (a declaration, a property or a call) get
-    one; the rest are left out. The symbol rules tell a call of a class
-    from a call of a function by the first letter, which for a NEW_ name is
-    always the N of the prefix: for those the letter after NEW_ decides, and
-    a lowercase one is a function when it is called and a property when a
-    member is read from it.
+    segments of the responses. In order: a declaration keyword right before
+    the name decides (fun, val, class...); then a CONSTANT_SHAPE name is a
+    property; then each language's own symbol rules, for names only seen
+    used (a call or a member read). Names whose kind is not clear are left
+    out. The symbol rules tell a call of a class from a call of a function
+    by the first letter, which for a NEW_ name is always the N of the
+    prefix: for those the letter after NEW_ decides, and a lowercase one is
+    a function when it is called and a property when a member is read.
     """
     if not names:
         return {}
@@ -214,21 +228,31 @@ def _new_kinds(chat, names, turn_views) -> dict:
     for record in chat.blocks:
         if record.deleted or not record.versions:
             continue
+        text = record.versions[-1].obf_text or ""
+        codes.append(text)
         language = languages.by_filename(record.filename_real or "")
-        found = _code_symbols(language, record.versions[-1].obf_text)
-        if found:
-            codes.append(record.versions[-1].obf_text)
-            symbols = merge_symbols(symbols, found)
+        symbols = merge_symbols(symbols, _code_symbols(language, text))
     for view in turn_views:
         for segment in view.get("segments") or []:
-            if segment.get("type") == "code" and segment.get("language"):
+            if segment.get("type") != "code":
+                continue
+            code = segment.get("code") or ""
+            codes.append(code)
+            if segment.get("language"):
                 language = languages.by_id(segment["language"])
-                found = _code_symbols(language, segment.get("code") or "")
-                if found:
-                    codes.append(segment.get("code") or "")
-                    symbols = merge_symbols(symbols, found)
+                symbols = merge_symbols(symbols, _code_symbols(language, code))
+    declared = {}
+    for code in codes:
+        for match in _NEW_DECLARATION_RE.finditer(code):
+            declared.setdefault(match.group(2), _DECLARATION_KINDS[match.group(1)])
     kinds = {}
     for name in names:
+        if name in declared:
+            kinds[name] = declared[name]
+            continue
+        if _CONSTANT_SHAPE_RE.match(name):
+            kinds[name] = "property"
+            continue
         entry = symbols.get(name)
         if not entry or entry[0] < PRIORITY_CALL or entry[1] not in _NEW_KINDS:
             continue
@@ -289,6 +313,7 @@ def chat_view(chat, config=None) -> dict:
         "new_pending": pending,
         "new_kinds": _new_kinds(chat, pending, turns),
         "new_named": chat.mapping.assigned_new_names(),
+        "discarded_tokens": dict(chat.discarded_tokens) if chat.discarded_tokens else None,
         "names": code_names(chat.mapping),
     }
 

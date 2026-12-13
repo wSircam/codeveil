@@ -123,10 +123,13 @@ def build_request(prompt_obf: str, files) -> tuple:
 class AutoTitle:
     """Automatic title request of a chat (see the module docstring)."""
 
-    def __init__(self, store, lock, chat_id: str):
+    def __init__(self, store, lock, chat_id: str, on_usage=None):
         self.store = store
         self.lock = lock
         self.chat_id = chat_id
+        # on_usage(provider, model, tokens): the title call's usage, reported
+        # even when the send fails (the tokens were spent anyway).
+        self.on_usage = on_usage
         self.thread = None
         # (system, messages) that went out, or None if not requested (tests).
         self.request = None
@@ -175,6 +178,11 @@ class AutoTitle:
         else:
             try:
                 title_obf, usage, _ = call_full(target, key, system, messages)
+                if usage and self.on_usage is not None:
+                    try:
+                        self.on_usage(target.name, target.model, usage)
+                    except Exception:  # never breaks the title
+                        pass
             except ProviderError:
                 failed = "the call failed"
             except Exception:  # never breaks the send or the app

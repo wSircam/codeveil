@@ -36,6 +36,8 @@ class ErrorCode:
     # Another operation (usually a send) holds the chat: try again later.
     CHAT_BUSY = "chat_busy"
     BLOCK_NOT_FOUND = "block_not_found"
+    # Edit or fork from a turn that is not a message of the chat.
+    INVALID_TURN = "invalid_turn"
     # Language or variant chosen for an AI code block (set_block_language).
     INVALID_BLOCK_LANGUAGE = "invalid_block_language"
     # Sending
