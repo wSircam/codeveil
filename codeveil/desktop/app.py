@@ -25,7 +25,7 @@ import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QLocale, QTimer, QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
@@ -131,6 +131,13 @@ class DesktopShell:
         # on macOS).
         self.tasks.shutdown()
         engine, self.engine = self.engine, None
+        # Hide the windows first and let open popups (Settings, dialogs) close:
+        # destroying a window while a popup is still open crashed on macOS
+        # and Windows.
+        for root in engine.rootObjects():
+            if isinstance(root, QWindow):
+                root.hide()
+        QCoreApplication.processEvents()
         for root in engine.rootObjects():
             root.deleteLater()
         engine.deleteLater()
