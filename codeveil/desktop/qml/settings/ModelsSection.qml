@@ -181,6 +181,7 @@ ColumnLayout {
             original: ""
         }
     }
+    Note { text: I18n.tr("settings.model.addNote") }
     AccentButton {
         id: addButton
         objectName: "add-model-button"

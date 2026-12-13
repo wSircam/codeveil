@@ -17,7 +17,11 @@ AbstractButton {
     readonly property string summaryText: root.info.enabled === true
         ? I18n.tr("tokens.summary", { input: root.info.input, output: root.info.output }) : ""
     // Width with the figures, whatever iconOnly says (for the layout).
-    readonly property real fullWidth: 14 + 5 + summaryMetrics.advanceWidth(root.summaryText) + 16
+    // Compact figures: arrow down = input (sent), arrow up = output
+    // (received); the tooltip and the popover say it in words.
+    readonly property real fullWidth: 14 + 5 + (root.info.enabled === true
+        ? 12 + 3 + summaryMetrics.advanceWidth(root.info.input) + 8
+          + 12 + 3 + summaryMetrics.advanceWidth(root.info.output) : 0) + 16
     FontMetrics { id: summaryMetrics; font.family: Theme.sans; font.pixelSize: Theme.fontSmall }
 
     implicitWidth: row.implicitWidth + 16
@@ -29,7 +33,7 @@ AbstractButton {
     onClicked: popover.visible ? popover.close() : popover.open()
     onEnabledChanged: if (!enabled) popover.close()
 
-    Accessible.name: I18n.tr("tokens.title")
+    Accessible.name: I18n.tr("tokens.title") + (root.summaryText ? ", " + root.summaryText : "")
 
     background: Rectangle {
         radius: Theme.radius
@@ -46,14 +50,30 @@ AbstractButton {
                 size: 14
                 color: Theme.subtle
             }
-            Text {
-                anchors.verticalCenter: parent.verticalCenter
-                visible: text !== "" && !root.iconOnly
-                // Labeled so "299 / 270" is not read as "used / limit".
-                text: root.summaryText
-                font.family: Theme.sans
-                font.pixelSize: Theme.fontSmall
-                color: Theme.subtle
+            Repeater {
+                model: root.info.enabled === true && !root.iconOnly
+                       ? [["arrowDown", root.info.input], ["arrowUp", root.info.output]] : []
+                delegate: Row {
+                    required property var modelData
+                    required property int index
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 3
+                    leftPadding: index > 0 ? 5 : 0
+                    Icon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: modelData[0]
+                        size: 12
+                        color: Theme.subtle
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        objectName: index === 0 ? "tokensInputFigure" : "tokensOutputFigure"
+                        text: modelData[1]
+                        font.family: Theme.sans
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.subtle
+                    }
+                }
             }
         }
     }

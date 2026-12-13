@@ -130,14 +130,25 @@ ColumnLayout {
 
                 Repeater {
                     model: groupSection.modelData.files
-                    delegate: ColumnLayout {
-                        id: fileBlock
+                    // Each file (or answer) is its own tinted box, so its
+                    // names read as one group.
+                    delegate: Rectangle {
+                        id: fileBox
                         required property var modelData
                         required property int index
                         Layout.fillWidth: true
-                        Layout.leftMargin: 4
-                        Layout.topMargin: index > 0 ? 6 : 0
-                        spacing: 6
+                        Layout.topMargin: index > 0 ? 10 : 2
+                        implicitHeight: fileBlock.implicitHeight + 20
+                        radius: Theme.radius
+                        color: Theme.sunken
+                        border.color: Theme.border
+                    ColumnLayout {
+                        id: fileBlock
+                        readonly property var modelData: fileBox.modelData
+                        x: 10
+                        y: 10
+                        width: fileBox.width - 20
+                        spacing: 12
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -163,7 +174,7 @@ ColumnLayout {
                             delegate: NewNameRow {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                Layout.leftMargin: 8
+                                Layout.leftMargin: 4
                                 name: modelData.name
                                 kind: modelData.kind
                                 also: modelData.also
@@ -172,6 +183,7 @@ ColumnLayout {
                                 onDraftEdited: (text) => root.drafts[modelData.name] = text
                             }
                         }
+                    }
                     }
                 }
             }

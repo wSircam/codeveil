@@ -90,9 +90,26 @@ ColumnLayout {
         invalid: root.invalidField === "st-url"
         onEdited: root.invalidField = ""
     }
+    // Base URL help: it depends on the type, so it keeps the height of the
+    // longer text and the layout does not jump when the type changes.
     Note {
+        id: urlHelp
         text: I18n.tr("settings.provider.help." + root.types[typeBox.currentIndex])
               + I18n.tr("settings.provider.httpsHelp")
+        Layout.preferredHeight: Math.max(helpOpenai.implicitHeight, helpAnthropic.implicitHeight)
+        verticalAlignment: Text.AlignTop
+        Note {
+            id: helpOpenai
+            visible: false
+            width: urlHelp.width
+            text: I18n.tr("settings.provider.help.openai") + I18n.tr("settings.provider.httpsHelp")
+        }
+        Note {
+            id: helpAnthropic
+            visible: false
+            width: urlHelp.width
+            text: I18n.tr("settings.provider.help.anthropic") + I18n.tr("settings.provider.httpsHelp")
+        }
     }
     RowLayout {
         Layout.fillWidth: true

@@ -381,6 +381,8 @@
     "settings.provider.noKey": "sin key",
     "settings.model.title": "Modelos",
     "settings.model.add": "+ Agregar modelo",
+    "settings.model.addNote": "Puedes agregar cualquier modelo de este proveedor: pulsa \"+ Agregar modelo\" y escribe su id. Todos los modelos de un proveedor comparten su base URL y su llave; otro servicio necesita su propio proveedor (\"+ Agregar proveedor\").",
+    "settings.model.idNote": "El id exactamente como lo nombra el proveedor en su documentaci\u00f3n o lista de modelos (por ejemplo gpt-5.2-mini o claude-sonnet-5-5). El nombre visible es solo lo que muestra el selector.",
     "settings.model.new": "Modelo nuevo",
     "settings.model.editLabel": "Editar el modelo {name}",
     "settings.model.removeLabel": "Quitar el modelo {name}",

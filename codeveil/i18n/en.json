@@ -381,6 +381,8 @@
     "settings.provider.noKey": "no key",
     "settings.model.title": "Models",
     "settings.model.add": "+ Add model",
+    "settings.model.addNote": "Any model of this provider can be added: press \"+ Add model\" and type its id. All the models of a provider share its base URL and key; a different service needs its own provider (\"+ Add provider\").",
+    "settings.model.idNote": "The id exactly as the provider names it in its docs or model list (for example gpt-5.2-mini or claude-sonnet-5-5). The display name is only what the selector shows.",
     "settings.model.new": "New model",
     "settings.model.editLabel": "Edit the model {name}",
     "settings.model.removeLabel": "Remove the model {name}",
