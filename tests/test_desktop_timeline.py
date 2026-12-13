@@ -453,10 +453,11 @@ class TestAutoTitle(BridgeCase):
         self.events.sendFinished.emit(chat_id, {"ok": True, "chat_id": chat_id})
         self.assertIn(chat_id, self.bridge._polls)
         self.call(self.service.edit_chat, chat_id, {"title": "Book search", "goal": "g"})
+        # The title can show before the poll reports it (a chat reload also
+        # reads it), so wait for the poll itself to finish too.
         self.assertTrue(spin_until(lambda: self.bridge.titleText == "Book search"
-                                   and not self.bridge.titleTyping))
-        self.assertTrue(changed)
-        self.assertNotIn(chat_id, self.bridge._polls)
+                                   and not self.bridge.titleTyping
+                                   and changed and chat_id not in self.bridge._polls))
 
 
 class TestTimelineQml(BridgeCase):

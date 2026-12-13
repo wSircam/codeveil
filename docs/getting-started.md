@@ -29,7 +29,7 @@ Either way codeveil opens its own window; close it to stop codeveil.
 
 ## Install from source
 
-Python 3.9 or newer. The `desktop` extra pulls in PySide6:
+Python 3.12 or newer. The `desktop` extra pulls in PySide6:
 
 ```
 git clone https://github.com/wSircam/codeveil.git
