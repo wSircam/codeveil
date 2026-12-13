@@ -42,7 +42,8 @@ from .bridge.context import AppEvents, BridgeContext
 from .bridge.review import ReviewBridge
 from .bridge.settings import SettingsBridge
 from .bridge.startup import (
-    StartupBridge, make_settings, restore_app_state, restore_window, save_state)
+    StartupBridge, keep_panels_saved, make_settings, restore_app_state, restore_window,
+    save_state)
 from .bridge.tasks import TaskRunner
 from .bridge.timeline import TimelineBridge
 from .i18n import DEFAULT_LANGUAGE, Translator, available_languages
@@ -314,6 +315,7 @@ def _run_locked(home, argv) -> int:
     shell = DesktopShell(service=service)
     remembered = make_settings(APP_NAME)
     restore_app_state(remembered, shell.app_state, shell.bridges.get("chats"))
+    keep_panels_saved(remembered, shell.app_state)
     if not shell.load():
         for message in shell.warnings:
             print(message, file=sys.stderr)

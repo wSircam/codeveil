@@ -36,12 +36,20 @@ Item {
 
     // The first attachment opens the Context panel at the Files tab, where
     // the attachments are listed (the box only shows how many there are).
+    // Only one the user adds: a draft that comes back with its snippets (at
+    // start or when a chat opens) leaves the panel as it was.
     property int attachmentCount: composer.attachments.count
     onAttachmentCountChanged: {
-        if (attachmentCount > 0 && !root.hadAttachments) appState.showContext("files")
+        if (attachmentCount > 0 && !root.hadAttachments && !chatLoading.running)
+            appState.showContext("files")
         root.hadAttachments = attachmentCount > 0
     }
     property bool hadAttachments: false
+    Timer { id: chatLoading; interval: 1500; running: true }
+    Connections {
+        target: appState
+        function onOpenChatIdChanged() { chatLoading.restart() }
+    }
 
     // A chat or a draft was opened: type right away.
     Connections {
