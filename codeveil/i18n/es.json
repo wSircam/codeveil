@@ -662,6 +662,7 @@
     "review.gateLocked.one": "Los primeros {required} env\u00edos que ofuscan algo siempre abren esta revisi\u00f3n, para que veas qu\u00e9 viaja. Falta {count} para que puedas quitarlo.",
     "review.gateLocked.other": "Los primeros {required} env\u00edos que ofuscan algo siempre abren esta revisi\u00f3n, para que veas qu\u00e9 viaja. Faltan {count} para que puedas quitarlo.",
     "review.gateFree": "Ya puedes quitarlo: Enviar y Enter mandan directo, y el bot\u00f3n del ojo sigue abriendo esta revisi\u00f3n.",
+    "review.gateOff": "Apagado: Enviar y Enter mandan directo. Vuelve a activarlo cuando quieras revisar cada env\u00edo antes.",
     "review.promptTitle": "Prompt completo del \u00faltimo env\u00edo",
     "review.promptHint": "Todo lo que recibi\u00f3 la IA en ese env\u00edo, ofuscado: el encabezado, los mensajes y respuestas anteriores y el \u00faltimo mensaje. Se reconstruye con el mapa actual del chat.",
     "timeline.collapseCode": "Contraer c\u00f3digo",

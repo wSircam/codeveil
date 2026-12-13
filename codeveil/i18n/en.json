@@ -662,6 +662,7 @@
     "review.gateLocked.one": "The first {required} sends that obfuscate something always open this review, so you can check what travels. {count} more to go before you can turn it off.",
     "review.gateLocked.other": "The first {required} sends that obfuscate something always open this review, so you can check what travels. {count} more to go before you can turn it off.",
     "review.gateFree": "You can turn it off: Send and Enter then send right away, and the eye button still opens this review.",
+    "review.gateOff": "Off: Send and Enter send right away. Turn it on again whenever you want to check each send first.",
     "review.promptTitle": "Full prompt of the last send",
     "review.promptHint": "Everything the AI received in that send, obfuscated: the header, the earlier messages and answers, and the last message. It is rebuilt with the chat's current map.",
     "timeline.collapseCode": "Collapse code",
