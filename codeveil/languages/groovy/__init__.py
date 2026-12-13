@@ -11,11 +11,11 @@ from __future__ import annotations
 
 import re
 
-from ..core import lexer as _kotlin
-from ..core.symbols import scan_symbols
-from ..libraries import LibraryPacks
-from . import Language
-from .clean_parse import parses_cleanly as _clean
+from ...core import lexer as _kotlin
+from ...core.symbols import scan_symbols
+from ...libraries import LibraryPacks
+from .. import Language
+from ..clean_parse import parses_cleanly as _clean
 
 
 def _skip_single(source: str, start: int) -> int:

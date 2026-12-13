@@ -1,6 +1,6 @@
 """Obfuscation of an Android XML block.
 
-The Obfuscator sink does the map work for the xml_rules rules: resources
+The Obfuscator sink does the map work for the rules in rules.py: resources
 -> res_<type>_<n>, classes and methods -> the same Cls/fn as in Kotlin,
 package segments -> pkgN, text -> STR_n (with the same double-quoted
 literal as a Kotlin string, so "Hello" has a single alias on both
@@ -13,11 +13,11 @@ alias of the resource (res_layout_2.xml), the same one as R.layout.
 
 from __future__ import annotations
 
-from ..android.resources import STANDARD_FILES
-from ..core.obfuscate import SENTINEL, _clean_sentinels
-from ..core.textproc import transform_prose
-from . import xml_traversal
-from .xml_rules import IDENT_RE
+from ...android.resources import STANDARD_FILES
+from ...core.obfuscate import SENTINEL, _clean_sentinels
+from ...core.textproc import transform_prose
+from . import traversal
+from .rules import IDENT_RE
 
 # Root tag -> resource type of the file (the folder does not travel).
 ROOT_TYPE = {
@@ -83,13 +83,13 @@ class Obfuscator:
 
 def obfuscate(tokens, ctx, language) -> str:
     """Obfuscated text of an XML block."""
-    text = xml_traversal.traverse(tokens, Obfuscator(ctx, language))
+    text = traversal.traverse(tokens, Obfuscator(ctx, language))
     return _clean_sentinels(text)
 
 
 def file_type(tokens):
     """Resource type of the file according to its root; None if it is a values file."""
-    root = xml_traversal.root(tokens)
+    root = traversal.root(tokens)
     if root == "resources":
         return None
     return ROOT_TYPE.get(root, "layout")

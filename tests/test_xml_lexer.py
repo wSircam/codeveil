@@ -10,7 +10,7 @@ import random
 import unittest
 
 from codeveil import languages
-from codeveil.languages.xml_lexer import TOKEN_CDATA, TOKEN_DECL, TOKEN_TEXT, tokenize
+from codeveil.languages.xml.lexer import TOKEN_CDATA, TOKEN_DECL, TOKEN_TEXT, tokenize
 
 ANDROID_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "android")
 PIECES = (

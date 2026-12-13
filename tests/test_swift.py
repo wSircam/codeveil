@@ -6,8 +6,6 @@ import random
 import unittest
 from pathlib import Path
 
-from codeveil.languages.swift_lexer import tokenize
-from codeveil.languages.swift_symbols import scan_symbols
 from codeveil.core.lexer import (
     TOKEN_COMMENT,
     TOKEN_IDENT,
@@ -15,6 +13,8 @@ from codeveil.core.lexer import (
     TOKEN_PUNCT,
     TOKEN_STRING,
 )
+from codeveil.languages.swift.lexer import tokenize
+from codeveil.languages.swift.symbols import scan_symbols
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 RANDOM_ALPHABET = [

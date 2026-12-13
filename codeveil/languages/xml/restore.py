@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import re
 
-from ..android.code import restore_table
-from ..core.lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_STRING
-from ..core.restore import (
+from ...android.code import restore_table
+from ...core.lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_STRING
+from ...core.restore import (
     INCOMPLETE_COMMENTS,
     NEW_PREFIX,
     WORD_RE,
@@ -30,7 +30,7 @@ from ..core.restore import (
     _normalize,
     _restore_comment,
 )
-from .xml_lexer import TOKEN_CDATA, TOKEN_TEXT, tokenize
+from .lexer import TOKEN_CDATA, TOKEN_TEXT, tokenize
 
 STR_RE = re.compile(r"^STR_\d+$")
 CDATA_OPEN = "<![CDATA["

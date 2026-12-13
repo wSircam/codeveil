@@ -1,16 +1,16 @@
 """Traversal of the tokens of an XML block.
 
 Follows tags, attributes and text with a stack of open tags and applies
-the xml_rules rules over a sink (obfuscate or scan). Returns the
+the rules of rules.py over a sink (obfuscate or scan). Returns the
 resulting text; tokens that are not names, values, text, CDATA or
 comments stay the same.
 """
 
 from __future__ import annotations
 
-from ..core.lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_PUNCT, TOKEN_STRING, TOKEN_WS
-from . import xml_rules as rules
-from .xml_lexer import TOKEN_CDATA, TOKEN_TEXT
+from ...core.lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_PUNCT, TOKEN_STRING, TOKEN_WS
+from . import rules
+from .lexer import TOKEN_CDATA, TOKEN_TEXT
 
 CDATA_OPEN = "<![CDATA["
 CDATA_CLOSE = "]]>"

@@ -14,7 +14,7 @@ the end.
 
 from __future__ import annotations
 
-from ..core.lexer import (
+from ...core.lexer import (
     TOKEN_COMMENT,
     TOKEN_IDENT,
     TOKEN_PUNCT,

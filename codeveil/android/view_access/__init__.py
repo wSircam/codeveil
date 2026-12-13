@@ -4,7 +4,7 @@ Every way of reaching a view from code (View Binding, findViewById, ...)
 lives in its own module of this folder. The core knows none of them: it
 only calls the ViewAccess methods of the active plugins. What is common
 to Android (R.<type>.<name> and the XML resources) is NOT a plugin: it
-lives in android/code.py and languages/xml*.
+lives in android/code.py and languages/xml/.
 
 Registry: every module of this folder that exposes `PLUGIN` (an instance
 of ViewAccess) is discovered automatically, in alphabetical order of the

@@ -1,6 +1,6 @@
 # XML-standard names (XML 1.0, Namespaces, XML Schema instance, XInclude,
 # XLink and DTD keywords), kept in every XML file. Android names live in
-# the lists of the `android` variant (see codeveil/languages/xml.py).
+# the lists of the `android` variant (see codeveil/languages/xml/__init__.py).
 ANY
 ATTLIST
 base

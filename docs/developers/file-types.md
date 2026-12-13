@@ -25,8 +25,10 @@ language modules, so shared code holds no language lists.
 
 No shared-code edit is needed: languages are discovered.
 
-1. Add a module `codeveil/languages/<id>.py` (plus helper modules if needed) that exposes a
-   module-level `LANGUAGE = Language(...)`. Helper modules must not define `LANGUAGE`. The
+1. Add a package `codeveil/languages/<id>/` whose `__init__.py` exposes a module-level
+   `LANGUAGE = Language(...)`. Put the language's helper modules (lexer, symbols, rules) in the
+   same folder; they must not define `LANGUAGE`. Code shared by several languages stays at the
+   top of `codeveil/languages/` (for example `clean_parse.py`). The
    `Language` declares: extensions (lowercase, with a dot; the first is the main one), fence tags
    (the first is the tag the AI is asked to use), `tokenize` and `scan_symbols`, `data_dir` and its
    `lists`, optional `package_prefixes`, path statements and import rules, comment syntax,
