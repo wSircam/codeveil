@@ -21,11 +21,13 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+import time
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, QEventLoop, QLocale, QTimer, QUrl
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import (QCoreApplication, QEvent, QEventLoop, QLocale, QMetaObject,
+                            QObject, QTimer, QUrl)
+from PySide6.QtGui import QGuiApplication, QWindow
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
@@ -120,13 +122,32 @@ class DesktopShell:
 
     def close(self, wait_ms: int = SHUTDOWN_WAIT_MS) -> bool:
         """Destroys QML first (no binding sees a dead bridge object, and the
-        window goes away at once), then stops delivering task results and
+        window goes away at once), after it stops delivering task results, and
         waits up to wait_ms for the running tasks. The task runner stays
         alive, owned by the shell, so a late worker never emits on a dead
         object. Returns True when every task finished. Idempotent."""
         if self.engine is None:
             return self.idle
+        # Stop delivering task results first: a result handled while QML is
+        # being destroyed below would reach half-deleted items (a crash seen
+        # on macOS).
+        self.tasks.shutdown()
         engine, self.engine = self.engine, None
+        # Close open popups (Settings, dialogs) and hide the windows first:
+        # destroying a window while a popup is still open crashed on macOS
+        # and Windows.
+        roots = engine.rootObjects()
+        popups = [child for root in roots for child in root.findChildren(QObject)
+                  if child.inherits("QQuickPopup") and child.property("visible")]
+        for popup in popups:
+            QMetaObject.invokeMethod(popup, "close")
+        deadline = time.monotonic() + 1.0
+        while any(popup.property("visible") for popup in popups) and time.monotonic() < deadline:
+            QCoreApplication.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 20)
+        for root in roots:
+            if isinstance(root, QWindow):
+                root.hide()
+        QCoreApplication.processEvents()
         for root in engine.rootObjects():
             root.deleteLater()
         engine.deleteLater()
@@ -136,7 +157,6 @@ class DesktopShell:
             QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             QCoreApplication.processEvents()
         del engine
-        self.tasks.shutdown()
         self.bridges.clear()
         self.idle = self.tasks.wait_for_done(wait_ms)
         if not self.idle:

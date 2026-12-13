@@ -24,7 +24,9 @@ same program with a console (`codeveil-cli --version`).
 
 - `.github/workflows/ci.yml` runs the tests on Windows, Linux and macOS.
 - `.github/workflows/release.yml` builds the release files when a `vX.Y.Z` tag is pushed (the tag
-  must match `codeveil.VERSION`) or when started by hand.
+  must match `codeveil.VERSION`) or when started by hand. A tagged release also gets a
+  `SHA256SUMS.txt` with the SHA-256 of every file, to check a download with
+  `sha256sum -c SHA256SUMS.txt --ignore-missing` (or `Get-FileHash` on Windows).
 - `.github/workflows/docs.yml` publishes this site to GitHub Pages.
 
 The binaries are not code-signed yet: the signing steps are marked placeholders in `release.yml`,
