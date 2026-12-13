@@ -73,6 +73,12 @@ TABLE_RESPONSE = {"content": (
     "File: Cls1.kt\n```kotlin\nclass Cls1(private val prop1: Cls2) {\n"
     "    fun fn1(prop2: String): List<Cls3> = prop1.fn2(prop2)\n}\n```\n\n"
     "```kotlin\ninterface Cls2 {\n    fun fn2(prop1: String): List<Cls3>\n}\n```\n")}
+# One long code block (sticky header scene).
+LONG_CODE_RESPONSE = {"content": (
+    "Here is the whole class:\n\nFile: Cls1.kt\n```kotlin\nclass Cls1(private val prop1: Cls2) {\n"
+    + "".join("    fun fn1Step%d(prop2: String): List<Cls3> = prop1.fn2(prop2)\n" % n
+              for n in range(1, 61))
+    + "}\n```\n\nThat is all.")}
 SHORT_RESPONSE = {"content": "Understood. I will keep that in mind for the next change to Cls1."}
 TITLE_REQUEST_MARK = "Write a short title"  # the system prompt of the automatic title request
 LONG_FIRST_MESSAGE = ("Please look at how the search screen handles the empty state and tell me "
@@ -210,6 +216,11 @@ def seed_chats(service, provider: ScriptedProvider) -> dict:
     result = draft_send_first(service, doc, "Compare the three calls.")
     ids["table"] = result["chat_id"]
     service.edit_chat(ids["table"], {"title": "Compare calls", "goal": ""})
+
+    provider.queue[:] = [LONG_CODE_RESPONSE]
+    result = draft_send_first(service, doc, "Show me the whole class.")
+    ids["long"] = result["chat_id"]
+    service.edit_chat(ids["long"], {"title": "Whole class", "goal": ""})
 
     # A title with markup characters: the delete dialog must show it escaped.
     provider.queue[:] = [SHORT_RESPONSE]
@@ -443,6 +454,24 @@ class Tour:
         events.sendStarted.emit(self.ids["table"])
         events.sendFinished.emit(self.ids["table"], {"ok": True})
         self.settle(600)
+
+    def scene_sticky_code(self):
+        """A long code block scrolled half way: its header stays at the top."""
+        self.open_chat("long")
+        self.state.setSideMenuOpen(False)
+        self.settle(600)
+
+        def walk(item):
+            for child in item.childItems():
+                yield child
+                yield from walk(child)
+
+        timeline = self.find_item("timeline")
+        flick = next(i for i in walk(timeline) if i.property("contentY") is not None
+                     and i.property("flicking") is not None)
+        flick.setProperty("follow", False)
+        flick.setProperty("contentY", (flick.property("contentHeight") - flick.property("height")) * 0.45)
+        self.settle(500)
 
     def scene_names_tab(self):
         """Context panel, Names tab: pending NEW_ names grouped by file."""
@@ -829,6 +858,7 @@ class Tour:
             "side_menu_archived": self.scene_side_menu_archived,
             "side_menu_status": self.scene_side_menu_status,
             "usage_models": self.scene_usage_models,
+            "sticky_code": self.scene_sticky_code,
             "usage_days": self.scene_usage_days,
             "usage_months": self.scene_usage_months,
             "side_menu_chats": self.scene_side_menu_chats,

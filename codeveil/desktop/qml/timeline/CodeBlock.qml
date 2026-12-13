@@ -14,6 +14,22 @@ import "../components"
 // starts open); folded, the header tells how many lines are hidden.
 Rectangle {
     id: root
+
+    // The scrolling timeline this block sits in (for the sticky header).
+    readonly property Item scroller: {
+        for (let p = root.parent; p; p = p.parent) {
+            if (p.contentY !== undefined && p.flicking !== undefined) return p
+        }
+        return null
+    }
+    // How far the header is pushed down to stay in view (0: in place).
+    readonly property real stick: {
+        if (!scroller || root.collapsed) return 0
+        const scrolled = scroller.contentY + scroller.height  // re-evaluate on scroll and resize
+        const headerTop = root.mapToItem(scroller, 0, col.y).y
+        const room = root.height - col.y - headerBox.height - 12
+        return headerTop >= 0 || scrolled < 0 ? 0 : Math.max(0, Math.min(-headerTop + 6, room))
+    }
     property string code: ""
     property string lang: ""
     property string name: ""
@@ -83,8 +99,30 @@ Rectangle {
         width: root.width - 24
         spacing: 6
 
-        RowLayout {
+        // Header (fold, file name, language, copy). Sticky: while the block
+        // is taller than the view and its top has scrolled away, the header
+        // stays at the top of the timeline until the block's end reaches it.
+        Item {
+            id: headerBox
             Layout.fillWidth: true
+            implicitHeight: headerRow.implicitHeight
+            z: 2
+            transform: Translate { y: root.stick }
+            Rectangle {
+                anchors.fill: parent
+                anchors.leftMargin: -12
+                anchors.rightMargin: -12
+                anchors.topMargin: -8
+                anchors.bottomMargin: -6
+                color: root.color
+                radius: Theme.radius
+                visible: root.stick > 0
+                border.color: Theme.border
+                border.width: root.stick > 0 ? 1 : 0
+            }
+        RowLayout {
+            id: headerRow
+            width: parent.width
             spacing: 6
             IconButton {
                 id: foldButton
@@ -200,6 +238,8 @@ Rectangle {
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
+        }
+
         }
 
         Item {
