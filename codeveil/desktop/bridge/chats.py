@@ -25,6 +25,7 @@ from ...errors import AppError, ErrorCode
 from ...ui_logic import attachments as attachment_rules
 from ...ui_logic import compose as compose_rules
 from ...ui_logic import menu as menu_rules
+from ...ui_logic import new_names as new_names_rules
 from ..models.chat_list import ChatListModel
 from .tasks import error_dict
 
@@ -48,6 +49,20 @@ def place_view(text: str) -> dict:
         return {"key": "server.mentionedInMany",
                 "params": {"list": many.group(1), "last": many.group(2)}}
     return {"text": text}
+
+
+def new_groups_view(chat) -> list:
+    """Pending NEW_ names grouped for the Names tab, with the places as
+    place_view maps: [{group, count, files: [{place, names: [{name, kind,
+    also}]}]}]."""
+    groups = new_names_rules.group_new_names(
+        chat.get("new_pending") or {}, chat.get("blocks") or [], chat.get("new_kinds") or {})
+    for group in groups:
+        for entry in group["files"]:
+            entry["place"] = place_view(entry["place"])
+            for name in entry["names"]:
+                name["also"] = [place_view(place) for place in name["also"]]
+    return groups
 
 
 def list_rows(chats) -> tuple:
@@ -88,6 +103,7 @@ def chat_context(view) -> dict:
             "isNew": True, "goal": "",
             "titleEditable": False,
             "menuItems": [], "blocks": [], "newPending": [], "newNamed": [],
+            "newGroups": [], "newCount": 0,
         }
     chat = dict(view)
     title = menu_rules.display_title(chat)
@@ -110,6 +126,8 @@ def chat_context(view) -> dict:
             {"name": name, "places": [place_view(p) for p in places]}
             for name, places in (chat.get("new_pending") or {}).items()
         ],
+        "newGroups": new_groups_view(chat),
+        "newCount": len(chat.get("new_pending") or {}),
         "newNamed": [
             {"name": name, "real": real}
             for name, real in (chat.get("new_named") or {}).items()

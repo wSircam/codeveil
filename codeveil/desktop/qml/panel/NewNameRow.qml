@@ -4,11 +4,16 @@ import QtQuick.Layouts
 import "../theme"
 import "../components"
 
-// A pending NEW_ name: real-name field, Save and Ignore.
+// A pending NEW_ name of the Names tab: its kind (class, function or
+// property, when known), the other places where it appears, and the
+// real-name field with Save and Ignore.
 ColumnLayout {
     id: root
     property string name: ""
-    property var places: []
+    // "class", "function", "property" or "" (unknown).
+    property string kind: ""
+    // Other places where the name appears (place maps of the bridge).
+    property var also: []
     property var error: null
     property bool busy: false
     // Text typed before the row was rebuilt, and the report of what is typed now.
@@ -39,17 +44,23 @@ ColumnLayout {
         }
     }
 
-    Text {
+    RowLayout {
         Layout.fillWidth: true
-        text: root.name
-        elide: Text.ElideRight
-        font.family: Theme.mono
-        font.pixelSize: Theme.fontSmall
-        color: Theme.text
+        spacing: 6
+        KindBadge { kind: root.kind; visible: root.kind !== "" }
+        Text {
+            Layout.fillWidth: true
+            text: root.name
+            elide: Text.ElideRight
+            font.family: Theme.mono
+            font.pixelSize: Theme.fontSmall
+            color: Theme.text
+        }
     }
     Text {
         Layout.fillWidth: true
-        text: root.places.map(placeText).join(", ")
+        visible: root.also.length > 0
+        text: I18n.tr("names.alsoIn", { places: root.also.map(placeText).join(", ") })
         wrapMode: Text.WordWrap
         font.family: Theme.sans
         font.pixelSize: 11

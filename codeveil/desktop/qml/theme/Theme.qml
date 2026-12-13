@@ -28,6 +28,10 @@ QtObject {
     // Background of a leaked value highlighted in the send preview.
     property color leakBg: dark ? "#6b2c25" : "#f5cdc4"
     property color bubble: dark ? "#383630" : "#e4ddd0"
+    // Kind badges of the new names (class, function, property).
+    property color kindClass: dark ? "#e0b860" : "#8a5a00"
+    property color kindFunction: dark ? "#b9a3e3" : "#6a3fa0"
+    property color kindProperty: dark ? "#82c7a5" : "#2d7a55"
 
     readonly property int radius: 6
     readonly property int radiusLarge: 14
@@ -68,6 +72,9 @@ QtObject {
     Behavior on error { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on leakBg { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on bubble { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
+    Behavior on kindClass { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
+    Behavior on kindFunction { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
+    Behavior on kindProperty { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on focusRing { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
 
     readonly property string sans: Qt.platform.os === "windows" ? "Segoe UI" : "Sans Serif"

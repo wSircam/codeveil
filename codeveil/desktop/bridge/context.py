@@ -38,6 +38,9 @@ class AppEvents(QObject):
     # bubble: (chat id or "", user text, fragment labels list[str]).
     sendStartedWithText = Signal(str, str, "QVariant")
     sendFinished = Signal(str, "QVariant")
+    # The obfuscated request of a send that just started, built by a preview
+    # while the model answers: (chat id or "", PreviewResult dict).
+    sendPreviewed = Signal(str, "QVariant")
     # A live event during a send: (chat id, kind, payload dict).
     liveEvent = Signal(str, str, "QVariant")
     # The user dropped the bubble of a failed send (Edit): chat id or "".

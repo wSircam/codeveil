@@ -58,6 +58,13 @@ RESPONSES = [
     {"content": "Here is the final shape of the interface:\n\n```kotlin\ninterface Cls2 {\n"
                 "    fun fn2(prop1: String, NEW_language: String): List<Cls3>\n}\n```\n"},
 ]
+# New names of several kinds for the Names tab: a class in a new file, a
+# function, a property, and one only mentioned in the prose.
+NAMES_RESPONSE = {"content": (
+    "Here is the filter. NEW_isActive tells whether it applies.\n\n"
+    "File: NEW_LanguageFilter.kt\n```kotlin\nclass NEW_LanguageFilter(private val prop1: Cls2) {\n"
+    "    val NEW_isActive: Boolean = true\n"
+    "    fun NEW_apply(prop2: String): List<Cls3> = prop1.fn2(prop2, NEW_language)\n}\n```\n")}
 SHORT_RESPONSE = {"content": "Understood. I will keep that in mind for the next change to Cls1."}
 TITLE_REQUEST_MARK = "Write a short title"  # the system prompt of the automatic title request
 LONG_FIRST_MESSAGE = ("Please look at how the search screen handles the empty state and tell me "
@@ -181,6 +188,11 @@ def seed_chats(service, provider: ScriptedProvider) -> dict:
     result = service.draft_send(dict(doc, message="Add a language filter to the search screen."))
     ids["pending"] = result["chat_id"]
     service.edit_chat(ids["pending"], {"title": "Pending names", "goal": "Name the new members."})
+    for message, response in (("Please also check the other callers of the API.", RESPONSES[1]),
+                              ("Add the filter class.", NAMES_RESPONSE)):
+        provider.queue[:] = [response]
+        service.send(ids["pending"], {"message": message, "fragments": [], "provider": None,
+                                      "model": None})
 
     # A title with markup characters: the delete dialog must show it escaped.
     provider.queue[:] = [SHORT_RESPONSE]
@@ -415,6 +427,35 @@ class Tour:
         self.state.setSideMenuOpen(True)
         self.open_chat("pending")
         self.bridges["chats"].showContext()
+        self.settle(600)
+
+    def scene_names_tab(self):
+        """Context panel, Names tab: pending NEW_ names grouped by file."""
+        self.open_chat("pending")
+        self.state.showContext("names")
+        self.settle(700)
+
+    def scene_names_info(self):
+        """Names tab with the info balloon open."""
+        self.scene_names_tab()
+        from PySide6.QtCore import QObject
+
+        button = self.find_item("namesInfo")
+        for child in button.findChildren(QObject):
+            if child.objectName() == "namesBalloon":
+                self.call(child, "open")
+        self.settle(500)
+
+    def scene_review_last_sent(self):
+        """Review tab with the last message as sent and the full prompt button."""
+        self.open_chat("main")
+        self.state.showContext("review")
+        self.settle(800)
+
+    def scene_review_prompt(self):
+        """The full prompt dialog of the last send."""
+        self.scene_review_last_sent()
+        self.find_item("showPromptButton").clicked.emit()
         self.settle(600)
 
     def scene_right_panel_preview(self):
@@ -692,6 +733,10 @@ class Tour:
             "right_panel_preview": self.scene_right_panel_preview,
             "right_panel_leaks": self.scene_right_panel_leaks,
             "context_files": self.scene_context_files,
+            "names_tab": self.scene_names_tab,
+            "review_last_sent": self.scene_review_last_sent,
+            "review_prompt": self.scene_review_prompt,
+            "names_info": self.scene_names_info,
             "name_suggestions": self.scene_name_suggestions,
             "failed_send": self.scene_failed_send,
             "pr_loading": self.scene_pr_loading,

@@ -360,6 +360,8 @@ class ChatView(TypedDict):
     last_review: Optional[ReviewReport]
     # NEW_x -> places where it appears (file names or "mentioned in ...").
     new_pending: Dict[str, List[str]]
+    # NEW_x -> "class", "function" or "property", when its kind is clear.
+    new_kinds: Dict[str, str]
     # NEW_x -> real name given to it.
     new_named: Dict[str, str]
     # Real code names of the chat map, most recent first (autocomplete).
@@ -553,6 +555,8 @@ class LastSent(TypedDict):
 
     turn: int
     text: str
+    # The whole request of that send (header and history), rebuilt.
+    prompt: str
 
 
 class PreviewResult(TypedDict):
@@ -711,7 +715,7 @@ class CodeveilApi(Protocol):
 
     def load_chat(self, chat_id: str) -> ChatView: ...
 
-    def last_sent(self, chat_id: str) -> Optional[LastSent]: ...
+    def last_sent(self, chat_id: str, language: Optional[str] = None) -> Optional[LastSent]: ...
 
     def create_chat(self, data: CreateChatRequest) -> ChatView: ...
 

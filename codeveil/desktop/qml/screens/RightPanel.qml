@@ -6,9 +6,10 @@ import "../components"
 import "../panel"
 import "dialogs"
 
-// Context panel (right column): what the AI will see or has seen. Two tabs:
-// Files (attachments to send and fragments already sent in this chat) and
-// Review (preview before sending and the last send review). Width is set by
+// Context panel (right column): what the AI will see or has seen. Three tabs:
+// Files (attachments to send and fragments already sent in this chat), Names
+// (NEW_ names the AI invented that still need a real name) and Review
+// (preview before sending and the last send review). Width is set by
 // the parent (appState.panelWidth) and changed by the handle on its left edge.
 Rectangle {
     id: root
@@ -17,6 +18,7 @@ Rectangle {
     Accessible.name: I18n.tr("panel.label")
 
     readonly property bool onFiles: appState.contextTab === "files"
+    readonly property bool onNames: appState.contextTab === "names"
 
     PanelHandle {
         height: parent.height
@@ -31,6 +33,9 @@ Rectangle {
         Accessible.name: I18n.tr("context.tabs")
         options: [
             { value: "files", label: I18n.tr("context.tabFiles", { count: composer.attachments.count }) },
+            { value: "names", label: (chats.current.newCount || 0) > 0
+                                      ? I18n.tr("context.tabNamesCount", { count: chats.current.newCount })
+                                      : I18n.tr("context.tabNames") },
             { value: "review", label: I18n.tr("context.tabReview") }
         ]
         current: appState.contextTab
@@ -44,7 +49,8 @@ Rectangle {
         anchors.rightMargin: 14
         anchors.topMargin: tabs.y + tabs.height + 12
         contentWidth: width
-        contentHeight: (root.onFiles ? filesView.implicitHeight : reviewColumn.implicitHeight) + 14
+        contentHeight: (root.onFiles ? filesView.implicitHeight
+                        : root.onNames ? namesView.implicitHeight : reviewColumn.implicitHeight) + 14
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: AppScrollBar {}
@@ -66,11 +72,17 @@ Rectangle {
             onSentClicked: (blockId, name) => blockDialog.show(blockId, name)
         }
 
+        NamesView {
+            id: namesView
+            width: flick.width
+            visible: root.onNames
+        }
+
         ColumnLayout {
             id: reviewColumn
             width: flick.width
             spacing: 12
-            visible: !root.onFiles
+            visible: !root.onFiles && !root.onNames
 
             PreviewCard { Layout.fillWidth: true }
 
@@ -90,11 +102,34 @@ Rectangle {
             }
 
             // The last message exactly as the AI received it (obfuscated),
-            // always at hand, not only right after a preview.
+            // always at hand, not only right after a preview. It shows what a
+            // send carries as soon as it starts, and fades when it changes.
             Card {
+                id: lastSentCard
                 Layout.fillWidth: true
-                visible: review.lastSent !== ""
+                visible: shownSent !== ""
                 objectName: "lastSentCard"
+                // What is on screen: it follows review.lastSent through a fade.
+                property string shownSent: review.lastSent
+                Connections {
+                    target: review
+                    function onLastSentChanged() {
+                        if (lastSentCard.shownSent === "" || review.lastSent === "" || !Theme.motion) {
+                            swap.stop()
+                            lastSentCard.shownSent = review.lastSent
+                            lastSentBox.opacity = 1
+                        } else if (review.lastSent !== lastSentCard.shownSent) {
+                            swap.restart()
+                        }
+                    }
+                }
+                SequentialAnimation {
+                    id: swap
+                    NumberAnimation { target: lastSentBox; property: "opacity"; to: 0; duration: Theme.animMs; easing.type: Theme.easeExit }
+                    ScriptAction { script: lastSentCard.shownSent = review.lastSent }
+                    NumberAnimation { target: lastSentBox; property: "opacity"; to: 1; duration: Theme.slideMs; easing.type: Theme.ease }
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
                     Text {
@@ -121,6 +156,7 @@ Rectangle {
                     color: Theme.subtle
                 }
                 Rectangle {
+                    id: lastSentBox
                     Layout.fillWidth: true
                     implicitHeight: lastSentText.implicitHeight + 16
                     radius: Theme.radius
@@ -130,7 +166,7 @@ Rectangle {
                         x: 8
                         y: 8
                         width: parent.width - 16
-                        text: review.lastSent
+                        text: lastSentCard.shownSent
                         textFormat: TextEdit.PlainText
                         readOnly: true
                         selectByMouse: true
@@ -142,9 +178,17 @@ Rectangle {
                         selectedTextColor: Theme.text
                     }
                 }
+                AccentButton {
+                    objectName: "showPromptButton"
+                    outlined: true
+                    visible: review.lastPrompt !== ""
+                    text: I18n.tr("review.showPrompt")
+                    onClicked: promptDialog.open()
+                }
             }
         }
     }
 
+    PromptDialog { id: promptDialog }
     BlockVersionsDialog { id: blockDialog; objectName: "contextBlockDialog" }
 }

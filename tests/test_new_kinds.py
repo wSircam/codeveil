@@ -1,0 +1,36 @@
+"""Kinds of the pending NEW_ names (views._new_kinds)."""
+
+import unittest
+from types import SimpleNamespace
+
+from codeveil.chat.views import _new_kinds
+
+
+def record(filename, obf_text, deleted=False):
+    return SimpleNamespace(filename_real=filename, deleted=deleted,
+                           versions=[SimpleNamespace(obf_text=obf_text)])
+
+
+class NewKindsTest(unittest.TestCase):
+    def test_kinds_come_from_blocks_and_response_code(self):
+        chat = SimpleNamespace(blocks=[record(
+            "Repo.kt", "class NEW_Repo {\n    val NEW_count: Int = 0\n}\n")])
+        turns = [{"segments": [
+            {"type": "code", "language": "kotlin",
+             "code": "fun NEW_load(prop1: String) = NEW_helper(prop1)\n"},
+            {"type": "text", "text": "class NEW_Prose"}]}]
+        names = ["NEW_Repo", "NEW_count", "NEW_load", "NEW_helper", "NEW_Prose", "NEW_unseen"]
+        self.assertEqual(_new_kinds(chat, names, turns), {
+            "NEW_Repo": "class", "NEW_count": "property",
+            "NEW_load": "function", "NEW_helper": "function"})
+
+    def test_unknown_languages_and_deleted_blocks_give_nothing(self):
+        chat = SimpleNamespace(blocks=[record("notes.txt", "class NEW_A"),
+                                       record("A.kt", "class NEW_B", deleted=True)])
+        turns = [{"segments": [{"type": "code", "language": "", "code": "class NEW_C"}]}]
+        self.assertEqual(_new_kinds(chat, ["NEW_A", "NEW_B", "NEW_C"], turns), {})
+        self.assertEqual(_new_kinds(chat, [], turns), {})
+
+
+if __name__ == "__main__":
+    unittest.main()

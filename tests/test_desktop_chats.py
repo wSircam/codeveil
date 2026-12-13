@@ -90,6 +90,11 @@ class TestPureViews(unittest.TestCase):
         self.assertEqual(context["blocks"], [{"blockId": "b1", "name": "x/A.kt", "version": 2,
                                               "group": "snippet"}])
         self.assertEqual(context["newNamed"], [{"name": "NEW_b", "real": "Real"}])
+        self.assertEqual(context["newCount"], 1)
+        self.assertEqual(context["newGroups"], [{
+            "group": "responses", "count": 1,
+            "files": [{"place": {"key": "server.mentionedIn", "params": {"number": "1"}},
+                       "names": [{"name": "NEW_a", "kind": "", "also": []}]}]}])
         view["status"] = "archived"
         archived = chat_context(view)
         self.assertFalse(archived["titleEditable"])
