@@ -2,8 +2,8 @@
 
 ## Synthetic data only
 
-Tests, fixtures, docs and screenshots use synthetic code and fictional names only (`com.acme`,
-`api.acme.example`, `example.com`). Never commit proprietary code, real hosts or URLs of private
+Tests, fixtures and docs use synthetic code and fictional names only (`com.acme`,
+`api.acme.example`, `example.com`), and screenshots are not committed. Never commit proprietary code, real hosts or URLs of private
 services, or credentials, even when a real case found the bug: rewrite the reproduction with
 made-up names.
 

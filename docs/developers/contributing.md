@@ -8,7 +8,7 @@ The full rules live in
 important one: **anything added to an allowlist stops being veiled for every user**, so proposals
 need a public documentation link and a strict review. When in doubt, a name is not added.
 
-Tests, fixtures and screenshots use synthetic code and fictional names only: never proprietary
+Tests and fixtures use synthetic code and fictional names only, and no screenshots are committed: never proprietary
 code, real private hosts or credentials.
 
 ## Development setup
@@ -28,7 +28,7 @@ Spanish UI dictionary `codeveil/i18n/es.json`. `tests/test_english_only.py` chec
 ## Screenshots
 
 `tools/screenshot_tour.py` renders the app's screens off screen with a fake local provider, so you
-can look at UI changes without a real key:
+can look at UI changes without a real key (keep the output out of the repository):
 
 ```
 python tools/screenshot_tour.py --out shots --lang en --theme dark
