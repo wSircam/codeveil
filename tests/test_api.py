@@ -708,6 +708,6 @@ class TestHistoryRoles(unittest.TestCase):
         from codeveil.chat import api
         from codeveil.chat.chats import Turn
 
-        work = SimpleNamespace(turns=[Turn(1, "mensaje", "real words", "")])  # allow-spanish
+        work = SimpleNamespace(turns=[Turn(1, "unknown_role", "real words", "")])
         with self.assertRaises(ChatError):
             api._history(work, None, lambda text: text)
