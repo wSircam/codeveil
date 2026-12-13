@@ -263,6 +263,8 @@ class ComposerBridge(QObject):
     def _refresh_chips(self) -> None:
         self._attachments.reset_items(self._fragments, self._images, self._languages())
         self._draft_names = None
+        if self._fragments or self._images:
+            self._drop_nothing_error()
         self.stateChanged.emit()
 
     def _names(self) -> list:
@@ -334,6 +336,9 @@ class ComposerBridge(QObject):
         reloading a chat drops the last review: it must be made again."""
         self._load_request += 1
         self._reviewed = None
+        if fresh:
+            # Another chat: an error of the one left behind does not apply.
+            self._error = None
         if not chat_id:
             if fresh or not self._chat.get("draft"):
                 self._new_draft()
@@ -397,6 +402,12 @@ class ComposerBridge(QObject):
             if value != self._pr_message:
                 self._pr_note = None
             self.textChanged.emit()
+            self._drop_nothing_error()
+
+    def _drop_nothing_error(self) -> None:
+        """"Write a message or add a snippet" goes away once there is something."""
+        if isinstance(self._error, dict) and self._error.get("key") == "send.nothing":
+            self._set_error(None)
 
     text = Property(str, _get_text, _set_text, notify=textChanged)
 

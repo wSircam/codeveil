@@ -221,7 +221,7 @@
     "preview.finalText": "Final text that goes to the AI",
     "preview.review": "Send review",
     "preview.copyText": "Copy final text",
-    "preview.backToEdit": "Back to editing",
+    "preview.backToEdit": "Close preview",
     "preview.blocking": "{error}: the round-trip check failed; the send cannot be forced.",
     "preview.segmentNew": "new message",
     "preview.segmentHeader": "header",

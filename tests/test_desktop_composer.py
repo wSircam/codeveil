@@ -180,6 +180,16 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         bridge.send()
         self.assertEqual(bridge.error, {"key": "send.nothing", "params": {}})
         self.assertEqual(self.fake.received, [])
+        # It goes away as soon as there is something to send.
+        bridge.text = "h"
+        self.assertIsNone(bridge.error)
+
+    def test_nothing_to_send_notice_goes_when_a_snippet_is_added(self):
+        bridge = self.make_bridge()
+        bridge.send()
+        self.assertIsNotNone(bridge.error)
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
+        self.assertIsNone(bridge.error)
 
     def test_draft_send_creates_and_opens_the_chat(self):
         bridge = self.make_bridge()

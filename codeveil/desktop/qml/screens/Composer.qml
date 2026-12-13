@@ -61,6 +61,9 @@ Item {
     property int suggestionIndex: 0
     // Set when the user typed: a caret move alone closes the list.
     property bool namesDirty: false
+    // Something to review or send: with an empty box the eye, Send and
+    // Enter do nothing (no "write a message" error that moves the layout).
+    readonly property bool hasSomething: composer.text.trim() !== "" || composer.attachments.count > 0
     readonly property bool suggesting: suggestion.items.length > 0 && field.activeFocus
 
     function closeNames() {
@@ -291,7 +294,9 @@ Item {
                                 return
                             }
                             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                                if (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) {
+                                if (!root.hasSomething && !(event.modifiers & Qt.ShiftModifier)) {
+                                    event.accepted = true
+                                } else if (event.modifiers & (Qt.ControlModifier | Qt.MetaModifier)) {
                                     composer.review()
                                     event.accepted = true
                                 } else if (!(event.modifiers & Qt.ShiftModifier)) {
@@ -471,7 +476,7 @@ Item {
                         iconName: "eye"
                         tip: I18n.tr("compose.reviewTitle")
                         Accessible.name: I18n.tr("compose.review")
-                        enabled: composer.canSend
+                        enabled: composer.canSend && root.hasSomething
                         opacity: enabled ? 1 : 0.5
                         onClicked: composer.review()
                     }
@@ -483,7 +488,7 @@ Item {
                         Layout.column: 6
                         implicitWidth: 34
                         implicitHeight: 34
-                        enabled: composer.canSend
+                        enabled: composer.canSend && root.hasSomething
                         hoverEnabled: true
                         focusPolicy: Qt.TabFocus
                         onClicked: composer.sendOrReview()
