@@ -2,6 +2,9 @@
 
 ## Download
 
+!!! note
+    No release has been published yet. Until then, [install from source](#install-from-source).
+
 No Python or git needed: download a file from the
 [Releases](https://github.com/wSircam/codeveil/releases) page.
 
@@ -29,6 +32,8 @@ Either way codeveil opens its own window; close it to stop codeveil.
 Python 3.9 or newer. The `desktop` extra pulls in PySide6:
 
 ```
+git clone https://github.com/wSircam/codeveil.git
+cd codeveil
 pip install ".[desktop]"
 codeveil                        # opens the desktop app
 ```
