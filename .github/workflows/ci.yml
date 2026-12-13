@@ -23,9 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS is left out until the QML teardown crash on macOS ARM is
-        # fixed; the release workflow still builds the macOS apps.
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest, macos-latest]
         python-version: ["3.12", "3.13"]
     env:
       QT_QPA_PLATFORM: offscreen
@@ -45,16 +43,3 @@ jobs:
         run: python -m pip install -e ".[desktop]" pytest
       - name: Run the tests
         run: python -m pytest -q
-      - name: "DIAG: native backtrace of the macOS teardown crash"
-        if: runner.os == 'macOS' && always()
-        continue-on-error: true
-        run: |
-          lldb --batch -o "settings set target.process.stop-on-exec false" -o run -k "thread backtrace all" -k "quit 1" -- \
-            "$(python -c 'import sys;print(sys.executable)')" -m pytest -q -x -p no:cacheprovider \
-            tests/test_desktop_settings.py 2>&1 | grep -v "^\s*$" | tail -250
-      - name: "DIAG: macOS crash reports"
-        if: runner.os == 'macOS' && always()
-        continue-on-error: true
-        run: |
-          ls -la ~/Library/Logs/DiagnosticReports/ || true
-          for f in ~/Library/Logs/DiagnosticReports/Python*; do echo "== $f"; head -c 60000 "$f"; done || true
