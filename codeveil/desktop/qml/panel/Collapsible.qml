@@ -3,14 +3,29 @@ import QtQuick.Layouts
 import "../theme"
 
 // A details-like block: a clickable header and content that shows when open.
-ColumnLayout {
+// `boxed`: drawn as a bordered card, so it is clear where the block starts
+// and ends (the parts of the send preview).
+Rectangle {
     id: root
     property string title: ""
     property string meta: ""
     property bool mono: false
     property bool open: false
+    property bool boxed: false
     default property alias content: body.data
+    readonly property int pad: boxed ? 8 : 0
 
+    implicitHeight: inner.implicitHeight + pad * 2
+    radius: Theme.radius
+    color: boxed ? Theme.raised : "transparent"
+    border.width: boxed ? 1 : 0
+    border.color: root.open ? Theme.borderStrong : Theme.border
+
+    ColumnLayout {
+    id: inner
+    x: root.pad
+    y: root.pad
+    width: root.width - root.pad * 2
     spacing: 4
 
     Item {
@@ -68,7 +83,8 @@ ColumnLayout {
         id: body
         visible: root.open
         Layout.fillWidth: true
-        Layout.leftMargin: 14
+        Layout.leftMargin: root.boxed ? 0 : 14
         spacing: 2
     }
+}
 }

@@ -171,6 +171,7 @@ Card {
             required property var modelData
             Layout.fillWidth: true
             mono: true
+            boxed: true
             open: modelData.open
             title: "<" + I18n.tr(modelData.titleKey) + ">"
             meta: I18n.tr("preview.chars", { chars: Number(modelData.chars).toLocaleString(Qt.locale("en_US"), "f", 0) })
