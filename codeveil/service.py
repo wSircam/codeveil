@@ -31,7 +31,7 @@ from typing import List, Optional
 
 from . import languages, migrations
 from .configuration import settings, settings_key
-from .chat.api import preview_turn_api, send_turn_api
+from .chat.api import last_sent_message, preview_turn_api, send_turn_api
 from .chat.auto_title import AutoTitle
 from .chat.template import (
     custom_system_text, default_system_text, missing_placeholders,
@@ -62,6 +62,7 @@ from .contract import (
     EditChatRequest,
     EventCallback,
     KeyResult,
+    LastSent,
     LiveEvent,
     MaintenanceResult,
     OkResult,
@@ -298,6 +299,11 @@ class CodeveilService:
     def load_chat(self, chat_id: str) -> ChatView:
         """Full view of a chat (restored turns)."""
         return chat_view(self.store.load(validate_id(chat_id)), self.config)
+
+    def last_sent(self, chat_id: str) -> Optional[LastSent]:
+        """The last message of the chat as it was sent (obfuscated):
+        {"turn", "text"}, or None before the first send."""
+        return last_sent_message(self.store.load(validate_id(chat_id)))
 
     def create_chat(self, data: CreateChatRequest) -> ChatView:
         """Creates and saves a chat ({title?, goal?, terms?,

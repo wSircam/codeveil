@@ -265,12 +265,9 @@ Item {
                     visible: composer.fetchingPr
                     spacing: 8
                     onVisibleChanged: if (visible) root.announce(I18n.tr("desktop.composer.loadingPr"))
-                    BusyIndicator {
+                    Spinner {
                         running: composer.fetchingPr
-                        Layout.preferredWidth: 20
-                        Layout.preferredHeight: 20
-                        padding: 0
-                        palette.dark: Theme.accent
+                        size: 16
                     }
                     Text {
                         Layout.fillWidth: true
@@ -294,10 +291,26 @@ Item {
                     // Width the row needs with full or short combos (fixed
                     // parts + the tokens button, whose text varies), plus a
                     // little free space: below it the layout steps down.
-                    readonly property real fixedWidth: 34 + tokensButton.implicitWidth + 30 + 34
+                    readonly property real fixedWidth: 34 + tokensButton.fullWidth + 30 + 34
                                                        + columnSpacing * 6 + 24
-                    readonly property bool narrow: inner.width < fixedWidth + 260 + 140
-                    readonly property bool stacked: inner.width < fixedWidth + 170 + 110
+                    // Combos sized to their content: the model gets more room
+                    // (capped, then elided) than the reasoning effort.
+                    readonly property real modelFull: Math.min(240, Math.max(120,
+                        modelCombo.fitFor(composer.modelOptions.map(o => o.label))))
+                    readonly property real modelShort: Math.min(170, Math.max(100,
+                        modelCombo.fitFor(composer.modelOptions.map(o => o.short))))
+                    readonly property real reasoningWidth: Math.max(80,
+                        reasoningCombo.fitFor(composer.reasoningOptions.map(m => Msg.tr(m))))
+                    readonly property bool narrow: inner.width < fixedWidth + modelFull + reasoningWidth + 120
+                    readonly property bool stacked: inner.width < fixedWidth + modelShort + reasoningWidth + 40
+                    // A stacked row only holds the two combos: full names fit
+                    // more often there.
+                    readonly property bool tiny: stacked
+                        && inner.width < modelShort + reasoningWidth + columnSpacing
+                    readonly property real modelWidth: tiny ? inner.width
+                        : stacked ? Math.min(modelFull, inner.width - reasoningWidth - columnSpacing)
+                        : (narrow ? modelShort : modelFull)
+                    readonly property bool shortNames: modelWidth < modelFull
                     Layout.fillWidth: true
                     columns: 7
                     columnSpacing: 6
@@ -335,44 +348,52 @@ Item {
                         }
                     }
 
-                    AppCombo {
-                        objectName: "modelCombo"
+                    // Model and reasoning effort, each sized to its content
+                    // (the model gets more room); on their own row when stacked.
+                    GridLayout {
                         Layout.row: 0
                         Layout.column: toolbar.stacked ? 0 : 1
-                        Layout.columnSpan: toolbar.stacked ? 4 : 1
-                        Layout.fillWidth: toolbar.stacked
-                        compact: true
-                        pill: true
-                        implicitWidth: toolbar.narrow ? 170 : 260
-                        model: composer.modelOptions.length > 0
-                               ? composer.modelOptions.map(o => toolbar.narrow ? o.short : o.label)
-                               : [I18n.tr("model.none")]
-                        currentIndex: composer.modelOptions.length > 0 ? composer.modelIndex : 0
-                        enabled: composer.modelOptions.length > 0
-                        onActivated: (index) => composer.setModel(index)
-                        Accessible.name: I18n.tr("model.label")
-                        ToolTip.visible: hovered && !popup.visible
-                        ToolTip.text: I18n.tr("model.label")
-                        ToolTip.delay: 600
-                    }
+                        Layout.columnSpan: toolbar.stacked ? 7 : 2
+                        Layout.fillWidth: toolbar.tiny
+                        // Too narrow for both side by side: one above the other.
+                        columns: toolbar.tiny ? 1 : 2
+                        columnSpacing: toolbar.columnSpacing
+                        rowSpacing: toolbar.rowSpacing
 
-                    AppCombo {
-                        objectName: "reasoningCombo"
-                        Layout.row: 0
-                        Layout.column: toolbar.stacked ? 4 : 2
-                        Layout.columnSpan: toolbar.stacked ? 3 : 1
-                        Layout.fillWidth: toolbar.stacked
-                        compact: true
-                        pill: true
-                        implicitWidth: toolbar.narrow ? 110 : 140
-                        model: composer.reasoningOptions.map(m => Msg.tr(m))
-                        currentIndex: composer.reasoningIndex
-                        enabled: composer.reasoningEnabled
-                        onActivated: (index) => composer.setReasoning(index)
-                        Accessible.name: I18n.tr("reasoning.label")
-                        ToolTip.visible: hovered && !popup.visible
-                        ToolTip.text: I18n.tr("reasoning.title")
-                        ToolTip.delay: 600
+                        AppCombo {
+                            id: modelCombo
+                            objectName: "modelCombo"
+                            compact: true
+                            pill: true
+                            implicitWidth: toolbar.modelWidth
+                            model: composer.modelOptions.length > 0
+                                   ? composer.modelOptions.map(o => toolbar.shortNames ? o.short : o.label)
+                                   : [I18n.tr("model.none")]
+                            currentIndex: composer.modelOptions.length > 0 ? composer.modelIndex : 0
+                            enabled: composer.modelOptions.length > 0
+                            onActivated: (index) => composer.setModel(index)
+                            Accessible.name: I18n.tr("model.label")
+                            ToolTip.visible: hovered && !popup.visible
+                            ToolTip.text: I18n.tr("model.label")
+                            ToolTip.delay: 600
+                        }
+
+                        AppCombo {
+                            id: reasoningCombo
+                            objectName: "reasoningCombo"
+                            compact: true
+                            pill: true
+                            implicitWidth: toolbar.reasoningWidth
+                            Layout.fillWidth: toolbar.tiny
+                            model: composer.reasoningOptions.map(m => Msg.tr(m))
+                            currentIndex: composer.reasoningIndex
+                            enabled: composer.reasoningEnabled
+                            onActivated: (index) => composer.setReasoning(index)
+                            Accessible.name: I18n.tr("reasoning.label")
+                            ToolTip.visible: hovered && !popup.visible
+                            ToolTip.text: I18n.tr("reasoning.title")
+                            ToolTip.delay: 600
+                        }
                     }
 
                     Item {
@@ -386,6 +407,8 @@ Item {
                         id: tokensButton
                         Layout.row: toolbar.stacked ? 1 : 0
                         Layout.column: 4
+                        // The button row of a very narrow box cannot hold the figures.
+                        iconOnly: toolbar.stacked && inner.width < toolbar.fixedWidth + 8
                     }
 
                     IconButton {
@@ -471,12 +494,17 @@ Item {
             Accessible.name: text
         }
 
-        // Reading files, loading a pull request, or a composer notice.
+        // Reading files (with the spinner), or a composer notice.
+        LoadingLabel {
+            visible: composer.scanning
+            text: I18n.tr("desktop.composer.reading")
+            pixelSize: Theme.fontSmall
+            onVisibleChanged: if (visible) root.announce(text)
+        }
         Text {
             Layout.fillWidth: true
             visible: text !== ""
-            text: composer.scanning ? I18n.tr("desktop.composer.reading")
-                  : composer.fetchingPr ? "" : Msg.tr(composer.notice)
+            text: composer.scanning || composer.fetchingPr ? "" : Msg.tr(composer.notice)
             wrapMode: Text.Wrap
             font.family: Theme.sans
             font.pixelSize: Theme.fontSmall

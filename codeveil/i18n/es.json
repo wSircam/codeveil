@@ -53,7 +53,6 @@
     "context.realNameRequired": "escribe el nombre real",
     "context.ignore": "Ignorar",
     "context.ignoreTitle": "Quitarlo de la lista sin darle nombre real",
-    "context.fragments": "Fragmentos del chat",
     "context.fragmentTitle": "Ver lo que se mand\u00f3 de este fragmento",
     "context.chooseChat": "(elige un chat)",
     "context.tabs": "Pesta\u00f1as del panel Contexto",
@@ -266,7 +265,7 @@
     "startup.noKeyButton": "Agregar API key",
     "startup.guideTitle": "C\u00f3mo empezar",
     "startup.step1Title": "Adjunta tu c\u00f3digo",
-    "startup.step1": "Usa + para agregar archivos, una carpeta o un snippet. El c\u00f3digo va ah\u00ed, no en el cuadro del mensaje.",
+    "startup.step1": "Usa + para agregar y ofuscar archivos, una carpeta o un snippet.",
     "startup.step2Title": "Revisa antes de enviar",
     "startup.step2": "El bot\u00f3n del ojo o Ctrl+Enter muestra exactamente lo que sale de tu equipo, ya ofuscado.",
     "startup.step3Title": "Env\u00eda y conversa",
@@ -620,6 +619,16 @@
     "language.xml": "XML",
     "language.withVariant": "{language} ({variant})",
     "variant.generic": "Gen\u00e9rico",
-    "variant.xml.android": "Android"
+    "variant.xml.android": "Android",
+    "timeline.copyMessage": "Copiar mensaje",
+    "timeline.copyResponse": "Copiar respuesta",
+    "timeline.copySelection": "Copiar selecci\u00f3n",
+    "review.lastSentTitle": "\u00daltimo mensaje como se envi\u00f3",
+    "review.lastSentHint": "Lo que recibi\u00f3 la IA de tu \u00faltimo mensaje, ya ofuscado.",
+    "context.group.snippet": "Snippets",
+    "context.group.file": "Archivos",
+    "context.group.folder": "Carpetas",
+    "context.group.pr": "Pull request",
+    "context.group.image": "Im\u00e1genes"
   }
 }

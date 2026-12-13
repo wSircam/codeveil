@@ -548,6 +548,13 @@ class LeakItem(TypedDict):
     value: str
 
 
+class LastSent(TypedDict):
+    """The last message of a chat as it was sent (obfuscated)."""
+
+    turn: int
+    text: str
+
+
 class PreviewResult(TypedDict):
     """preview() and draft_preview(): what would be sent."""
 
@@ -703,6 +710,8 @@ class CodeveilApi(Protocol):
     def list_chats(self) -> List[ChatListItem]: ...
 
     def load_chat(self, chat_id: str) -> ChatView: ...
+
+    def last_sent(self, chat_id: str) -> Optional[LastSent]: ...
 
     def create_chat(self, data: CreateChatRequest) -> ChatView: ...
 

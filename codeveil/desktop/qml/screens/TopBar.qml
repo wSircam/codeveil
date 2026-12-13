@@ -190,7 +190,17 @@ Rectangle {
 
         IconButton {
             id: moreButton
-            visible: root.hasChat && root.chat.menuItems.length > 0
+            // Shrinks and fades instead of vanishing, so the Context button
+            // slides into its place (a new chat has no actions).
+            readonly property bool wanted: root.hasChat && root.chat.menuItems.length > 0
+            property real fold: wanted ? 1 : 0
+            Behavior on fold { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
+            Layout.preferredWidth: implicitWidth * fold
+            Layout.leftMargin: -parent.spacing * (1 - fold)
+            opacity: fold
+            clip: true
+            visible: fold > 0
+            enabled: wanted
             iconName: "more"
             tip: I18n.tr("menu.chatActions")
             Accessible.name: I18n.tr("menu.chatActions")

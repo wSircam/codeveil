@@ -49,7 +49,7 @@ ColumnLayout {
         const tag = SettingsText.newTag("model")
         pending[tag] = { editor: editor, id: model.id }
         editor.busy = true
-        editor.notify(I18n.tr("settings.saving"), "")
+        editor.notify(I18n.tr("settings.saving"), "busy")
         settings.saveModel(tag, root.providerName, editor.original, model)
     }
 
@@ -154,7 +154,7 @@ ColumnLayout {
                 onConfirmed: {
                     const tag = SettingsText.newTag("model")
                     root.pending[tag] = { kind: "remove", row: row, id: row.modelData.id }
-                    rowMessage.notify(I18n.tr("settings.removing"), "")
+                    rowMessage.notify(I18n.tr("settings.removing"), "busy")
                     settings.removeModel(tag, root.providerName, row.modelData.id)
                 }
             }

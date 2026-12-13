@@ -88,6 +88,61 @@ Rectangle {
                     report: review.lastReview
                 }
             }
+
+            // The last message exactly as the AI received it (obfuscated),
+            // always at hand, not only right after a preview.
+            Card {
+                Layout.fillWidth: true
+                visible: review.lastSent !== ""
+                objectName: "lastSentCard"
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.fillWidth: true
+                        text: I18n.tr("review.lastSentTitle")
+                        wrapMode: Text.Wrap
+                        font.family: Theme.sans
+                        font.pixelSize: 14
+                        font.weight: Font.DemiBold
+                        color: Theme.text
+                    }
+                    AccentButton {
+                        outlined: true
+                        text: I18n.tr("common.copy")
+                        onClicked: review.copyLastSent()
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: I18n.tr("review.lastSentHint")
+                    wrapMode: Text.Wrap
+                    font.family: Theme.sans
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.subtle
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: lastSentText.implicitHeight + 16
+                    radius: Theme.radius
+                    color: Theme.sunken
+                    TextEdit {
+                        id: lastSentText
+                        x: 8
+                        y: 8
+                        width: parent.width - 16
+                        text: review.lastSent
+                        textFormat: TextEdit.PlainText
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.Wrap
+                        font.family: Theme.mono
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.text
+                        selectionColor: Theme.accentSoft
+                        selectedTextColor: Theme.text
+                    }
+                }
+            }
         }
     }
 

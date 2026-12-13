@@ -153,6 +153,16 @@ class TestDraft(BaseService):
 
 
 class TestChatActions(BaseService):
+    def test_last_sent_is_the_message_as_it_travelled(self):
+        chat = self.chat()
+        self.assertIsNone(self.service.last_sent(chat["id"]))
+        self.assertTrue(self.service.send(chat["id"], INPUT_DOC)["ok"])
+        last = self.service.last_sent(chat["id"])
+        travelled = self.fake.received[0]["body"]["messages"][-1]["content"]
+        self.assertEqual(last["text"], travelled)
+        for real in REAL_NAMES:
+            self.assertNotIn(real, last["text"])
+
     def test_preview_matches_send_and_blocks(self):
         chat = self.chat()
         preview = self.service.preview(chat["id"], INPUT_DOC)

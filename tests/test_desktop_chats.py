@@ -87,7 +87,8 @@ class TestPureViews(unittest.TestCase):
         self.assertNotIn("profile", context)
         self.assertNotIn("profileName", context)
         self.assertEqual([i["id"] for i in context["menuItems"]], ["edit", "archive", "delete"])
-        self.assertEqual(context["blocks"], [{"blockId": "b1", "name": "x/A.kt", "version": 2}])
+        self.assertEqual(context["blocks"], [{"blockId": "b1", "name": "x/A.kt", "version": 2,
+                                              "group": "snippet"}])
         self.assertEqual(context["newNamed"], [{"name": "NEW_b", "real": "Real"}])
         view["status"] = "archived"
         archived = chat_context(view)
@@ -478,7 +479,7 @@ class TestBlockDialogQml(FakeProviderService):
         block = chats.current["blocks"][0]
         # Keep the window wrapper alive: a dropped temporary takes the QML tree with it.
         self.window = shell.window
-        dialog = self.window.findChild(QObject, "blockVersionsDialog")
+        dialog = self.window.findChild(QObject, "contextBlockDialog")
         self.assertIsNotNone(dialog)
         QMetaObject.invokeMethod(dialog, "show", Q_ARG("QVariant", block_id or block["blockId"]),
                                  Q_ARG("QVariant", block["name"]))

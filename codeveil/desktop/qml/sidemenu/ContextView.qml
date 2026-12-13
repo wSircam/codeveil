@@ -4,10 +4,10 @@ import QtQuick.Layouts
 import "../theme"
 import "../components"
 
-// Context view of the open chat: back button, title, pending NEW_ names and fragments.
+// Context view of the open chat: back button, title and pending NEW_ names.
+// The fragments sent are listed in the Context panel (Files tab).
 Flickable {
     id: root
-    signal fragmentClicked(string blockId, string name)
 
     readonly property var chat: chats.current
     // Typed real names by NEW_ name: the rows are rebuilt on every change of the chat.
@@ -123,68 +123,6 @@ Flickable {
                     font.family: Theme.mono
                     font.pixelSize: 11
                     color: Theme.subtle
-                }
-            }
-        }
-
-        // Chat fragments
-        Section {
-            Layout.fillWidth: true
-            title: I18n.tr("context.fragments")
-            stateKey: "context.fragments"
-            Text {
-                Layout.fillWidth: true
-                visible: !root.chat.blocks || root.chat.blocks.length === 0
-                text: I18n.tr("common.none")
-                font.family: Theme.sans
-                font.pixelSize: Theme.fontSmall
-                color: Theme.subtle
-            }
-            Repeater {
-                model: root.chat.blocks || []
-                delegate: Rectangle {
-                    id: frag
-                    required property var modelData
-                    Layout.fillWidth: true
-                    implicitHeight: 28
-                    radius: Theme.radius
-                    color: fragHover.hovered ? Theme.sunken : "transparent"
-                    border.width: activeFocus ? 2 : 0
-                    border.color: Theme.focusRing
-                    activeFocusOnTab: true
-                    Accessible.role: Accessible.Button
-                    Accessible.name: frag.modelData.name + " " + I18n.tr("block.versionShort", { n: frag.modelData.version })
-                    Accessible.description: I18n.tr("context.fragmentTitle")
-                    Accessible.onPressAction: root.fragmentClicked(frag.modelData.blockId, frag.modelData.name)
-                    Keys.onReturnPressed: root.fragmentClicked(frag.modelData.blockId, frag.modelData.name)
-                    Keys.onEnterPressed: root.fragmentClicked(frag.modelData.blockId, frag.modelData.name)
-                    Keys.onSpacePressed: root.fragmentClicked(frag.modelData.blockId, frag.modelData.name)
-                    HoverHandler { id: fragHover; cursorShape: Qt.PointingHandCursor }
-                    TapHandler { onTapped: root.fragmentClicked(frag.modelData.blockId, frag.modelData.name) }
-                    ToolTip.visible: fragHover.hovered || frag.activeFocus
-                    ToolTip.text: I18n.tr("context.fragmentTitle")
-                    ToolTip.delay: 600
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 6
-                        anchors.rightMargin: 6
-                        spacing: 6
-                        Icon { name: "file"; size: 13; color: Theme.subtle }
-                        Text {
-                            Layout.fillWidth: true
-                            text: frag.modelData.name
-                            elide: Text.ElideRight
-                            font.family: Theme.mono
-                            font.pixelSize: Theme.fontSmall
-                            color: Theme.text
-                        }
-                        Text {
-                            text: I18n.tr("block.versionShort", { n: frag.modelData.version })
-                            font.family: Theme.sans
-                            font.pixelSize: 11
-                            color: Theme.subtle
-                        }
-                    }
                 }
             }
         }

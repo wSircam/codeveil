@@ -82,7 +82,7 @@ Rectangle {
         const tag = SettingsText.newTag("prov")
         page.pending[tag] = { kind: "save", card: root, name: data.name, original: isNew ? "" : root.name }
         busy = true
-        notify(I18n.tr("settings.saving"), "")
+        notify(I18n.tr("settings.saving"), "busy")
         settings.saveProvider(tag, isNew ? "" : root.name, data)
     }
     function cancel() {
@@ -134,7 +134,7 @@ Rectangle {
     Layout.fillWidth: true
     implicitHeight: column.implicitHeight + 28
     radius: 8
-    color: Theme.panel
+    color: Theme.raised
     border.color: open ? Theme.subtle : Theme.border
     Accessible.role: Accessible.Grouping
     Accessible.name: isNew ? I18n.tr("settings.provider.new")
@@ -310,7 +310,7 @@ Rectangle {
                 onConfirmed: {
                     const tag = SettingsText.newTag("prov")
                     root.page.pending[tag] = { kind: "remove", card: root, name: root.name }
-                    root.notify(I18n.tr("settings.removing"), "")
+                    root.notify(I18n.tr("settings.removing"), "busy")
                     settings.removeProvider(tag, root.name)
                 }
             }

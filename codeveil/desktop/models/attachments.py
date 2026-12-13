@@ -21,6 +21,7 @@ ROLE_NAMES = (
     "detail",
     "pill",
     "auto",
+    "group",
 )
 _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 
@@ -60,6 +61,7 @@ def chip_item(fragment: dict, languages=None) -> dict:
         "detail": detail["lines"].as_dict(),
         "pill": rules.pill_label(fragment, entries).as_dict(),
         "auto": rules.auto_tag(fragment),
+        "group": rules.attachment_group(fragment.get("label"), fragment.get("source")),
     }
 
 
@@ -73,6 +75,7 @@ def image_item(image: dict) -> dict:
         "detail": {"key": "", "params": {}, "verbatim": rules.format_size(image.get("bytes") or 0)},
         "pill": {"key": "", "params": {}, "verbatim": image.get("name") or ""},
         "auto": False,
+        "group": "image",
     }
 
 
@@ -81,7 +84,8 @@ class AttachmentsModel(QAbstractListModel):
 
     Roles: name, kind ("snippet", "file" or "image"), lines, range
     ("120-160" or ""), detail (Msg dict for the small text), pill (Msg dict
-    of the chip text) and auto (show the "auto" tag).
+    of the chip text), auto (show the "auto" tag) and group (the Files tab
+    section: ui_logic.attachments.attachment_group, or "image").
     """
 
     countChanged = Signal()
@@ -107,6 +111,14 @@ class AttachmentsModel(QAbstractListModel):
     @Property(int, notify=countChanged)
     def count(self) -> int:
         return len(self._items)
+
+    @Property("QVariantMap", notify=countChanged)
+    def groupCounts(self) -> dict:
+        """Items per group (ui_logic.attachments.ATTACHMENT_GROUPS)."""
+        counts = {group: 0 for group in rules.ATTACHMENT_GROUPS}
+        for item in self._items:
+            counts[item["group"]] = counts.get(item["group"], 0) + 1
+        return counts
 
     def items(self) -> list:
         return [dict(item) for item in self._items]

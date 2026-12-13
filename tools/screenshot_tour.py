@@ -457,6 +457,29 @@ class Tour:
                            ("activity_search", "<LinearLayout/>")):
             language = "xml" if code.startswith("<") else "kotlin"
             composer.saveSnippet(-1, name, language, "", True, code, "", "")
+        # Grouped by kind: a file picked from disk, two from a folder and a
+        # pull request pair.
+        from codeveil.desktop.bridge.composer import pr_fragments
+
+        def picked(label, filename, code, source):
+            return {"filename": filename, "label": label, "code": code, "mode": "auto",
+                    "full": code, "from": None, "to": None, "variant": "",
+                    "variant_auto": True, "source": source}
+
+        composer._fragments.append(picked("", "BookApi.kt", "interface BookApi", "/src/BookApi.kt"))
+        for name in ("SearchScreen.kt", "SearchState.kt"):
+            composer._fragments.append(picked("search/ui", name, "class X", "/src/search/ui/" + name))
+        composer._fragments.extend(pr_fragments([
+            {"filename": "BookCache.kt", "label": "base/core/cache", "code": "class BookCache"},
+            {"filename": "BookCache.kt", "label": "head/core/cache", "code": "class BookCache"}]))
+        composer._refresh_chips()
+        self.settle(700)
+
+    def scene_composer_narrow(self):
+        """Narrowest composer: side menu and Context panel open at once."""
+        self.open_chat("main")
+        self.state.setSideMenuOpen(True)
+        self.state.setPanelOpen(True)
         self.settle(700)
 
     def scene_name_suggestions(self):
@@ -691,6 +714,7 @@ class Tour:
         scenes["provider_edit"] = self.scene_provider_edit
         scenes["model_selector"] = self.scene_model_selector
         scenes["tokens_popover"] = self.scene_tokens_popover
+        scenes["composer_narrow"] = self.scene_composer_narrow
         return scenes
 
     def render(self, names, lang: str, theme: str) -> None:
