@@ -687,6 +687,8 @@
     "usage.byMonth": "Por mes",
     "usage.day": "D\u00eda",
     "usage.month": "Mes",
-    "usage.empty": "Todav\u00eda no hay uso: aparece despu\u00e9s de la primera respuesta que reporte tokens."
+    "usage.empty": "Todav\u00eda no hay uso: aparece despu\u00e9s de la primera respuesta que reporte tokens.",
+    "review.segmentSent": "mensaje enviado",
+    "review.copyMessage": "Copiar mensaje"
   }
 }

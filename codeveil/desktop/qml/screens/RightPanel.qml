@@ -86,39 +86,28 @@ Rectangle {
 
             PreviewCard { Layout.fillWidth: true }
 
-            Card {
-                Layout.fillWidth: true
-                Text {
-                    text: I18n.tr("review.lastSendTitle")
-                    font.family: Theme.sans
-                    font.pixelSize: 14
-                    font.weight: Font.DemiBold
-                    color: Theme.text
-                }
-                ReviewView {
-                    Layout.fillWidth: true
-                    report: review.lastReview
-                }
-            }
-
-            // The last message exactly as the AI received it (obfuscated),
-            // always at hand, not only right after a preview. It shows what a
-            // send carries as soon as it starts, and fades when it changes.
+            // The last send of the open chat, in the same boxed view as the
+            // preview (header, previous messages, the message sent) with its
+            // review. Hidden while a preview is shown: the preview is about
+            // the next send. It shows what a send carries as soon as it
+            // starts, and fades when it changes.
             Card {
                 id: lastSentCard
                 Layout.fillWidth: true
-                visible: shownSent !== ""
+                visible: !review.previewVisible
                 objectName: "lastSentCard"
-                // What is on screen: it follows review.lastSent through a fade.
-                property string shownSent: review.lastSent
+                // What is on screen: it follows review.lastSegments through a fade.
+                property var shownSegments: review.lastSegments
+                readonly property bool hasSent: shownSegments.length > 0
                 Connections {
                     target: review
                     function onLastSentChanged() {
-                        if (lastSentCard.shownSent === "" || review.lastSent === "" || !Theme.motion) {
+                        const next = review.lastSegments
+                        if (!lastSentCard.hasSent || next.length === 0 || !Theme.motion) {
                             swap.stop()
-                            lastSentCard.shownSent = review.lastSent
+                            lastSentCard.shownSegments = next
                             lastSentBox.opacity = 1
-                        } else if (review.lastSent !== lastSentCard.shownSent) {
+                        } else {
                             swap.restart()
                         }
                     }
@@ -126,64 +115,67 @@ Rectangle {
                 SequentialAnimation {
                     id: swap
                     NumberAnimation { target: lastSentBox; property: "opacity"; to: 0; duration: Theme.animMs; easing.type: Theme.easeExit }
-                    ScriptAction { script: lastSentCard.shownSent = review.lastSent }
+                    ScriptAction { script: lastSentCard.shownSegments = review.lastSegments }
                     NumberAnimation { target: lastSentBox; property: "opacity"; to: 1; duration: Theme.slideMs; easing.type: Theme.ease }
                 }
 
-                RowLayout {
+                Text {
                     Layout.fillWidth: true
-                    Text {
-                        Layout.fillWidth: true
-                        text: I18n.tr("review.lastSentTitle")
-                        wrapMode: Text.Wrap
-                        font.family: Theme.sans
-                        font.pixelSize: 14
-                        font.weight: Font.DemiBold
-                        color: Theme.text
-                    }
-                    AccentButton {
-                        outlined: true
-                        text: I18n.tr("common.copy")
-                        onClicked: review.copyLastSent()
-                    }
+                    text: I18n.tr("review.lastSentTitle")
+                    wrapMode: Text.Wrap
+                    font.family: Theme.sans
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                    color: Theme.text
                 }
                 Text {
                     Layout.fillWidth: true
+                    visible: lastSentCard.hasSent
                     text: I18n.tr("review.lastSentHint")
                     wrapMode: Text.Wrap
                     font.family: Theme.sans
                     font.pixelSize: Theme.fontSmall
                     color: Theme.subtle
                 }
-                Rectangle {
+                PromptSegments {
                     id: lastSentBox
+                    objectName: "lastSentSegments"
                     Layout.fillWidth: true
-                    implicitHeight: lastSentText.implicitHeight + 16
-                    radius: Theme.radius
-                    color: Theme.sunken
-                    TextEdit {
-                        id: lastSentText
-                        x: 8
-                        y: 8
-                        width: parent.width - 16
-                        text: lastSentCard.shownSent
-                        textFormat: TextEdit.PlainText
-                        readOnly: true
-                        selectByMouse: true
-                        wrapMode: TextEdit.Wrap
-                        font.family: Theme.mono
-                        font.pixelSize: Theme.fontSmall
-                        color: Theme.text
-                        selectionColor: Theme.accentSoft
-                        selectedTextColor: Theme.text
-                    }
+                    visible: lastSentCard.hasSent
+                    segments: lastSentCard.shownSegments
                 }
-                AccentButton {
-                    objectName: "showPromptButton"
-                    outlined: true
-                    visible: review.lastPrompt !== ""
-                    text: I18n.tr("review.showPrompt")
-                    onClicked: promptDialog.open()
+
+                Text {
+                    text: I18n.tr("review.lastSendTitle")
+                    font.family: Theme.sans
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.DemiBold
+                    color: Theme.text
+                }
+                ReviewView {
+                    Layout.fillWidth: true
+                    report: review.lastReview
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    visible: lastSentCard.hasSent
+                    spacing: 8
+                    AccentButton {
+                        id: copySentButton
+                        property bool copied: false
+                        outlined: true
+                        text: I18n.tr(copied ? "common.copied" : "review.copyMessage")
+                        onClicked: { review.copyLastSent(); copied = true; copiedSentTimer.restart() }
+                        Timer { id: copiedSentTimer; interval: 1500; onTriggered: copySentButton.copied = false }
+                    }
+                    AccentButton {
+                        objectName: "showPromptButton"
+                        outlined: true
+                        visible: review.lastPrompt !== ""
+                        text: I18n.tr("review.showPrompt")
+                        onClicked: promptDialog.open()
+                    }
                 }
             }
         }

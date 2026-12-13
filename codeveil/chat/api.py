@@ -258,6 +258,8 @@ def last_sent_message(chat, options: Options = None, language=None, home=None):
     message) and every earlier message and answer, as the preview shows
     them. It is rebuilt with the current map and header, so a header line
     that depends on the map may differ from the one that travelled then.
+    "system" and "messages" are that request in parts (the header and the
+    {role, content} messages), for the Review tab's boxed view.
     """
     options = options or Options()
     messages = [turn for turn in chat.turns if turn.role == "message"]
@@ -276,7 +278,8 @@ def last_sent_message(chat, options: Options = None, language=None, home=None):
     system = load_api_system(chat_units(work), language, home, work.mapping,
                              _has_same_names(work))
     return {"turn": turn.n, "text": conversation[-1]["content"],
-            "prompt": render_conversation(system, conversation)}
+            "prompt": render_conversation(system, conversation),
+            "system": system, "messages": conversation}
 
 
 PROMPT_PARTS = ("header", "history", "files", "snippets", "message")

@@ -602,6 +602,9 @@ class LastSent(TypedDict):
     text: str
     # The whole request of that send (header and history), rebuilt.
     prompt: str
+    # The same request in parts: the header and the {role, content} messages.
+    system: str
+    messages: List[Dict[str, str]]
 
 
 class PreviewResult(TypedDict):

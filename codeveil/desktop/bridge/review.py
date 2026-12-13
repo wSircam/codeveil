@@ -70,6 +70,20 @@ def shape_segments(data, parts=None) -> list:
     return out
 
 
+def shape_sent_segments(system, messages) -> list:
+    """The boxed parts of a send that already went out (Review tab): the
+    same segments as the preview, the last one titled as the message sent.
+    [] when there are no messages."""
+    messages = [dict(m) for m in messages or []]
+    if not messages:
+        return []
+    out = shape_segments({"system": system or "", "messages": messages})
+    for segment in out:
+        if segment["key"] == "new":
+            segment["titleKey"] = "review.segmentSent"
+    return out
+
+
 def shape_leaks(found) -> list:
     """The leaks of compose.leak_spots for the preview list: kind as an
     i18n key, and per segment its title key, the line numbers as text and
@@ -134,6 +148,8 @@ class ReviewBridge(QObject):
         self._last_sent = ""
         # The whole request of that send (header and history), rebuilt.
         self._last_prompt = ""
+        # That request in boxed parts (shape_sent_segments).
+        self._last_segments: list = []
         self._sent_token = 0
         if ctx is not None:
             events = ctx.events
@@ -189,6 +205,12 @@ class ReviewBridge(QObject):
         """The whole request of the last send (header, earlier messages and
         answers, and the last message), obfuscated; "" before the first send."""
         return self._last_prompt
+
+    @Property("QVariantList", notify=lastSentChanged)
+    def lastSegments(self) -> list:
+        """The last send in the preview's boxed parts (header, previous
+        messages, the message sent); [] before the first send."""
+        return self._last_segments
 
     @Slot()
     def copyLastSent(self) -> None:
@@ -273,10 +295,13 @@ class ReviewBridge(QObject):
             self._load_review(chat_id)
             self._load_last_sent(chat_id)
 
-    def _set_last_sent(self, text: str, prompt: str = "") -> None:
-        if text != self._last_sent or prompt != self._last_prompt:
+    def _set_last_sent(self, text: str, prompt: str = "", segments=None) -> None:
+        segments = segments or []
+        if (text != self._last_sent or prompt != self._last_prompt
+                or segments != self._last_segments):
             self._last_sent = text
             self._last_prompt = prompt
+            self._last_segments = segments
             self.lastSentChanged.emit()
 
     def _on_send_previewed(self, chat_id: str, result) -> None:
@@ -291,7 +316,8 @@ class ReviewBridge(QObject):
         # A load started before this send must not overwrite it.
         self._sent_token += 1
         # "markdown" is the whole request as the preview renders it.
-        self._set_last_sent(str(users[-1].get("content") or ""), str(result.get("markdown") or ""))
+        self._set_last_sent(str(users[-1].get("content") or ""), str(result.get("markdown") or ""),
+                            shape_sent_segments(result.get("system"), messages))
 
     def _load_last_sent(self, chat_id: str) -> None:
         self._sent_token += 1
@@ -304,7 +330,8 @@ class ReviewBridge(QObject):
         def on_ok(last):
             if token == self._sent_token:
                 last = last or {}
-                self._set_last_sent(str(last.get("text") or ""), str(last.get("prompt") or ""))
+                self._set_last_sent(str(last.get("text") or ""), str(last.get("prompt") or ""),
+                                    shape_sent_segments(last.get("system"), last.get("messages")))
 
         def on_error(_error):
             if token == self._sent_token:

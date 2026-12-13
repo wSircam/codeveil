@@ -687,6 +687,8 @@
     "usage.byMonth": "By month",
     "usage.day": "Day",
     "usage.month": "Month",
-    "usage.empty": "No usage yet: it shows up after the first answer that reports tokens."
+    "usage.empty": "No usage yet: it shows up after the first answer that reports tokens.",
+    "review.segmentSent": "message sent",
+    "review.copyMessage": "Copy message"
   }
 }

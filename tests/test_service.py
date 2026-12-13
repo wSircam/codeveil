@@ -174,6 +174,9 @@ class TestChatActions(BaseService):
         self.assertEqual(last["prompt"], expected)
         for real in REAL_NAMES:
             self.assertNotIn(real, last["prompt"])
+        # The same request in parts, for the boxed view of the Review tab.
+        self.assertEqual(last["system"], body[0]["content"])
+        self.assertEqual(last["messages"], body[1:])
 
     def test_prompt_parts_split_the_last_request(self):
         chat = self.chat()
