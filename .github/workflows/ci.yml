@@ -23,7 +23,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        # macOS is left out until the QML teardown crash on macOS ARM is
+        # fixed; the release workflow still builds the macOS apps.
+        os: [windows-latest, ubuntu-latest]
         python-version: ["3.12", "3.13"]
     env:
       QT_QPA_PLATFORM: offscreen

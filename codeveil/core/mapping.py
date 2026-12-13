@@ -4,12 +4,17 @@ A Mapping stores the correspondence original name -> alias for symbols,
 strings, terms and files. Counters are per prefix and start at 1.
 `ensure_*` is idempotent: asking twice for the same thing returns the
 same alias. `reserve(names)` marks names that no alias may use; if a
-candidate alias is reserved, it jumps to the next number.
+candidate alias is reserved, it jumps to the next number. Reserved names
+with the shape of an alias (a real fn1, or URL_1 typed in a message) are
+saved with the map: every later send re-sends the earlier turns, so an
+alias created later must not take one of them either. TERM_n is restored
+in any case, so a reserved term_1 also keeps TERM_1 from being used.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 
 from ..android import resources as _resources
@@ -39,6 +44,8 @@ KIND_TO_PREFIX = {
 }
 
 _BACKTICKS = "`"
+# TERM_n in any case: restore turns term_1 into the term too.
+TERM_SHAPE_RE = re.compile(r"[Tt][Ee][Rr][Mm]_\d+")
 
 
 def _strip_backticks(name: str) -> str:
@@ -108,13 +115,34 @@ class Mapping:
             if name:
                 self.reserved.add(name)
 
+    def _taken(self, alias: str) -> bool:
+        if alias in self.reserved:
+            return True
+        if alias.startswith("TERM_"):
+            lowered = alias.lower()
+            return any(name.lower() == lowered for name in self.reserved)
+        return False
+
     def _next_alias(self, prefix: str) -> str:
         """Next free alias of the prefix, skipping reserved ones."""
         while True:
             self.counters[prefix] += 1
             alias = _alias_format(prefix, self.counters[prefix])
-            if alias not in self.reserved:
+            if not self._taken(alias):
                 return alias
+
+    def known_aliases(self) -> set:
+        """Every alias this map hands out: symbols, strings, terms, network
+        markers, alias file stems and Android resources."""
+        aliases = {entry["alias"] for entry in self.symbols.values()}
+        aliases.update(self.strings)
+        aliases.update(self.terms.values())
+        aliases.update(self.network.values())
+        for obfuscated in self.files.values():
+            aliases.add(obfuscated.split(".", 1)[0].split(" ", 1)[0])
+        for by_key in self.resources.by_type.values():
+            aliases.update(by_key.values())
+        return aliases
 
     # ------------------------------------------------------------------
     # ensure_* (idempotent)
@@ -257,6 +285,10 @@ class Mapping:
         }
         if self.network:
             data["network"] = self.network
+        saved = sorted(name for name in self.reserved
+                       if self.is_alias(name) or TERM_SHAPE_RE.fullmatch(name))
+        if saved:
+            data["reserved"] = saved
         if not self.resources.is_empty():
             data.update(self.resources.to_dict())
         return json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True)
@@ -280,4 +312,5 @@ class Mapping:
         mapping.network = {str(value): str(alias)
                            for value, alias in dict(data.get("network", {})).items()}
         mapping.resources = ResourceMap.from_dict(data)
+        mapping.reserved = {str(name) for name in data.get("reserved", []) if name}
         return mapping
