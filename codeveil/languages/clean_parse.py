@@ -15,13 +15,16 @@ _PAIRS = {")": "(", "]": "[", "}": "{"}
 
 def _string_closed(text: str) -> bool:
     """True if a STRING token ends with its own delimiter (also raw
-    strings with hash marks and triple quotes)."""
+    strings with hash marks, triple quotes and Swift regex literals
+    /.../ and #/.../#)."""
     hashes = len(text) - len(text.lstrip("#"))
     body = text[hashes:]
     if hashes:
         if not body.endswith("#" * hashes):
             return False
         body = body[:-hashes]
+    if body.startswith("/"):
+        return len(body) >= 2 and body.endswith("/")
     for quote in ('"""', "'''"):
         if body.startswith(quote):
             return len(body) >= 6 and body.endswith(quote)

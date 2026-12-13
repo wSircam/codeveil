@@ -20,7 +20,7 @@ FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 RANDOM_ALPHABET = [
     "a", "Z", "_", "0", "1", '"', "'", "`", "$", "{", "}", "(", ")",
     "/", "*", "\\", ".", ":", "@", "#", "\n", "\r", "\t", " ", '"""',
-    "\\(", "#\"", "\"#", "0x", "p",
+    "\\(", "#\"", "\"#", "0x", "p", "#/", "/#", "[", "]", "=",
 ]
 
 
@@ -92,6 +92,59 @@ class Strings(unittest.TestCase):
 
     def test_single_quote_is_punct(self):
         self.assertEqual(texts("'a'")[0], (TOKEN_PUNCT, "'"))
+
+
+class RegexLiterals(unittest.TestCase):
+    def test_bare_regex_after_operator_or_bracket(self):
+        for source, regex in (
+            ("let re = /(\\d+)-(?<year>\\w+)/", "/(\\d+)-(?<year>\\w+)/"),
+            ("match(/a b/)", "/a b/"),
+            ("return /x[/]y/", "/x[/]y/"),
+            ("case /\\//: break", "/\\//"),
+        ):
+            with self.subTest(source=source):
+                self.assertIn((TOKEN_STRING, regex), texts(source))
+
+    def test_division_is_not_a_regex(self):
+        for source in (
+            "let half = total / 2 / count",
+            "let r = a /b/ c",
+            "x = (a + b)/2/3",
+            "return / x/",
+            "let y = values[0]/2/scale",
+            "let z = f(/ 2)",
+            "let w = (/x\n/)",
+        ):
+            with self.subTest(source=source):
+                self.assertNotIn(TOKEN_STRING, [kind for kind, _ in texts(source)])
+
+    def test_extended_regex(self):
+        self.assertEqual(texts("#/user: (\\w+)/#")[0], (TOKEN_STRING, "#/user: (\\w+)/#"))
+        self.assertEqual(texts("##/a/#b/##")[0], (TOKEN_STRING, "##/a/#b/##"))
+
+    def test_multiline_extended_regex(self):
+        source = "#/\n  (?<user>\\w+) # name\n/#"
+        self.assertEqual(texts("let p = " + source)[-1], (TOKEN_STRING, source))
+
+    def test_unclosed_extended_regex_stops_at_the_line_break(self):
+        self.assertEqual(
+            texts("#/open\nnext"), [(TOKEN_STRING, "#/open"), (TOKEN_IDENT, "next")]
+        )
+
+
+class Underscores(unittest.TestCase):
+    def test_leading_underscore_is_split(self):
+        self.assertEqual(
+            texts("self._counter"),
+            [(TOKEN_IDENT, "self"), (TOKEN_PUNCT, "."), (TOKEN_PUNCT, "_"),
+             (TOKEN_IDENT, "counter")],
+        )
+
+    def test_wildcard_and_digits_stay_ident(self):
+        self.assertEqual(texts("_ = _1"), [(TOKEN_IDENT, "_"), (TOKEN_PUNCT, "="), (TOKEN_IDENT, "_1")])
+
+    def test_inner_underscore_is_kept(self):
+        self.assertEqual(texts("snake_case"), [(TOKEN_IDENT, "snake_case")])
 
 
 class Others(unittest.TestCase):
