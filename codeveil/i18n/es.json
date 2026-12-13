@@ -221,7 +221,6 @@
     "preview.finalText": "Texto final que va a la IA",
     "preview.review": "Revisi\u00f3n del env\u00edo",
     "preview.copyText": "Copiar texto final",
-    "preview.backToEdit": "Cerrar vista previa",
     "preview.blocking": "{error}: el chequeo de ida y vuelta fall\u00f3; el env\u00edo no se puede forzar.",
     "preview.segmentNew": "mensaje nuevo",
     "preview.segmentHeader": "cabecera",

@@ -10,6 +10,17 @@ Card {
     visible: review.previewVisible
     readonly property var pv: review.preview
 
+    // Editing the message or its snippets makes the preview out of date:
+    // it closes, and the Review tab shows the last send again.
+    Connections {
+        target: composer
+        function onTextChanged() { review.hidePreview() }
+    }
+    Connections {
+        target: composer.attachments
+        function onCountChanged() { review.hidePreview() }
+    }
+
     function canSendNow() { return typeof composer.sendReviewed === "function" }
 
     function placeText(place) {
@@ -158,11 +169,6 @@ Card {
             text: I18n.tr(composer.reviewGate.always ? "compose.confirmSend" : "compose.send")
             enabled: review.canSend && root.canSendNow()
             onClicked: composer.sendReviewed(review.riskAccepted)
-        }
-        AccentButton {
-            outlined: true
-            text: I18n.tr("preview.backToEdit")
-            onClicked: review.hidePreview()
         }
     }
 
