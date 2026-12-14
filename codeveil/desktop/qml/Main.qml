@@ -5,6 +5,7 @@ import "theme"
 import "components"
 import "screens"
 import "shell"
+import "screens/dialogs"
 
 // Layout only: side menu | top bar + center + composer | right panel.
 // Each screen lives in its own file under screens/.
@@ -126,4 +127,16 @@ ApplicationWindow {
     Component { id: timelineC; Timeline {} }
 
     SettingsDialog {}
+
+    // Project dialogs, one instance each for every screen (side menu rows,
+    // top bar, Projects tree): opened through the chats bridge.
+    MoveChatDialog { id: moveDialog }
+    ProjectDialog { id: projectDialog }
+    Connections {
+        target: chats
+        function onMoveDialogRequested(chatId) { moveDialog.show(chatId) }
+        function onProjectDialogRequested(mode, projectId, subprojectId) {
+            projectDialog.show(mode, projectId, subprojectId)
+        }
+    }
 }

@@ -8,6 +8,9 @@ Exposed to QML as ``chats``:
 - ``section``: the list shown in the side menu: "chats", "archived", or ""
   for the section entries (remembered across restarts).
 - ``block``: slots to read the versions of a chat fragment.
+- ``projectTree``: visible rows of the Projects group (projects,
+  subprojects, their chats and "Archived" groups), plus the slots that
+  create, rename, delete and expand them and move chats between them.
 
 Every service call that touches the disk runs on the task runner. After an
 action the bridge emits the matching ``events`` signal so the other screens
@@ -26,8 +29,9 @@ from ...ui_logic import attachments as attachment_rules
 from ...ui_logic import compose as compose_rules
 from ...ui_logic import menu as menu_rules
 from ...ui_logic import new_names as new_names_rules
+from ...ui_logic import projects as project_rules
 from ...ui_logic import tokens as token_rules
-from ..models.chat_list import ChatListModel
+from ..models.chat_list import ChatListModel, relative_time
 from .tasks import error_dict
 
 TIME_REFRESH_MS = 60_000
@@ -104,20 +108,46 @@ def usage_view(summary) -> dict:
             "days": periods(summary.get("days")), "months": periods(summary.get("months"))}
 
 
-def list_rows(chats) -> tuple:
+def chat_row(chat, names=None) -> dict:
+    """A chat list row; `place` is its "Project > Subproject" breadcrumb."""
+    title = menu_rules.display_title(chat)
+    return {
+        "chatId": chat.get("id") or "",
+        "title": title.text,
+        "isNew": title.key == "chat.new",
+        "archived": menu_rules.is_archived(chat),
+        "updatedAt": chat.get("updated") or "",
+        "archivedAt": chat.get("archived_at") or "",
+        "place": project_rules.breadcrumb(chat.get("project_id"), chat.get("subproject_id"),
+                                          names=names or {}),
+    }
+
+
+def tree_rows(projects, chats, expanded) -> list:
+    """Rows of the Projects group as plain maps; a chat row carries the chat
+    row fields (chat_row) plus its relative time, and no breadcrumb (the
+    tree already says where it is)."""
+    out = []
+    for node in project_rules.build_tree(projects, chats, expanded):
+        row = {key: value for key, value in node.items() if key != "chat"}
+        row.setdefault("name", "")
+        row.setdefault("count", 0)
+        row.setdefault("expanded", False)
+        if node["kind"] == "chat":
+            row.update(chat_row(node["chat"]))
+            row["place"] = ""
+            row["timeKey"], row["timeN"] = relative_time(row["updatedAt"])
+        out.append(row)
+    return out
+
+
+def list_rows(chats, projects=None) -> tuple:
     """(active rows, archived rows, empty key) for the two list models."""
     built = menu_rules.build_chat_list(chats)
+    names = project_rules.project_names(projects)
 
     def row(chat):
-        title = menu_rules.display_title(chat)
-        return {
-            "chatId": chat.get("id") or "",
-            "title": title.text,
-            "isNew": title.key == "chat.new",
-            "archived": menu_rules.is_archived(chat),
-            "updatedAt": chat.get("updated") or "",
-            "archivedAt": chat.get("archived_at") or "",
-        }
+        return chat_row(chat, names)
 
     return ([row(c) for c in built.active], [row(c) for c in built.archived],
             built.empty_key or "")
@@ -142,7 +172,7 @@ def chat_context(view) -> dict:
             "isNew": True, "goal": "",
             "titleEditable": False,
             "menuItems": [], "blocks": [], "newPending": [], "newNamed": [],
-            "newGroups": [], "newCount": 0,
+            "newGroups": [], "newCount": 0, "projectId": "", "subprojectId": "",
         }
     chat = dict(view)
     title = menu_rules.display_title(chat)
@@ -171,6 +201,8 @@ def chat_context(view) -> dict:
             {"name": name, "real": real}
             for name, real in (chat.get("new_named") or {}).items()
         ],
+        "projectId": chat.get("project_id") or "",
+        "subprojectId": chat.get("subproject_id") or "",
     }
 
 
@@ -199,6 +231,12 @@ class ChatsBridge(QObject):
     detailsLoaded = Signal("QVariant")
     # Tokens spent per model, from the usage log (usage_view).
     usageLoaded = Signal("QVariant")
+    # Open the "Move to..." dialog for a chat ("" for the draft).
+    moveDialogRequested = Signal(str)
+    # Open a project dialog: (mode, project id, subproject id). Modes:
+    # newProject, renameProject, deleteProject, newSubproject,
+    # renameSubproject, deleteSubproject.
+    projectDialogRequested = Signal(str, str, str)
 
     def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
@@ -220,6 +258,8 @@ class ChatsBridge(QObject):
         self._working: set = set()
         self._unread: set = set()
         self._last_chats = None
+        self._projects: list = []
+        self._tree: list = []
         self._list_token = 0
         self._load_token = 0
 
@@ -236,6 +276,7 @@ class ChatsBridge(QObject):
             ctx.events.sendFinished.connect(self._on_send_finished)
             ctx.events.forkStarted.connect(self._on_fork_started)
             ctx.app_state.openChatIdChanged.connect(self._on_open_chat_id)
+            ctx.app_state.draftPlaceChanged.connect(self.listChanged)
             if ctx.service is not None:
                 QTimer.singleShot(0, self.refresh)
                 QTimer.singleShot(0, self._load_current)
@@ -260,6 +301,23 @@ class ChatsBridge(QObject):
     @Property(str, notify=listChanged)
     def emptyKey(self) -> str:
         return self._empty_key
+
+    @Property("QVariantList", notify=listChanged)
+    def projectTree(self) -> list:
+        return self._tree
+
+    @Property(int, notify=listChanged)
+    def projectCount(self) -> int:
+        return len(self._projects)
+
+    @Property(str, notify=listChanged)
+    def draftPlaceText(self) -> str:
+        """Breadcrumb of the place the draft chat will be saved in ("" none)."""
+        if self.ctx is None:
+            return ""
+        place = self.ctx.app_state.draftPlace
+        return project_rules.breadcrumb(place.get("projectId"), place.get("subprojectId"),
+                                        self._projects)
 
     @Property("QVariantMap", notify=currentChanged)
     def current(self) -> dict:
@@ -363,12 +421,13 @@ class ChatsBridge(QObject):
         token = self._list_token
 
         def work():
-            return service.list_chats()
+            return service.list_chats(), service.list_projects()
 
         def done(result):
             if token != self._list_token:
                 return
-            self._apply_list(result)
+            chats, projects = result
+            self._apply_list(chats, projects)
 
         def failed(error):
             if token == self._list_token:
@@ -376,15 +435,18 @@ class ChatsBridge(QObject):
 
         self._run(work, done, failed)
 
-    def _apply_list(self, chats) -> None:
+    def _apply_list(self, chats, projects=None) -> None:
         self._last_chats = chats
-        active, archived, empty = list_rows(chats)
+        if projects is not None:
+            self._projects = list(projects)
+        active, archived, empty = list_rows(chats, self._projects)
         for row in active + archived:
             row["working"] = row["chatId"] in self._working
             row["unread"] = row["chatId"] in self._unread
         self._model.set_rows(active)
         self._archived_model.set_rows(archived)
         self._empty_key = empty
+        self._build_tree()
         self.listChanged.emit()
         self._sync_current(active + archived)
         if self._focus_hint:
@@ -405,6 +467,23 @@ class ChatsBridge(QObject):
 
     def _tick(self) -> None:
         self._model.refresh_times()
+        if self._tree:
+            self._build_tree()
+            self.listChanged.emit()
+
+    def _build_tree(self) -> None:
+        expanded = {key[len("tree."):]: value for key, value in self._ui_flags.items()
+                    if key.startswith("tree.")}
+        rows = tree_rows(self._projects, self._last_chats or [], expanded)
+        for row in rows:
+            if row["kind"] == "chat":
+                row["working"] = row["chatId"] in self._working
+                row["unread"] = row["chatId"] in self._unread
+        self._tree = rows
+
+    def _relist(self) -> None:
+        self._build_tree()
+        self.listChanged.emit()
 
     # -- open chat ------------------------------------------------------------------
     def _on_open_chat_id(self) -> None:
@@ -496,7 +575,8 @@ class ChatsBridge(QObject):
         if chat_id and chat_id == self._open_id:
             self._load_current()
 
-    def _open_draft(self) -> None:
+    def _open_draft(self, project_id: str = "", subproject_id: str = "") -> None:
+        self.ctx.app_state.setDraftPlace(project_id, subproject_id)
         self.ctx.app_state.setOpenChatId("")
         self.ctx.events.chatOpened.emit("")
 
@@ -664,6 +744,166 @@ class ChatsBridge(QObject):
             self.ctx.events.chatsChanged.emit()
 
         self._run(lambda: service.delete_chat(chat_id), done, self._fail("delete"))
+
+    # -- projects ------------------------------------------------------------------------
+    @Slot(str)
+    def requestMove(self, chat_id: str) -> None:
+        self.moveDialogRequested.emit(chat_id or "")
+
+    @Slot(str, str, str)
+    def requestProjectDialog(self, mode: str, project_id: str, subproject_id: str) -> None:
+        self.projectDialogRequested.emit(mode, project_id or "", subproject_id or "")
+
+    @Slot(str, result=str)
+    def nameOf(self, node_id: str) -> str:
+        """Name of a project or subproject ("" unknown)."""
+        return project_rules.project_names(self._projects).get(node_id, "")
+
+    @Slot(str, str)
+    def newChatIn(self, project_id: str, subproject_id: str) -> None:
+        """Opens an empty draft that will be saved in that project (and
+        subproject); its node opens so the chat shows up there."""
+        if self.ctx is None:
+            return
+        self._requested_view = "list"
+        self._open_draft(project_id or "", subproject_id or "")
+        self._set_menu_view()
+
+    @Slot(str, result=bool)
+    def isExpanded(self, node_id: str) -> bool:
+        return self._ui_flags.get("tree." + node_id, False)
+
+    @Slot(str, bool)
+    def setExpanded(self, node_id: str, value: bool) -> None:
+        """Opens or closes a project, subproject or "Archived" group."""
+        if not node_id or self._ui_flags.get("tree." + node_id, False) == bool(value):
+            return
+        self._ui_flags["tree." + node_id] = bool(value)
+        self._relist()
+
+    @Slot(result="QVariantList")
+    def moveTargets(self) -> list:
+        """Places of "Move to...": [{projectId, subprojectId, name, depth}]."""
+        return project_rules.move_targets(self._projects)
+
+    @Slot(str, result="QVariantMap")
+    def placeOf(self, chat_id: str) -> dict:
+        """{projectId, subprojectId} of a listed chat ("" none)."""
+        for chat in self._last_chats or []:
+            if chat.get("id") == chat_id:
+                return {"projectId": chat.get("project_id") or "",
+                        "subprojectId": chat.get("subproject_id") or ""}
+        return {"projectId": "", "subprojectId": ""}
+
+    @Slot(str, str, result=str)
+    def placeText(self, project_id: str, subproject_id: str) -> str:
+        """"Project > Subproject" of a place ("" none)."""
+        return project_rules.breadcrumb(project_id, subproject_id, self._projects)
+
+    @Slot(str, str, result=int)
+    def chatsToMove(self, project_id: str, subproject_id: str) -> int:
+        """Chats a delete of the project (or subproject) would move."""
+        return project_rules.delete_counts(self._last_chats or [], project_id,
+                                           subproject_id or None)
+
+    def _project_action(self, call, on_ok=None) -> None:
+        """Runs a project change; reports it as "project" (actionDone or
+        actionFailed) and reloads the lists."""
+        if self.ctx is None or self.ctx.service is None:
+            return
+
+        def done(result):
+            if on_ok is not None:
+                on_ok(result)
+            self.actionDone.emit("project")
+            self.ctx.events.chatsChanged.emit()
+
+        self._run(call, done, self._fail("project"))
+
+    @Slot(str)
+    def createProject(self, name: str) -> None:
+        service = self.ctx.service if self.ctx is not None else None
+        if service is None:
+            return
+        self._project_action(lambda: service.create_project({"name": name}),
+                             lambda project: self._ui_flags.__setitem__(
+                                 "tree." + project["id"], True))
+
+    @Slot(str, str)
+    def renameProject(self, project_id: str, name: str) -> None:
+        service = self.ctx.service if self.ctx is not None else None
+        if service is None:
+            return
+        self._project_action(lambda: service.rename_project(project_id, {"name": name}))
+
+    @Slot(str)
+    def deleteProject(self, project_id: str) -> None:
+        service = self.ctx.service if self.ctx is not None else None
+        if service is None:
+            return
+        self._project_action(lambda: service.delete_project(project_id),
+                             lambda _r: self._after_place_change())
+
+    @Slot(str, str)
+    def createSubproject(self, project_id: str, name: str) -> None:
+        service = self.ctx.service if self.ctx is not None else None
+        if service is None:
+            return
+
+        def opened(sub):
+            self._ui_flags["tree." + project_id] = True
+            self._ui_flags["tree." + sub["id"]] = True
+
+        self._project_action(lambda: service.create_subproject(project_id, {"name": name}),
+                             opened)
+
+    @Slot(str, str)
+    def renameSubproject(self, subproject_id: str, name: str) -> None:
+        service = self.ctx.service if self.ctx is not None else None
+        if service is None:
+            return
+        self._project_action(
+            lambda: service.rename_subproject(subproject_id, {"name": name}))
+
+    @Slot(str)
+    def deleteSubproject(self, subproject_id: str) -> None:
+        service = self.ctx.service if self.ctx is not None else None
+        if service is None:
+            return
+        self._project_action(lambda: service.delete_subproject(subproject_id),
+                             lambda _r: self._after_place_change())
+
+    def _after_place_change(self) -> None:
+        """After a delete the open chat may stand somewhere else: reload it.
+        A draft whose place is gone shows no breadcrumb and is saved without
+        it (the service resolves unknown ids)."""
+        if self._open_id:
+            self.ctx.events.chatChanged.emit(self._open_id)
+
+    @Slot(str, str, str)
+    def moveChat(self, chat_id: str, project_id: str, subproject_id: str) -> None:
+        """Moves a chat to a project (and subproject), or to none ("")."""
+        service = self.ctx.service if self.ctx is not None else None
+        if not chat_id or service is None:
+            return
+        data = {"project_id": project_id or None, "subproject_id": subproject_id or None}
+
+        def done(_result):
+            if project_id:
+                self._ui_flags["tree." + project_id] = True
+            if subproject_id:
+                self._ui_flags["tree." + subproject_id] = True
+            self.actionDone.emit("move")
+            self.ctx.events.chatChanged.emit(chat_id)
+            self.ctx.events.chatsChanged.emit()
+
+        self._run(lambda: service.move_chat(chat_id, data), done, self._fail("move"))
+
+    @Slot(str, str)
+    def moveDraft(self, project_id: str, subproject_id: str) -> None:
+        """Changes where the draft chat will be saved."""
+        if self.ctx is not None:
+            self.ctx.app_state.setDraftPlace(project_id or "", subproject_id or "")
 
     # -- NEW_ names -----------------------------------------------------------------------
     @Slot(str, str)

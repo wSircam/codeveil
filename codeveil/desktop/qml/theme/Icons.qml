@@ -26,6 +26,8 @@ QtObject {
         image: { d: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15 9h.01", w: 1.7 },
         chart: { d: "M5 20V10M12 20V4M19 20v-7", w: 2 },
         chat: { d: "M4 5h16v11H9l-5 4z", w: 1.7 },
+        folder: { d: "M3 6h6l2 2h10v11H3z", w: 1.7 },
+        subfolder: { d: "M8 10h5l1.5 1.5H21V20H8zM5 16V7h5l1.5 1.5H16", w: 1.7 },
         archive: { d: "M3 4h18v4H3zM5 8v12h14V8M10 12h4", w: 1.7 },
         sun: { d: "M12 8a4 4 0 1 0 .01 0zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5", w: 1.7 },
         moon: { d: "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z", w: 1.7 },

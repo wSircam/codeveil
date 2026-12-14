@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import "../theme"
 
-// The "..." menu of a chat: edit, archive or unarchive, delete. Used by the top bar
+// The "..." menu of a chat: edit, move to a project, archive or unarchive, delete. Used by the top bar
 // (open chat) and by every row of the chat list. The rules live in Python
 // (chats.menuItemsFor); the dialogs belong to the host, which listens to the signals.
 AppMenu {
@@ -16,6 +16,7 @@ AppMenu {
 
     function run(id) {
         if (id === "edit") editRequested(chatId)
+        else if (id === "move") chats.requestMove(chatId)
         else if (id === "archive") chats.archiveChat(chatId)
         else if (id === "unarchive") chats.unarchiveChat(chatId)
         else if (id === "delete") deleteRequested(chatId, chatTitle)

@@ -32,6 +32,7 @@ class AppState(QObject):
     settingsOpenChanged = Signal()
     settingsTabChanged = Signal()
     lastSettingsTabChanged = Signal()
+    draftPlaceChanged = Signal()
 
     DEFAULT_PANEL_WIDTH = 420
 
@@ -48,6 +49,8 @@ class AppState(QObject):
         self._settings_tab = -1
         self._settings_target: dict = {}
         self._last_settings_tab = 0
+        # Project and subproject the draft chat is saved in ("" none).
+        self._draft_place = {"projectId": "", "subprojectId": ""}
         self._dark = self._compute_dark()
         translator.languageChanged.connect(self.languageChanged)
         hints = QGuiApplication.styleHints()
@@ -83,6 +86,27 @@ class AppState(QObject):
             self.openChatIdChanged.emit()
 
     openChatId = Property(str, _get_open_chat_id, _set_open_chat_id, notify=openChatIdChanged)
+
+    # -- draftPlace (where the draft chat will be saved) ---------------------------
+    def _get_draft_place(self) -> dict:
+        return dict(self._draft_place)
+
+    def _set_draft_place(self, value) -> None:
+        value = dict(value or {})
+        place = {"projectId": str(value.get("projectId") or ""),
+                 "subprojectId": str(value.get("subprojectId") or "")}
+        if not place["projectId"]:
+            place["subprojectId"] = ""
+        if place != self._draft_place:
+            self._draft_place = place
+            self.draftPlaceChanged.emit()
+
+    draftPlace = Property("QVariantMap", _get_draft_place, _set_draft_place,
+                          notify=draftPlaceChanged)
+
+    @Slot(str, str)
+    def setDraftPlace(self, project_id: str, subproject_id: str) -> None:
+        self._set_draft_place({"projectId": project_id, "subprojectId": subproject_id})
 
     # -- panelOpen -------------------------------------------------------------
     def _get_panel_open(self) -> bool:

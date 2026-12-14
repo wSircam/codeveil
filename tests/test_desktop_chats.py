@@ -86,7 +86,7 @@ class TestPureViews(unittest.TestCase):
         self.assertEqual(context["goal"], "g")
         self.assertNotIn("profile", context)
         self.assertNotIn("profileName", context)
-        self.assertEqual([i["id"] for i in context["menuItems"]], ["edit", "archive", "delete"])
+        self.assertEqual([i["id"] for i in context["menuItems"]], ["edit", "move", "archive", "delete"])
         self.assertEqual(context["blocks"], [{"blockId": "b1", "name": "x/A.kt", "version": 2,
                                               "group": "snippet"}])
         self.assertEqual(context["newNamed"], [{"name": "NEW_b", "real": "Real"}])
@@ -98,7 +98,7 @@ class TestPureViews(unittest.TestCase):
         view["status"] = "archived"
         archived = chat_context(view)
         self.assertFalse(archived["titleEditable"])
-        self.assertEqual([i["id"] for i in archived["menuItems"]], ["edit", "unarchive", "delete"])
+        self.assertEqual([i["id"] for i in archived["menuItems"]], ["edit", "move", "unarchive", "delete"])
 
     def test_usage_view_formats_the_rows(self):
         from codeveil.desktop.bridge.chats import usage_view
@@ -347,7 +347,7 @@ class TestChatsBridge(BridgeCase, ServiceHome):
         self.bridge.archive()
         self.settle(lambda: self.bridge.current.get("isArchived") is True)
         self.assertEqual([i["id"] for i in self.bridge.current["menuItems"]],
-                         ["edit", "unarchive", "delete"])
+                         ["edit", "move", "unarchive", "delete"])
         self.settle(lambda: self.bridge.archivedCount == 1)
         self.assertEqual(self.bridge.model.rowCount(), 1)
         self.assertFalse(self.bridge.current["titleEditable"])
@@ -399,9 +399,9 @@ class TestChatsBridge(BridgeCase, ServiceHome):
 
     def test_menu_items_follow_the_archived_state(self):
         self.assertEqual([i["id"] for i in self.bridge.menuItemsFor(False)],
-                         ["edit", "archive", "delete"])
+                         ["edit", "move", "archive", "delete"])
         self.assertEqual([i["id"] for i in self.bridge.menuItemsFor(True)],
-                         ["edit", "unarchive", "delete"])
+                         ["edit", "move", "unarchive", "delete"])
 
     def test_actions_on_another_chat_do_not_open_it(self):
         self.bridge.openChat(self.first)
@@ -463,6 +463,70 @@ class TestChatsBridge(BridgeCase, ServiceHome):
         self.create_chat(title="Third")
         self.events.chatsChanged.emit()
         self.settle(lambda: self.bridge.model.rowCount() == 3)
+
+
+class TestProjectsBridge(BridgeCase, ServiceHome):
+
+    def setUp(self):
+        super().setUp()
+        self.loose = self.create_chat(title="Loose")["id"]
+        self.make_bridge()
+        self.settle(lambda: self.bridge.model.rowCount() == 1)
+
+    def project(self, name="Bank 1"):
+        self.bridge.createProject(name)
+        self.settle(lambda: any(r["kind"] == "project" and r["name"] == name
+                                for r in self.bridge.projectTree))
+        return next(r for r in self.bridge.projectTree if r["name"] == name)["id"]
+
+    def test_create_opens_the_new_project(self):
+        pid = self.project()
+        self.assertEqual(self.bridge.projectCount, 1)
+        self.assertTrue(self.bridge.isExpanded(pid))
+        self.assertIn("project", self.done)
+
+    def test_move_shows_the_chat_in_the_tree_and_the_breadcrumb(self):
+        pid = self.project()
+        self.bridge.createSubproject(pid, "Login")
+        self.settle(lambda: any(r["kind"] == "subproject" for r in self.bridge.projectTree))
+        sid = next(r for r in self.bridge.projectTree if r["kind"] == "subproject")["id"]
+        self.bridge.moveChat(self.loose, pid, sid)
+        self.settle(lambda: any(r["kind"] == "chat" for r in self.bridge.projectTree))
+        row = next(r for r in self.bridge.projectTree if r["kind"] == "chat")
+        self.assertEqual((row["chatId"], row["depth"], row["place"]), (self.loose, 2, ""))
+        self.settle(lambda: self.bridge.model.rows()[0]["place"] != "")
+        self.assertEqual(self.bridge.model.rows()[0]["place"], "Bank 1 \u203a Login")
+        self.assertEqual(self.bridge.placeOf(self.loose), {"projectId": pid, "subprojectId": sid})
+        self.assertEqual(self.bridge.chatsToMove(pid, ""), 1)
+
+    def test_delete_keeps_the_chats(self):
+        pid = self.project()
+        self.bridge.moveChat(self.loose, pid, "")
+        self.settle(lambda: self.bridge.placeOf(self.loose)["projectId"] == pid)
+        self.bridge.deleteProject(pid)
+        self.settle(lambda: self.bridge.projectCount == 0)
+        self.settle(lambda: self.bridge.placeOf(self.loose)["projectId"] == "")
+        self.assertEqual(self.bridge.model.rowCount(), 1)
+
+    def test_bad_name_is_reported(self):
+        self.bridge.createProject("   ")
+        self.settle(lambda: self.failures)
+        self.assertEqual(self.failures[-1][0], "project")
+        self.assertEqual(self.failures[-1][1]["code"], "project_name_invalid")
+
+    def test_new_chat_in_a_project_sets_the_draft_place(self):
+        pid = self.project()
+        self.bridge.newChatIn(pid, "")
+        self.assertEqual(self.app_state.draftPlace, {"projectId": pid, "subprojectId": ""})
+        self.assertEqual(self.bridge.draftPlaceText, "Bank 1")
+        self.bridge.newChat()
+        self.assertEqual(self.app_state.draftPlace["projectId"], "")
+
+    def test_expand_and_collapse(self):
+        pid = self.project()
+        self.bridge.setExpanded(pid, False)
+        self.assertFalse(self.bridge.isExpanded(pid))
+        self.assertEqual(self.bridge.ui_state()["flags"]["tree." + pid], False)
 
 
 class TestBlocks(BridgeCase, FakeProviderService):
@@ -601,6 +665,19 @@ class TestQml(ServiceHome):
             chats.showList()
             spin_until(lambda: False, 100)
             chats.newChat()
+            spin_until(lambda: False, 200)
+            # Projects: the tree, a draft placed in a project and the dialogs.
+            chats.createProject("Bank 1")
+            spin_until(lambda: chats.projectCount == 1)
+            pid = chats.projectTree[0]["id"]
+            chats.createSubproject(pid, "Login")
+            spin_until(lambda: len(chats.projectTree) > 1)
+            chats.setUiFlag("menu.projectsOpen", True)
+            chats.newChatIn(pid, "")
+            spin_until(lambda: False, 200)
+            chats.requestMove(first)
+            spin_until(lambda: False, 200)
+            chats.requestProjectDialog("deleteProject", pid, "")
             spin_until(lambda: False, 200)
             shell.app_state.togglePanel()
             shell.close()

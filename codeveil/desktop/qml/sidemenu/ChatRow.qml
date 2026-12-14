@@ -17,6 +17,8 @@ Rectangle {
     required property bool fresh
     required property bool working
     required property bool unread
+    // "Project > Subproject" of the chat ("" none; the Projects tree passes "").
+    required property string place
 
     signal editRequested(string chatId)
     signal deleteRequested(string chatId, string title)
@@ -49,6 +51,7 @@ Rectangle {
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: root.displayTitle + ", " + root.timeText
+                     + (root.place !== "" ? ", " + root.place : "")
                      + (root.working ? ", " + I18n.tr("chatList.working")
                         : (root.unread ? ", " + I18n.tr("chatList.unread") : ""))
     Accessible.selectable: true
@@ -84,7 +87,33 @@ Rectangle {
             color: Theme.text
         }
         RowLayout {
-            spacing: 6
+            Layout.fillWidth: true
+            spacing: 4
+            Icon {
+                visible: root.place !== ""
+                name: "folder"
+                size: 11
+                color: Theme.subtle
+            }
+            Text {
+                objectName: "chatPlace"
+                visible: root.place !== ""
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
+                text: root.place
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font.family: Theme.sans
+                font.pixelSize: 11
+                color: Theme.subtle
+            }
+            Text {
+                visible: root.place !== ""
+                text: "\u00b7"
+                font.family: Theme.sans
+                font.pixelSize: 11
+                color: Theme.subtle
+            }
             Text {
                 text: root.timeText
                 font.family: Theme.sans

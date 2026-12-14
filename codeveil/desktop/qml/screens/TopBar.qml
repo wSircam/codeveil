@@ -62,6 +62,58 @@ Rectangle {
             onClicked: appState.toggleSideMenu()
         }
 
+        // Where the chat lives: "Project > Subproject", or a subtle "No project"
+        // chip. Click: "Move to..." (for the draft, where its first send saves it).
+        Rectangle {
+            id: placeChip
+            objectName: "placeChip"
+            readonly property string place: root.chat.isDraft ? chats.draftPlaceText
+                                            : (chats.projectTree, chats.placeText(root.chat.projectId || "", root.chat.subprojectId || ""))
+            readonly property string label: place !== "" ? place : I18n.tr("projects.noProject")
+            visible: root.hasChat || root.chat.isDraft
+            Layout.maximumWidth: 220
+            implicitWidth: chipRow.implicitWidth + 16
+            implicitHeight: 24
+            radius: height / 2
+            color: chipHover.hovered ? Theme.sunken : "transparent"
+            border.color: place !== "" ? Theme.borderStrong : Theme.border
+            border.width: activeFocus ? 2 : 1
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.name: I18n.tr("projects.placeLabel", { place: placeChip.label })
+            Accessible.onPressAction: chats.requestMove(root.chat.isDraft ? "" : root.chat.chatId)
+            Keys.onReturnPressed: chats.requestMove(root.chat.isDraft ? "" : root.chat.chatId)
+            Keys.onEnterPressed: chats.requestMove(root.chat.isDraft ? "" : root.chat.chatId)
+            Keys.onSpacePressed: chats.requestMove(root.chat.isDraft ? "" : root.chat.chatId)
+            HoverHandler { id: chipHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: chats.requestMove(root.chat.isDraft ? "" : root.chat.chatId) }
+            ToolTip.visible: chipHover.hovered
+            ToolTip.text: I18n.tr("projects.moveTitle")
+            ToolTip.delay: 500
+            Row {
+                id: chipRow
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, placeChip.width - 16)
+                spacing: 5
+                Icon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "folder"
+                    size: 12
+                    color: Theme.subtle
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, placeChip.Layout.maximumWidth - 40)
+                    text: placeChip.label
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    font.family: Theme.sans
+                    font.pixelSize: 11
+                    color: placeChip.place !== "" ? Theme.text : Theme.subtle
+                }
+            }
+        }
+
         // Title: click to rename (only a created, active chat); the goal of the
         // chat goes under it as a subtle secondary line.
         Item {

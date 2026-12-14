@@ -1036,7 +1036,7 @@ class ComposerBridge(QObject):
         return {
             "key": self._chat_key,
             "chat_id": self._chat_id(chat),
-            "draft": compose.draft_data(chat),
+            "draft": self._draft_data(chat),
             "message": self._text,
             "pr_review": ({"note": self._pr_note}
                           if self._pr_note is not None and self._text == self._pr_message
@@ -1049,6 +1049,16 @@ class ComposerBridge(QObject):
             "language": self._ui_language(),
             "edit_from": self._editing["turn"] if self._editing_here() else 0,
         }
+
+    def _draft_data(self, chat) -> dict:
+        """compose.draft_data plus the project the draft is saved in."""
+        data = compose.draft_data(chat)
+        if chat and chat.get("draft") and self.ctx is not None and self.ctx.app_state is not None:
+            place = getattr(self.ctx.app_state, "draftPlace", None) or {}
+            if place.get("projectId"):
+                data["project_id"] = place["projectId"]
+                data["subproject_id"] = place.get("subprojectId") or None
+        return data
 
     def _ui_language(self) -> str:
         if self.ctx is not None and self.ctx.app_state is not None:
