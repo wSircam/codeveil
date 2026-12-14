@@ -110,7 +110,8 @@ class TestPanelLayout(unittest.TestCase):
     def test_a_row_stays_in_place_until_the_layout_is_rebuilt(self):
         from codeveil.ui_logic import libraries as rules
 
-        chat = {"library_packs": ["retrofit"], "packs_on": [], "packs_off": []}
+        chat = {"library_packs": ["retrofit"], "packs_on": [], "packs_off": [],
+                "blocks": [{"filename_real": "Api.kt"}]}
         layout = rules.groups(rules.panel_rows(chat))
         before = [row["id"] for row in rules.place(rules.panel_rows(chat), layout)]
         chat["packs_on"], chat["packs_off"] = rules.choose(chat, "timber", True)
@@ -123,6 +124,49 @@ class TestPanelLayout(unittest.TestCase):
         # Built again (a send, another chat): timber moves up with the active ones.
         rebuilt = rules.place(rules.panel_rows(chat), rules.groups(rules.panel_rows(chat)))
         self.assertEqual({row["id"]: row["group"] for row in rebuilt}["timber"], "main")
+
+
+class TestLanguageMap(unittest.TestCase):
+    def setUp(self):
+        from codeveil import libraries
+        self.packs = {pack.id: pack for pack in libraries.builtin_packs()}
+
+    def test_ecosystems_come_from_the_languages(self):
+        by_ecosystem = packs.ecosystem_languages()
+        self.assertEqual(by_ecosystem["swift"], ["swift"])
+        self.assertTrue({"java", "kotlin"} <= set(by_ecosystem["jvm"]))
+
+    def test_a_jvm_library_goes_with_java_and_kotlin(self):
+        self.assertEqual(packs.languages_of(self.packs["gson"]), ["java", "kotlin"])
+
+    def test_languages_header_narrows_or_widens(self):
+        self.assertEqual(packs.languages_of(self.packs["coil"]), ["kotlin"])
+        self.assertIn("xml", packs.languages_of(self.packs["appcompat"]))
+
+    def test_every_pack_has_a_language(self):
+        for pack in self.packs.values():
+            self.assertTrue(packs.languages_of(pack), pack.id)
+
+    def test_panel_offers_only_the_libraries_of_the_chat_languages(self):
+        from codeveil.ui_logic import libraries as rules
+
+        def other(chat, langs=()):
+            layout = rules.groups(rules.panel_rows(chat, pending_langs=langs))
+            return {pid for pid, (group, _pos) in layout.items() if group == "other"}
+
+        empty = {"library_packs": [], "packs_on": [], "packs_off": []}
+        self.assertEqual(other(empty), set())
+        java = other(empty, {"java"})
+        self.assertIn("gson", java)
+        self.assertNotIn("coil", java)
+        self.assertNotIn("xctest", java)
+        self.assertIn("coil", other(empty, {"kotlin"}))
+        swift = other({**empty, "blocks": [{"filename_real": "View.swift"}]})
+        self.assertIn("xctest", swift)
+        self.assertNotIn("gson", swift)
+        # A library turned on by hand stays in view whatever the files.
+        kept = rules.groups(rules.panel_rows({**empty, "packs_on": ["gson"]}, pending_langs={"swift"}))
+        self.assertEqual(kept["gson"][0], "main")
 
 
 class TestChatPacksByHand(BaseApi):

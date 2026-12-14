@@ -716,6 +716,8 @@
     "settings.libraries.ecosystem.swift": "Swift ({count})",
     "settings.libraries.notTested": "not yet",
     "settings.libraries.xcode": "Xcode {version}",
+    "settings.libraries.usedFrom": "Used from: {languages}",
+    "settings.libraries.androidXml": "Android XML",
     "settings.libraries.testedWith": "Tested with: {versions}",
     "settings.libraries.names.one": "{count} name",
     "settings.libraries.names.other": "{count} names",

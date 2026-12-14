@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from codeveil import libraries  # noqa: E402
+from codeveil.chat import packs as pack_rules  # noqa: E402
 
 OUTPUT = os.path.join(ROOT, "docs", "libraries.md")
 
@@ -98,6 +99,11 @@ def triggers(pack) -> str:
     return ", ".join("`import %s`" % module for module in pack.modules)
 
 
+# Display names of the language ids (as in the app's language.* strings).
+LANGUAGE_NAMES = {"groovy": "Groovy", "java": "Java", "kotlin": "Kotlin",
+                  "swift": "Swift", "xml": "Android XML"}
+
+
 def render(packs=None) -> str:
     """The whole page for the given packs (default: the built-in ones)."""
     packs = libraries.builtin_packs() if packs is None else packs
@@ -115,13 +121,15 @@ def render(packs=None) -> str:
             continue
         parts.append("## %s (%d)\n" % (title, len(members)))
         rows = [
-            "| Library | What it is | Turned on by | Names | Tested with |",
-            "| --- | --- | --- | ---: | --- |",
+            "| Library | What it is | Used from | Turned on by | Names | Tested with |",
+            "| --- | --- | --- | --- | ---: | --- |",
         ]
         for pack in members:
-            rows.append("| %s | %s | %s | %d | %s |" % (
+            rows.append("| %s | %s | %s | %s | %d | %s |" % (
                 _cell(pack.name),
                 _cell(describe(pack.id)),
+                ", ".join(LANGUAGE_NAMES.get(language, language)
+                          for language in pack_rules.languages_of(pack)),
                 triggers(pack),
                 len(pack.names),
                 ", ".join(VERSION_PREFIX.get(pack.ecosystem, "") + version

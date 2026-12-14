@@ -2,6 +2,7 @@
 @name Navigation
 @ecosystem jvm
 @packages androidx.navigation.
+@languages java kotlin xml
 @verified 2.9.0 2.10.2
 
 Builder

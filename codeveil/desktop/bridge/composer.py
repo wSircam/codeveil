@@ -170,9 +170,9 @@ class ComposerBridge(QObject):
         self._text = ""
         self._fragments = []
         self._images = []
-        # (pack ids imported, names declared) by the files to send: the
-        # Libraries panel shows them before they are sent.
-        self._pending_libraries = (set(), set())
+        # (pack ids imported, names declared, language ids) of the files to
+        # send: the Libraries panel shows them before they are sent.
+        self._pending_libraries = (set(), set(), set())
         # Where each library row sits in the panel ("main" or "other"),
         # fixed when the chat or the files to send change, not when a
         # switch is flipped: a row turned on stays where it was clicked.
@@ -525,8 +525,8 @@ class ComposerBridge(QObject):
         return self._has_models() and not self._archived() and not self._busy()
 
     def _library_rows(self) -> list:
-        pending, declared = self._pending_libraries
-        return library_rules.panel_rows(self._chat, pending, declared)
+        pending, declared, langs = self._pending_libraries
+        return library_rules.panel_rows(self._chat, pending, declared, langs)
 
     def _rebuild_library_groups(self) -> None:
         self._library_groups = library_rules.groups(self._library_rows())

@@ -83,6 +83,17 @@ SettingsPage {
                         }
                         Text {
                             Layout.fillWidth: true
+                            text: I18n.tr("settings.libraries.usedFrom", {
+                                languages: card.modelData.languages.map(id => id === "xml"
+                                    ? I18n.tr("settings.libraries.androidXml")
+                                    : I18n.tr("language." + id)).join(", ") })
+                            wrapMode: Text.Wrap
+                            font.family: Theme.sans
+                            font.pixelSize: Theme.fontSmall
+                            color: Theme.text
+                        }
+                        Text {
+                            Layout.fillWidth: true
                             text: card.modelData.triggers.map(t => t.endsWith(".") ? t + "*" : t).join("  ")
                             textFormat: Text.PlainText
                             wrapMode: Text.WrapAnywhere
