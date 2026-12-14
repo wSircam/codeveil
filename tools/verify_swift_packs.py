@@ -49,6 +49,11 @@ SWIFT_DECL_RE = re.compile(
 # Argument labels: "(label name: Type" or ", label: Type".
 LABEL_RE = re.compile(r"[(,]\s*`?(" + IDENT + r")`?(?:\s+`?" + IDENT + r"`?)?\s*:")
 CASE_LIST_RE = re.compile(r"\bcase\s+([^}\n]+)")
+# A method whose name ends with the type of its first parameter loses that
+# word in Swift ("omit needless words"): measureBlock:(void (^)(void))
+# is measure(_:), appendString:(NSString *) is append(_:).
+OBJC_SELECTOR_RE = re.compile(
+    r"^\s*[-+]\s*\([^)]*\)\s*(" + IDENT + r")([A-Z][a-z]+):\s*\(([^)]*\)?[^)]*)\)")
 OBJC_RE = (
     re.compile(r"@(?:interface|protocol|class)\s+(" + IDENT + r")"),
     re.compile(r"^\s*[-+]\s*\([^)]*\)\s*(" + IDENT + r")"),
@@ -106,6 +111,11 @@ def declared_names(paths) -> set:
             for line in text.splitlines():
                 for regex in OBJC_RE:
                     names.update(regex.findall(line))
+                match = OBJC_SELECTOR_RE.match(line)
+                if match:
+                    stem, word, param = match.groups()
+                    if word in param or (word == "Block" and "^" in param):
+                        names.add(stem)
             continue
         names.update(SWIFT_DECL_RE.findall(text))
         for line in text.splitlines():
