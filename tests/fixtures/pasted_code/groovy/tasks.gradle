@@ -1,0 +1,9 @@
+task printVersion {
+    doLast {
+        println "Version: ${project.version}"
+    }
+}
+
+ext {
+    shopVersion = '2.1.0'
+}

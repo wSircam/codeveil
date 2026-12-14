@@ -1,0 +1,9 @@
+Hi! The checkout screen crashes when the cart is empty.
+
+Steps:
+1. Open the app and log in
+2. Go to Cart -> Checkout
+3. Tap "Pay now" without adding anything
+
+Expected: a message saying the cart is empty.
+Actual: the app closes. I think the problem is in calculateTotal() or in CartViewModel.

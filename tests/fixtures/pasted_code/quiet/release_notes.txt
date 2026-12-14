@@ -1,0 +1,8 @@
+Release 2.4.0 (2026-11-30)
+
+- New: dark mode for the settings screen
+- Fixed: the search field lost focus after rotating the device
+- Changed: minSdk is now 24 (was 21)
+- Removed: the old onboarding carousel
+
+Thanks to everyone who reported issues!

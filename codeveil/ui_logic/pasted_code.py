@@ -13,8 +13,11 @@ Detection is conservative: a normal message must not trigger it.
 - Otherwise the text is split into lines and each one is classified:
   strong (a declaration, an import, a line ending in ; { } or a lone
   closing bracket, a comment line, an assignment or a call), weak (an
-  indented line with code punctuation), prose (a sentence: several words,
-  no code punctuation) or neutral (stack trace and log lines). The code
+  indented line with code punctuation or a short statement, a Groovy call
+  with quoted arguments), prose (a sentence: several words, no code
+  punctuation) or neutral (stack trace and log lines). Lines inside a
+  multi-line string, block comment, XML comment or Swift extended regex
+  belong to the code whatever they say. The code
   is the longest run of strong, weak and blank lines with at least
   MIN_LINES non-blank lines, MIN_STRONG strong ones and a strong share of
   at least half.
@@ -49,10 +52,10 @@ _KEYWORD_RE = re.compile(
     r"((public|private|protected|internal|open|abstract|final|static|override|"
     r"sealed|data|inline|suspend|lateinit|fileprivate|mutating|async)\s+)*"
     r"(class|interface|enum|object|struct|protocol|extension|fun|func|def|val|var|let|const|"
-    r"void|typealias|init|deinit)\b[\s(<]|"
+    r"void|typealias|init|deinit)\b[\s(<]|record\s+[A-Z]\w*\s*[(<]|"
     r"(return|throw|guard|switch|when|case|default|else|try|catch|finally|do|"
     r"if|for|while|repeat)\b.*[({:;)]$|"
-    r"@\w+(\(.*\))?$|#(include|import|define|if|endif|else|pragma)\b|<\?xml|</?[A-Za-z][\w:.-]*[\s/>]|"
+    r"@\w+(\(.*\))?$|#(include|import|define|if|endif|else|pragma)\b|<\?xml|</?[A-Za-z][\w:.-]*([\s/>]|$)|"
     r"[\w.]+\s*\{$)")
 _ENDS_RE = re.compile(r"([;{}\[(]|->|=>)\s*$")
 # A line ending in ) or ] is code only with a call or index shape (not "(see above)").
@@ -64,6 +67,13 @@ _CALL_RE = re.compile(r"^[\w.?!]+\(.*\)[;?!]*$")
 _OPERATOR_RE = re.compile(r"(==|!=|&&|\|\||->|=>|::|\?\.|\+\+|<=|>=)")
 _PUNCT_RE = re.compile(r"[(){}\[\];=<>\"'.:,]")
 _PROSE_RE = re.compile(r"^[^;{}=<>]*[A-Za-z\u00c0-\u024f]{2,}([ ,]+[A-Za-z\u00c0-\u024f'\u00bf\u00a1]{1,}){4,}[^;{}=]*$")
+
+# An indented short statement without punctuation: "return nil", "case pending",
+# "minSdk 24" (a Gradle call without parentheses).
+_SHORT_STATEMENT_RE = re.compile(r"^[A-Za-z_][\w.]*(\s+[\w.:'\"-]+){0,2}$")
+# A Groovy call without parentheses whose arguments are plain quoted words:
+# "include ':app'", "id 'com.android.application'".
+_QUOTED_CALL_RE = re.compile(r"""^[A-Za-z_][\w.]*:?\s+(['"])[^\s'"]+\1(\s*,\s*(['"])[^\s'"]+\3)*$""")
 
 _HARD_END_RE = re.compile(r"([;{}\[]|->|=>)\s*$")
 _CALL_SHAPE_RE = re.compile(r"\w\(")
@@ -103,7 +113,10 @@ def classify_line(line: str) -> str:
     text = line.strip()
     if not text:
         return BLANK
-    if _COMMENT_RE.match(text):
+    if _COMMENT_RE.match(text) and not (text[:1] == "*" and line[:1] not in (" ", "\t")
+                                        and not text.startswith("*/")):
+        # A "* item" at the start of the line is a Markdown bullet, not a
+        # comment line (those are indented under their "/*").
         return STRONG
     if _STACK_RE.match(text):
         return NEUTRAL
@@ -116,6 +129,10 @@ def classify_line(line: str) -> str:
     if _CLOSE_END_RE.search(text) and _INDEX_SHAPE_RE.search(text):
         return STRONG
     if line[:1] in (" ", "\t") and (_PUNCT_RE.search(text) or _OPERATOR_RE.search(text)):
+        return WEAK
+    if line[:1] in (" ", "\t") and _SHORT_STATEMENT_RE.match(text):
+        return WEAK
+    if _QUOTED_CALL_RE.match(text):
         return WEAK
     if _OPERATOR_RE.search(text):
         return WEAK
@@ -179,6 +196,51 @@ def _join_gaps(lines: list, kinds: list) -> list:
     return joined
 
 
+# Multi-line constructs whose inner lines are free text: (opener, closer).
+_TRIPLE = '"""'
+
+
+def _opens(line: str):
+    """The closer a line leaves open: a text block or raw string, a block
+    comment, an XML comment or a Swift extended regex literal; else None."""
+    if line.count(_TRIPLE) % 2 == 1:
+        return _TRIPLE
+    text = line.strip()
+    if "/*" in text and "*/" not in text[text.rfind("/*"):]:
+        return "*/"
+    if "<!--" in text and "-->" not in text[text.rfind("<!--"):]:
+        return "-->"
+    if text.endswith("#/"):
+        return "/#"
+    return None
+
+
+def _mark_inside(lines: list, kinds: list) -> list:
+    """Lines inside a multi-line string, comment or regex literal are part
+    of the code whatever they say: prose there ("Welcome to the shop")
+    counts as blank (it joins the block without weighing in the strong
+    share) and the closing line as weak. A construct that never closes
+    changes nothing."""
+    marked = list(kinds)
+    index = 0
+    while index < len(lines):
+        closer = _opens(lines[index]) if kinds[index] in (STRONG, WEAK) else None
+        if closer is None:
+            index += 1
+            continue
+        end = next((cursor for cursor in range(index + 1, len(lines)) if closer in lines[cursor]), None)
+        if end is None:
+            index += 1
+            continue
+        for cursor in range(index + 1, end):
+            if marked[cursor] not in (STRONG, WEAK):
+                marked[cursor] = BLANK
+        if marked[end] not in (STRONG, WEAK):
+            marked[end] = WEAK
+        index = end + 1
+    return marked
+
+
 def find_code(text: str):
     """The code in a text (Found), or None when it does not look like code."""
     text = (text or "").replace("\r\n", "\n").replace("\r", "\n")[:SCAN_LIMIT]
@@ -186,7 +248,8 @@ def find_code(text: str):
     if fenced is not None:
         return fenced
     lines = text.split("\n")
-    run = _best_run(_join_gaps(lines, [classify_line(line) for line in lines]))
+    kinds = _mark_inside(lines, [classify_line(line) for line in lines])
+    run = _best_run(_join_gaps(lines, kinds))
     if run is None:
         return None
     spans = _line_spans(text)
@@ -212,14 +275,22 @@ _SIGNALS = {
     "swift": ((r"(?m)^\s*(\w+\s+)*func\s+\w+", 3), (r"(?m)^\s*(let|var)\s+\w+(\s*:\s*\w|\s*=)", 1),
               (r"\bguard\s+let\b|\bif\s+let\b", 3), (r"(?m)^\s*(struct|protocol|extension)\s+\w+", 2),
               (r"\bimport\s+(UIKit|SwiftUI|Foundation|Combine)\b", 4), (r"@(State|Published|objc|MainActor)\b", 3),
-              (r"\)\s*->\s*\w", 1), (r"\bself\.\w+", 1), (r"\bprint\(", 1)),
+              (r"\)\s*->\s*\w", 1), (r"\bself\.\w+", 1), (r"\bprint\(", 1),
+              (r"(?m)^\s*let\s+\w+\s*[:=]", 2), (r"(?m)^\s*case\s+(\.\w+|\w+(\(|$))", 2),
+              (r"\{\s*get(\s+set)?\s*\}", 3), (r"\\\(", 3), (r"\bswitch\s+self\b", 2),
+              (r"(?m)^\s*for\s+\w+\s+in\s+[\w.]+", 2)),
     "java": ((r"\b(public|private|protected)\s+(static\s+)?(final\s+)?(class|void|int|String|boolean|[A-Z]\w*(<.*>)?)\s+\w+",
               3), (r"(?m);\s*$", 1), (r"\bSystem\.out\.|\bnew\s+[A-Z]\w*(<.*>)?\(", 2),
              (r"@Override\b", 3), (r"(?m)^\s*import\s+[\w.]+(\.\*)?;\s*$", 3),
-             (r"(?m)^\s*package\s+[\w.]+;\s*$", 3), (r"\b(String|int|boolean|void)\s+\w+\s*[=;(]", 2)),
+             (r"(?m)^\s*package\s+[\w.]+;\s*$", 3), (r"\b(String|int|boolean|void)\s+\w+\s*[=;(]", 2),
+             (r"\brecord\s+[A-Z]\w*\s*[(<]", 3), (r"(?m)^\s*case\s+[\w.]+(\s*,\s*[\w.]+)*\s*->", 2),
+             (r"(?m)^\s*(static\s+)+(final\s+)?[\w<>\[\]]+\s+\w+\s*[(=;]", 2)),
     "groovy": ((r"(?m)^\s*(plugins|dependencies|android|repositories|buildscript|allprojects)\s*\{", 4),
                (r"(?m)^\s*(implementation|api|testImplementation|classpath|kapt)\s*[('\"]", 3),
-               (r"(?m)^\s*apply\s+plugin\s*:", 4), (r"(?m)^\s*def\s+\w+", 2), (r"\bprintln\s+['\"]", 2)),
+               (r"(?m)^\s*apply\s+plugin\s*:", 4), (r"(?m)^\s*def\s+\w+", 2), (r"\bprintln\s+['\"]", 2),
+               (r"(?m)^\s*task\s+\w+", 3), (r"\bdo(Last|First)\s*\{", 3), (r"(?m)^\s*ext\s*\{", 3),
+               (r"(?m)^\s*include\s+['\"]:", 4), (r"\brootProject\.name\s*=", 4),
+               (r"(?m)^\s*pluginManagement\s*\{", 4)),
     "xml": ((r"^\s*<\?xml", 6), (r"(?m)^\s*<[A-Za-z][\w.:-]*(\s|/?>|$)", 2), (r"</[\w.:-]+>", 2),
             (r"\b(android|app|tools):\w+=\"", 3), (r"xmlns(:\w+)?=\"", 3)),
 }
@@ -264,22 +335,51 @@ def guess_language(code: str, fence_tag: str = "", known_ids=None) -> str:
 _DECLARED_RE = re.compile(
     r"(?m)^\s*(?:@\w+(?:\(.*\))?\s+)*(?:(?:public|private|protected|internal|open|abstract|final|"
     r"static|sealed|data|enum|annotation|inner|value)\s+)*"
-    r"(?:class|interface|object|struct|protocol|enum)\s+([A-Za-z_]\w*)")
+    r"(?:class|interface|object|struct|protocol|enum|record)\s+([A-Za-z_]\w*)")
 _FUNCTION_RE = re.compile(r"(?m)^\s*(?:\w+\s+)*(?:fun|func)\s+(?:<[^>]*>\s*)?(?:[\w.]+\.)?([A-Za-z_]\w*)")
 DEFAULT_NAME = "Snippet"
 
 
-# Stem when nothing is declared, per language (a Gradle script is a build file).
-_DEFAULT_STEMS = {"groovy": "build"}
+_XML_ROOT_RE = re.compile(r"<([A-Za-z][\w:.-]*)")
+# Android resource roots that name their file kind.
+_XML_STEMS = {"manifest": "AndroidManifest", "vector": "drawable", "shape": "drawable",
+              "selector": "drawable", "layer-list": "drawable", "animated-vector": "drawable",
+              "menu": "menu", "navigation": "nav_graph", "PreferenceScreen": "preferences"}
+
+
+def _xml_root(code: str) -> str:
+    """The first element name, past the prolog and comments."""
+    body = re.sub(r"(?s)<\?.*?\?>|<!--.*?-->|<!DOCTYPE[^>]*>", "", code)
+    match = _XML_ROOT_RE.search(body)
+    return match.group(1) if match else ""
+
+
+def _default_stem(code: str, language_id: str) -> str:
+    """Stem when nothing is declared: a Gradle script is a build or a
+    settings file, Swift top-level code is a main file, an Android XML file
+    is named after its kind (manifest, strings, values, drawable, layout)."""
+    if language_id == "groovy":
+        settings = re.search(r"(?m)^\s*(include\s|rootProject\.name\b|pluginManagement\b)", code)
+        return "settings" if settings else "build"
+    if language_id == "swift":
+        return "main"
+    if language_id == "xml":
+        root = _xml_root(code)
+        if root == "resources":
+            return "strings" if re.search(r"<(string|plurals|string-array)\b", code) else "values"
+        if root in _XML_STEMS:
+            return _XML_STEMS[root]
+        return "layout" if root else DEFAULT_NAME
+    return DEFAULT_NAME
 
 
 def suggest_name(code: str, taken=(), language_id: str = "") -> str:
     """File name stem for the snippet: the first declared type, else the
-    first function, else the language's default stem or DEFAULT_NAME; a
+    first function, else the language's default stem (_default_stem); a
     number is added while the stem is in `taken` (stems of the snippets
     already in the box)."""
     match = _DECLARED_RE.search(code or "") or _FUNCTION_RE.search(code or "")
-    stem = match.group(1) if match else _DEFAULT_STEMS.get(language_id, DEFAULT_NAME)
+    stem = match.group(1) if match else _default_stem(code or "", language_id)
     used = {str(name).lower() for name in taken}
     candidate, number = stem, 2
     while candidate.lower() in used:

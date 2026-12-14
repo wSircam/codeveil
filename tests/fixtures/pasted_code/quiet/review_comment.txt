@@ -1,0 +1,7 @@
+Looks good overall, a few notes:
+
+* rename `tmp` to something clearer
+* the null check in onCreate is not needed anymore
+* maybe move the constants to a companion object?
+
+Approve once the tests are green (they were flaky yesterday).

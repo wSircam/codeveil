@@ -1,0 +1,5 @@
+Notes from the sync with design:
+Owner: Ana / Due: Friday
+Topic: new cart icon, colors #FF5722 and #212121
+Decision: ship it behind a flag (default off)
+Next: check accessibility contrast >= 4.5:1
