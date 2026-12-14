@@ -26,19 +26,23 @@ Popup {
     function show(id) {
         chatId = id
         const place = id === "" ? appState.draftPlace : chats.placeOf(id)
-        projectId = place.projectId || ""
-        subprojectId = place.subprojectId || ""
+        // A new model resets the list to its first row (which picks it):
+        // set the chat's own place after it.
         targets = chats.moveTargets()
+        let at = 0
+        for (let i = 0; i < targets.length; i++) {
+            if (targets[i].projectId === (place.projectId || "")
+                    && targets[i].subprojectId === (place.subprojectId || "")) {
+                at = i
+                break
+            }
+        }
+        list.currentIndex = at
+        pick(targets[at])
         error = null
         busy = false
         open()
         list.forceActiveFocus()
-        for (let i = 0; i < targets.length; i++) {
-            if (targets[i].projectId === projectId && targets[i].subprojectId === subprojectId) {
-                list.currentIndex = i
-                break
-            }
-        }
     }
     function pick(target) {
         projectId = target.projectId
