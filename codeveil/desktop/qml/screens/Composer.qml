@@ -304,17 +304,22 @@ Item {
                     focusPolicy: Qt.TabFocus
                     implicitHeight: 26
                     implicitWidth: filesRow.implicitWidth + 16
+                    // Pull request files that were not sent: the chip says how
+                    // many in red and opens the Context panel, which says why.
+                    readonly property int skipped: composer.prSkipped.length
                     onClicked: appState.showContext("files")
                     Accessible.name: I18n.tr("compose.files", { count: composer.attachments.count })
-                    Accessible.description: I18n.tr("compose.filesLabel")
+                                     + (skipped > 0 ? ", " + I18n.tr("compose.filesSkipped", { count: skipped }) : "")
+                    Accessible.description: skipped > 0 ? I18n.tr("compose.filesSkippedLabel")
+                                                        : I18n.tr("compose.filesLabel")
                     ToolTip.visible: hovered
-                    ToolTip.text: I18n.tr("compose.filesLabel")
+                    ToolTip.text: skipped > 0 ? I18n.tr("compose.filesSkippedLabel") : I18n.tr("compose.filesLabel")
                     ToolTip.delay: 600
                     background: Rectangle {
                         radius: 6
                         color: filesIndicator.hovered ? Theme.border : Theme.sunken
-                        border.width: filesIndicator.visualFocus ? 2 : 0
-                        border.color: Theme.focusRing
+                        border.width: filesIndicator.visualFocus ? 2 : (filesIndicator.skipped > 0 ? 1 : 0)
+                        border.color: filesIndicator.visualFocus ? Theme.focusRing : Theme.error
                         Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
                     }
                     contentItem: Item {
@@ -336,6 +341,14 @@ Item {
                                 font.family: Theme.sans
                                 font.pixelSize: 12
                                 color: Theme.text
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: filesIndicator.skipped > 0
+                                text: "\u00b7 " + I18n.tr("compose.filesSkipped", { count: filesIndicator.skipped })
+                                font.family: Theme.sans
+                                font.pixelSize: 12
+                                color: Theme.error
                             }
                             Icon {
                                 anchors.verticalCenter: parent.verticalCenter

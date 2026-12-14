@@ -268,8 +268,11 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
             chat_id, result = self.wait_finished()
         self.assertTrue(result["ok"], result)
         self.assertFalse(bridge.fetchingPr)
-        self.assertEqual(bridge.notice["key"], "prReview.skippedByReason")
+        self.assertEqual(bridge.notice["key"], "prReview.skippedShort")
         self.assertEqual(bridge.notice["params"]["count"], 2)
+        self.assertEqual([(i["path"], i["reason"], i["why"]["key"]) for i in bridge.prSkipped], [
+            ("scripts/deploy.py", "unsupported", "prReview.why.unsupported"),
+            ("docs/logo.png", "binary", "prReview.why.binary")])
         raw = self.fake.received[0]["raw"]
         for secret in ("acme-bank", "payments-app", "acmebank", "TransferService",
                        "LimitChecker", "github.com", "/pull/42"):

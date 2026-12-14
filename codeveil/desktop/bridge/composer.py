@@ -114,8 +114,6 @@ def scan_folder(root) -> list:
 # Languages whose snippets feed the name autocomplete (code, not markup).
 AUTOCOMPLETE_LANGUAGES = ("kotlin", "java", "groovy")
 
-# Paths of skipped pull request files shown in the composer notice.
-MAX_SKIPPED_SHOWN = 10
 
 
 def pr_fragments(items) -> list:
@@ -168,6 +166,9 @@ class ComposerBridge(QObject):
         self._load_request = 0
         self._text = ""
         self._fragments = []
+        # Files of the pull request in the box that were not sent, with why
+        # (ui_logic.compose.pr_skipped_items); gone with its last piece.
+        self._pr_skipped = []
         self._images = []
         # Pull request review: the user's words around the link and the
         # message built from them (see _fetch_pr); the note goes with the
@@ -265,6 +266,10 @@ class ComposerBridge(QObject):
         self._set_error(msg_dict(message))
 
     def _refresh_chips(self) -> None:
+        if self._pr_skipped and not any(
+                att.attachment_group(f.get("label"), f.get("source")) == "pr"
+                for f in self._fragments):
+            self._pr_skipped = []
         self._attachments.reset_items(self._fragments, self._images, self._languages())
         self._draft_names = None
         if self._fragments or self._images:
@@ -577,6 +582,11 @@ class ComposerBridge(QObject):
     @Property("QVariant", notify=stateChanged)
     def notice(self):
         return self._notice
+
+    @Property("QVariantList", notify=stateChanged)
+    def prSkipped(self):
+        """Pull request files not sent: [{path, name, reason, why}]."""
+        return self._pr_skipped
 
     @Property(bool, notify=stateChanged)
     def scanning(self) -> bool:
@@ -1103,6 +1113,7 @@ class ComposerBridge(QObject):
             return
         self._error = None
         self._notice = None
+        self._pr_skipped = []
         self._fetching_pr = True
         self.stateChanged.emit()
         key = self._chat_key
@@ -1126,10 +1137,13 @@ class ComposerBridge(QObject):
             self._refresh_chips()
             then()
             # After `then`: a new send or review clears the last notice.
-            notice = compose.pr_skipped_notice(result.get("skipped") or [], MAX_SKIPPED_SHOWN)
+            skipped = result.get("skipped") or []
+            self._pr_skipped = [dict(item, why=msg_dict(item["why"]))
+                                for item in compose.pr_skipped_items(skipped)]
+            notice = compose.pr_skipped_notice(skipped)
             if notice is not None:
                 self._notice = msg_dict(notice)
-                self.stateChanged.emit()
+            self.stateChanged.emit()
 
         def failed(error):
             self._fetching_pr = False
