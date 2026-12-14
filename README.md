@@ -18,16 +18,15 @@ machine.
 ## A real round trip
 
 Two invented Kotlin files. `planRoutes` hands the ready pallets to `LoadSplitter.split`, which has
-the bug: it only emits full truckloads, so the last pallets are dropped.
+the bug: an integer division drops the last, partial truckload.
 
 ```kotlin
 class DispatchPlanner(private val fleet: FleetGateway) {
     // North warehouse pallets ship first; a truck carries at most 12 pallets
-    fun planRoutes(pallets: List<PalletOrder>, now: Instant): List<TruckLoad> {
+    fun planRoutes(pallets: List<PalletOrder>): List<TruckLoad> {
         val queue = pallets
-            .filter { it.readyAt <= now }
-            .sortedBy { it.readyAt }
-            .sortedBy { it.warehouse != "NORTH" }
+            .filter { it.readyAt <= Instant.now() }
+            .sortedWith(compareBy({ it.warehouse != "NORTH" }, { it.readyAt }))
         return LoadSplitter.split(queue, MAX_PALLETS_PER_TRUCK)
             .map { batch -> TruckLoad(fleet.reserveTruck(), batch) }
     }
@@ -38,10 +37,8 @@ object LoadSplitter {
     // Splits the queue into consecutive loads of at most `capacity` items
     fun <T> split(items: List<T>, capacity: Int): List<List<T>> {
         val loads = mutableListOf<List<T>>()
-        var start = 0
-        while (start + capacity <= items.size) {
-            loads += items.subList(start, start + capacity)
-            start += capacity
+        for (i in 0 until items.size / capacity) {
+            loads += items.subList(i * capacity, (i + 1) * capacity)
         }
         return loads
     }
@@ -49,7 +46,8 @@ object LoadSplitter {
 ```
 
 The model receives both files with one shared alias map, and `planRoutes` in the message becomes
-`fn1` too. The comments and the string are gone (abridged):
+`fn1` too. The comments and the string are gone, while Kotlin names such as `until`, `compareBy`
+and `Instant.now` stay (abridged):
 
 ```text
 Every morning some pallets from the north warehouse are never assigned to a truck. A truck carries
@@ -57,33 +55,36 @@ Every morning some pallets from the north warehouse are never assigned to a truc
 function.
 
 class Cls1(private val prop1: Cls2) {
-    fun fn1(prop2: List<Cls3>, prop3: Instant): List<Cls4> {
-        val prop4 = prop2
-            .filter { it.prop5 <= prop3 }
-            .sortedBy { it.prop5 }
-            .sortedBy { it.prop6 != "STR_1" }
-        return Cls5.split(prop4, CONST_1)
-            .map { prop7 -> Cls4(prop1.fn2(), prop7) }
+    fun fn1(prop2: List<Cls3>): List<Cls4> {
+        val prop3 = prop2
+            .filter { it.prop4 <= Instant.now() }
+            .sortedWith(compareBy({ it.prop5 != "STR_1" }, { it.prop4 }))
+        return Cls5.split(prop3, CONST_1)
+            .map { prop6 -> Cls4(prop1.fn2(), prop6) }
     }
     ...
+}
 object Cls5 {
-    fun <T> split(items: List<T>, prop8: Int): List<List<T>> {
+    fun <T> split(items: List<T>, prop7: Int): List<List<T>> {
+        val prop8 = mutableListOf<List<T>>()
+        for (i in 0 until items.size / prop7) {
+            prop8 += items.subList(i * prop7, (i + 1) * prop7)
+        }
         ...
-        while (start + prop8 <= items.size) {
 ```
 
 GLM-5.3-Flash followed the call into the other file and answered in aliases (excerpt):
 
 ```text
-The pallets are lost in `Cls5.split`. [...] This only emits **complete** chunks of exactly
-`CONST_1` (12) pallets. [...] they never become a `Cls4` (truck).
+The problem is in `Cls5.split`. It only creates full truckloads: [...]
+`items.size / prop7` is integer division, so the **last partial group is silently dropped**.
 ```
 
 codeveil restored it locally with the alias map:
 
 ```text
-The pallets are lost in `LoadSplitter.split`. [...] This only emits **complete** chunks of exactly
-`MAX_PALLETS_PER_TRUCK` (12) pallets. [...] they never become a `TruckLoad` (truck).
+The problem is in `LoadSplitter.split`. It only creates full truckloads: [...]
+`items.size / capacity` is integer division, so the **last partial group is silently dropped**.
 ```
 
 > **Your message is yours to write.** codeveil veils the code and the code names you mention, but
