@@ -26,6 +26,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Verify the JVM packs
+        shell: bash
         run: |
           python tools/verify_packs.py --check --json jvm-report.json | tee jvm-report.txt
           { echo '```'; cat jvm-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
@@ -40,6 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Verify the Swift packs with every installed Xcode
+        shell: bash
         run: |
           python3 tools/verify_swift_packs.py --all-xcodes --check --json swift-report.json | tee swift-report.txt
           { echo '```'; cat swift-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

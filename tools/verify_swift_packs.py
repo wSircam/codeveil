@@ -37,9 +37,9 @@ MODULES = {
     "observation": ("Observation",),
     "regexbuilder": ("RegexBuilder", "_StringProcessing"),
     "swift-testing": ("Testing",),
-    "swiftdata": ("SwiftData", "Foundation"),
+    "swiftdata": ("SwiftData", "_SwiftData_SwiftUI", "Foundation"),
     "synchronization": ("Synchronization",),
-    "xctest": ("XCTest",),
+    "xctest": ("XCTest", "XCUIAutomation"),
 }
 
 IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
@@ -54,6 +54,9 @@ OBJC_RE = (
     re.compile(r"^\s*[-+]\s*\([^)]*\)\s*(" + IDENT + r")"),
     re.compile(r"@property\s*(?:\([^)]*\))?[^;]*?\b(" + IDENT + r")\s*(?:\w+\([^)]*\)\s*)*;"),
     re.compile(r"^\s*#define\s+(" + IDENT + r")"),
+    # Names that Swift sees instead of the Objective-C ones.
+    re.compile(r"NS_SWIFT_NAME\(\s*(?:" + IDENT + r"\.)?(" + IDENT + r")"),
+    re.compile(r"\bgetter\s*=\s*(" + IDENT + r")"),
 )
 
 

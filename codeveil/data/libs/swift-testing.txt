@@ -8,7 +8,6 @@ Comment
 ConditionTrait
 Confirmation
 Issue
-ParameterizedTestTrait
 SourceLocation
 Suite
 SuiteTrait

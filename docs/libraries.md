@@ -45,7 +45,7 @@ the library's documentation and have not been checked against a specific release
 | --- | --- | --- | ---: | --- |
 | Observation | The @Observable macro and its tracking (Swift 5.9+). | `import Observation` | 10 | not yet |
 | RegexBuilder | The regex DSL of the Swift stdlib (Swift 5.7+). | `import RegexBuilder` | 33 | not yet |
-| Swift Testing | Apple's test framework (Swift 6 toolchains). | `import Testing` | 33 | not yet |
+| Swift Testing | Apple's test framework (Swift 6 toolchains). | `import Testing` | 32 | not yet |
 | SwiftData | Apple's persistence framework (iOS 17+). | `import SwiftData` | 45 | not yet |
 | Synchronization | Mutex and atomics of the Swift stdlib (Swift 6+). | `import Synchronization` | 19 | not yet |
 | XCTest | Apple's classic unit and UI test framework. | `import XCTest` | 43 | not yet |

@@ -53,6 +53,8 @@ public enum Mode { case fast, slow }
 HEADER = """@interface XYZProbe : NSObject
 - (void)startWithTimeout:(double)timeout;
 @property (readonly) BOOL isRunning;
+@property (getter=isPaused) BOOL paused;
+- (void)waitForProbes:(NSArray *)probes timeout:(double)seconds NS_SWIFT_NAME(wait(for:timeout:));
 @end
 #define XYZAssertReady(probe) do {} while (0)
 """
@@ -109,7 +111,7 @@ class TestSwiftDeclarations(unittest.TestCase):
                 handle.write(HEADER)
             names = self.tool.declared_names([swift, header])
         for name in ("Gauge", "level", "label", "record", "unit", "reading", "Mode", "fast",
-                     "slow", "XYZProbe", "startWithTimeout", "isRunning", "XYZAssertReady"):
+                     "slow", "XYZProbe", "startWithTimeout", "isRunning", "XYZAssertReady", "isPaused", "wait"):
             with self.subTest(name):
                 self.assertIn(name, names)
 
