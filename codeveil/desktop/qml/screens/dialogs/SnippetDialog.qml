@@ -18,8 +18,11 @@ import "../../components"
 // - An attached file: the language is locked by its extension, the code is
 //   read-only; only the variant and the range can change.
 // - A large text is shown in a virtualized read-only line view.
+// - Opened from code pasted in the message (openFromCode): language and
+//   name come guessed; saving takes that code out of the message.
 Popup {
     id: dlg
+    objectName: "snippetDialog"
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
@@ -30,6 +33,9 @@ Popup {
 
     property int index: -1
     property var info: ({})
+    // Set when the dialog opened from code in the message (openFromCode):
+    // saving the snippet takes that code out of the message.
+    property var fromCode: null
     property var errorMsg: null
 
     // Language and Variant combo state.
@@ -46,6 +52,7 @@ Popup {
 
     // index -1 creates a new snippet.
     function openFor(i) {
+        dlg.fromCode = null
         dlg.index = i
         dlg.info = composer.snippetInfo(i)
         dlg.errorMsg = null
@@ -63,6 +70,21 @@ Popup {
         detectTimer.stop()
         dlg.open()
         nameField.forceActiveFocus()
+    }
+
+    // A new snippet with code from the message (Composer's offer bar):
+    // the guessed language and name are preselected, all can change.
+    function openFromCode(offer) {
+        dlg.openFor(-1)
+        dlg.fromCode = offer
+        for (let i = 0; i < dlg.languages.length; i++)
+            if (dlg.languages[i].id === offer.languageId) dlg.setLanguage(i)
+        nameField.text = offer.name || ""
+        codeArea.text = offer.code || ""
+        detectTimer.stop()
+        dlg.detect()
+        nameField.forceActiveFocus()
+        nameField.selectAll()
     }
 
     function variantIndexOf(id) {
@@ -140,10 +162,23 @@ Popup {
             nameField.forceActiveFocus()
             return
         }
+        if (dlg.fromCode) composer.takeCode(dlg.fromCode.segment, dlg.fromCode.hint)
+        dlg.fromCode = null
         dlg.close()
     }
 
-    onClosed: glow.stop()
+    // Closed without saving a snippet made from the message's code: the
+    // composer offers it again.
+    signal codeKept(var offer)
+
+    onClosed: {
+        glow.stop()
+        if (dlg.fromCode) {
+            const offer = dlg.fromCode
+            dlg.fromCode = null
+            dlg.codeKept(offer)
+        }
+    }
 
     Timer {
         id: detectTimer
@@ -207,6 +242,7 @@ Popup {
                     FieldLabel { text: I18n.tr("snippet.fileName") }
                     AppField {
                         id: nameField
+                        objectName: "snippetName"
                         Layout.fillWidth: true
                         mono: true
                         placeholderText: I18n.tr("snippet.aliasExample")
@@ -340,6 +376,7 @@ Popup {
                     ScrollBar.vertical: AppScrollBar {}
                     TextArea {
                         id: codeArea
+                        objectName: "snippetCode"
                         readOnly: dlg.info.attachment === true || dlg.info.large === true
                         wrapMode: TextArea.NoWrap
                         font.family: Theme.mono

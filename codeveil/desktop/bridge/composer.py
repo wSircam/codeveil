@@ -35,6 +35,7 @@ from ...ui_logic import attachments as att
 from ...ui_logic import autocomplete
 from ...ui_logic import compose
 from ...ui_logic import failed_send
+from ...ui_logic import pasted_code
 from ...ui_logic.errors import error_display, is_retryable
 from ...ui_logic import startup as startup_rules
 from ...ui_logic import tokens as token_rules
@@ -145,6 +146,9 @@ class ComposerBridge(QObject):
     selectionReady = Signal()
     # The Context panel asks the composer to open an attachment (index).
     snippetRequested = Signal(int)
+    # Code found in the message box ({segment, hint, code, languageId,
+    # languageNameKey, name}): the box offers to turn it into a snippet.
+    codeFound = Signal("QVariantMap")
 
     def __init__(self, ctx=None, parent=None):
         super().__init__(parent)
@@ -757,6 +761,48 @@ class ComposerBridge(QObject):
         self._refresh_chips()
         return {}
 
+    # -- code pasted in the message box (ui_logic.pasted_code) ----------
+
+    def _code_offer(self, text: str, offset: int = 0) -> dict:
+        """{segment, hint, code, languageId, languageNameKey, name} for the
+        code in `text` (offset: where `text` starts in the message), or {}."""
+        found = pasted_code.find_code(text)
+        if found is None:
+            return {}
+        entries = self._languages()
+        language_id = pasted_code.guess_language(found.code, found.fence_tag,
+                                                 [entry["id"] for entry in entries])
+        entry = att.entry_by_id(entries, language_id)
+        taken = [_languages.split_filename(fragment.get("filename") or "")[0]
+                 for fragment in self._fragments]
+        stem = pasted_code.suggest_name(found.code, taken, language_id)
+        normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+        return {
+            "segment": normalized[found.start:found.end],
+            "hint": offset + found.start,
+            "code": found.code,
+            "languageId": language_id,
+            "languageNameKey": entry["name_key"] if entry else "",
+            "name": stem + entry["extensions"][0] if entry and entry["extensions"] else stem,
+        }
+
+    @Slot(str, int, result="QVariantMap")
+    def pastedCode(self, text: str, offset: int) -> dict:
+        """The snippet offer for text just pasted at `offset` of the
+        message, or {} when it does not look like code."""
+        if not self.inputEnabled:
+            return {}
+        return self._code_offer(str(text or ""), int(offset))
+
+    @Slot(str, int)
+    def takeCode(self, segment: str, hint: int) -> None:
+        """The code became a snippet: it leaves the message (at `hint` when
+        it is still there, else where it is found; nothing when it is gone)."""
+        text = pasted_code.remove_segment(self._text, str(segment or ""), int(hint))
+        if text != self._text:
+            self._replace_text(text)
+            self.stateChanged.emit()
+
     @Slot(int)
     def removeAttachment(self, index: int) -> None:
         """Removes a chip (snippets first, then images)."""
@@ -1162,6 +1208,16 @@ class ComposerBridge(QObject):
         self._error = None
         if not self._can_write():
             self.stateChanged.emit()
+            return
+        offer = self._code_offer(self._text)
+        if offer:
+            # Code in the message travels with the prose rules only (strings,
+            # comments and plain names as they are): never a direct send. The
+            # Review shows what goes and the box offers the snippet again.
+            self.review()
+            self._notice = msg_dict(msg("compose.codeInMessage"))
+            self.stateChanged.emit()
+            self.codeFound.emit(offer)
             return
         self._start_send(self._snapshot(), False)
 

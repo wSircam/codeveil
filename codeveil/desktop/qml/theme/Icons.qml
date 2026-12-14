@@ -11,6 +11,7 @@ QtObject {
         settings: { d: "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6", w: 1.8 },
         chevronDown: { d: "M6 9l6 6 6-6", w: 1.8 },
         chevronRight: { d: "M9 6l6 6-6 6", w: 1.8 },
+        code: { d: "M8 7l-5 5 5 5M16 7l5 5-5 5", w: 1.8 },
         foldCode: { d: "M7 20l5-5 5 5M7 4l5 5 5-5", w: 1.8 },
         unfoldCode: { d: "M7 15l5 5 5-5M7 9l5-5 5 5", w: 1.8 },
         more: { d: "M5 12h.01M12 12h.01M19 12h.01", w: 3 },

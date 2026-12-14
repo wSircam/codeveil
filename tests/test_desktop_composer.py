@@ -568,6 +568,80 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertTrue(spin_until(lambda: self.recorder.named("previewReady")))
 
 
+PASTED = (
+    "class OrderService(private val store: OrderStore) {\n"
+    "    fun open(owner: String): List<Order> {\n"
+    '        val note = "internal-orders-note"\n'
+    "        return store.all().filter { it.owner == owner }\n"
+    "    }\n"
+    "}"
+)
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
+class TestComposerPastedCode(BridgeMixin, FakeProviderService):
+
+    def test_pasted_code_gets_an_offer_and_prose_does_not(self):
+        bridge = self.make_bridge()
+        self.assertEqual(bridge.pastedCode("Please check the login flow when there is no session.", 0), {})
+        offer = bridge.pastedCode("Look:\n" + PASTED, 10)
+        self.assertEqual(offer["segment"], PASTED)
+        self.assertEqual(offer["hint"], 10 + len("Look:\n"))
+        self.assertEqual(offer["code"], PASTED)
+        self.assertEqual(offer["languageId"], "kotlin")
+        self.assertEqual(offer["languageNameKey"], "language.kotlin")
+        self.assertEqual(offer["name"], "OrderService.kt")
+        # A name already in the box gets a number.
+        bridge.saveSnippet(-1, "OrderService", "kotlin", "", True, "class A", "", "")
+        self.assertEqual(bridge.pastedCode(PASTED, 0)["name"], "OrderService2.kt")
+
+    def test_saving_the_snippet_takes_the_code_out_of_the_message(self):
+        bridge = self.make_bridge()
+        bridge.text = "Why is this empty?\n\n" + PASTED + "\n\nThanks"
+        offer = bridge.pastedCode(bridge.text, 0)
+        replaced = []
+        bridge.textReplaced.connect(replaced.append)
+        self.assertEqual(bridge.saveSnippet(-1, offer["name"], offer["languageId"], "", True,
+                                            offer["code"], "", ""), {})
+        bridge.takeCode(offer["segment"], offer["hint"])
+        self.assertEqual(bridge.text, "Why is this empty?\n\nThanks")
+        self.assertEqual(replaced, ["Why is this empty?\n\nThanks"])
+        self.assertEqual(bridge.attachments.count, 1)
+        bridge.sendReviewed(False)  # nothing reviewed: no-op
+        bridge.send()
+        _, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        raw = self.fake.received[0]["raw"]
+        # As a snippet, strings and plain names are obfuscated too.
+        for real in ("OrderService", "internal-orders-note", "owner", "store"):
+            self.assertNotIn(real, raw)
+
+    def test_code_left_in_the_message_never_goes_straight_to_the_model(self):
+        bridge = self.make_bridge()
+        offers = []
+        bridge.codeFound.connect(offers.append)
+        bridge.text = "Why is this empty?\n" + PASTED
+        bridge.send()
+        # The Review instead of a send, with a notice and the offer again.
+        self.assertTrue(spin_until(lambda: self.recorder.named("previewReady")))
+        self.assertEqual(self.recorder.named("sendStarted"), [])
+        self.assertEqual(self.fake.received, [])
+        self.assertEqual(bridge.notice, {"key": "compose.codeInMessage", "params": {}})
+        self.assertEqual([offer["segment"] for offer in offers], [PASTED])
+        # Sending from the Review is the user's choice after seeing it.
+        bridge.sendReviewed(False)
+        _, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+
+    def test_messages_without_code_still_send_directly(self):
+        bridge = self.make_bridge()
+        bridge.text = "Please check the login flow (the new one)\nand the logout too\nthanks"
+        bridge.send()
+        _, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(self.recorder.named("previewReady"), [])
+
+
 @unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
 class TestComposerChat(BridgeMixin, FakeProviderService):
 
@@ -1428,3 +1502,40 @@ class TestComposerQml(FakeProviderService):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
+class TestPastedCodeQml(QmlCase, FakeProviderService):
+    """Pasting code in the message shows the offer; accepting opens the
+    snippet dialog prefilled, and saving it takes the code out."""
+
+    def test_paste_offer_accept_and_save(self):
+        from PySide6.QtCore import QMetaObject, QObject
+        from PySide6.QtGui import QGuiApplication, QKeySequence
+        from PySide6.QtTest import QTest
+        from test_desktop_settings import spin
+
+        self.open_window()
+        composer = self.shell.bridges["composer"]
+        self.assertTrue(spin_until(lambda: composer.ready))
+        bar = WINDOW_FIND + "return inWindow(contentItem, 'codeOfferBar') !== null"
+        self.assertFalse(self.js(bar))
+        QGuiApplication.clipboard().setText("Why is this empty?\n" + PASTED)
+        self.js(WINDOW_FIND + "inWindow(contentItem, 'messageField').forceActiveFocus()")
+        spin(50)
+        QTest.keySequence(self.window, QKeySequence.StandardKey.Paste)
+        self.assertTrue(spin_until(lambda: composer.text.endswith(PASTED)))
+        self.assertTrue(self.wait_for(bar))
+        self.js(WINDOW_FIND + "inWindow(contentItem, 'codeOfferAccept').clicked()")
+        dialog = self.window.findChild(QObject, "snippetDialog")
+        self.assertTrue(spin_until(lambda: dialog.property("opened")))
+        field = lambda name: self.window.findChild(QObject, name).property("text")  # noqa: E731
+        self.assertEqual(field("snippetName"), "OrderService.kt")
+        self.assertEqual(dialog.property("currentLanguage")["id"], "kotlin")
+        self.assertEqual(field("snippetCode"), PASTED)
+        QMetaObject.invokeMethod(dialog, "save")
+        self.assertTrue(spin_until(lambda: composer.attachments.count == 1))
+        self.assertEqual(composer.text, "Why is this empty?")
+        self.assertTrue(spin_until(lambda: not self.js(bar)))
+        self.assertQuiet()
+

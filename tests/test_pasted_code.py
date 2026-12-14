@@ -1,0 +1,160 @@
+"""Code pasted in the message box (codeveil.ui_logic.pasted_code).
+
+Detection must stay quiet on normal messages (prose, lists, stack traces,
+short inline code) and find whole code blocks, fenced or not; the language
+is only a guess with a clear winner. Synthetic code only.
+"""
+
+from __future__ import annotations
+
+import unittest
+
+from codeveil.ui_logic import pasted_code as pc
+
+KOTLIN = (
+    "class InvoiceService(private val repo: InvoiceRepository) {\n"
+    "    fun total(customer: String): Double {\n"
+    '        val label = "internal-billing"\n'
+    "        return repo.findAll().filter { it.customer == customer }.sumOf { it.amount }\n"
+    "    }\n"
+    "}"
+)
+SWIFT = (
+    "import SwiftUI\n\n"
+    "struct CounterView: View {\n"
+    "    @State private var count = 0\n"
+    "    var body: some View {\n"
+    '        Text("Count")\n'
+    "    }\n"
+    "}"
+)
+JAVA = (
+    "package com.example.shop;\n\n"
+    "import java.util.List;\n\n"
+    "public class Cart {\n"
+    "    @Override\n"
+    "    public String toString() {\n"
+    '        return "cart";\n'
+    "    }\n"
+    "}"
+)
+GRADLE = (
+    "plugins {\n"
+    "    id 'com.android.application'\n"
+    "}\n\n"
+    "dependencies {\n"
+    "    implementation 'androidx.core:core-ktx:1.12.0'\n"
+    "}"
+)
+XML = (
+    '<?xml version="1.0" encoding="utf-8"?>\n'
+    '<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"\n'
+    '    android:layout_width="match_parent">\n'
+    '    <TextView android:id="@+id/title" />\n'
+    "</LinearLayout>"
+)
+
+QUIET = {
+    "prose": "Hi, please check why the login fails when there is no session.\n"
+             "I think it is something about the token.\nThanks!",
+    "accented prose": "Revisa por qu\u00e9 falla el login cuando no hay sesi\u00f3n activa.\n"  # allow-spanish
+                      "Creo que es algo del token de acceso.\nGracias!",  # allow-spanish
+    "inline names": "Fix the bug in getUser() when the list is empty.\n"
+                    "Also check `fetchAll` please.\nThanks.",
+    "list": "Tasks:\n- check the login\n- change the button color\n- bump the version to 1.2",
+    "parentheses": "Check the login method (the one in auth)\n"
+                   "Also the sign up one (the new one)\nAnd the logout (just in case)",
+    "email": "Hi team,\n\nAttached is the sprint report.\n\nBest,\nAna",
+    "markdown": "## Summary\n- Added login\n- Fixed the crash\n\n**Notes:** nothing else.",
+    "numbered": "1) install dependencies\n2) run the build\n3) open the app",
+    "labels": "Problem: the button does not respond.\nSteps: open the app, tap the button.\n"
+              "Expected: it opens the detail screen.",
+    "stack trace": "java.lang.NullPointerException: boom\n\tat com.example.Foo.bar(Foo.kt:12)\n"
+                   "\tat com.example.Main.main(Main.kt:3)\nCaused by: java.lang.IllegalStateException\n"
+                   "\t... 3 more",
+    "two code lines": "val a = 1\nval b = 2",
+    "empty": "",
+}
+
+
+class TestFindCode(unittest.TestCase):
+
+    def test_normal_messages_are_not_code(self):
+        for name, text in QUIET.items():
+            with self.subTest(name):
+                self.assertIsNone(pc.find_code(text))
+                self.assertFalse(pc.has_code(text))
+
+    def test_whole_blocks_are_found(self):
+        for name, code in (("kotlin", KOTLIN), ("swift", SWIFT), ("java", JAVA),
+                           ("gradle", GRADLE), ("xml", XML)):
+            with self.subTest(name):
+                found = pc.find_code(code)
+                self.assertIsNotNone(found)
+                self.assertEqual(found.code, code)
+                self.assertEqual((found.start, found.end), (0, len(code)))
+
+    def test_code_between_prose_is_cut_out(self):
+        text = "This fails with empty lists:\n\n" + KOTLIN + "\n\nWhat should I change?"
+        found = pc.find_code(text)
+        self.assertEqual(found.code, KOTLIN)
+        self.assertEqual(text[found.start:found.end], KOTLIN)
+
+    def test_a_fenced_block_is_code_with_its_fences(self):
+        text = "This:\n```kotlin\nval x = 1\n```\nthanks"
+        found = pc.find_code(text)
+        self.assertEqual(found.code, "val x = 1")
+        self.assertEqual(found.fence_tag, "kotlin")
+        self.assertEqual(text[found.start:found.end], "```kotlin\nval x = 1\n```")
+
+    def test_windows_newlines(self):
+        found = pc.find_code(KOTLIN.replace("\n", "\r\n"))
+        self.assertEqual(found.code, KOTLIN)
+
+
+class TestGuessLanguage(unittest.TestCase):
+
+    def test_clear_winners(self):
+        for expected, code in (("kotlin", KOTLIN), ("swift", SWIFT), ("java", JAVA),
+                               ("groovy", GRADLE), ("xml", XML)):
+            with self.subTest(expected):
+                self.assertEqual(pc.guess_language(code), expected)
+
+    def test_fence_tag_wins_and_an_unknown_tag_means_unsure(self):
+        self.assertEqual(pc.guess_language(SWIFT, "kotlin"), "kotlin")
+        self.assertEqual(pc.guess_language(KOTLIN, "python"), "")
+
+    def test_unsupported_or_ambiguous_code_is_unsure(self):
+        python = "def total(items):\n    s = 0\n    for i in items:\n        s += i\n    return s"
+        self.assertEqual(pc.guess_language(python), "")
+        self.assertEqual(pc.guess_language("x = 1"), "")
+
+    def test_only_offered_languages(self):
+        self.assertEqual(pc.guess_language(KOTLIN, known_ids=["swift"]), "")
+        self.assertEqual(pc.guess_language(KOTLIN, "kotlin", known_ids=["swift"]), "")
+
+
+class TestNameAndRemoval(unittest.TestCase):
+
+    def test_suggested_name(self):
+        self.assertEqual(pc.suggest_name(KOTLIN), "InvoiceService")
+        self.assertEqual(pc.suggest_name(SWIFT), "CounterView")
+        self.assertEqual(pc.suggest_name("fun first(items: List<Int>) = items[0]"), "first")
+        self.assertEqual(pc.suggest_name(GRADLE, language_id="groovy"), "build")
+        self.assertEqual(pc.suggest_name("x = 1"), pc.DEFAULT_NAME)
+        self.assertEqual(pc.suggest_name(KOTLIN, ["invoiceservice"]), "InvoiceService2")
+        self.assertEqual(pc.suggest_name("x", ["Snippet", "Snippet2"]), "Snippet3")
+
+    def test_remove_segment(self):
+        text = "Look:\n\n" + KOTLIN + "\n\nWhat fails?"
+        self.assertEqual(pc.remove_segment(text, KOTLIN, 7), "Look:\n\nWhat fails?")
+        # A wrong hint falls back to the first occurrence.
+        self.assertEqual(pc.remove_segment(text, KOTLIN, 0), "Look:\n\nWhat fails?")
+        self.assertEqual(pc.remove_segment(KOTLIN, KOTLIN, 0), "")
+        # Gone from the text (edited meanwhile): unchanged.
+        self.assertEqual(pc.remove_segment("hello", KOTLIN, 0), "hello")
+        self.assertEqual(pc.remove_segment("hello", "", 0), "hello")
+
+
+if __name__ == "__main__":
+    unittest.main()
