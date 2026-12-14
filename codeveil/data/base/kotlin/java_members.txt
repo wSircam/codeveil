@@ -1,9 +1,11 @@
-# Methods of java.lang and java.util.concurrent with a lowercase initial.
+# Methods of java.lang, java.util.concurrent and java.time with a lowercase initial.
 countDown
 currentThread
+instant
 interrupt
 isInterrupted
 lock
+now
 sleep
 tryLock
 unlock

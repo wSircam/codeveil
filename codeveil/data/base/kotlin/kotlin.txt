@@ -27,6 +27,8 @@ collect
 collectLatest
 combine
 Comparable
+compareBy
+compareByDescending
 CompletableDeferred
 CompletableJob
 contains
@@ -42,6 +44,7 @@ Dispatchers
 distinct
 distinctBy
 Double
+downTo
 drop
 dropWhile
 emit
@@ -109,6 +112,7 @@ mutableSetOf
 MutableSharedFlow
 MutableStateFlow
 Mutex
+naturalOrder
 none
 Nothing
 onEach
@@ -124,6 +128,7 @@ require
 Result
 retryWhen
 reversed
+reverseOrder
 run
 runBlocking
 Semaphore
@@ -143,6 +148,7 @@ sortedWith
 start
 StateFlow
 stateIn
+step
 String
 sum
 sumOf
@@ -151,6 +157,8 @@ take
 takeIf
 takeUnless
 takeWhile
+thenBy
+thenByDescending
 Throwable
 toBoolean
 toDouble
@@ -164,6 +172,7 @@ toString
 Triple
 Unconfined
 Unit
+until
 viewModelScope
 windowed
 with
