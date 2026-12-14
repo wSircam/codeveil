@@ -114,8 +114,6 @@ def scan_folder(root) -> list:
 # Languages whose snippets feed the name autocomplete (code, not markup).
 AUTOCOMPLETE_LANGUAGES = ("kotlin", "java", "groovy")
 
-# Paths of skipped pull request files shown in the composer notice.
-MAX_SKIPPED_SHOWN = 10
 
 
 def pr_fragments(items) -> list:
@@ -138,6 +136,8 @@ class ComposerBridge(QObject):
 
     # Derived state (selectors, buttons, tokens, error...) changed.
     stateChanged = Signal()
+    # Pull request files were not sent: the files chip blinks.
+    skippedAttention = Signal()
     textChanged = Signal()
     # The bridge replaced the text (send cleared it, a failed send put it back).
     textReplaced = Signal(str)
@@ -168,6 +168,9 @@ class ComposerBridge(QObject):
         self._load_request = 0
         self._text = ""
         self._fragments = []
+        # Files of the pull request in the box that were not sent, with why
+        # (ui_logic.compose.pr_skipped_items); gone with its last piece.
+        self._pr_skipped = []
         self._images = []
         # Pull request review: the user's words around the link and the
         # message built from them (see _fetch_pr); the note goes with the
@@ -265,6 +268,10 @@ class ComposerBridge(QObject):
         self._set_error(msg_dict(message))
 
     def _refresh_chips(self) -> None:
+        if self._pr_skipped and not any(
+                att.attachment_group(f.get("label"), f.get("source")) == "pr"
+                for f in self._fragments):
+            self._pr_skipped = []
         self._attachments.reset_items(self._fragments, self._images, self._languages())
         self._draft_names = None
         if self._fragments or self._images:
@@ -577,6 +584,11 @@ class ComposerBridge(QObject):
     @Property("QVariant", notify=stateChanged)
     def notice(self):
         return self._notice
+
+    @Property("QVariantList", notify=stateChanged)
+    def prSkipped(self):
+        """Pull request files not sent: [{path, name, reason, why}]."""
+        return self._pr_skipped
 
     @Property(bool, notify=stateChanged)
     def scanning(self) -> bool:
@@ -1103,6 +1115,7 @@ class ComposerBridge(QObject):
             return
         self._error = None
         self._notice = None
+        self._pr_skipped = []
         self._fetching_pr = True
         self.stateChanged.emit()
         key = self._chat_key
@@ -1124,15 +1137,23 @@ class ComposerBridge(QObject):
             self._replace_text(message)
             self._pr_note = note
             self._refresh_chips()
-            then()
-            # After `then`: a new send or review clears the last notice.
-            skipped = [str(item.get("path") or "") for item in result.get("skipped") or []]
-            if skipped:
-                shown = ", ".join(skipped[:MAX_SKIPPED_SHOWN])
-                if len(skipped) > MAX_SKIPPED_SHOWN:
-                    shown += ", ..."
-                self._notice = msg_dict(msg("prReview.skipped", count=len(skipped), files=shown))
+            skipped = result.get("skipped") or []
+            self._pr_skipped = [dict(item, why=msg_dict(item["why"]))
+                                for item in compose.pr_skipped_items(skipped)]
+            if self._pr_skipped and then == self.send:
+                # Some files will not go: never send on the user's behalf
+                # then. The Context panel shows which and why; the next Send
+                # sends the box as it is (the link is gone, nothing is read
+                # again).
                 self.stateChanged.emit()
+                if self.ctx.app_state is not None:
+                    self.ctx.app_state.showContext("files")
+                self.skippedAttention.emit()
+                return
+            then()
+            if self._pr_skipped:
+                self.skippedAttention.emit()
+            self.stateChanged.emit()
 
         def failed(error):
             self._fetching_pr = False

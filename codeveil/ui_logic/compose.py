@@ -15,6 +15,31 @@ from .messages import Msg, msg
 
 REASONING_LEVELS = ("default", "low", "medium", "high")
 
+# Reasons a changed file of a pull request is not sent (pr_review.SKIP_*)
+# and the key of the explanation shown for each in the Context panel.
+PR_SKIP_REASONS = {
+    "unsupported": "prReview.why.unsupported",
+    "binary": "prReview.why.binary",
+    "no_diff": "prReview.why.noDiff",
+    "too_large": "prReview.why.tooLarge",
+    "unreadable": "prReview.why.unreadable",
+}
+
+
+def pr_skipped_items(skipped) -> list:
+    """Rows of the "Not sent" list of the Context panel, in diff order:
+    {path, name, reason, why}. A reason this version does not know is
+    explained as unreadable."""
+    items = []
+    for item in skipped or ():
+        path = str(item.get("path") or "")
+        reason = str(item.get("reason") or "")
+        if reason not in PR_SKIP_REASONS:
+            reason = "unreadable"
+        items.append({"path": path, "name": path.rsplit("/", 1)[-1], "reason": reason,
+                      "why": msg(PR_SKIP_REASONS[reason])})
+    return items
+
 
 # ---------------------------------------------------------------------------
 # Draft chat and reasoning

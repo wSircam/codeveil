@@ -175,6 +175,109 @@ ColumnLayout {
                 }
             }
         }
+        // Pull request files that were not sent. Each row has a red info
+        // icon; a click (or Enter) shows why under it, hovering shows it too.
+        ColumnLayout {
+            objectName: "contextNotSent"
+            Layout.fillWidth: true
+            spacing: 2
+            visible: composer.prSkipped.length > 0
+
+            Text {
+                Layout.topMargin: 4
+                text: I18n.tr("context.notSent", { count: composer.prSkipped.length })
+                font.family: Theme.sans
+                font.pixelSize: Theme.fontSmall
+                font.weight: Font.DemiBold
+                color: Theme.error
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
+            Text {
+                Layout.fillWidth: true
+                Layout.bottomMargin: 2
+                text: I18n.tr("context.notSentHint")
+                wrapMode: Text.Wrap
+                font.family: Theme.sans
+                font.pixelSize: Theme.fontSmall
+                color: Theme.subtle
+            }
+
+            Repeater {
+                model: composer.prSkipped
+                delegate: Rectangle {
+                    id: skippedRow
+                    required property var modelData
+                    property bool open: false
+                    readonly property string why: Msg.tr(skippedRow.modelData.why)
+
+                    Layout.fillWidth: true
+                    implicitHeight: skippedColumn.implicitHeight + 8
+                    radius: Theme.radius
+                    color: skippedHover.hovered || skippedRow.open ? Theme.sunken : "transparent"
+                    border.width: activeFocus ? 2 : 0
+                    border.color: Theme.focusRing
+                    Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
+
+                    activeFocusOnTab: true
+                    Keys.onReturnPressed: skippedRow.open = !skippedRow.open
+                    Keys.onEnterPressed: skippedRow.open = !skippedRow.open
+                    Keys.onSpacePressed: skippedRow.open = !skippedRow.open
+                    Accessible.role: Accessible.Button
+                    Accessible.name: I18n.tr("context.notSentLabel", { name: skippedRow.modelData.path })
+                    Accessible.description: skippedRow.why
+                    Accessible.onPressAction: skippedRow.open = !skippedRow.open
+
+                    HoverHandler { id: skippedHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: skippedRow.open = !skippedRow.open }
+                    ToolTip.visible: skippedHover.hovered && !skippedRow.open
+                    ToolTip.text: skippedRow.why
+                    ToolTip.delay: 400
+
+                    ColumnLayout {
+                        id: skippedColumn
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.topMargin: 4
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 6
+                        spacing: 4
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Icon { name: "info"; size: 14; color: Theme.error }
+                            Text {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 40
+                                text: skippedRow.modelData.path
+                                textFormat: Text.PlainText
+                                elide: Text.ElideMiddle
+                                font.family: Theme.mono
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.subtle
+                            }
+                            Icon {
+                                name: skippedRow.open ? "chevronDown" : "chevronRight"
+                                size: 12
+                                color: Theme.subtle
+                            }
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 20
+                            Layout.bottomMargin: 2
+                            visible: skippedRow.open
+                            text: skippedRow.why
+                            wrapMode: Text.Wrap
+                            font.family: Theme.sans
+                            font.pixelSize: Theme.fontSmall
+                            color: Theme.text
+                        }
+                    }
+                }
+            }
+        }
     }
 
     Card {
