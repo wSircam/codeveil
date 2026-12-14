@@ -236,7 +236,7 @@ class TestSettingsTarget(unittest.TestCase):
         first = AppState(Translator("en"))
         first.lastSettingsTab = 3
         first.lastSettingsTab = 99
-        self.assertEqual(first.lastSettingsTab, 5)
+        self.assertEqual(first.lastSettingsTab, 6)
         first.lastSettingsTab = 3
 
         class FakeWindow:

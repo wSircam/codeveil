@@ -49,6 +49,10 @@ it (the *Turned on by* column). While it is on, its names (`Call`, `GET`, `enque
 readable and the rest of your code is veiled. A library you never imported stays off, so a class
 of yours that happens to share a library name is still veiled.
 
+You can turn a library off for a chat, or on without an import, in the Files tab of the Context
+panel. The panel warns when a library shares a name with your own code. The same list, with the
+tested versions, is in Settings > Libraries.
+
 *Tested with* lists the library versions whose public API was checked against the pack, one by
 one: for Swift, the Xcode versions whose SDK was checked. No range is implied between two listed
 versions. "{not_verified}" means the names come from
