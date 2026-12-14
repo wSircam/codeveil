@@ -2,6 +2,7 @@
 @name Realm
 @ecosystem jvm
 @packages io.realm.
+@verified 10.19.0
 
 PrimaryKey
 Realm

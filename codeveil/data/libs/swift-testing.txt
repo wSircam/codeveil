@@ -2,13 +2,13 @@
 @name Swift Testing
 @ecosystem swift
 @modules Testing
+@verified 26.0.1 26.6
 
 Bug
 Comment
 ConditionTrait
 Confirmation
 Issue
-ParameterizedTestTrait
 SourceLocation
 Suite
 SuiteTrait

@@ -2,6 +2,7 @@
 @name Gson
 @ecosystem jvm
 @packages com.google.gson.
+@verified 2.10.1 2.15.0
 
 Expose
 Gson

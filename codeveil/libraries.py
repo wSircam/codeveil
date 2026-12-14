@@ -24,6 +24,12 @@ left unobfuscated:
   `import SwiftData`). An import whose first segment is one of them
   turns the pack on. The module name itself must also be listed as a
   name so that the import is left as it is.
+- @verified: versions of the library whose public API was checked
+  against the names of the pack (space-separated, for example
+  `@verified 2.9.0 2.11.0`). Optional and informative only: it is shown
+  in the library list of the docs (tools/library_docs.py) and never
+  changes which names are kept. A version is listed only after it was
+  really checked; no range is implied between two listed versions.
 - Names are case-sensitive: a type and a member that differ only in case
   (Body and body) are two names. Types and members usually go in two
   blocks separated by a comment line; each block is sorted.
@@ -47,7 +53,7 @@ PACK_ID_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 PACKAGE_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+)*\.$")
 VERSION_RE = re.compile(r"^[0-9]+(\.[0-9]+)*$")
-HEADERS = ("name", "ecosystem", "packages", "modules")
+HEADERS = ("name", "ecosystem", "packages", "modules", "verified")
 NAME_TAGS = ("since", "until")
 
 _LOCK = threading.Lock()
@@ -70,6 +76,8 @@ class Pack:
     ecosystem: str
     packages: tuple = ()
     modules: tuple = ()
+    # Versions checked against the names (@verified), as written.
+    verified: tuple = ()
     # {name: (since, until)}; each is a version string or "".
     names: dict = field(default_factory=dict)
 
@@ -115,6 +123,8 @@ def parse_pack(pack_id: str, text: str) -> Pack:
                 raise PackFormatError("%d: invalid module name" % number)
             if key == "ecosystem" and (len(values) != 1 or not PACK_ID_RE.match(values[0])):
                 raise PackFormatError("%d: invalid ecosystem" % number)
+            if key == "verified" and not all(VERSION_RE.match(value) for value in values):
+                raise PackFormatError("%d: invalid verified version" % number)
             headers[key] = values
             continue
         name = parts[0]
@@ -148,6 +158,7 @@ def parse_pack(pack_id: str, text: str) -> Pack:
         ecosystem=headers["ecosystem"][0],
         packages=tuple(headers.get("packages", ())),
         modules=tuple(headers.get("modules", ())),
+        verified=tuple(headers.get("verified", ())),
         names=names,
     )
 

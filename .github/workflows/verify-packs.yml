@@ -1,0 +1,52 @@
+# Checks the library packs (codeveil/data/libs) against the real libraries:
+# the JVM packs against the sources jars on Maven Central and Google Maven,
+# the Swift packs against the interfaces shipped with each installed Xcode.
+# Runs only when the packs or the verifiers change, and by hand.
+name: Verify library packs
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "codeveil/data/libs/**"
+      - "codeveil/libraries.py"
+      - "tools/verify_packs.py"
+      - "tools/verify_swift_packs.py"
+      - ".github/workflows/verify-packs.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  jvm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Verify the JVM packs
+        shell: bash
+        run: |
+          python tools/verify_packs.py --check --json jvm-report.json | tee jvm-report.txt
+          { echo '```'; cat jvm-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: jvm-report
+          path: jvm-report.*
+
+  swift:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify the Swift packs with every installed Xcode
+        shell: bash
+        run: |
+          python3 tools/verify_swift_packs.py --all-xcodes --check --json swift-report.json | tee swift-report.txt
+          { echo '```'; cat swift-report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: swift-report
+          path: swift-report.*

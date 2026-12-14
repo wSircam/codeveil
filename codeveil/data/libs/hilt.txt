@@ -2,6 +2,7 @@
 @name Hilt
 @ecosystem jvm
 @packages dagger.hilt. androidx.hilt.
+@verified 2.54 2.61
 
 ActivityComponent
 ActivityRetainedComponent

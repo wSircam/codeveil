@@ -2,6 +2,7 @@
 @name JUnit 4
 @ecosystem jvm
 @packages org.junit.
+@verified 4.12 4.13.2
 
 After
 Assert

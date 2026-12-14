@@ -49,6 +49,7 @@ nav:
   - User guide:
       - Getting started: getting-started.md
       - How it works: how-it-works.md
+      - Supported libraries: libraries.md
       - 'Example: a real round trip': example.md
       - Configuration: configuration.md
       - API keys and security: api-keys.md

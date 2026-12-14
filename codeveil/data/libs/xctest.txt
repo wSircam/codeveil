@@ -2,6 +2,7 @@
 @name XCTest
 @ecosystem swift
 @modules XCTest
+@verified 26.0.1 26.6
 
 XCTAssert
 XCTAssertEqual

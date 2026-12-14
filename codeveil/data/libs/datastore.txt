@@ -2,6 +2,7 @@
 @name DataStore
 @ecosystem jvm
 @packages androidx.datastore.
+@verified 1.0.0 1.3.0
 
 DataStore
 MutablePreferences

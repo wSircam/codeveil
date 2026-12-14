@@ -2,6 +2,7 @@
 @name SwiftData
 @ecosystem swift
 @modules SwiftData
+@verified 26.0.1 26.6
 
 Attribute
 FetchDescriptor

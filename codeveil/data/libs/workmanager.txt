@@ -2,6 +2,7 @@
 @name WorkManager
 @ecosystem jvm
 @packages androidx.work.
+@verified 2.7.0 2.12.0
 
 BackoffPolicy
 Builder

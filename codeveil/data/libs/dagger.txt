@@ -2,6 +2,7 @@
 @name Dagger
 @ecosystem jvm
 @packages dagger.
+@verified 2.59.2 2.61
 
 Binds
 Inject

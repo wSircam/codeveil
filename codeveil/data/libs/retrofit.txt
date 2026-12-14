@@ -2,6 +2,7 @@
 @name Retrofit
 @ecosystem jvm
 @packages retrofit2.
+@verified 2.9.0 3.0.0
 
 Body
 Builder

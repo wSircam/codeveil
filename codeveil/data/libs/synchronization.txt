@@ -2,6 +2,7 @@
 @name Synchronization
 @ecosystem swift
 @modules Synchronization
+@verified 26.0.1 26.6
 
 Atomic
 AtomicLazyReference

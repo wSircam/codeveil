@@ -99,7 +99,8 @@ The problem is in `LoadSplitter.split`. It only creates full truckloads: [...]
 - **Review before sending:** see the exact text that will leave your machine, with a leak report
   that flags real names, emails, URLs or hosts that survived.
 - **Readable public APIs:** built-in lists for Android, Java, Kotlin and Apple SDKs, plus library
-  packs (Retrofit, Room, RxJava, SwiftData...) that turn on when your code imports them.
+  packs (Retrofit, Room, RxJava, SwiftData...) that turn on when your code imports them. See the
+  [full list of supported libraries](https://wsircam.github.io/codeveil/libraries/) and the versions tested.
 - **Files, folders and pull requests:** attach files or folders, or paste a GitHub pull request
   link for a veiled review of its changes.
 - **Any OpenAI-compatible provider,** including local ones such as Ollama. API keys go to the
