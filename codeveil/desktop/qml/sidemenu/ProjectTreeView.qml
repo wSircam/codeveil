@@ -109,6 +109,7 @@ Flickable {
                 working: !!row.working
                 unread: !!row.unread
                 place: ""
+                iconName: "chat"
                 onEditRequested: (id) => editDialog.show(id)
                 onDeleteRequested: (id, title) => deleteDialog.show(id, title)
             }

@@ -19,6 +19,9 @@ Rectangle {
     required property bool unread
     // "Project > Subproject" of the chat ("" none; the Projects tree passes "").
     required property string place
+    // Icon before the title ("" none): the Projects tree marks its chats
+    // apart from the project and subproject rows.
+    property string iconName: ""
 
     signal editRequested(string chatId)
     signal deleteRequested(string chatId, string title)
@@ -70,9 +73,18 @@ Rectangle {
         onTapped: (point) => actionsMenu.popup(point.position.x, point.position.y)
     }
 
+    Icon {
+        visible: root.iconName !== ""
+        x: 10
+        y: 10
+        name: root.iconName
+        size: 14
+        color: root.selected ? Theme.accent : Theme.subtle
+    }
+
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 10
+        anchors.leftMargin: root.iconName !== "" ? 32 : 10
         anchors.rightMargin: 40
         spacing: 3
         Item { Layout.fillHeight: true }
