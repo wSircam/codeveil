@@ -33,6 +33,11 @@ ECOSYSTEMS = (
 
 NOT_VERIFIED = "not yet"
 
+# What a version of @verified names, per ecosystem: the library release
+# (jvm, checked by tools/verify_packs.py) or the Xcode whose SDK was
+# checked (swift, tools/verify_swift_packs.py).
+VERSION_PREFIX = {"swift": "Xcode "}
+
 HEADER = """\
 # Supported libraries
 
@@ -45,7 +50,8 @@ readable and the rest of your code is veiled. A library you never imported stays
 of yours that happens to share a library name is still veiled.
 
 *Tested with* lists the library versions whose public API was checked against the pack, one by
-one. No range is implied between two listed versions. "{not_verified}" means the names come from
+one: for Swift, the Xcode versions whose SDK was checked. No range is implied between two listed
+versions. "{not_verified}" means the names come from
 the library's documentation and have not been checked against a specific release yet.
 """.format(not_verified=NOT_VERIFIED)
 
@@ -114,7 +120,8 @@ def render(packs=None) -> str:
                 _cell(describe(pack.id)),
                 triggers(pack),
                 len(pack.names),
-                ", ".join(pack.verified) if pack.verified else NOT_VERIFIED,
+                ", ".join(VERSION_PREFIX.get(pack.ecosystem, "") + version
+                          for version in pack.verified) if pack.verified else NOT_VERIFIED,
             ))
         parts.append("\n".join(rows) + "\n")
     parts.append(FOOTER)

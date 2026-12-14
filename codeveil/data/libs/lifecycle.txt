@@ -2,6 +2,7 @@
 @name Lifecycle
 @ecosystem jvm
 @packages androidx.lifecycle.
+@verified 2.6.1 2.11.1
 
 AndroidViewModel
 DefaultLifecycleObserver

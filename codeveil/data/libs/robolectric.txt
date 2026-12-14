@@ -2,5 +2,6 @@
 @name Robolectric
 @ecosystem jvm
 @packages org.robolectric.
+@verified 3.1.4 4.18.1
 
 Robolectric

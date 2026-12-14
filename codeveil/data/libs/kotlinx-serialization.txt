@@ -2,6 +2,7 @@
 @name kotlinx.serialization
 @ecosystem jvm
 @packages kotlinx.serialization.
+@verified 1.11.0 1.13.0
 
 Json
 Serializable

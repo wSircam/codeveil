@@ -2,6 +2,7 @@
 @name Picasso
 @ecosystem jvm
 @packages com.squareup.picasso.
+@verified 2.5.2 2.71828
 
 Builder
 Callback

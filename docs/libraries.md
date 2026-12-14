@@ -9,34 +9,35 @@ readable and the rest of your code is veiled. A library you never imported stays
 of yours that happens to share a library name is still veiled.
 
 *Tested with* lists the library versions whose public API was checked against the pack, one by
-one. No range is implied between two listed versions. "not yet" means the names come from
+one: for Swift, the Xcode versions whose SDK was checked. No range is implied between two listed
+versions. "not yet" means the names come from
 the library's documentation and have not been checked against a specific release yet.
 
 ## Android, Kotlin and Java (21)
 
 | Library | What it is | Turned on by | Names | Tested with |
 | --- | --- | --- | ---: | --- |
-| AppCompat | Backward-compatible Android activities, dialogs and widgets. | `androidx.appcompat.*` | 24 | not yet |
-| Coil | Image loading for Android (Kotlin coroutines). | `coil.*`, `coil3.*` | 15 | not yet |
-| Dagger | Dependency injection (javax.inject annotations included). | `dagger.*` | 7 | not yet |
-| DataStore | Key-value and typed storage. | `androidx.datastore.*` | 16 | not yet |
-| Gson | JSON. | `com.google.gson.*` | 24 | not yet |
-| Hilt | Dependency injection for Android, on top of Dagger. | `dagger.hilt.*`, `androidx.hilt.*` | 15 | not yet |
-| JUnit 4 | Tests. | `org.junit.*` | 11 | not yet |
-| kotlinx.serialization | Kotlin serialization. | `kotlinx.serialization.*` | 2 | not yet |
-| Lifecycle | ViewModel, LiveData and lifecycle-aware scopes. | `androidx.lifecycle.*` | 36 | not yet |
-| mockito-kotlin | Mocks in tests. | `org.mockito.*` | 12 | not yet |
-| Navigation | AndroidX Navigation component. | `androidx.navigation.*` | 19 | not yet |
-| OkHttp | HTTP client. | `okhttp3.*` | 57 | not yet |
-| Picasso | Image loading for Android. | `com.squareup.picasso.*` | 18 | not yet |
-| Realm | Mobile database. | `io.realm.*` | 6 | not yet |
-| Retrofit | HTTP client. | `retrofit2.*` | 58 | not yet |
-| Robolectric | Android tests on the JVM. | `org.robolectric.*` | 1 | not yet |
-| Room | Android database. | `androidx.room.*` | 36 | not yet |
-| RxJava 2 | Reactive streams. | `io.reactivex.*` | 15 | not yet |
-| Timber | Logging. | `timber.*` | 1 | not yet |
-| Truth | Test assertions. | `com.google.common.truth.*` | 1 | not yet |
-| WorkManager | Deferrable background work. | `androidx.work.*` | 43 | not yet |
+| AppCompat | Backward-compatible Android activities, dialogs and widgets. | `androidx.appcompat.*` | 24 | 1.1.0, 1.8.0 |
+| Coil | Image loading for Android (Kotlin coroutines). | `coil.*`, `coil3.*` | 15 | 2.7.0, 3.4.0, 3.7.0 |
+| Dagger | Dependency injection (javax.inject annotations included). | `dagger.*` | 7 | 2.59.2, 2.61 |
+| DataStore | Key-value and typed storage. | `androidx.datastore.*` | 16 | 1.0.0, 1.3.0 |
+| Gson | JSON. | `com.google.gson.*` | 24 | 2.10.1, 2.15.0 |
+| Hilt | Dependency injection for Android, on top of Dagger. | `dagger.hilt.*`, `androidx.hilt.*` | 15 | 2.54, 2.61 |
+| JUnit 4 | Tests. | `org.junit.*` | 11 | 4.12, 4.13.2 |
+| kotlinx.serialization | Kotlin serialization. | `kotlinx.serialization.*` | 2 | 1.11.0, 1.13.0 |
+| Lifecycle | ViewModel, LiveData and lifecycle-aware scopes. | `androidx.lifecycle.*` | 36 | 2.6.1, 2.11.1 |
+| mockito-kotlin | Mocks in tests. | `org.mockito.*` | 12 | 6.1.0, 6.4.0 |
+| Navigation | AndroidX Navigation component. | `androidx.navigation.*` | 19 | 2.9.0, 2.10.2 |
+| OkHttp | HTTP client. | `okhttp3.*` | 57 | 4.12.0, 5.5.1 |
+| Picasso | Image loading for Android. | `com.squareup.picasso.*` | 18 | 2.5.2, 2.71828 |
+| Realm | Mobile database. | `io.realm.*` | 6 | 10.19.0 |
+| Retrofit | HTTP client. | `retrofit2.*` | 58 | 2.9.0, 3.0.0 |
+| Robolectric | Android tests on the JVM. | `org.robolectric.*` | 1 | 3.1.4, 4.18.1 |
+| Room | Android database. | `androidx.room.*` | 36 | 2.7.0, 2.8.5 |
+| RxJava 2 | Reactive streams. | `io.reactivex.*` | 15 | 2.2.21 |
+| Timber | Logging. | `timber.*` | 1 | 5.0.1 |
+| Truth | Test assertions. | `com.google.common.truth.*` | 1 | 0.30, 1.4.5 |
+| WorkManager | Deferrable background work. | `androidx.work.*` | 43 | 2.7.0, 2.12.0 |
 
 ## Swift (6)
 

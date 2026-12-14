@@ -2,6 +2,7 @@
 @name Coil
 @ecosystem jvm
 @packages coil. coil3.
+@verified 2.7.0 3.4.0 3.7.0
 
 AsyncImage
 Builder

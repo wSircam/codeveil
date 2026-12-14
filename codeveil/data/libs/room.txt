@@ -2,6 +2,7 @@
 @name Room
 @ecosystem jvm
 @packages androidx.room.
+@verified 2.7.0 2.8.5
 
 Builder
 ColumnInfo

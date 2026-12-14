@@ -2,6 +2,7 @@
 @name RxJava 2
 @ecosystem jvm
 @packages io.reactivex.
+@verified 2.2.21
 
 Completable
 CompositeDisposable

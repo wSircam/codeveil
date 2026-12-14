@@ -2,5 +2,6 @@
 @name Timber
 @ecosystem jvm
 @packages timber.
+@verified 5.0.1
 
 Timber

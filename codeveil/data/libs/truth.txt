@@ -2,5 +2,6 @@
 @name Truth
 @ecosystem jvm
 @packages com.google.common.truth.
+@verified 0.30 1.4.5
 
 Truth
