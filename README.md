@@ -17,56 +17,80 @@ machine.
 
 ## A real round trip
 
-This Kotlin file has a bug: `||` should be `&&`.
+Two invented Kotlin files. `planRoutes` hands the ready pallets to `LoadSplitter.split`, which has
+the bug: it only emits full truckloads, so the last pallets are dropped.
 
 ```kotlin
-class LoyaltyCalculator(private val ledger: PointsLedger) {
-    // Gold members earn double points, but only on orders over 50 euros
-    fun awardPoints(order: Order, member: Member) {
-        val base = (order.totalCents / 100).toInt()
-        val points = if (member.tier == "GOLD" || order.totalCents > 5_000) base * 2 else base
-        ledger.add(member.id, points, reason = "order ${order.id}")
+class DispatchPlanner(private val fleet: FleetGateway) {
+    // North warehouse pallets ship first; a truck carries at most 12 pallets
+    fun planRoutes(pallets: List<PalletOrder>, now: Instant): List<TruckLoad> {
+        val queue = pallets
+            .filter { it.readyAt <= now }
+            .sortedBy { it.readyAt }
+            .sortedBy { it.warehouse != "NORTH" }
+        return LoadSplitter.split(queue, MAX_PALLETS_PER_TRUCK)
+            .map { batch -> TruckLoad(fleet.reserveTruck(), batch) }
+    }
+    // ...
+}
+
+object LoadSplitter {
+    // Splits the queue into consecutive loads of at most `capacity` items
+    fun <T> split(items: List<T>, capacity: Int): List<List<T>> {
+        val loads = mutableListOf<List<T>>()
+        var start = 0
+        while (start + capacity <= items.size) {
+            loads += items.subList(start, start + capacity)
+            start += capacity
+        }
+        return loads
     }
 }
 ```
 
-You ask: *"Customers outside the top tier are getting the doubled reward on large orders. Only
-top-tier customers should get it, and only on large orders. Find the bug and return the fixed
-function."* The model receives the code as `Cls1.kt`:
+The model receives both files with one shared alias map, and `planRoutes` in the message becomes
+`fn1` too. The comments and the string are gone (abridged):
 
-```kotlin
+```text
+Every morning some pallets from the north warehouse are never assigned to a truck. A truck carries
+12 pallets and north warehouse pallets must ship first. Why does `fn1` lose them? Return the fixed
+function.
+
 class Cls1(private val prop1: Cls2) {
-    fun fn1(prop2: Cls3, prop3: Cls4) {
-        val prop4 = (prop2.prop5 / 100).toInt()
-        val prop6 = if (prop3.prop7 == "STR_1" || prop2.prop5 > 5_000) prop4 * 2 else prop4
-        prop1.add(prop3.id, prop6, prop8 = "STR_2")
+    fun fn1(prop2: List<Cls3>, prop3: Instant): List<Cls4> {
+        val prop4 = prop2
+            .filter { it.prop5 <= prop3 }
+            .sortedBy { it.prop5 }
+            .sortedBy { it.prop6 != "STR_1" }
+        return Cls5.split(prop4, CONST_1)
+            .map { prop7 -> Cls4(prop1.fn2(), prop7) }
     }
-}
+    ...
+object Cls5 {
+    fun <T> split(items: List<T>, prop8: Int): List<List<T>> {
+        ...
+        while (start + prop8 <= items.size) {
 ```
 
-The names, both strings and the comment are gone. Language and library names (`toInt`, `add`)
-stay, so the model can still reason about the code. GLM-5.3-Flash answered in aliases (excerpt):
+GLM-5.3-Flash followed the call into the other file and answered in aliases (excerpt):
 
 ```text
-The bug is in the condition that grants the doubled reward: it uses `||` instead of `&&`.
-
-        val prop6 = if (prop3.prop7 == "STR_1" && prop2.prop5 > 5_000) prop4 * 2 else prop4
-
-- `prop3.prop7 == "STR_1"` checks if the customer is top-tier.
+The pallets are lost in `Cls5.split`. [...] This only emits **complete** chunks of exactly
+`CONST_1` (12) pallets. [...] they never become a `Cls4` (truck).
 ```
 
-codeveil restored the answer on your machine with the chat's alias map:
+codeveil restored it locally with the alias map:
 
 ```text
-The bug is in the condition that grants the doubled reward: it uses `||` instead of `&&`.
-
-        val points = if (member.tier == "GOLD" && order.totalCents > 5_000) base * 2 else base
-
-- `member.tier == "GOLD"` checks if the customer is top-tier.
+The pallets are lost in `LoadSplitter.split`. [...] This only emits **complete** chunks of exactly
+`MAX_PALLETS_PER_TRUCK` (12) pallets. [...] they never become a `TruckLoad` (truck).
 ```
 
-The model found the bug without seeing a single real name, and the alias map never left your
-computer. See the [full transcript](https://wsircam.github.io/codeveil/example/).
+> **Your message is yours to write.** codeveil veils the code and the code names you mention, but
+> not your sentences: "north warehouse" and "12 pallets" above reached the model as written. A
+> generic message such as *"Some items that pass the filter in `planRoutes` never end up in any
+> of the returned groups"* led the model to the same bug. See the
+> [full example](https://wsircam.github.io/codeveil/example/) for both runs and tips.
 
 ## Features
 
