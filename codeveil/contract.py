@@ -687,7 +687,7 @@ class PullRequestSnippet(TypedDict):
 
 class PullRequestSkipped(TypedDict):
     path: str
-    # pr_review.SKIP_*: unsupported, no_diff, too_large, unreadable.
+    # pr_review.SKIP_*: unsupported, binary, no_diff, too_large, unreadable.
     reason: str
 
 

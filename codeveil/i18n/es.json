@@ -600,7 +600,7 @@
     "desktop.composer.reading": "Leyendo archivos...",
     "desktop.composer.loadingPr": "Cargando el pull request...",
     "prReview.request": "Revisa este pull request. Cada archivo cambiado llega en hasta dos partes: su versi\u00f3n base (antes del cambio) y su versi\u00f3n head (despu\u00e9s del cambio). Cada parte tiene solo las l\u00edneas cambiadas con algo de contexto, y un comentario antes de cada trozo indica su lado y sus n\u00fameros de l\u00ednea. Se\u00f1ala solo problemas b\u00e1sicos: n\u00fameros m\u00e1gicos, c\u00f3digo duplicado, funciones demasiado largas o anidadas, manejo de errores o nulos que falta, recursos que no se cierran y problemas de concurrencia evidentes. No juzgues los nombres ni la l\u00f3gica de negocio: los nombres son alias. Responde con una lista corta por archivo y l\u00ednea.",
-    "prReview.skipped": "{count} archivos cambiados no se enviaron (lenguaje no soportado, sin diff, ilegibles o por encima del l\u00edmite de tama\u00f1o): {files}",
+    "prReview.skipped": "{count} archivos cambiados no se enviaron (lenguaje no soportado, binarios, sin diff, ilegibles o por encima del l\u00edmite de tama\u00f1o): {files}",
     "desktop.composer.supportedFiles": "Archivos admitidos ({list})",
     "desktop.composer.chooseFolder": "Elige una carpeta para adjuntar",
     "desktop.composer.chooseImages": "Elige im\u00e1genes",
