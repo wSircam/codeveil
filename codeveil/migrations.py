@@ -4,6 +4,7 @@ Every JSON file codeveil writes carries the version of its format:
 
 - config.json: "schema_version" (a hand-edited file may lack it: version 1).
 - keys.json (providers/keystore.py): "version".
+- projects.json (chat/projects.py): "version".
 - chats/<id>.json (chat/chats.py): "version", and the chat map inside it
   (core/mapping.py) its own "version".
 
@@ -18,7 +19,7 @@ A file written by a NEWER codeveil (version above `current`) is never
 rewritten or downgraded: FormatTooNew is raised and the front end tells
 the human to update the app.
 
-config.json and keys.json are migrated on disk at startup
+config.json, keys.json and projects.json are migrated on disk at startup
 (migrate_home), after a copy of the old file is saved in
 CODEVEIL_HOME/backups/. Chats are migrated in memory when they are
 loaded and written in the current version the next time they are saved.
@@ -67,7 +68,8 @@ CONFIG = Format("config.json", "schema_version", 1)
 KEYS_INDEX = Format("keys.json", "version", 1)
 CHAT = Format("chat", "version", 3)
 MAP = Format("chat map", "version", 1)
-FORMATS = (CONFIG, KEYS_INDEX, CHAT, MAP)
+PROJECTS = Format("projects.json", "version", 1)
+FORMATS = (CONFIG, KEYS_INDEX, CHAT, MAP, PROJECTS)
 
 
 def version_of(fmt: Format, data: dict) -> int:
@@ -174,7 +176,7 @@ def _write_json(path: str, data: dict) -> None:
 
 
 def migrate_home(home) -> list:
-    """Migrates config.json and keys.json of CODEVEIL_HOME at startup.
+    """Migrates config.json, keys.json and projects.json of CODEVEIL_HOME at startup.
 
     Returns the names of the files that were rewritten. Raises
     FormatTooNew when either was written by a newer codeveil.
@@ -186,4 +188,6 @@ def migrate_home(home) -> list:
         migrated.append("config.json")
     if migrate_file(home, "keys.json", KEYS_INDEX, _write_json):
         migrated.append("keys.json")
+    if migrate_file(home, "projects.json", PROJECTS, _write_json):
+        migrated.append("projects.json")
     return migrated

@@ -33,6 +33,7 @@ from . import languages, migrations
 from .configuration import settings, settings_key
 from .chat.api import last_sent_message, preview_turn_api, prompt_parts, send_turn_api
 from .chat.auto_title import AutoTitle
+from .chat.projects import ProjectError, ProjectStore
 from .chat.rewind import fork_copy, message_source, rewind
 from .usage import UsageLog
 from .chat.template import (
@@ -54,6 +55,7 @@ from .contract import (
     BlockView,
     ChatListItem,
     ChatLock,
+    ChatPlace,
     ChatTitle,
     ChatView,
     ConfigView,
@@ -70,7 +72,11 @@ from .contract import (
     UsageSummary,
     LiveEvent,
     MaintenanceResult,
+    MoveChatRequest,
+    NameRequest,
     OkResult,
+    ProjectView,
+    SubprojectView,
     PreviewResult,
     PullRequestView,
     ReasoningRequest,
@@ -136,6 +142,7 @@ class CodeveilService:
         self.home = str(home)
         self.config = dict(config or {})
         self.store = store if store is not None else ChatStore(home)
+        self.projects = ProjectStore(home)
         # Every token spent, apart from the chats (usage.py).
         self.usage = UsageLog(self.home, lambda: list(self.store._iter_chats()))
         self._locks = {}
@@ -166,8 +173,9 @@ class CodeveilService:
                 # Each chat under its lock: an automatic archive (or
                 # delete) must not undo, nor be undone by, a send or an
                 # automatic title saving the same chat.
-                return self.store.maintain(archive, delete, chat_lock=self.lock)
-            except (ChatError, OSError):
+                return self.store.maintain(archive, delete, chat_lock=self.lock,
+                                           project_ids=list(self.projects.ids()))
+            except (ChatError, ProjectError, OSError):
                 return None
 
     def lock(self, chat_id: str) -> ChatLock:
@@ -301,11 +309,16 @@ class CodeveilService:
     def list_chats(self) -> List[ChatListItem]:
         """Chat summaries; runs the hourly maintenance first."""
         self.maintain()
-        return self.store.list()
+        ids = self.projects.ids()
+        items = self.store.list()
+        for item in items:
+            item["project_id"], item["subproject_id"] = self.projects.resolve(
+                item.get("project_id"), item.get("subproject_id"), ids)
+        return items
 
     def load_chat(self, chat_id: str) -> ChatView:
         """Full view of a chat (restored turns)."""
-        return chat_view(self.store.load(validate_id(chat_id)), self.config)
+        return self._view(self.store.load(validate_id(chat_id)))
 
     def last_sent(self, chat_id: str, language: Optional[str] = None) -> Optional[LastSent]:
         """The last message of the chat as it was sent (obfuscated) and the
@@ -326,7 +339,7 @@ class CodeveilService:
         reasoning_effort?})."""
         chat = self._new_chat(data)
         self.store.save(chat)
-        return chat_view(chat, self.config)
+        return self._view(chat)
 
     def delete_chat(self, chat_id: str) -> OkResult:
         """Under the lock: a send in progress (or the automatic title)
@@ -379,13 +392,13 @@ class CodeveilService:
             title = str(data.get("title") or "").strip() or chat.title
             goal = str(data.get("goal") or "")
             if title == chat.title and goal == chat.goal:
-                return chat_view(chat, self.config)
+                return self._view(chat)
             if title != chat.title:
                 chat.title_auto = False
             chat.title = title
             chat.goal = goal
             self.store.save(chat)
-            return chat_view(chat, self.config)
+            return self._view(chat)
 
     def set_reasoning(self, chat_id: str, data: ReasoningRequest) -> ReasoningResult:
         """Reasoning level of the chat (composer picker): low, medium or
@@ -499,6 +512,76 @@ class CodeveilService:
             self.store.save(chat)
             return {"ok": True}
 
+    # ------------------------------------------------------------------
+    # Projects and subprojects (local organization; never sent to the AI)
+    # ------------------------------------------------------------------
+
+    def list_projects(self) -> List[ProjectView]:
+        """Every project with its subprojects, in creation order."""
+        return [_project_view(project) for project in self.projects.list()]
+
+    def create_project(self, data: NameRequest) -> ProjectView:
+        return _project_view(self.projects.create_project(data.get("name")))
+
+    def rename_project(self, project_id: str, data: NameRequest) -> ProjectView:
+        self.projects.rename_project(project_id, data.get("name"))
+        return next(p for p in self.list_projects() if p["id"] == project_id)
+
+    def delete_project(self, project_id: str) -> OkResult:
+        """Deletes the project and its subprojects; never a chat. Its chats
+        are read as having no project from now on (ProjectStore.resolve)."""
+        self.projects.delete_project(project_id)
+        return {"ok": True}
+
+    def create_subproject(self, project_id: str, data: NameRequest) -> SubprojectView:
+        return _subproject_view(self.projects.create_subproject(project_id, data.get("name")))
+
+    def rename_subproject(self, subproject_id: str, data: NameRequest) -> SubprojectView:
+        return _subproject_view(self.projects.rename_subproject(subproject_id, data.get("name")))
+
+    def delete_subproject(self, subproject_id: str) -> OkResult:
+        """Deletes the subproject; its chats stay directly in the project."""
+        self.projects.delete_subproject(subproject_id)
+        return {"ok": True}
+
+    def move_chat(self, chat_id: str, data: MoveChatRequest) -> ChatPlace:
+        """Puts the chat in a project (and subproject), or in none. Allowed
+        on archived chats too: organizing is not editing. Not activity:
+        `updated` does not move. Under the lock (CHAT_BUSY during a send,
+        whose final save would undo the move)."""
+        project_id, subproject_id = self._place(data, strict=True)
+        chat_id = validate_id(chat_id)
+        with self._short_lock(chat_id):
+            chat = self.store.load(chat_id)
+            if (chat.project_id, chat.subproject_id) != (project_id, subproject_id):
+                chat.project_id, chat.subproject_id = project_id, subproject_id
+                self.store.save(chat, touch=False)
+            return {"ok": True, "project_id": project_id, "subproject_id": subproject_id}
+
+    def _place(self, data: dict, strict: bool):
+        """(project_id, subproject_id) of a request. strict: an unknown id is
+        PROJECT_NOT_FOUND / SUBPROJECT_NOT_FOUND; otherwise it falls back like
+        a chat file does (a draft whose project was deleted meanwhile)."""
+        project_id = str(data.get("project_id") or "") or None
+        subproject_id = str(data.get("subproject_id") or "") or None
+        ids = self.projects.ids()
+        resolved = self.projects.resolve(project_id, subproject_id, ids)
+        if strict:
+            if project_id and resolved[0] is None:
+                raise ProjectError(ErrorCode.PROJECT_NOT_FOUND, "project does not exist",
+                                   status=404)
+            if subproject_id and resolved[1] is None:
+                raise ProjectError(ErrorCode.SUBPROJECT_NOT_FOUND,
+                                   "subproject does not exist", status=404)
+        return resolved
+
+    def _view(self, chat) -> ChatView:
+        """chat_view with the project and subproject as they really stand."""
+        view = chat_view(chat, self.config)
+        view["project_id"], view["subproject_id"] = self.projects.resolve(
+            chat.project_id, chat.subproject_id)
+        return view
+
     def archive(self, chat_id: str) -> ArchiveResult:
         """Archiving does not count as activity. Under the lock (CHAT_BUSY
         during a send): the send's final save would undo it."""
@@ -548,6 +631,7 @@ class CodeveilService:
         )
         chat.title_auto = auto
         chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
+        chat.project_id, chat.subproject_id = self._place(data, strict=False)
         return chat
 
     def _draft_chat(self, data: dict):
@@ -565,6 +649,9 @@ class CodeveilService:
                 raise RequestError(ErrorCode.INVALID_TURN, "invalid fork")
             source = self.store.load(validate_id(str(fork.get("chat_id") or "")))
             fork_copy(source, _turn_number(fork.get("before")), chat)
+            if not data.get("project_id"):
+                chat.project_id, chat.subproject_id = self.projects.resolve(
+                    source.project_id, source.subproject_id)
         return chat
 
     def _preview(self, chat, data: dict) -> PreviewResult:
@@ -756,6 +843,17 @@ def _send_view(chat, result) -> SendResult:
     created draft needs it to open)."""
     view = api_result_view(result)
     view["chat_id"] = chat.id if result.ok else None
+    return view
+
+
+def _subproject_view(entry) -> SubprojectView:
+    return {"id": entry["id"], "name": entry["name"], "created": entry["created"],
+            "updated": entry["updated"]}
+
+
+def _project_view(entry) -> ProjectView:
+    view = _subproject_view(entry)
+    view["subprojects"] = [_subproject_view(sub) for sub in entry.get("subprojects", [])]
     return view
 
 

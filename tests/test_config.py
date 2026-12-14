@@ -135,7 +135,7 @@ class TestStartup(_Home):
         self.write(dict(data))
         days = []
 
-        def maintain(_store, archive, delete, chat_lock=None):
+        def maintain(_store, archive, delete, chat_lock=None, project_ids=None):
             days.append((archive, delete))
             return {"archived": [], "deleted": []}
 
