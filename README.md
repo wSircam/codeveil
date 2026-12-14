@@ -15,35 +15,58 @@ machine.
 > **Early work in progress.** It works end to end for Kotlin, Java, Groovy, Swift and Android
 > XML. Expect breaking changes before 1.0.
 
-## What the model sees
+## A real round trip
 
-You write:
+This Kotlin file has a bug: `||` should be `&&`.
 
 ```kotlin
-import java.time.LocalDate
-
-class InvoiceRepository(private val api: BillingApi) {
-    // Retry twice: the billing gateway drops the first call
-    suspend fun overdueInvoices(customerId: String): List<Invoice> =
-        api.fetchInvoices(customerId, status = "OVERDUE")
-            .filter { it.dueDate < LocalDate.now() }
+class LoyaltyCalculator(private val ledger: PointsLedger) {
+    // Gold members earn double points, but only on orders over 50 euros
+    fun awardPoints(order: Order, member: Member) {
+        val base = (order.totalCents / 100).toInt()
+        val points = if (member.tier == "GOLD" || order.totalCents > 5_000) base * 2 else base
+        ledger.add(member.id, points, reason = "order ${order.id}")
+    }
 }
 ```
 
-The model receives, as `Cls1.kt`:
+You ask: *"Customers outside the top tier are getting the doubled reward on large orders. Only
+top-tier customers should get it, and only on large orders. Find the bug and return the fixed
+function."* The model receives the code as `Cls1.kt`:
 
 ```kotlin
-import java.time.LocalDate
-
 class Cls1(private val prop1: Cls2) {
-    suspend fun fn1(prop2: String): List<Cls3> =
-        prop1.fn2(prop2, prop3 = "STR_1")
-            .filter { it.prop4 < LocalDate.fn3() }
+    fun fn1(prop2: Cls3, prop3: Cls4) {
+        val prop4 = (prop2.prop5 / 100).toInt()
+        val prop6 = if (prop3.prop7 == "STR_1" || prop2.prop5 > 5_000) prop4 * 2 else prop4
+        prop1.add(prop3.id, prop6, prop8 = "STR_2")
+    }
 }
 ```
 
-Your names, the string and the comment are gone. Language and library names (`List`, `String`,
-`filter`, `LocalDate`) stay, so the model can still reason about the code.
+The names, both strings and the comment are gone. Language and library names (`toInt`, `add`)
+stay, so the model can still reason about the code. GLM-5.3-Flash answered in aliases (excerpt):
+
+```text
+The bug is in the condition that grants the doubled reward: it uses `||` instead of `&&`.
+
+        val prop6 = if (prop3.prop7 == "STR_1" && prop2.prop5 > 5_000) prop4 * 2 else prop4
+
+- `prop3.prop7 == "STR_1"` checks if the customer is top-tier.
+```
+
+codeveil restored the answer on your machine with the chat's alias map:
+
+```text
+The bug is in the condition that grants the doubled reward: it uses `||` instead of `&&`.
+
+        val points = if (member.tier == "GOLD" && order.totalCents > 5_000) base * 2 else base
+
+- `member.tier == "GOLD"` checks if the customer is top-tier.
+```
+
+The model found the bug without seeing a single real name, and the alias map never left your
+computer. See the [full transcript](https://wsircam.github.io/codeveil/example/).
 
 ## Features
 
