@@ -483,9 +483,12 @@ class Tour:
         """Context panel, Files tab: a file to send imports Retrofit and
         declares its own Call; the Libraries card shows the clash."""
         composer = self.bridges["composer"]
-        code = ("package com.shop.phone\n\nimport retrofit2.http.GET\n\n"
+        code = ("package com.shop.phone\n\nimport retrofit2.http.GET\nimport okhttp3.OkHttpClient\n\n"
                 "class Call(val number: String) {\n"
-                "    fun dial(): Boolean = number.isNotEmpty()\n}\n")
+                "    fun dial(): Boolean = number.isNotEmpty()\n"
+                "    fun execute(): Boolean = dial()\n"
+                "    fun enqueue(): Boolean = dial()\n"
+                "    fun cancel() {}\n}\n")
         composer.saveSnippet(-1, "Call", "kotlin", "", True, code, "", "")
         composer.setLibrary("gson", True)
         self.state.showContext("files")
