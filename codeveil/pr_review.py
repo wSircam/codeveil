@@ -63,6 +63,16 @@ SKIP_UNSUPPORTED = "unsupported"
 SKIP_NO_DIFF = "no_diff"
 SKIP_TOO_LARGE = "too_large"
 SKIP_UNREADABLE = "unreadable"
+SKIP_BINARY = "binary"
+
+# Extensions of files that are binary. GitHub gives no patch for a binary
+# file, and also none for an empty one, so the extension tells them apart.
+BINARY_EXTENSIONS = frozenset((
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".heic", ".tif", ".tiff",
+    ".pdf", ".zip", ".jar", ".aar", ".apk", ".aab", ".ipa", ".so", ".a", ".dylib", ".dll",
+    ".exe", ".class", ".dex", ".keystore", ".jks", ".p12", ".ttf", ".otf", ".woff", ".woff2",
+    ".mp3", ".mp4", ".wav", ".ogg", ".mov", ".gz", ".tar", ".7z", ".db", ".sqlite", ".realm",
+))
 
 
 class PullRequestError(AppError):
@@ -246,6 +256,16 @@ def _ends(target: Target, gh) -> tuple:
     return target.base, target.head
 
 
+def _changed_lines(item: dict) -> int:
+    """Lines GitHub counts as changed in a file of a compare (0 if unknown)."""
+    def number(key):
+        try:
+            return max(0, int(item.get(key) or 0))
+        except (TypeError, ValueError):
+            return 0
+    return number("changes") or number("additions") + number("deletions")
+
+
 def fetch_review(link: str, gh=None) -> Review:
     """Reads the pull request or compare of the link through gh.
 
@@ -275,13 +295,20 @@ def fetch_review(link: str, gh=None) -> Review:
         old_path = str(item.get("previous_filename") or path)
         status = str(item.get("status") or "modified")
         name = os.path.basename(path)
+        patch = item.get("patch") or ""
+        if not patch and os.path.splitext(name)[1].lower() in BINARY_EXTENSIONS:
+            review.skipped.append({"path": path, "reason": SKIP_BINARY})
+            continue
         language = languages.by_filename(name)
         if language is None:
             review.skipped.append({"path": path, "reason": SKIP_UNSUPPORTED})
             continue
-        found = hunks(item.get("patch") or "")
+        found = hunks(patch)
         if not found:
-            review.skipped.append({"path": path, "reason": SKIP_NO_DIFF})
+            # GitHub leaves the patch out of a diff too large to show but
+            # still counts its lines; an empty file or a pure rename has none.
+            reason = SKIP_TOO_LARGE if not patch and _changed_lines(item) else SKIP_NO_DIFF
+            review.skipped.append({"path": path, "reason": reason})
             continue
         sides = []
         old_name = os.path.basename(old_path)

@@ -164,7 +164,7 @@ class TestFetch(unittest.TestCase):
         self.assertNotIn("line1 =", head)
         self.assertEqual(review.skipped, [
             {"path": "scripts/deploy.py", "reason": pr_review.SKIP_UNSUPPORTED},
-            {"path": "docs/logo.png", "reason": pr_review.SKIP_UNSUPPORTED}])
+            {"path": "docs/logo.png", "reason": pr_review.SKIP_BINARY}])
         # The base side is read at the merge base, the head side at the head.
         self.assertIn("repos/acme-bank/payments-app/compare/%s...%s" % (BASE_SHA, HEAD_SHA),
                       gh.calls)
@@ -454,10 +454,35 @@ class TestPullRequestEdgeCases(FakeProviderService):
         gh = FakeGh(files=files, contents={("Other.kt", HEAD_SHA): "class Other\n"})
         review = pr_review.fetch_review(LINK, gh=gh)
         self.assertEqual(review.skipped, [
-            {"path": "res/acmebank_logo.png", "reason": pr_review.SKIP_UNSUPPORTED},
-            {"path": "libs/acmebank-sdk.jar", "reason": pr_review.SKIP_UNSUPPORTED},
+            {"path": "res/acmebank_logo.png", "reason": pr_review.SKIP_BINARY},
+            {"path": "libs/acmebank-sdk.jar", "reason": pr_review.SKIP_BINARY},
             {"path": "res/raw/AcmeBankKeys.kt", "reason": pr_review.SKIP_NO_DIFF}])
         # Their content is not even downloaded.
+        self.assertFalse([c for c in gh.calls if "/contents/" in c and "Other.kt" not in c])
+
+    def test_binary_extension_with_a_patch_is_unsupported(self):
+        # An SVG has a text diff: it is skipped for its language, not as binary.
+        files = [{"filename": "res/icon.svg", "status": "modified", "patch": "@@ -1 +1 @@\n",
+                  "additions": 1, "deletions": 1, "changes": 2},
+                 {"filename": "Other.kt", "status": "added", "patch": "@@ -0,0 +1,1 @@\n"}]
+        gh = FakeGh(files=files, contents={("Other.kt", HEAD_SHA): "class Other\n"})
+        review = pr_review.fetch_review(LINK, gh=gh)
+        self.assertEqual(review.skipped,
+                         [{"path": "res/icon.svg", "reason": pr_review.SKIP_UNSUPPORTED}])
+
+    def test_diff_too_large_for_github_is_too_large(self):
+        # GitHub leaves the patch out of a diff too large to show, but still
+        # counts its changed lines: that is a size problem, not "no diff".
+        files = [{"filename": "gen/GeneratedCatalog.kt", "status": "added",
+                  "additions": 1803, "deletions": 0, "changes": 1803},
+                 {"filename": "gen/Empty.kt", "status": "added",
+                  "additions": 0, "deletions": 0, "changes": 0},
+                 {"filename": "Other.kt", "status": "added", "patch": "@@ -0,0 +1,1 @@\n"}]
+        gh = FakeGh(files=files, contents={("Other.kt", HEAD_SHA): "class Other\n"})
+        review = pr_review.fetch_review(LINK, gh=gh)
+        self.assertEqual(review.skipped, [
+            {"path": "gen/GeneratedCatalog.kt", "reason": pr_review.SKIP_TOO_LARGE},
+            {"path": "gen/Empty.kt", "reason": pr_review.SKIP_NO_DIFF}])
         self.assertFalse([c for c in gh.calls if "/contents/" in c and "Other.kt" not in c])
 
     def test_several_languages_each_with_its_own_lexer(self):
