@@ -169,6 +169,18 @@ class TestLanguageMap(unittest.TestCase):
         self.assertEqual(kept["gson"][0], "main")
 
 
+class TestManualThenImported(unittest.TestCase):
+    def test_a_library_turned_on_by_hand_shows_its_import_once_it_comes(self):
+        def state(**kw):
+            return {row["id"]: row["state"] for row in packs.rows(**kw)}["gson"]
+
+        self.assertEqual(state(packs_on=["gson"]), packs.STATE_MANUAL)
+        # A file to send imports it: on with the next send because of it.
+        self.assertEqual(state(packs_on=["gson"], pending=["gson"]), packs.STATE_PENDING)
+        # Sent: the chat imports it.
+        self.assertEqual(state(detected=["gson"], packs_on=["gson"]), packs.STATE_IMPORTED)
+
+
 class TestChatPacksByHand(BaseApi):
     def test_off_wins_over_the_import(self):
         self.chat.packs_off = ["retrofit"]
