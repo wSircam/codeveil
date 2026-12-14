@@ -150,5 +150,38 @@ class TestFileAlias(unittest.TestCase):
         self.assertNotIn(res.doc.blocks[0].filename[:-3], names)
 
 
+RANGES_CODE = """import java.time.Clock
+import java.time.Instant
+class ShiftPlanner(private val clock: Clock) {
+    fun slots(count: Int): List<Int> {
+        val forward = (0 until count step 2).toList()
+        val backward = (count downTo 1).toList()
+        return forward + backward
+    }
+    fun ordered(shifts: List<Shift>): List<Shift> =
+        shifts.sortedWith(compareBy<Shift> { it.start }.thenByDescending { it.length })
+    fun late(shifts: List<Shift>): List<Shift> =
+        shifts.filter { it.end < Instant.now() && it.start < clock.instant() }
+}
+"""
+
+
+class TestKeptRangesAndComparators(unittest.TestCase):
+    """Infix range functions, comparator builders and java.time factories
+    are public API: veiling them (0 prop1 count) would hide the logic."""
+
+    def test_names_stay(self):
+        code = _obfuscate([("ShiftPlanner.kt", RANGES_CODE)]).doc.blocks[0].code
+        self.assertIn("(0 until ", code)
+        self.assertRegex(code, r" step 2\)")
+        self.assertRegex(code, r" downTo 1\)")
+        self.assertIn("compareBy<", code)
+        self.assertIn(".thenByDescending {", code)
+        self.assertIn("Instant.now()", code)
+        self.assertRegex(code, r"\.instant\(\)")
+        for name in ("ShiftPlanner", "slots", "forward", "backward", "ordered", "late"):
+            self.assertNotIn(name, code, name)
+
+
 if __name__ == "__main__":
     unittest.main()
