@@ -15,35 +15,83 @@ machine.
 > **Early work in progress.** It works end to end for Kotlin, Java, Groovy, Swift and Android
 > XML. Expect breaking changes before 1.0.
 
-## What the model sees
+## A real round trip
 
-You write:
+Two invented Kotlin files. `planRoutes` hands the ready pallets to `LoadSplitter.split`, which has
+the bug: an integer division drops the last, partial truckload.
 
 ```kotlin
-import java.time.LocalDate
+class DispatchPlanner(private val fleet: FleetGateway) {
+    // North warehouse pallets ship first; a truck carries at most 12 pallets
+    fun planRoutes(pallets: List<PalletOrder>): List<TruckLoad> {
+        val queue = pallets
+            .filter { it.readyAt <= Instant.now() }
+            .sortedWith(compareBy({ it.warehouse != "NORTH" }, { it.readyAt }))
+        return LoadSplitter.split(queue, MAX_PALLETS_PER_TRUCK)
+            .map { batch -> TruckLoad(fleet.reserveTruck(), batch) }
+    }
+    // ...
+}
 
-class InvoiceRepository(private val api: BillingApi) {
-    // Retry twice: the billing gateway drops the first call
-    suspend fun overdueInvoices(customerId: String): List<Invoice> =
-        api.fetchInvoices(customerId, status = "OVERDUE")
-            .filter { it.dueDate < LocalDate.now() }
+object LoadSplitter {
+    // Splits the queue into consecutive loads of at most `capacity` items
+    fun <T> split(items: List<T>, capacity: Int): List<List<T>> {
+        val loads = mutableListOf<List<T>>()
+        for (i in 0 until items.size / capacity) {
+            loads += items.subList(i * capacity, (i + 1) * capacity)
+        }
+        return loads
+    }
 }
 ```
 
-The model receives, as `Cls1.kt`:
+The model receives both files with one shared alias map, and `planRoutes` in the message becomes
+`fn1` too. The comments and the string are gone, while Kotlin names such as `until`, `compareBy`
+and `Instant.now` stay (abridged):
 
-```kotlin
-import java.time.LocalDate
+```text
+Every morning some pallets from the north warehouse are never assigned to a truck. A truck carries
+12 pallets and north warehouse pallets must ship first. Why does `fn1` lose them? Return the fixed
+function.
 
 class Cls1(private val prop1: Cls2) {
-    suspend fun fn1(prop2: String): List<Cls3> =
-        prop1.fn2(prop2, prop3 = "STR_1")
-            .filter { it.prop4 < LocalDate.fn3() }
+    fun fn1(prop2: List<Cls3>): List<Cls4> {
+        val prop3 = prop2
+            .filter { it.prop4 <= Instant.now() }
+            .sortedWith(compareBy({ it.prop5 != "STR_1" }, { it.prop4 }))
+        return Cls5.split(prop3, CONST_1)
+            .map { prop6 -> Cls4(prop1.fn2(), prop6) }
+    }
+    ...
 }
+object Cls5 {
+    fun <T> split(items: List<T>, prop7: Int): List<List<T>> {
+        val prop8 = mutableListOf<List<T>>()
+        for (i in 0 until items.size / prop7) {
+            prop8 += items.subList(i * prop7, (i + 1) * prop7)
+        }
+        ...
 ```
 
-Your names, the string and the comment are gone. Language and library names (`List`, `String`,
-`filter`, `LocalDate`) stay, so the model can still reason about the code.
+GLM-5.3-Flash followed the call into the other file and answered in aliases (excerpt):
+
+```text
+The problem is in `Cls5.split`. It only creates full truckloads: [...]
+`items.size / prop7` is integer division, so the **last partial group is silently dropped**.
+```
+
+codeveil restored it locally with the alias map:
+
+```text
+The problem is in `LoadSplitter.split`. It only creates full truckloads: [...]
+`items.size / capacity` is integer division, so the **last partial group is silently dropped**.
+```
+
+> **Your message is yours to write.** codeveil veils the code and the code names you mention, but
+> not your sentences: "north warehouse" and "12 pallets" above reached the model as written. A
+> generic message such as *"Some items that pass the filter in `planRoutes` never end up in any
+> of the returned groups"* led the model to the same bug. See the
+> [full example](https://wsircam.github.io/codeveil/example/) for both runs and tips.
 
 ## Features
 
