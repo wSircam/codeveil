@@ -193,6 +193,15 @@ ColumnLayout {
                 Accessible.role: Accessible.Heading
                 Accessible.name: text
             }
+            Text {
+                Layout.fillWidth: true
+                Layout.bottomMargin: 2
+                text: I18n.tr("context.notSentHint")
+                wrapMode: Text.Wrap
+                font.family: Theme.sans
+                font.pixelSize: Theme.fontSmall
+                color: Theme.subtle
+            }
 
             Repeater {
                 model: composer.prSkipped

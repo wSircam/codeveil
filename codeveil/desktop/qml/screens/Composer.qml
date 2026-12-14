@@ -315,10 +315,25 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: skipped > 0 ? I18n.tr("compose.filesSkippedLabel") : I18n.tr("compose.filesLabel")
                     ToolTip.delay: 600
+                    // Blinks when pull request files were not sent (and the
+                    // send was held): the border pulses three times.
+                    property real pulse: 0
+                    SequentialAnimation {
+                        id: skippedBlink
+                        loops: 3
+                        NumberAnimation { target: filesIndicator; property: "pulse"; to: 1; duration: 260; easing.type: Easing.OutQuad }
+                        NumberAnimation { target: filesIndicator; property: "pulse"; to: 0; duration: 260; easing.type: Easing.InQuad }
+                    }
+                    Connections {
+                        target: composer
+                        function onSkippedAttention() { skippedBlink.restart() }
+                    }
                     background: Rectangle {
                         radius: 6
-                        color: filesIndicator.hovered ? Theme.border : Theme.sunken
-                        border.width: filesIndicator.visualFocus ? 2 : (filesIndicator.skipped > 0 ? 1 : 0)
+                        color: filesIndicator.pulse > 0
+                               ? Qt.rgba(Theme.error.r, Theme.error.g, Theme.error.b, 0.28 * filesIndicator.pulse)
+                               : (filesIndicator.hovered ? Theme.border : Theme.sunken)
+                        border.width: filesIndicator.visualFocus ? 2 : (filesIndicator.skipped > 0 ? 1 + filesIndicator.pulse : 0)
                         border.color: filesIndicator.visualFocus ? Theme.focusRing : Theme.error
                         Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
                     }

@@ -162,8 +162,5 @@ class TestPrSkipped(unittest.TestCase):
         self.assertEqual(items[1]["why"], msg("prReview.why.binary"))
         self.assertEqual(items[2]["why"], msg("prReview.why.unreadable"))
 
-    def test_short_notice(self):
-        self.assertEqual(compose.pr_skipped_notice([{"path": "a.png", "reason": "binary"}] * 3),
-                         msg("prReview.skippedShort", count=3))
-        self.assertIsNone(compose.pr_skipped_notice([]))
+    def test_nothing_skipped(self):
         self.assertEqual(compose.pr_skipped_items(None), [])

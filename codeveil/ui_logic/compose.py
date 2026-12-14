@@ -41,13 +41,6 @@ def pr_skipped_items(skipped) -> list:
     return items
 
 
-def pr_skipped_notice(skipped):
-    """One short line under the box when pull request files were not sent
-    (the reasons are in the Context panel), or None."""
-    count = len(list(skipped or ()))
-    return msg("prReview.skippedShort", count=count) if count else None
-
-
 # ---------------------------------------------------------------------------
 # Draft chat and reasoning
 # ---------------------------------------------------------------------------

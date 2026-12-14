@@ -136,6 +136,8 @@ class ComposerBridge(QObject):
 
     # Derived state (selectors, buttons, tokens, error...) changed.
     stateChanged = Signal()
+    # Pull request files were not sent: the files chip blinks.
+    skippedAttention = Signal()
     textChanged = Signal()
     # The bridge replaced the text (send cleared it, a failed send put it back).
     textReplaced = Signal(str)
@@ -1135,14 +1137,22 @@ class ComposerBridge(QObject):
             self._replace_text(message)
             self._pr_note = note
             self._refresh_chips()
-            then()
-            # After `then`: a new send or review clears the last notice.
             skipped = result.get("skipped") or []
             self._pr_skipped = [dict(item, why=msg_dict(item["why"]))
                                 for item in compose.pr_skipped_items(skipped)]
-            notice = compose.pr_skipped_notice(skipped)
-            if notice is not None:
-                self._notice = msg_dict(notice)
+            if self._pr_skipped and then == self.send:
+                # Some files will not go: never send on the user's behalf
+                # then. The Context panel shows which and why; the next Send
+                # sends the box as it is (the link is gone, nothing is read
+                # again).
+                self.stateChanged.emit()
+                if self.ctx.app_state is not None:
+                    self.ctx.app_state.showContext("files")
+                self.skippedAttention.emit()
+                return
+            then()
+            if self._pr_skipped:
+                self.skippedAttention.emit()
             self.stateChanged.emit()
 
         def failed(error):
