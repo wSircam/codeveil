@@ -41,6 +41,20 @@ highlighted in the final text. While there are findings, sending needs an explic
 After the answer comes back, the **Review of the last send** summarizes what was veiled and warns
 about anything that could not be restored.
 
+## Code pasted in the message
+
+Code belongs in a snippet: there the language lexer veils all of it. The message itself only gets
+the text rules, so names shaped like code (`findPets`, `PetRepository`) are replaced, but string
+literals, comments and plain lowercase names travel as they are.
+
+- When you paste text that looks like a block of code (a fenced block, or several lines of
+  declarations, braces and calls), the box asks whether to turn it into a snippet, with a guess of
+  the language and a file name. Accepting opens the snippet dialog prefilled; the code leaves the
+  message once the snippet is added. The check is conservative: prose, lists, stack traces and one
+  or two lines of code are left alone.
+- If you keep it as text, a direct send of a message that still holds code goes to the Review
+  instead, so you see exactly what leaves before sending it.
+
 ## Pull request reviews
 
 Paste a link to a GitHub pull request or compare page and codeveil asks the GitHub CLI (`gh`,

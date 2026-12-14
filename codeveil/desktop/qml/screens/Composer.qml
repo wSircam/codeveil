@@ -32,6 +32,42 @@ Item {
         }
         function onSelectionReady() { attachmentsDialog.open() }
         function onSnippetRequested(index) { root.openSnippet(index) }
+        function onCodeFound(offer) { root.offerCode(offer) }
+    }
+
+    // -- Code pasted in the message (composer.pastedCode) --------------------
+    // The offer bar above the box: {segment, hint, code, languageId,
+    // languageNameKey, name}, or {} with no offer. Accepting opens the
+    // snippet dialog prefilled; the code leaves the message only when the
+    // snippet is saved. The offer goes away when its code is no longer in
+    // the message, on Keep as text, and when another chat opens.
+    property var codeOffer: ({})
+    readonly property bool offering: root.codeOffer.segment !== undefined
+    property int pasteStart: -1
+
+    function offerCode(offer) {
+        root.codeOffer = offer && offer.segment !== undefined ? offer : ({})
+        if (root.offering) root.announce(root.offerQuestion())
+    }
+    function offerQuestion() {
+        return root.codeOffer.languageNameKey
+            ? I18n.tr("compose.codeOfferLanguage", { language: I18n.tr(root.codeOffer.languageNameKey) })
+            : I18n.tr("compose.codeOffer")
+    }
+    function dismissCode() { root.codeOffer = ({}) }
+    function acceptCode() {
+        const offer = root.codeOffer
+        root.codeOffer = ({})
+        snippetDialog.openFromCode(offer)
+    }
+    // After a paste (the field inserts first): the pasted range is from
+    // where the selection started to the caret.
+    function checkPaste() {
+        const start = root.pasteStart
+        root.pasteStart = -1
+        const end = field.cursorPosition
+        if (start < 0 || end <= start) return
+        root.offerCode(composer.pastedCode(field.text.substring(start, end), start))
     }
 
     // The first attachment opens the Context panel at the Files tab, where
@@ -48,7 +84,10 @@ Item {
     Timer { id: chatLoading; interval: 1500; running: true }
     Connections {
         target: appState
-        function onOpenChatIdChanged() { chatLoading.restart() }
+        function onOpenChatIdChanged() {
+            chatLoading.restart()
+            root.dismissCode()
+        }
     }
 
     // A chat or a draft was opened: type right away.
@@ -171,6 +210,72 @@ Item {
             }
         }
 
+        // Code pasted in the message: offer to turn it into a snippet.
+        Rectangle {
+            id: codeBar
+            objectName: "codeOfferBar"
+            Layout.fillWidth: true
+            Layout.preferredHeight: root.offering ? codeRow.implicitHeight + 16 : 0
+            visible: Layout.preferredHeight > 0
+            opacity: root.offering ? 1 : 0
+            clip: true
+            radius: Theme.radius
+            color: Theme.accentSoft
+            Behavior on Layout.preferredHeight { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
+            Behavior on opacity { NumberAnimation { duration: Theme.animMs; easing.type: Theme.ease } }
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: root.offering ? root.offerQuestion() : ""
+            RowLayout {
+                id: codeRow
+                x: 12
+                y: 8
+                width: parent.width - 24
+                spacing: 8
+                Icon {
+                    Layout.alignment: Qt.AlignTop
+                    Layout.topMargin: 1
+                    name: "code"
+                    size: 14
+                    color: Theme.accent
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.offering ? root.offerQuestion() : ""
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                        font.family: Theme.sans
+                        font.pixelSize: Theme.fontSmall
+                        font.weight: Font.DemiBold
+                        color: Theme.text
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: I18n.tr("compose.codeOfferWhy")
+                        wrapMode: Text.Wrap
+                        font.family: Theme.sans
+                        font.pixelSize: Theme.fontSmall
+                        color: Theme.subtle
+                    }
+                }
+                AccentButton {
+                    objectName: "codeOfferDismiss"
+                    outlined: true
+                    implicitHeight: 26
+                    text: I18n.tr("compose.codeOfferDismiss")
+                    onClicked: root.dismissCode()
+                }
+                AccentButton {
+                    objectName: "codeOfferAccept"
+                    implicitHeight: 26
+                    text: I18n.tr("compose.codeOfferAccept")
+                    onClicked: root.acceptCode()
+                }
+            }
+        }
+
         Rectangle {
             id: box
             Layout.fillWidth: true
@@ -288,6 +393,8 @@ Item {
                         }
                         onTextChanged: {
                             composer.text = text
+                            if (root.offering && text.indexOf(root.codeOffer.segment) < 0)
+                                root.dismissCode()
                             root.namesDirty = true
                             Qt.callLater(root.refreshNames)
                         }
@@ -312,7 +419,13 @@ Item {
                                     event.accepted = true
                                 }
                             } else if (event.matches(StandardKey.Paste)) {
-                                if (composer.pasteImage()) event.accepted = true
+                                if (composer.pasteImage()) {
+                                    event.accepted = true
+                                } else {
+                                    // Text: the field pastes it; then look for code.
+                                    root.pasteStart = field.selectionStart
+                                    Qt.callLater(root.checkPaste)
+                                }
                             }
                         }
                     }
@@ -662,6 +775,11 @@ Item {
         onPicked: (index) => root.acceptName(index)
     }
 
-    SnippetDialog { id: snippetDialog }
+    SnippetDialog {
+        id: snippetDialog
+        onCodeKept: (offer) => {
+            if (composer.text.indexOf(offer.segment) >= 0) root.offerCode(offer)
+        }
+    }
     AttachmentsDialog { id: attachmentsDialog }
 }
