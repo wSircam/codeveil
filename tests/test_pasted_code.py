@@ -53,6 +53,58 @@ XML = (
     '    <TextView android:id="@+id/title" />\n'
     "</LinearLayout>"
 )
+# A whole file pasted at once (reported from a manual test): blank lines,
+# comments, string templates, a return of a sentence in a string and a
+# top-level function after the class. All of it must reach the snippet.
+DISPATCHER = (
+    "package com.example.logistics.core\n"
+    "\n"
+    'class GadgetDispatcher(private val apiEndpoint: String = "https://example.internal") {\n'
+    "\n"
+    '    private val internalAuthKey = "DEMO_SECRET_RUNNER_99"\n'
+    "    private var dispatchedCount = 0\n"
+    "\n"
+    "    data class GadgetOrder(\n"
+    "        val orderId: String,\n"
+    "        val productName: String,\n"
+    "        val recipient: String,\n"
+    "        val isExplosive: Boolean\n"
+    "    )\n"
+    "\n"
+    "    fun dispatchOrder(order: GadgetOrder): String {\n"
+    "        if (!verifyClearance(order.recipient)) {\n"
+    '            return "DENIED: Recipient is not cleared for any of our shipments."\n'
+    "        }\n"
+    "\n"
+    "        dispatchedCount++\n"
+    '        val trackingCode = "DEMO-${order.orderId.uppercase()}-$dispatchedCount"\n'
+    "\n"
+    "        // MINI BUG: the condition is inverted (!order.isExplosive instead of order.isExplosive),\n"
+    "        // so every safe item is tagged as dangerous and the other way around.\n"
+    '        val hazardTag = if (!order.isExplosive) "HAZARD-TNT" else "STANDARD-SAFE"\n'
+    "\n"
+    '        return "[$trackingCode] Sending \'${order.productName}\' to ${order.recipient} via $apiEndpoint | Tag: $hazardTag"\n'
+    "    }\n"
+    "\n"
+    "    private fun verifyClearance(recipient: String): Boolean {\n"
+    '        return recipient.equals("Road Runner", ignoreCase = true) && internalAuthKey.startsWith("DEMO_")\n'
+    "    }\n"
+    "}\n"
+    "\n"
+    "fun main() {\n"
+    "    val dispatcher = GadgetDispatcher()\n"
+    "\n"
+    "    val anvilOrder = GadgetDispatcher.GadgetOrder(\n"
+    '        orderId = "ord-404",\n'
+    '        productName = "Steel anvil 500kg",\n'
+    '        recipient = "Road Runner",\n'
+    "        isExplosive = false\n"
+    "    )\n"
+    "\n"
+    "    // Prints HAZARD-TNT for a plain anvil because of the bug in dispatchOrder\n"
+    "    println(dispatcher.dispatchOrder(anvilOrder))\n"
+    "}"
+)
 
 QUIET = {
     "prose": "Hi, please check why the login fails when there is no session.\n"
@@ -93,6 +145,16 @@ class TestFindCode(unittest.TestCase):
                 self.assertIsNotNone(found)
                 self.assertEqual(found.code, code)
                 self.assertEqual((found.start, found.end), (0, len(code)))
+
+    def test_a_whole_file_with_odd_lines_is_found_entirely(self):
+        found = pc.find_code(DISPATCHER + "\n")
+        self.assertEqual(found.code, DISPATCHER)
+        self.assertEqual(pc.guess_language(found.code), "kotlin")
+        self.assertEqual(pc.suggest_name(found.code), "GadgetDispatcher")
+
+    def test_a_sentence_in_a_string_is_code(self):
+        self.assertNotEqual(pc.classify_line('    return "Not allowed for this user at the moment."'), pc.PROSE)
+        self.assertEqual(pc.classify_line("Please check what is not allowed for this user."), pc.PROSE)
 
     def test_code_between_prose_is_cut_out(self):
         text = "This fails with empty lists:\n\n" + KOTLIN + "\n\nWhat should I change?"

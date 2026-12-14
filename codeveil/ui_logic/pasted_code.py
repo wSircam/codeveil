@@ -82,9 +82,14 @@ class Found:
     fence_tag: str = ""
 
 
+_STRING_RE = re.compile(r'"(?:[^"\\\n]|\\.)*"|\'(?:[^\'\\\n]|\\.)*\'')
+
+
 def _is_prose(text: str) -> bool:
     """A sentence: five or more words, mostly letters and spaces, no code
-    operator, no call shape and no code line ending."""
+    operator, no call shape and no code line ending. String literals do
+    not count (`return "Not allowed for this user."` is code)."""
+    text = _STRING_RE.sub("", text).strip()
     if not _PROSE_RE.match(text) or _OPERATOR_RE.search(text) or _HARD_END_RE.search(text):
         return False
     if _CALL_SHAPE_RE.search(text):
@@ -159,6 +164,21 @@ def _best_run(kinds: list):
     return None if best is None else (best[0], best[1])
 
 
+def _join_gaps(lines: list, kinds: list) -> list:
+    """An indented line that is neither code nor blank, between code lines
+    (blank lines aside), is inside a block: it counts as weak code, so one
+    odd line does not cut the block in two."""
+    joined = list(kinds)
+    for index, kind in enumerate(kinds):
+        if kind not in (PROSE, OTHER) or lines[index][:1] not in (" ", "\t"):
+            continue
+        before = next((k for k in reversed(kinds[:index]) if k != BLANK), None)
+        after = next((k for k in kinds[index + 1:] if k != BLANK), None)
+        if before in (STRONG, WEAK) and after in (STRONG, WEAK):
+            joined[index] = WEAK
+    return joined
+
+
 def find_code(text: str):
     """The code in a text (Found), or None when it does not look like code."""
     text = (text or "").replace("\r\n", "\n").replace("\r", "\n")[:SCAN_LIMIT]
@@ -166,7 +186,7 @@ def find_code(text: str):
     if fenced is not None:
         return fenced
     lines = text.split("\n")
-    run = _best_run([classify_line(line) for line in lines])
+    run = _best_run(_join_gaps(lines, [classify_line(line) for line in lines]))
     if run is None:
         return None
     spans = _line_spans(text)
