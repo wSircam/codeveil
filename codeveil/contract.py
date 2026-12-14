@@ -397,6 +397,13 @@ class ChatView(TypedDict):
     discarded_tokens: Optional[Dict[str, int]]
     # Real code names of the chat map, most recent first (autocomplete).
     names: List[str]
+    # Library packs (chat/packs.py): turned on by the imports of the sends,
+    # turned on by hand, turned off by hand.
+    library_packs: List[str]
+    packs_on: List[str]
+    packs_off: List[str]
+    # Pack id -> names of that pack the code of the chat also uses.
+    library_conflicts: Dict[str, List[str]]
     # Where the chat is organized; None: no project / directly in the project.
     project_id: Optional[str]
     subproject_id: Optional[str]
@@ -443,6 +450,14 @@ class OkResult(TypedDict):
 class ReasoningResult(TypedDict):
     ok: bool
     reasoning_effort: Optional[str]
+
+
+class LibrariesResult(TypedDict):
+    """set_libraries(): the packs turned on and off by hand, as saved."""
+
+    ok: bool
+    packs_on: List[str]
+    packs_off: List[str]
 
 
 class _ResolveNewResultOptional(TypedDict, total=False):
@@ -531,6 +546,13 @@ class ReasoningRequest(TypedDict, total=False):
     reasoning_effort: Optional[str]
 
 
+class LibrariesRequest(TypedDict, total=False):
+    # Ids of the library packs turned on and off by hand (unknown ids are
+    # dropped; an id in both lists stays off).
+    packs_on: List[str]
+    packs_off: List[str]
+
+
 class BlockLanguageRequest(TypedDict):
     """Arguments of set_block_language (after the chat id)."""
 
@@ -576,6 +598,9 @@ class DraftTurnRequest(TurnRequest, total=False):
 
     terms: List[str]
     reasoning_effort: Optional[str]
+    # Library packs turned on and off by hand before the first send.
+    packs_on: List[str]
+    packs_off: List[str]
     # Project (and subproject) the draft is saved in; a fork without them
     # keeps the place of the chat it comes from.
     project_id: Optional[str]
@@ -840,6 +865,8 @@ class CodeveilApi(Protocol):
     def edit_chat(self, chat_id: str, data: EditChatRequest) -> ChatView: ...
 
     def set_reasoning(self, chat_id: str, data: ReasoningRequest) -> ReasoningResult: ...
+
+    def set_libraries(self, chat_id: str, data: LibrariesRequest) -> LibrariesResult: ...
 
     def set_block_language(self, chat_id: str, turn_n: int, index: int,
                            language: str, variant: str) -> SegmentView: ...

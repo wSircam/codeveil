@@ -35,6 +35,7 @@ from ...ui_logic import attachments as att
 from ...ui_logic import autocomplete
 from ...ui_logic import compose
 from ...ui_logic import failed_send
+from ...ui_logic import libraries as library_rules
 from ...ui_logic import pasted_code
 from ...ui_logic.errors import error_display, is_retryable
 from ...ui_logic import startup as startup_rules
@@ -114,8 +115,6 @@ def scan_folder(root) -> list:
 # Languages whose snippets feed the name autocomplete (code, not markup).
 AUTOCOMPLETE_LANGUAGES = ("kotlin", "java", "groovy")
 
-# Paths of skipped pull request files shown in the composer notice.
-MAX_SKIPPED_SHOWN = 10
 
 
 def pr_fragments(items) -> list:
@@ -138,6 +137,8 @@ class ComposerBridge(QObject):
 
     # Derived state (selectors, buttons, tokens, error...) changed.
     stateChanged = Signal()
+    # Pull request files were not sent: the files chip blinks.
+    skippedAttention = Signal()
     textChanged = Signal()
     # The bridge replaced the text (send cleared it, a failed send put it back).
     textReplaced = Signal(str)
@@ -168,7 +169,17 @@ class ComposerBridge(QObject):
         self._load_request = 0
         self._text = ""
         self._fragments = []
+        # Files of the pull request in the box that were not sent, with why
+        # (ui_logic.compose.pr_skipped_items); gone with its last piece.
+        self._pr_skipped = []
         self._images = []
+        # (pack ids imported, names declared, language ids) of the files to
+        # send: the Libraries panel shows them before they are sent.
+        self._pending_libraries = (set(), set(), set())
+        # Where each library row sits in the panel ("main" or "other"),
+        # fixed when the chat or the files to send change, not when a
+        # switch is flipped: a row turned on stays where it was clicked.
+        self._library_groups = {}
         # Pull request review: the user's words around the link and the
         # message built from them (see _fetch_pr); the note goes with the
         # send while the box still holds that message.
@@ -265,7 +276,13 @@ class ComposerBridge(QObject):
         self._set_error(msg_dict(message))
 
     def _refresh_chips(self) -> None:
+        if self._pr_skipped and not any(
+                att.attachment_group(f.get("label"), f.get("source")) == "pr"
+                for f in self._fragments):
+            self._pr_skipped = []
         self._attachments.reset_items(self._fragments, self._images, self._languages())
+        self._pending_libraries = library_rules.pending_info(self._fragments)
+        self._rebuild_library_groups()
         self._draft_names = None
         if self._fragments or self._images:
             self._drop_nothing_error()
@@ -334,6 +351,7 @@ class ComposerBridge(QObject):
         self._draft_token += 1
         self._chat = compose.draft_chat(self._config)
         self._chat_key = self._key_of(self._chat)
+        self._rebuild_library_groups()
 
     def _open(self, chat_id: str, fresh: bool = False) -> None:
         """Shows the chat `chat_id` ("" = a new draft). Opening or
@@ -513,6 +531,59 @@ class ComposerBridge(QObject):
         # Not during a send: the chat is locked until it ends.
         return self._has_models() and not self._archived() and not self._busy()
 
+    def _library_rows(self) -> list:
+        pending, declared, langs = self._pending_libraries
+        return library_rules.panel_rows(self._chat, pending, declared, langs)
+
+    def _rebuild_library_groups(self) -> None:
+        self._library_groups = library_rules.groups(self._library_rows())
+
+    @Property("QVariantList", notify=stateChanged)
+    def libraries(self) -> list:
+        """Rows of the Libraries panel (ui_logic.libraries.panel_rows), each
+        with its "group" in the panel (ui_logic.libraries.place)."""
+        return library_rules.place(self._library_rows(), self._library_groups)
+
+    @Property(bool, notify=stateChanged)
+    def librariesEnabled(self) -> bool:
+        # Like the reasoning picker: not in an archived chat nor during a send.
+        return not self._archived() and not self._busy()
+
+    @Slot(str, bool)
+    def setLibrary(self, pack_id: str, enabled: bool) -> None:
+        """Turns a library pack on or off for the open chat. The draft keeps
+        the choice in memory and sends it with its first message; a created
+        chat saves it right away and gets the previous lists back if saving
+        fails. It counts from the next send on."""
+        if not self.librariesEnabled:
+            return
+        chat = self._chat
+        previous = (list(chat.get("packs_on") or []), list(chat.get("packs_off") or []))
+        packs_on, packs_off = library_rules.choose(chat, str(pack_id), bool(enabled))
+        if (packs_on, packs_off) == previous:
+            return
+        chat["packs_on"], chat["packs_off"] = packs_on, packs_off
+        self.stateChanged.emit()
+        if chat.get("draft") or self._service is None:
+            return
+        chat_id = chat["id"]
+        service = self._service
+
+        def saved(result):
+            if self._chat.get("id") == chat_id:
+                self._chat["packs_on"] = list(result.get("packs_on") or [])
+                self._chat["packs_off"] = list(result.get("packs_off") or [])
+                self.stateChanged.emit()
+
+        def failed(error):
+            if self._chat.get("id") == chat_id:
+                self._chat["packs_on"], self._chat["packs_off"] = previous
+            self._set_error_from(error)
+
+        self.ctx.tasks.run(
+            lambda: service.set_libraries(chat_id, {"packs_on": packs_on, "packs_off": packs_off}),
+            saved, failed)
+
     @Property("QVariantMap", notify=stateChanged)
     def tokens(self) -> dict:
         state = token_rules.tokens_button(self._chat)
@@ -577,6 +648,11 @@ class ComposerBridge(QObject):
     @Property("QVariant", notify=stateChanged)
     def notice(self):
         return self._notice
+
+    @Property("QVariantList", notify=stateChanged)
+    def prSkipped(self):
+        """Pull request files not sent: [{path, name, reason, why}]."""
+        return self._pr_skipped
 
     @Property(bool, notify=stateChanged)
     def scanning(self) -> bool:
@@ -1113,6 +1189,7 @@ class ComposerBridge(QObject):
             return
         self._error = None
         self._notice = None
+        self._pr_skipped = []
         self._fetching_pr = True
         self.stateChanged.emit()
         key = self._chat_key
@@ -1134,15 +1211,23 @@ class ComposerBridge(QObject):
             self._replace_text(message)
             self._pr_note = note
             self._refresh_chips()
-            then()
-            # After `then`: a new send or review clears the last notice.
-            skipped = [str(item.get("path") or "") for item in result.get("skipped") or []]
-            if skipped:
-                shown = ", ".join(skipped[:MAX_SKIPPED_SHOWN])
-                if len(skipped) > MAX_SKIPPED_SHOWN:
-                    shown += ", ..."
-                self._notice = msg_dict(msg("prReview.skipped", count=len(skipped), files=shown))
+            skipped = result.get("skipped") or []
+            self._pr_skipped = [dict(item, why=msg_dict(item["why"]))
+                                for item in compose.pr_skipped_items(skipped)]
+            if self._pr_skipped and then == self.send:
+                # Some files will not go: never send on the user's behalf
+                # then. The Context panel shows which and why; the next Send
+                # sends the box as it is (the link is gone, nothing is read
+                # again).
                 self.stateChanged.emit()
+                if self.ctx.app_state is not None:
+                    self.ctx.app_state.showContext("files")
+                self.skippedAttention.emit()
+                return
+            then()
+            if self._pr_skipped:
+                self.skippedAttention.emit()
+            self.stateChanged.emit()
 
         def failed(error):
             self._fetching_pr = False

@@ -256,20 +256,39 @@ class TestService(FakeProviderService):
 
 @unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
 class TestComposerFlow(BridgeMixin, FakeProviderService):
-    def test_link_is_read_then_sent_obfuscated(self):
+    def read_link(self, bridge, text):
+        """Send with a link: the pull request is read; with skipped files
+        nothing is sent until the user presses Send again."""
+        bridge.text = text
+        bridge.send()
+        self.assertTrue(bridge.fetchingPr)
+        self.assertFalse(bridge.canSend)
+        self.assertFalse(bridge.inputEnabled)
+        self.assertTrue(spin_until(lambda: not bridge.fetchingPr))
+
+    def test_skipped_files_hold_the_send_until_send_is_pressed_again(self):
         bridge = self.make_bridge()
+        attention = []
+        bridge.skippedAttention.connect(lambda: attention.append(True))
         gh = FakeGh()
         with mock.patch.object(pr_review, "run_gh", gh):
-            bridge.text = LINK
+            self.read_link(bridge, LINK)
+            self.assertEqual(self.fake.received, [])
+            self.assertEqual(attention, [True])
+            self.assertIsNone(bridge.notice)
+            self.assertEqual(self.app_state.contextTab, "files")
+            self.assertTrue(self.app_state.panelOpen)
+            self.assertEqual([(i["path"], i["reason"], i["why"]["key"]) for i in bridge.prSkipped], [
+                ("scripts/deploy.py", "unsupported", "prReview.why.unsupported"),
+                ("docs/logo.png", "binary", "prReview.why.binary")])
+            self.assertIn("Review this pull request.", bridge.text)
+            calls = len(gh.calls)
             bridge.send()
-            self.assertTrue(bridge.fetchingPr)
-            self.assertFalse(bridge.canSend)
-            self.assertFalse(bridge.inputEnabled)
             chat_id, result = self.wait_finished()
         self.assertTrue(result["ok"], result)
-        self.assertFalse(bridge.fetchingPr)
-        self.assertEqual(bridge.notice["key"], "prReview.skipped")
-        self.assertEqual(bridge.notice["params"]["count"], 2)
+        # The second Send does not read the pull request again.
+        self.assertEqual(len(gh.calls), calls)
+        self.assertEqual(bridge.prSkipped, [])
         raw = self.fake.received[0]["raw"]
         for secret in ("acme-bank", "payments-app", "acmebank", "TransferService",
                        "LimitChecker", "github.com", "/pull/42"):
@@ -278,11 +297,23 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         self.assertIn("@ai base, lines 36-45", raw)
         self.assertIn("7 + 1500", raw)
 
+    def test_nothing_skipped_sends_at_once(self):
+        bridge = self.make_bridge()
+        gh = FakeGh(files=[{"filename": "Other.kt", "status": "added",
+                            "patch": "@@ -0,0 +1,1 @@\n"}],
+                    contents={("Other.kt", HEAD_SHA): "class Other\n"})
+        with mock.patch.object(pr_review, "run_gh", gh):
+            bridge.text = LINK
+            bridge.send()
+            chat_id, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(bridge.prSkipped, [])
+
     def test_link_with_text_sends_both_and_the_chat_shows_the_text(self):
         bridge = self.make_bridge()
         gh = FakeGh()
         with mock.patch.object(pr_review, "run_gh", gh):
-            bridge.text = "Focus on null handling " + LINK
+            self.read_link(bridge, "Focus on null handling " + LINK)
             bridge.send()
             chat_id, result = self.wait_finished()
         self.assertTrue(result["ok"], result)
@@ -297,7 +328,7 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
     def test_link_only_shows_an_empty_note(self):
         bridge = self.make_bridge()
         with mock.patch.object(pr_review, "run_gh", FakeGh()):
-            bridge.text = LINK
+            self.read_link(bridge, LINK)
             bridge.send()
             chat_id, result = self.wait_finished()
         self.assertTrue(result["ok"], result)

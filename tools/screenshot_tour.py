@@ -32,7 +32,7 @@ if str(ROOT) not in sys.path:
 
 WIDTH, HEIGHT = int(os.environ.get("CODEVEIL_TOUR_WIDTH", "1400")), 900
 FAKE_KEY = "sk-fake-screenshot-tour"
-SETTINGS_TABS = 6  # upper bound; the real count comes from settings.sections
+SETTINGS_TABS = 7  # upper bound; the real count comes from settings.sections
 
 # Subset rendered in es/light by the default tour.
 SUBSET = ("draft_guide", "chat_timeline", "chat_goal", "side_menu_archived", "pr_loading",
@@ -479,6 +479,29 @@ class Tour:
         self.state.showContext("names")
         self.settle(700)
 
+    def scene_libraries_panel(self):
+        """Context panel, Files tab: a file to send imports Retrofit and
+        declares its own Call; the Libraries card shows the clash."""
+        composer = self.bridges["composer"]
+        code = ("package com.shop.phone\n\nimport retrofit2.http.GET\nimport okhttp3.OkHttpClient\n\n"
+                "class Call(val number: String) {\n"
+                "    fun dial(): Boolean = number.isNotEmpty()\n"
+                "    fun execute(): Boolean = dial()\n"
+                "    fun enqueue(): Boolean = dial()\n"
+                "    fun cancel() {}\n}\n")
+        composer.saveSnippet(-1, "Call", "kotlin", "", True, code, "", "")
+        composer.setLibrary("gson", True)
+        self.state.showContext("files")
+        self.settle(700)
+
+    def scene_libraries_other(self):
+        """Libraries card with "Other libraries" open and one of them just
+        turned on: it stays in its place until the next send."""
+        self.scene_libraries_panel()
+        self.find_item("contextLibrariesOther").setProperty("open", True)
+        self.bridges["composer"].setLibrary("timber", True)
+        self.settle(700)
+
     def scene_names_info(self):
         """Names tab with the info balloon open."""
         self.scene_names_tab()
@@ -866,6 +889,8 @@ class Tour:
             "right_panel_leaks": self.scene_right_panel_leaks,
             "context_files": self.scene_context_files,
             "names_tab": self.scene_names_tab,
+            "libraries_panel": self.scene_libraries_panel,
+            "libraries_other": self.scene_libraries_other,
             "md_table": self.scene_md_table,
             "edit_message": self.scene_edit_message,
             "usage": self.scene_usage,

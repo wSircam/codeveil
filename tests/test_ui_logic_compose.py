@@ -30,8 +30,10 @@ class DraftTests(unittest.TestCase):
     def test_draft_data(self):  # draftData
         draft = compose.draft_chat(CONFIG)
         draft["reasoning_effort"] = "low"
+        draft["packs_off"] = ["retrofit"]
         self.assertEqual(compose.draft_data(draft),
-                         {"terms": ["secret"], "reasoning_effort": "low"})
+                         {"terms": ["secret"], "reasoning_effort": "low",
+                          "packs_on": [], "packs_off": ["retrofit"]})
         self.assertEqual(compose.draft_data({"id": "x"}), {})
         self.assertEqual(compose.draft_data(None), {})
 
@@ -145,3 +147,22 @@ class TitleTests(unittest.TestCase):
         self.assertTrue(compose.auto_title_on({}))
         self.assertTrue(compose.auto_title_on({"auto_title": True}))
         self.assertFalse(compose.auto_title_on({"auto_title": False}))
+
+
+class TestPrSkipped(unittest.TestCase):
+    def test_items_keep_diff_order_and_explain_each_reason(self):
+        items = compose.pr_skipped_items([
+            {"path": "gen/Big.kt", "reason": "too_large"},
+            {"path": "res/logo.png", "reason": "binary"},
+            {"path": "odd.kt", "reason": "something_new"},
+        ])
+        self.assertEqual([(i["path"], i["name"], i["reason"]) for i in items], [
+            ("gen/Big.kt", "Big.kt", "too_large"),
+            ("res/logo.png", "logo.png", "binary"),
+            ("odd.kt", "odd.kt", "unreadable")])
+        self.assertEqual(items[0]["why"], msg("prReview.why.tooLarge"))
+        self.assertEqual(items[1]["why"], msg("prReview.why.binary"))
+        self.assertEqual(items[2]["why"], msg("prReview.why.unreadable"))
+
+    def test_nothing_skipped(self):
+        self.assertEqual(compose.pr_skipped_items(None), [])

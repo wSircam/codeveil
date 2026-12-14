@@ -251,6 +251,11 @@ class Chat:
     # imports of every send and kept, so later snippets without imports still
     # keep the library names (turns._build_allowlist).
     library_packs: list = field(default_factory=list)
+    # Library packs the user turned on by hand (the Libraries panel) and
+    # the ones the user turned off, even if an import turns them on. The
+    # active packs are (library_packs | packs_on) - packs_off (packs.py).
+    packs_on: list = field(default_factory=list)
+    packs_off: list = field(default_factory=list)
     # Tokens of the calls whose turns an edit dropped ({"input", "output"}):
     # what the chat spent beyond its current conversation. Chats without
     # the field: nothing discarded.
@@ -327,6 +332,10 @@ class Chat:
             data["reasoning_effort"] = self.reasoning_effort
         if self.library_packs:
             data["library_packs"] = sorted(self.library_packs)
+        if self.packs_on:
+            data["packs_on"] = sorted(self.packs_on)
+        if self.packs_off:
+            data["packs_off"] = sorted(self.packs_off)
         if self.discarded_tokens:
             data["discarded_tokens"] = dict(self.discarded_tokens)
         if self.project_id:
@@ -407,6 +416,8 @@ class Chat:
             updated=updated,
             reasoning_effort=_read_reasoning(data.get("reasoning_effort")),
             library_packs=_read_packs(data.get("library_packs")),
+            packs_on=_read_packs(data.get("packs_on")),
+            packs_off=_read_packs(data.get("packs_off")),
             discarded_tokens=_read_discarded(data.get("discarded_tokens")),
             project_id=_read_ref(data.get("project_id")),
             subproject_id=_read_ref(data.get("subproject_id")) if _read_ref(data.get("project_id")) else None,

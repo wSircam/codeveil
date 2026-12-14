@@ -19,7 +19,8 @@ from ..errors import ErrorCode
 from ..providers.client import NAME_RE as PROVIDER_NAME_RE  # same rule as the service
 from .messages import Msg, msg
 
-SETTINGS_SECTIONS = ("providers", "network", "chats", "appearance", "privacy", "about")
+SETTINGS_SECTIONS = ("providers", "network", "chats", "appearance", "privacy", "libraries",
+                     "about")
 SETTINGS_MIN_SIZE = {"width": 520, "height": 420}
 SETTINGS_TEXT_DELAY = 0.8  # seconds an autosaved text area waits after typing
 

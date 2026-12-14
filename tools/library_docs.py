@@ -22,6 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from codeveil import libraries  # noqa: E402
+from codeveil.chat import packs as pack_rules  # noqa: E402
 
 OUTPUT = os.path.join(ROOT, "docs", "libraries.md")
 
@@ -48,6 +49,10 @@ of the libraries below. A library pack turns on in a chat only when a file you s
 it (the *Turned on by* column). While it is on, its names (`Call`, `GET`, `enqueue`...) stay
 readable and the rest of your code is veiled. A library you never imported stays off, so a class
 of yours that happens to share a library name is still veiled.
+
+You can turn a library off for a chat, or on without an import, in the Files tab of the Context
+panel. The panel warns when a library shares a name with your own code. The same list, with the
+tested versions, is in Settings > Libraries.
 
 *Tested with* lists the library versions whose public API was checked against the pack, one by
 one: for Swift, the Xcode versions whose SDK was checked. No range is implied between two listed
@@ -94,6 +99,11 @@ def triggers(pack) -> str:
     return ", ".join("`import %s`" % module for module in pack.modules)
 
 
+# Display names of the language ids (as in the app's language.* strings).
+LANGUAGE_NAMES = {"groovy": "Groovy", "java": "Java", "kotlin": "Kotlin",
+                  "swift": "Swift", "xml": "Android XML"}
+
+
 def render(packs=None) -> str:
     """The whole page for the given packs (default: the built-in ones)."""
     packs = libraries.builtin_packs() if packs is None else packs
@@ -111,13 +121,15 @@ def render(packs=None) -> str:
             continue
         parts.append("## %s (%d)\n" % (title, len(members)))
         rows = [
-            "| Library | What it is | Turned on by | Names | Tested with |",
-            "| --- | --- | --- | ---: | --- |",
+            "| Library | What it is | Used from | Turned on by | Names | Tested with |",
+            "| --- | --- | --- | --- | ---: | --- |",
         ]
         for pack in members:
-            rows.append("| %s | %s | %s | %d | %s |" % (
+            rows.append("| %s | %s | %s | %s | %d | %s |" % (
                 _cell(pack.name),
                 _cell(describe(pack.id)),
+                ", ".join(LANGUAGE_NAMES.get(language, language)
+                          for language in pack_rules.languages_of(pack)),
                 triggers(pack),
                 len(pack.names),
                 ", ".join(VERSION_PREFIX.get(pack.ecosystem, "") + version

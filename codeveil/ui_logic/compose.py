@@ -15,6 +15,31 @@ from .messages import Msg, msg
 
 REASONING_LEVELS = ("default", "low", "medium", "high")
 
+# Reasons a changed file of a pull request is not sent (pr_review.SKIP_*)
+# and the key of the explanation shown for each in the Context panel.
+PR_SKIP_REASONS = {
+    "unsupported": "prReview.why.unsupported",
+    "binary": "prReview.why.binary",
+    "no_diff": "prReview.why.noDiff",
+    "too_large": "prReview.why.tooLarge",
+    "unreadable": "prReview.why.unreadable",
+}
+
+
+def pr_skipped_items(skipped) -> list:
+    """Rows of the "Not sent" list of the Context panel, in diff order:
+    {path, name, reason, why}. A reason this version does not know is
+    explained as unreadable."""
+    items = []
+    for item in skipped or ():
+        path = str(item.get("path") or "")
+        reason = str(item.get("reason") or "")
+        if reason not in PR_SKIP_REASONS:
+            reason = "unreadable"
+        items.append({"path": path, "name": path.rsplit("/", 1)[-1], "reason": reason,
+                      "why": msg(PR_SKIP_REASONS[reason])})
+    return items
+
 
 # ---------------------------------------------------------------------------
 # Draft chat and reasoning
@@ -34,6 +59,10 @@ def draft_chat(config=None) -> dict:
         "goal": "",
         "status": "active",
         "reasoning_effort": None,
+        "library_packs": [],
+        "packs_on": [],
+        "packs_off": [],
+        "library_conflicts": {},
         "terms": list(config.get("terms_txt") or []),
         "blocks": [],
         "turns": [],
@@ -45,13 +74,15 @@ def draft_chat(config=None) -> dict:
 
 
 def draft_data(chat) -> dict:
-    """What the service needs to build the draft: terms and the
-    reasoning level chosen in the composer; empty in a created chat
-    (draftData)."""
+    """What the service needs to build the draft: terms, the reasoning
+    level and the library packs turned on or off in the composer; empty
+    in a created chat (draftData)."""
     if not chat or not chat.get("draft"):
         return {}
     data = {"terms": list(chat.get("terms") or []),
-            "reasoning_effort": chat.get("reasoning_effort") or None}
+            "reasoning_effort": chat.get("reasoning_effort") or None,
+            "packs_on": list(chat.get("packs_on") or []),
+            "packs_off": list(chat.get("packs_off") or [])}
     if isinstance(chat.get("fork"), dict):
         # A fork draft starts with the history of its source chat.
         data["fork"] = dict(chat["fork"])

@@ -315,7 +315,30 @@ def chat_view(chat, config=None) -> dict:
         "new_named": chat.mapping.assigned_new_names(),
         "discarded_tokens": dict(chat.discarded_tokens) if chat.discarded_tokens else None,
         "names": code_names(chat.mapping),
+        # Library packs: imported by the sends, turned on and off by hand
+        # (packs.py), and the pack names the code of the chat also uses.
+        "library_packs": list(chat.library_packs),
+        "packs_on": list(chat.packs_on),
+        "packs_off": list(chat.packs_off),
+        "library_conflicts": library_conflicts(chat),
     }
+
+
+def library_conflicts(chat) -> dict:
+    """{pack id: names} of the packs that share a name with the code of the
+    chat: the real names in its map (obfuscated, so the user's) plus the
+    names its blocks declare while a pack kept them readable."""
+    from . import packs
+    from .turns import Fragment
+
+    names = {name for name, entry in chat.mapping.symbols.items() if entry.get("kind") != "pkg"}
+    fragments = []
+    for record in chat.blocks:
+        last = record.last_version()
+        if last is not None and not record.deleted:
+            fragments.append(Fragment(record.filename_real, last.obf_text))
+    names |= packs.declared_names(fragments)
+    return packs.conflicts(names & packs.pack_names())
 
 
 def code_names(mapping) -> list:

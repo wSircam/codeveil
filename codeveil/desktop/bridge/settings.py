@@ -252,6 +252,13 @@ class SettingsBridge(QObject):
         return license_name()
 
     @Property("QVariantList", constant=True)
+    def libraryCatalog(self):
+        """Every built-in library pack for the read-only Libraries page
+        (chat.packs.catalog): name, ecosystem, triggers, names, verified."""
+        from ...chat import packs
+        return packs.catalog()
+
+    @Property("QVariantList", constant=True)
     def sections(self):
         return list(SETTINGS_SECTIONS)
 

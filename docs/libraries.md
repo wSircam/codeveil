@@ -8,6 +8,10 @@ it (the *Turned on by* column). While it is on, its names (`Call`, `GET`, `enque
 readable and the rest of your code is veiled. A library you never imported stays off, so a class
 of yours that happens to share a library name is still veiled.
 
+You can turn a library off for a chat, or on without an import, in the Files tab of the Context
+panel. The panel warns when a library shares a name with your own code. The same list, with the
+tested versions, is in Settings > Libraries.
+
 *Tested with* lists the library versions whose public API was checked against the pack, one by
 one: for Swift, the Xcode versions whose SDK was checked. No range is implied between two listed
 versions. "not yet" means the names come from
@@ -15,40 +19,40 @@ the library's documentation and have not been checked against a specific release
 
 ## Android, Kotlin and Java (21)
 
-| Library | What it is | Turned on by | Names | Tested with |
-| --- | --- | --- | ---: | --- |
-| AppCompat | Backward-compatible Android activities, dialogs and widgets. | `androidx.appcompat.*` | 24 | 1.1.0, 1.8.0 |
-| Coil | Image loading for Android (Kotlin coroutines). | `coil.*`, `coil3.*` | 15 | 2.7.0, 3.4.0, 3.7.0 |
-| Dagger | Dependency injection (javax.inject annotations included). | `dagger.*` | 7 | 2.59.2, 2.61 |
-| DataStore | Key-value and typed storage. | `androidx.datastore.*` | 16 | 1.0.0, 1.3.0 |
-| Gson | JSON. | `com.google.gson.*` | 24 | 2.10.1, 2.15.0 |
-| Hilt | Dependency injection for Android, on top of Dagger. | `dagger.hilt.*`, `androidx.hilt.*` | 15 | 2.54, 2.61 |
-| JUnit 4 | Tests. | `org.junit.*` | 11 | 4.12, 4.13.2 |
-| kotlinx.serialization | Kotlin serialization. | `kotlinx.serialization.*` | 2 | 1.11.0, 1.13.0 |
-| Lifecycle | ViewModel, LiveData and lifecycle-aware scopes. | `androidx.lifecycle.*` | 36 | 2.6.1, 2.11.1 |
-| mockito-kotlin | Mocks in tests. | `org.mockito.*` | 12 | 6.1.0, 6.4.0 |
-| Navigation | AndroidX Navigation component. | `androidx.navigation.*` | 19 | 2.9.0, 2.10.2 |
-| OkHttp | HTTP client. | `okhttp3.*` | 57 | 4.12.0, 5.5.1 |
-| Picasso | Image loading for Android. | `com.squareup.picasso.*` | 18 | 2.5.2, 2.71828 |
-| Realm | Mobile database. | `io.realm.*` | 6 | 10.19.0 |
-| Retrofit | HTTP client. | `retrofit2.*` | 58 | 2.9.0, 3.0.0 |
-| Robolectric | Android tests on the JVM. | `org.robolectric.*` | 1 | 3.1.4, 4.18.1 |
-| Room | Android database. | `androidx.room.*` | 36 | 2.7.0, 2.8.5 |
-| RxJava 2 | Reactive streams. | `io.reactivex.*` | 15 | 2.2.21 |
-| Timber | Logging. | `timber.*` | 1 | 5.0.1 |
-| Truth | Test assertions. | `com.google.common.truth.*` | 1 | 0.30, 1.4.5 |
-| WorkManager | Deferrable background work. | `androidx.work.*` | 43 | 2.7.0, 2.12.0 |
+| Library | What it is | Used from | Turned on by | Names | Tested with |
+| --- | --- | --- | --- | ---: | --- |
+| AppCompat | Backward-compatible Android activities, dialogs and widgets. | Java, Kotlin, Android XML | `androidx.appcompat.*` | 24 | 1.1.0, 1.8.0 |
+| Coil | Image loading for Android (Kotlin coroutines). | Kotlin | `coil.*`, `coil3.*` | 15 | 2.7.0, 3.4.0, 3.7.0 |
+| Dagger | Dependency injection (javax.inject annotations included). | Java, Kotlin | `dagger.*` | 7 | 2.59.2, 2.61 |
+| DataStore | Key-value and typed storage. | Java, Kotlin | `androidx.datastore.*` | 16 | 1.0.0, 1.3.0 |
+| Gson | JSON. | Java, Kotlin | `com.google.gson.*` | 24 | 2.10.1, 2.15.0 |
+| Hilt | Dependency injection for Android, on top of Dagger. | Java, Kotlin | `dagger.hilt.*`, `androidx.hilt.*` | 15 | 2.54, 2.61 |
+| JUnit 4 | Tests. | Java, Kotlin | `org.junit.*` | 11 | 4.12, 4.13.2 |
+| kotlinx.serialization | Kotlin serialization. | Kotlin | `kotlinx.serialization.*` | 2 | 1.11.0, 1.13.0 |
+| Lifecycle | ViewModel, LiveData and lifecycle-aware scopes. | Java, Kotlin | `androidx.lifecycle.*` | 36 | 2.6.1, 2.11.1 |
+| mockito-kotlin | Mocks in tests. | Kotlin | `org.mockito.*` | 12 | 6.1.0, 6.4.0 |
+| Navigation | AndroidX Navigation component. | Java, Kotlin, Android XML | `androidx.navigation.*` | 19 | 2.9.0, 2.10.2 |
+| OkHttp | HTTP client. | Java, Kotlin | `okhttp3.*` | 57 | 4.12.0, 5.5.1 |
+| Picasso | Image loading for Android. | Java, Kotlin | `com.squareup.picasso.*` | 18 | 2.5.2, 2.71828 |
+| Realm | Mobile database. | Java, Kotlin | `io.realm.*` | 6 | 10.19.0 |
+| Retrofit | HTTP client. | Java, Kotlin | `retrofit2.*` | 58 | 2.9.0, 3.0.0 |
+| Robolectric | Android tests on the JVM. | Java, Kotlin | `org.robolectric.*` | 1 | 3.1.4, 4.18.1 |
+| Room | Android database. | Java, Kotlin | `androidx.room.*` | 36 | 2.7.0, 2.8.5 |
+| RxJava 2 | Reactive streams. | Java, Kotlin | `io.reactivex.*` | 15 | 2.2.21 |
+| Timber | Logging. | Java, Kotlin | `timber.*` | 1 | 5.0.1 |
+| Truth | Test assertions. | Java, Kotlin | `com.google.common.truth.*` | 1 | 0.30, 1.4.5 |
+| WorkManager | Deferrable background work. | Java, Kotlin | `androidx.work.*` | 43 | 2.7.0, 2.12.0 |
 
 ## Swift (6)
 
-| Library | What it is | Turned on by | Names | Tested with |
-| --- | --- | --- | ---: | --- |
-| Observation | The @Observable macro and its tracking (Swift 5.9+). | `import Observation` | 10 | Xcode 26.0.1, Xcode 26.6 |
-| RegexBuilder | The regex DSL of the Swift stdlib (Swift 5.7+). | `import RegexBuilder` | 33 | Xcode 26.0.1, Xcode 26.6 |
-| Swift Testing | Apple's test framework (Swift 6 toolchains). | `import Testing` | 32 | Xcode 26.0.1, Xcode 26.6 |
-| SwiftData | Apple's persistence framework (iOS 17+). | `import SwiftData` | 45 | Xcode 26.0.1, Xcode 26.6 |
-| Synchronization | Mutex and atomics of the Swift stdlib (Swift 6+). | `import Synchronization` | 19 | Xcode 26.0.1, Xcode 26.6 |
-| XCTest | Apple's classic unit and UI test framework. | `import XCTest` | 43 | Xcode 26.0.1, Xcode 26.6 |
+| Library | What it is | Used from | Turned on by | Names | Tested with |
+| --- | --- | --- | --- | ---: | --- |
+| Observation | The @Observable macro and its tracking (Swift 5.9+). | Swift | `import Observation` | 10 | Xcode 26.0.1, Xcode 26.6 |
+| RegexBuilder | The regex DSL of the Swift stdlib (Swift 5.7+). | Swift | `import RegexBuilder` | 33 | Xcode 26.0.1, Xcode 26.6 |
+| Swift Testing | Apple's test framework (Swift 6 toolchains). | Swift | `import Testing` | 32 | Xcode 26.0.1, Xcode 26.6 |
+| SwiftData | Apple's persistence framework (iOS 17+). | Swift | `import SwiftData` | 45 | Xcode 26.0.1, Xcode 26.6 |
+| Synchronization | Mutex and atomics of the Swift stdlib (Swift 6+). | Swift | `import Synchronization` | 19 | Xcode 26.0.1, Xcode 26.6 |
+| XCTest | Apple's classic unit and UI test framework. | Swift | `import XCTest` | 43 | Xcode 26.0.1, Xcode 26.6 |
 
 To add a library or record a tested version, see the pack format at the top of
 [`codeveil/libraries.py`](https://github.com/wSircam/codeveil/blob/main/codeveil/libraries.py).
