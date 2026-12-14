@@ -91,6 +91,11 @@ def fork_copy(source, n: int, fresh):
     fresh.turns = work.turns
     fresh.resolved_new = list(work.resolved_new)
     fresh.library_packs = list(work.library_packs)
+    # The draft's own library choices (made before its first send) win
+    # over the ones of the source chat.
+    chosen_on, chosen_off = set(fresh.packs_on), set(fresh.packs_off)
+    fresh.packs_on = sorted((set(work.packs_on) | chosen_on) - chosen_off)
+    fresh.packs_off = sorted((set(work.packs_off) | chosen_off) - chosen_on)
     if fresh.reasoning_effort is None:
         fresh.reasoning_effort = work.reasoning_effort
     return fresh
