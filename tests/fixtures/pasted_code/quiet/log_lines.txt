@@ -1,0 +1,6 @@
+2026-12-01 10:15:02 INFO  CartService - loading items for user 1234
+2026-12-01 10:15:03 WARN  CartService - slow response (1200 ms)
+2026-12-01 10:15:04 ERROR CartService - request failed: timeout
+java.net.SocketTimeoutException: timeout
+	at okhttp3.internal.http2.Http2Stream.waitForIo(Http2Stream.kt:675)
+	at com.acme.shop.CartService.load(CartService.kt:41)

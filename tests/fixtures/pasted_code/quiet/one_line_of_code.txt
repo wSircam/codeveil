@@ -1,0 +1,5 @@
+Why does this line return null sometimes?
+
+val user = repository.findUser(id)
+
+It only happens on the first launch.

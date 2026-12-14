@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Acme Shop</string>
+    <string name="welcome">Bienvenido a la aplicación, toca el botón para empezar</string> <!-- allow-spanish -->
+    <string name="empty_cart">Your cart is empty, add something you like</string>
+    <plurals name="items">
+        <item quantity="one">%d item</item>
+        <item quantity="other">%d items</item>
+    </plurals>
+</resources>
