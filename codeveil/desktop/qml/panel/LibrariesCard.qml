@@ -43,8 +43,10 @@ Card {
         model: root.activeRows
         delegate: LibraryRow {
             required property var modelData
+            required property int index
             Layout.fillWidth: true
             row: modelData
+            first: index === 0
         }
     }
 
@@ -67,18 +69,32 @@ Card {
             model: root.otherRows
             delegate: LibraryRow {
                 required property var modelData
+                required property int index
                 Layout.fillWidth: true
                 row: modelData
+                first: index === 0
             }
         }
     }
 
+    // One library: name, state and switch, with a line above it (except
+    // the first of its list) and room around it, so each switch reads as
+    // part of its own row from a distance.
     component LibraryRow: ColumnLayout {
         id: entry
         property var row: ({})
+        property bool first: false
         spacing: 0
 
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.bottomMargin: 8
+            implicitHeight: 1
+            visible: !entry.first
+            color: Theme.border
+        }
         RowLayout {
+            Layout.bottomMargin: (entry.row.conflicts || []).length > 0 ? 2 : 8
             Layout.fillWidth: true
             spacing: 8
             ColumnLayout {
@@ -118,7 +134,7 @@ Card {
         // the library is on, that name of the user stays readable.
         Text {
             Layout.fillWidth: true
-            Layout.bottomMargin: 4
+            Layout.bottomMargin: 8
             visible: (entry.row.conflicts || []).length > 0
             text: I18n.tr(entry.row.active ? "libraries.conflictOn" : "libraries.conflictOff",
                           { names: (entry.row.conflicts || []).join(", ") })
