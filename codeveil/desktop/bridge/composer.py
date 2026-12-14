@@ -173,6 +173,10 @@ class ComposerBridge(QObject):
         # (pack ids imported, names declared) by the files to send: the
         # Libraries panel shows them before they are sent.
         self._pending_libraries = (set(), set())
+        # Where each library row sits in the panel ("main" or "other"),
+        # fixed when the chat or the files to send change, not when a
+        # switch is flipped: a row turned on stays where it was clicked.
+        self._library_groups = {}
         # Pull request review: the user's words around the link and the
         # message built from them (see _fetch_pr); the note goes with the
         # send while the box still holds that message.
@@ -271,6 +275,7 @@ class ComposerBridge(QObject):
     def _refresh_chips(self) -> None:
         self._attachments.reset_items(self._fragments, self._images, self._languages())
         self._pending_libraries = library_rules.pending_info(self._fragments)
+        self._rebuild_library_groups()
         self._draft_names = None
         if self._fragments or self._images:
             self._drop_nothing_error()
@@ -339,6 +344,7 @@ class ComposerBridge(QObject):
         self._draft_token += 1
         self._chat = compose.draft_chat(self._config)
         self._chat_key = self._key_of(self._chat)
+        self._rebuild_library_groups()
 
     def _open(self, chat_id: str, fresh: bool = False) -> None:
         """Shows the chat `chat_id` ("" = a new draft). Opening or
@@ -518,11 +524,18 @@ class ComposerBridge(QObject):
         # Not during a send: the chat is locked until it ends.
         return self._has_models() and not self._archived() and not self._busy()
 
-    @Property("QVariantList", notify=stateChanged)
-    def libraries(self) -> list:
-        """Rows of the Libraries panel (ui_logic.libraries.panel_rows)."""
+    def _library_rows(self) -> list:
         pending, declared = self._pending_libraries
         return library_rules.panel_rows(self._chat, pending, declared)
+
+    def _rebuild_library_groups(self) -> None:
+        self._library_groups = library_rules.groups(self._library_rows())
+
+    @Property("QVariantList", notify=stateChanged)
+    def libraries(self) -> list:
+        """Rows of the Libraries panel (ui_logic.libraries.panel_rows), each
+        with its "group" in the panel (ui_logic.libraries.place)."""
+        return library_rules.place(self._library_rows(), self._library_groups)
 
     @Property(bool, notify=stateChanged)
     def librariesEnabled(self) -> bool:

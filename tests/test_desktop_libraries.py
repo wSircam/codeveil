@@ -62,6 +62,17 @@ class TestLibrariesDraft(BridgeMixin, FakeProviderService):
         self.assertEqual(retrofit["conflicts"], ["Call"])
         self.assertEqual(row(bridge, "room")["state"], "available")
 
+    def test_rows_keep_their_place_until_a_send(self):
+        bridge = self.make_bridge()
+        order = [item["id"] for item in bridge.libraries]
+        bridge.setLibrary("timber", True)
+        self.assertEqual([item["id"] for item in bridge.libraries], order)
+        self.assertEqual((row(bridge, "timber")["group"], row(bridge, "timber")["state"]),
+                         ("other", "manual"))
+        bridge.saveSnippet(-1, "Call", "kotlin", "", True, PHONE_CALL, "", "")
+        # New files to send build the layout again.
+        self.assertEqual(row(bridge, "timber")["group"], "main")
+
     def test_turned_off_before_the_first_send(self):
         bridge = self.make_bridge()
         bridge.saveSnippet(-1, "Call", "kotlin", "", True, PHONE_CALL, "", "")

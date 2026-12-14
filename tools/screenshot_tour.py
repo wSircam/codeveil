@@ -494,6 +494,14 @@ class Tour:
         self.state.showContext("files")
         self.settle(700)
 
+    def scene_libraries_other(self):
+        """Libraries card with "Other libraries" open and one of them just
+        turned on: it stays in its place until the next send."""
+        self.scene_libraries_panel()
+        self.find_item("contextLibrariesOther").setProperty("open", True)
+        self.bridges["composer"].setLibrary("timber", True)
+        self.settle(700)
+
     def scene_names_info(self):
         """Names tab with the info balloon open."""
         self.scene_names_tab()
@@ -882,6 +890,7 @@ class Tour:
             "context_files": self.scene_context_files,
             "names_tab": self.scene_names_tab,
             "libraries_panel": self.scene_libraries_panel,
+            "libraries_other": self.scene_libraries_other,
             "md_table": self.scene_md_table,
             "edit_message": self.scene_edit_message,
             "usage": self.scene_usage,

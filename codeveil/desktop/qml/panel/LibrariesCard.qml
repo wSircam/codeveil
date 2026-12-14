@@ -14,8 +14,10 @@ Card {
     objectName: "contextLibraries"
 
     readonly property var rows: composer.libraries || []
-    readonly property var activeRows: rows.filter(row => row.active || row.state === "off")
-    readonly property var otherRows: rows.filter(row => !row.active && row.state !== "off")
+    // The bridge fixes each row's group when the chat or the files to send
+    // change: flipping a switch never moves a row (no jump, no animation).
+    readonly property var activeRows: rows.filter(row => row.group === "main")
+    readonly property var otherRows: rows.filter(row => row.group === "other")
 
     Text {
         Layout.fillWidth: true

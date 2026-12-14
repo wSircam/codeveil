@@ -48,5 +48,30 @@ def choose(chat, pack_id: str, enabled: bool) -> tuple:
                           pack_id, enabled)
 
 
+def groups(rows) -> dict:
+    """{pack id: (group, position)}: the panel shows the libraries that
+    are on or turned off by hand at the top ("main") and the rest under
+    "Other libraries" ("other"), in the order of the rows. The composer
+    keeps this layout while the user flips switches and builds it again
+    when the chat or the files to send change, so a row never moves away
+    from the pointer."""
+    return {row["id"]: ("main" if row["active"] or row["state"] == packs.STATE_OFF else "other",
+                        position)
+            for position, row in enumerate(rows)}
+
+
+def place(rows, layout) -> list:
+    """The rows with their "group", in the place a layout (groups()) gave
+    them; rows the layout does not know go last, by their own state."""
+    fresh = groups(rows)
+    placed = []
+    for row in rows:
+        item = dict(row)
+        group, position = layout.get(row["id"], (fresh[row["id"]][0], len(layout) + fresh[row["id"]][1]))
+        item["group"] = group
+        placed.append((position, item))
+    return [item for _position, item in sorted(placed, key=lambda pair: pair[0])]
+
+
 def active_count(rows) -> int:
     return sum(1 for row in rows if row.get("active"))

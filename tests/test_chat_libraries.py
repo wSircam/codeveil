@@ -106,6 +106,25 @@ class TestRules(unittest.TestCase):
                          sorted(row["ecosystem"] for row in catalog))
 
 
+class TestPanelLayout(unittest.TestCase):
+    def test_a_row_stays_in_place_until_the_layout_is_rebuilt(self):
+        from codeveil.ui_logic import libraries as rules
+
+        chat = {"library_packs": ["retrofit"], "packs_on": [], "packs_off": []}
+        layout = rules.groups(rules.panel_rows(chat))
+        before = [row["id"] for row in rules.place(rules.panel_rows(chat), layout)]
+        chat["packs_on"], chat["packs_off"] = rules.choose(chat, "timber", True)
+        chat["packs_on"], chat["packs_off"] = rules.choose(chat, "retrofit", False)
+        placed = rules.place(rules.panel_rows(chat), layout)
+        self.assertEqual([row["id"] for row in placed], before)
+        by_id = {row["id"]: row for row in placed}
+        self.assertEqual((by_id["timber"]["group"], by_id["timber"]["state"]), ("other", "manual"))
+        self.assertEqual((by_id["retrofit"]["group"], by_id["retrofit"]["state"]), ("main", "off"))
+        # Built again (a send, another chat): timber moves up with the active ones.
+        rebuilt = rules.place(rules.panel_rows(chat), rules.groups(rules.panel_rows(chat)))
+        self.assertEqual({row["id"]: row["group"] for row in rebuilt}["timber"], "main")
+
+
 class TestChatPacksByHand(BaseApi):
     def test_off_wins_over_the_import(self):
         self.chat.packs_off = ["retrofit"]
