@@ -268,7 +268,7 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
             chat_id, result = self.wait_finished()
         self.assertTrue(result["ok"], result)
         self.assertFalse(bridge.fetchingPr)
-        self.assertEqual(bridge.notice["key"], "prReview.skipped")
+        self.assertEqual(bridge.notice["key"], "prReview.skippedByReason")
         self.assertEqual(bridge.notice["params"]["count"], 2)
         raw = self.fake.received[0]["raw"]
         for secret in ("acme-bank", "payments-app", "acmebank", "TransferService",

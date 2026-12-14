@@ -145,3 +145,35 @@ class TitleTests(unittest.TestCase):
         self.assertTrue(compose.auto_title_on({}))
         self.assertTrue(compose.auto_title_on({"auto_title": True}))
         self.assertFalse(compose.auto_title_on({"auto_title": False}))
+
+
+class TestPrSkippedNotice(unittest.TestCase):
+    def test_groups_files_by_reason_in_a_fixed_order(self):
+        notice = compose.pr_skipped_notice([
+            {"path": "gen/Big.kt", "reason": "too_large"},
+            {"path": "res/logo.png", "reason": "binary"},
+            {"path": "tools/deploy.py", "reason": "unsupported"},
+            {"path": "libs/sdk.jar", "reason": "binary"},
+        ])
+        self.assertEqual(notice.key, "prReview.skippedByReason")
+        self.assertEqual(notice.params["count"], 4)
+        self.assertEqual(notice.params["unsupported"],
+                         msg("prReview.skip.unsupported", count=1, files="tools/deploy.py"))
+        self.assertEqual(notice.params["binary"],
+                         msg("prReview.skip.binary", count=2, files="res/logo.png, libs/sdk.jar"))
+        self.assertEqual(notice.params["tooLarge"],
+                         msg("prReview.skip.tooLarge", count=1, files="gen/Big.kt"))
+        self.assertEqual(notice.params["noDiff"], "")
+        self.assertEqual(notice.params["unreadable"], "")
+
+    def test_unknown_reason_and_long_lists(self):
+        skipped = [{"path": "f%d.png" % n, "reason": "binary"} for n in range(12)]
+        skipped.append({"path": "odd.kt", "reason": "something_new"})
+        notice = compose.pr_skipped_notice(skipped, limit=3)
+        self.assertEqual(notice.params["count"], 13)
+        self.assertEqual(notice.params["binary"].params["files"], "f0.png, f1.png, f2.png, ...")
+        # A reason this version does not know is shown as unreadable.
+        self.assertEqual(notice.params["unreadable"].params["files"], "odd.kt")
+
+    def test_nothing_skipped(self):
+        self.assertIsNone(compose.pr_skipped_notice([]))

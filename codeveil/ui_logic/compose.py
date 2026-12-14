@@ -15,6 +15,44 @@ from .messages import Msg, msg
 
 REASONING_LEVELS = ("default", "low", "medium", "high")
 
+# Reasons a changed file of a pull request is not sent (pr_review.SKIP_*),
+# in the order the notice lists them, with the param and key of each line.
+PR_SKIP_REASONS = (
+    ("unsupported", "unsupported"),
+    ("binary", "binary"),
+    ("no_diff", "noDiff"),
+    ("too_large", "tooLarge"),
+    ("unreadable", "unreadable"),
+)
+PR_SKIPPED_SHOWN = 10
+
+
+def pr_skipped_notice(skipped, limit=PR_SKIPPED_SHOWN):
+    """Notice of the files a pull request review did not send, one line per
+    reason (`prReview.skippedByReason`), or None when nothing was skipped.
+
+    A reason it does not know is listed with the unreadable files. Each
+    line shows at most `limit` paths, then "...".
+    """
+    known = {reason for reason, _param in PR_SKIP_REASONS}
+    groups = {}
+    for item in skipped or ():
+        reason = str(item.get("reason") or "")
+        if reason not in known:
+            reason = "unreadable"
+        groups.setdefault(reason, []).append(str(item.get("path") or ""))
+    if not groups:
+        return None
+    params = {"count": sum(len(paths) for paths in groups.values())}
+    for reason, param in PR_SKIP_REASONS:
+        paths = groups.get(reason)
+        if not paths:
+            params[param] = ""
+            continue
+        shown = ", ".join(paths[:limit]) + (", ..." if len(paths) > limit else "")
+        params[param] = msg("prReview.skip." + param, count=len(paths), files=shown)
+    return Msg("prReview.skippedByReason", params)
+
 
 # ---------------------------------------------------------------------------
 # Draft chat and reasoning

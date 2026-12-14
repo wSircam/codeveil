@@ -1126,12 +1126,9 @@ class ComposerBridge(QObject):
             self._refresh_chips()
             then()
             # After `then`: a new send or review clears the last notice.
-            skipped = [str(item.get("path") or "") for item in result.get("skipped") or []]
-            if skipped:
-                shown = ", ".join(skipped[:MAX_SKIPPED_SHOWN])
-                if len(skipped) > MAX_SKIPPED_SHOWN:
-                    shown += ", ..."
-                self._notice = msg_dict(msg("prReview.skipped", count=len(skipped), files=shown))
+            notice = compose.pr_skipped_notice(result.get("skipped") or [], MAX_SKIPPED_SHOWN)
+            if notice is not None:
+                self._notice = msg_dict(notice)
                 self.stateChanged.emit()
 
         def failed(error):
