@@ -24,7 +24,8 @@ they are, so the model still knows what `RecyclerView`, `List` or `viewModelScop
 - **Base lists** per language (Android, Java, Kotlin stdlib, Apple SDKs and so on), bundled in
   `codeveil/data/base/`.
 - **Library packs** (`codeveil/data/libs/`), one per third-party library such as Retrofit or Room.
-  A pack turns on only when one of your sends imports something from that library. See
+  A pack turns on only when one of your sends imports something from that library. You can turn
+  a pack off for a chat, or on without an import, in the Files tab of the Context panel. See
   [Supported libraries](libraries.md).
 - **Team lists** for neutral conventions shared by a team.
 - **Personal lists** (`user.txt`, `terms.txt`) in your `CODEVEIL_HOME`, never in the repository.

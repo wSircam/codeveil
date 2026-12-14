@@ -32,6 +32,7 @@ from typing import List, Optional
 from . import languages, migrations
 from .configuration import settings, settings_key
 from .chat.api import last_sent_message, preview_turn_api, prompt_parts, send_turn_api
+from .chat import packs
 from .chat.auto_title import AutoTitle
 from .chat.rewind import fork_copy, message_source, rewind
 from .usage import UsageLog
@@ -65,6 +66,8 @@ from .contract import (
     EventCallback,
     KeyResult,
     LastSent,
+    LibrariesRequest,
+    LibrariesResult,
     PromptParts,
     MessageSource,
     UsageSummary,
@@ -106,7 +109,7 @@ from .chat.views import (
 # Seconds between two chat maintenance runs while the app is running.
 MAINTENANCE_INTERVAL = 3600
 # Actions that an archived (read-only) chat rejects with 400.
-WRITE_ACTIONS = ("preview", "send", "reasoning")
+WRITE_ACTIONS = ("preview", "send", "reasoning", "libraries")
 # Seconds a short chat action (reasoning, edit, NEW_ naming, archive,
 # delete) waits for the chat lock before failing with CHAT_BUSY: a send
 # holds the lock for the whole provider call.
@@ -399,6 +402,17 @@ class CodeveilService:
             self.store.save(chat, touch=False)
             return {"ok": True, "reasoning_effort": chat.reasoning_effort}
 
+    def set_libraries(self, chat_id: str, data: LibrariesRequest) -> LibrariesResult:
+        """Library packs turned on and off by hand (Libraries panel). Like
+        set_reasoning: a setting, under the lock, `updated` does not move.
+        They count from the next send on; what was sent stays as it was."""
+        with self._short_lock(chat_id):
+            chat = self._load_active(chat_id, "libraries")
+            chat.packs_on, chat.packs_off = _library_choices(data)
+            self.store.save(chat, touch=False)
+            return {"ok": True, "packs_on": list(chat.packs_on),
+                    "packs_off": list(chat.packs_off)}
+
     def set_block_language(self, chat_id: str, turn_n: int, index: int,
                            language: str, variant: str) -> SegmentView:
         """Language (and variant) chosen by the user for one code block of
@@ -548,6 +562,7 @@ class CodeveilService:
         )
         chat.title_auto = auto
         chat.reasoning_effort = chat_reasoning(data.get("reasoning_effort"))
+        chat.packs_on, chat.packs_off = _library_choices(data)
         return chat
 
     def _draft_chat(self, data: dict):
@@ -749,6 +764,14 @@ def _fragments(data: dict) -> list:
             )
         )
     return fragments
+
+
+def _library_choices(data: dict) -> tuple:
+    """(packs_on, packs_off) of a request: known pack ids only; an id in
+    both lists stays off (the safe side)."""
+    off = packs.known_ids(data.get("packs_off"))
+    on = [pack_id for pack_id in packs.known_ids(data.get("packs_on")) if pack_id not in off]
+    return on, off
 
 
 def _send_view(chat, result) -> SendResult:

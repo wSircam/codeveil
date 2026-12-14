@@ -30,8 +30,10 @@ class DraftTests(unittest.TestCase):
     def test_draft_data(self):  # draftData
         draft = compose.draft_chat(CONFIG)
         draft["reasoning_effort"] = "low"
+        draft["packs_off"] = ["retrofit"]
         self.assertEqual(compose.draft_data(draft),
-                         {"terms": ["secret"], "reasoning_effort": "low"})
+                         {"terms": ["secret"], "reasoning_effort": "low",
+                          "packs_on": [], "packs_off": ["retrofit"]})
         self.assertEqual(compose.draft_data({"id": "x"}), {})
         self.assertEqual(compose.draft_data(None), {})
 

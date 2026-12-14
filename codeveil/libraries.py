@@ -24,6 +24,14 @@ left unobfuscated:
   `import SwiftData`). An import whose first segment is one of them
   turns the pack on. The module name itself must also be listed as a
   name so that the import is left as it is.
+- @languages: ids of the languages (codeveil/languages) the library is
+  used from (for example `@languages kotlin` for a Kotlin-only library,
+  `@languages java kotlin xml` for one with widgets in Android layouts).
+  Optional; without it a jvm library goes with Java and Kotlin, and a
+  library of another ecosystem with every language of that ecosystem
+  (chat/packs.py DEFAULT_LANGUAGES). It only decides which libraries the
+  Libraries panel offers for the files of a chat; detection by import
+  and the names kept do not depend on it.
 - @verified: versions of the library whose public API was checked
   against the names of the pack (space-separated, for example
   `@verified 2.9.0 2.11.0`). Optional and informative only: it is shown
@@ -53,7 +61,7 @@ PACK_ID_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 PACKAGE_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+)*\.$")
 VERSION_RE = re.compile(r"^[0-9]+(\.[0-9]+)*$")
-HEADERS = ("name", "ecosystem", "packages", "modules", "verified")
+HEADERS = ("name", "ecosystem", "packages", "modules", "languages", "verified")
 NAME_TAGS = ("since", "until")
 
 _LOCK = threading.Lock()
@@ -76,6 +84,9 @@ class Pack:
     ecosystem: str
     packages: tuple = ()
     modules: tuple = ()
+    # Language ids the library is used from (@languages); () = every
+    # language of its ecosystem.
+    languages: tuple = ()
     # Versions checked against the names (@verified), as written.
     verified: tuple = ()
     # {name: (since, until)}; each is a version string or "".
@@ -123,6 +134,8 @@ def parse_pack(pack_id: str, text: str) -> Pack:
                 raise PackFormatError("%d: invalid module name" % number)
             if key == "ecosystem" and (len(values) != 1 or not PACK_ID_RE.match(values[0])):
                 raise PackFormatError("%d: invalid ecosystem" % number)
+            if key == "languages" and not all(PACK_ID_RE.match(value) for value in values):
+                raise PackFormatError("%d: invalid language id" % number)
             if key == "verified" and not all(VERSION_RE.match(value) for value in values):
                 raise PackFormatError("%d: invalid verified version" % number)
             headers[key] = values
@@ -158,6 +171,7 @@ def parse_pack(pack_id: str, text: str) -> Pack:
         ecosystem=headers["ecosystem"][0],
         packages=tuple(headers.get("packages", ())),
         modules=tuple(headers.get("modules", ())),
+        languages=tuple(headers.get("languages", ())),
         verified=tuple(headers.get("verified", ())),
         names=names,
     )

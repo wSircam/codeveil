@@ -7,7 +7,8 @@ import "../components"
 // Files tab of the Context panel: what the next send will carry ("To send",
 // the composer attachments) and the fragments this chat already sent. The
 // remove buttons sit on the left so several rows can be removed without
-// moving the mouse; a click on a row opens it in the snippet dialog.
+// moving the mouse; a click on a row opens it in the snippet dialog. Last,
+// the libraries whose names stay readable in this chat (LibrariesCard).
 ColumnLayout {
     id: root
     spacing: 12
@@ -375,5 +376,9 @@ ColumnLayout {
                 }
             }
         }
+    }
+
+    LibrariesCard {
+        Layout.fillWidth: true
     }
 }

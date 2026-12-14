@@ -2,6 +2,7 @@
 @name AppCompat
 @ecosystem jvm
 @packages androidx.appcompat.
+@languages java kotlin xml
 @verified 1.1.0 1.8.0
 
 ActionBar

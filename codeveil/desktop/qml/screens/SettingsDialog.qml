@@ -221,6 +221,7 @@ Popup {
                     ChatsPage {}
                     AppearancePage {}
                     PrivacyPage {}
+                    LibrariesPage {}
                     AboutPage {}
                 }
             }

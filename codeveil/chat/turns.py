@@ -153,7 +153,9 @@ def _build_allowlist(chat, options: Options, fragments=()):
 
     Library packs: the ones the chat already uses plus the ones the
     imports of the new fragments turn on; they are stored in the chat
-    (chat.library_packs), so the caller passes the working copy.
+    (chat.library_packs), so the caller passes the working copy. The packs
+    turned on or off by hand in the Libraries panel (chat.packs_on,
+    chat.packs_off) decide last (packs.active_packs).
 
     Activates the units of the chat blocks and of the new fragments. It is
     the allowlist of the prose (message, goal and history) and of the
@@ -163,6 +165,7 @@ def _build_allowlist(chat, options: Options, fragments=()):
     language-independent lists count.
     """
     from ..core.allowlist import Allowlist
+    from . import packs
 
     chat.library_packs = sorted(set(chat.library_packs) | detect_packs(fragments))
     return Allowlist.load_default(
@@ -172,7 +175,7 @@ def _build_allowlist(chat, options: Options, fragments=()):
         keep_short_names=options.keep_short_names,
         max_short_len=options.max_short_len,
         active_units=chat_units(chat, fragments),
-        active_packs=frozenset(chat.library_packs),
+        active_packs=packs.active_packs(chat.library_packs, chat.packs_on, chat.packs_off),
     )
 
 
