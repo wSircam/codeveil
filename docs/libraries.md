@@ -43,12 +43,12 @@ the library's documentation and have not been checked against a specific release
 
 | Library | What it is | Turned on by | Names | Tested with |
 | --- | --- | --- | ---: | --- |
-| Observation | The @Observable macro and its tracking (Swift 5.9+). | `import Observation` | 10 | not yet |
-| RegexBuilder | The regex DSL of the Swift stdlib (Swift 5.7+). | `import RegexBuilder` | 33 | not yet |
-| Swift Testing | Apple's test framework (Swift 6 toolchains). | `import Testing` | 32 | not yet |
-| SwiftData | Apple's persistence framework (iOS 17+). | `import SwiftData` | 45 | not yet |
-| Synchronization | Mutex and atomics of the Swift stdlib (Swift 6+). | `import Synchronization` | 19 | not yet |
-| XCTest | Apple's classic unit and UI test framework. | `import XCTest` | 43 | not yet |
+| Observation | The @Observable macro and its tracking (Swift 5.9+). | `import Observation` | 10 | Xcode 26.0.1, Xcode 26.6 |
+| RegexBuilder | The regex DSL of the Swift stdlib (Swift 5.7+). | `import RegexBuilder` | 33 | Xcode 26.0.1, Xcode 26.6 |
+| Swift Testing | Apple's test framework (Swift 6 toolchains). | `import Testing` | 32 | Xcode 26.0.1, Xcode 26.6 |
+| SwiftData | Apple's persistence framework (iOS 17+). | `import SwiftData` | 45 | Xcode 26.0.1, Xcode 26.6 |
+| Synchronization | Mutex and atomics of the Swift stdlib (Swift 6+). | `import Synchronization` | 19 | Xcode 26.0.1, Xcode 26.6 |
+| XCTest | Apple's classic unit and UI test framework. | `import XCTest` | 43 | Xcode 26.0.1, Xcode 26.6 |
 
 To add a library or record a tested version, see the pack format at the top of
 [`codeveil/libraries.py`](https://github.com/wSircam/codeveil/blob/main/codeveil/libraries.py).
