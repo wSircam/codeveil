@@ -1,12 +1,26 @@
 # Test suite: runs on pushes to main, on pull requests and on demand.
 # The desktop UI runs headless through Qt's offscreen platform plugin.
+# A change that only touches the docs skips it; docs-check.yml runs the
+# text checks and the docs build for those instead.
 
 name: CI
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - "mkdocs.yml"
+      - ".github/workflows/docs.yml"
+      - ".github/workflows/docs-check.yml"
   pull_request:
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - "mkdocs.yml"
+      - ".github/workflows/docs.yml"
+      - ".github/workflows/docs-check.yml"
   workflow_dispatch:
 
 permissions:

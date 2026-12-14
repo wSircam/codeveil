@@ -1,0 +1,38 @@
+# Checks a change that only touches the docs (CI skips those): the tests
+# that read the docs (ASCII only, English only, the generated library
+# list) and a strict build of the site.
+
+name: Docs check
+
+on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - "*.md"
+      - "mkdocs.yml"
+      - ".github/workflows/docs.yml"
+      - ".github/workflows/docs-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            docs/requirements.txt
+      - name: Install the package, pytest and the docs tools
+        run: python -m pip install -e . pytest -r docs/requirements.txt
+      - name: Run the tests that read the docs
+        run: python -m pytest -q tests/test_ascii.py tests/test_english_only.py tests/test_library_docs.py
+      - name: Build the docs site
+        run: mkdocs build --strict
