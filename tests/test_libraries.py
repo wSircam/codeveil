@@ -49,6 +49,7 @@ class TestParse(unittest.TestCase):
             "bad version": "@name R\n@ecosystem jvm\nBody @since two\n",
             "odd tag": "@name R\n@ecosystem jvm\nBody @since\n",
             "non ascii": "@name R\n@ecosystem jvm\nB\u00f3dy\n",
+            "bad verified": "@name R\n@ecosystem jvm\n@verified 2.x\nBody\n",
         }
         for label, text in cases.items():
             with self.subTest(label):
@@ -56,6 +57,16 @@ class TestParse(unittest.TestCase):
                     parse_pack("r", text)
                 # The message never quotes the line.
                 self.assertNotIn("Bo", str(caught.exception))
+
+    def test_verified_versions(self):
+        pack = parse_pack("r", "@name R\n@ecosystem jvm\n@verified 2.9.0 2.11.0\nBody\n")
+        self.assertEqual(pack.verified, ("2.9.0", "2.11.0"))
+        self.assertEqual(parse_pack("retrofit", RETROFIT).verified, ())
+
+    def test_verified_does_not_change_the_names(self):
+        plain = parse_pack("r", "@name R\n@ecosystem jvm\nBody\n")
+        tested = parse_pack("r", "@name R\n@ecosystem jvm\n@verified 1.0\nBody\n")
+        self.assertEqual(plain.names, tested.names)
 
     def test_type_and_member_differ_in_case(self):
         pack = parse_pack("r", "@name R\n@ecosystem jvm\nBody\n# Members\nbody\n")
