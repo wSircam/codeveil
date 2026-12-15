@@ -358,6 +358,43 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         self.assertEqual(bridge._pr_link(), (LINK, "look at"))
 
 
+class TestGhExecutable(unittest.TestCase):
+    """A GUI app on macOS gets a PATH without Homebrew or MacPorts."""
+
+    def find(self, platform, on_path, existing):
+        def is_file(path):
+            return path in existing
+
+        with mock.patch.object(pr_review.sys, "platform", platform), \
+                mock.patch.object(pr_review.shutil, "which",
+                                  return_value="/x/gh" if on_path else None), \
+                mock.patch.object(pr_review.os.path, "isfile", is_file), \
+                mock.patch.object(pr_review.os, "access", return_value=True):
+            return pr_review.gh_executable()
+
+    def test_on_path(self):
+        self.assertEqual(self.find("darwin", True, set()), "gh")
+
+    def test_homebrew_outside_path(self):
+        self.assertEqual(self.find("darwin", False, {"/opt/homebrew/bin/gh"}),
+                         "/opt/homebrew/bin/gh")
+        self.assertEqual(self.find("darwin", False, {"/usr/local/bin/gh", "/opt/local/bin/gh"}),
+                         "/usr/local/bin/gh")
+
+    def test_not_installed(self):
+        self.assertEqual(self.find("darwin", False, set()), "gh")
+
+    def test_windows_only_uses_path(self):
+        self.assertEqual(self.find("win32", False, {"/usr/local/bin/gh"}), "gh")
+
+    def test_run_gh_uses_the_found_path(self):
+        completed = mock.Mock(returncode=0, stdout="{}", stderr="")
+        with mock.patch.object(pr_review, "gh_executable", return_value="/opt/homebrew/bin/gh"), \
+                mock.patch.object(pr_review.subprocess, "run", return_value=completed) as run:
+            pr_review.run_gh(["repos/o/r/pulls/1"])
+        self.assertEqual(run.call_args.args[0][:2], ["/opt/homebrew/bin/gh", "api"])
+
+
 class TestRunGhProcess(unittest.TestCase):
     """gh runs without a console window on Windows and without stdin."""
 
