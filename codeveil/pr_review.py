@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -167,7 +168,8 @@ def gh_executable() -> str:
     if sys.platform == "win32" or shutil.which("gh") is not None:
         return "gh"
     for folder in GH_FALLBACK_DIRS:
-        candidate = os.path.join(os.path.expanduser(folder), "gh")
+        # POSIX folders only (never reached on Windows).
+        candidate = posixpath.join(posixpath.expanduser(folder), "gh")
         if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
     return "gh"
