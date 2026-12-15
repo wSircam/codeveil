@@ -115,9 +115,24 @@ coll = COLLECT(
 )
 
 if sys.platform == "darwin":
+    sys.path.insert(0, ROOT)
+    from codeveil import VERSION
+
+    # BUNDLE inherits `console` from the last EXE in COLLECT (codeveil-cli,
+    # console=True) and then writes LSBackgroundOnly=True into Info.plist.
+    # macOS never activates a background-only app: the window shows and takes
+    # clicks, but every key press goes to the previously active app. So the
+    # GUI keys are set explicitly here. The release workflow checks them.
     app = BUNDLE(
         coll,
         name="codeveil.app",
         bundle_identifier="io.github.wsircam.codeveil",
-        info_plist={"NSHighResolutionCapable": True},
+        version=VERSION,
+        info_plist={
+            "CFBundleExecutable": "codeveil",
+            "LSBackgroundOnly": False,
+            "LSUIElement": False,
+            "NSPrincipalClass": "NSApplication",
+            "NSHighResolutionCapable": True,
+        },
     )
