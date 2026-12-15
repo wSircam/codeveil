@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -144,13 +145,41 @@ def find_link(text: str):
     return None
 
 
+# Where package managers install gh outside the PATH that a GUI app gets.
+# A macOS app opened from Finder or the Dock only has /usr/bin:/bin:/usr/sbin:
+# /sbin, so gh from Homebrew or MacPorts was reported as missing although it
+# worked in Terminal.
+GH_FALLBACK_DIRS = (
+    "/opt/homebrew/bin",               # Homebrew on Apple Silicon
+    "/usr/local/bin",                  # Homebrew on Intel, the official .pkg
+    "/opt/local/bin",                  # MacPorts
+    "/home/linuxbrew/.linuxbrew/bin",  # Homebrew on Linux
+    "/snap/bin",
+    "~/.local/bin",
+    "~/bin",
+)
+
+
+def gh_executable() -> str:
+    """The gh command to run: "gh" when it is on PATH, else the first gh
+    found in GH_FALLBACK_DIRS (not on Windows, where installers set PATH),
+    else "gh" (running it then reports gh as missing)."""
+    if sys.platform == "win32" or shutil.which("gh") is not None:
+        return "gh"
+    for folder in GH_FALLBACK_DIRS:
+        candidate = os.path.join(os.path.expanduser(folder), "gh")
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return "gh"
+
+
 def run_gh(args, accept_raw: bool = False) -> str:
     """Runs `gh api ...` and returns its standard output.
 
     Raises PullRequestError with a stable code; gh's own output is never
     put in the error (it may name private repositories).
     """
-    command = ["gh", "api"]
+    command = [gh_executable(), "api"]
     if accept_raw:
         command += ["-H", "Accept: application/vnd.github.raw"]
     command += list(args)
