@@ -83,6 +83,25 @@ jobs:
         run: python packaging/build.py
         # env:
         #   CODEVEIL_CODESIGN_IDENTITY: ${{ secrets.MACOS_CODESIGN_IDENTITY }}
+      # A background-only bundle opens its window but never gets the keyboard
+      # (seen in v0.1.0: no key reached the text fields on macOS).
+      - name: Check Info.plist (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          plist=dist/codeveil.app/Contents/Info.plist
+          plutil -p "$plist"
+          check() {
+            actual="$(/usr/libexec/PlistBuddy -c "Print :$1" "$plist" 2>/dev/null || echo missing)"
+            if [ "$actual" != "$2" ]; then
+              echo "::error::Info.plist $1 is '$actual', expected '$2'"
+              exit 1
+            fi
+          }
+          check CFBundleExecutable codeveil
+          check LSBackgroundOnly false
+          check LSUIElement false
+          check CFBundleShortVersionString "$(python -c 'from codeveil import VERSION; print(VERSION)')"
+          codesign --verify --deep --strict --verbose=2 dist/codeveil.app
       - name: Smoke test
         shell: bash
         run: |
