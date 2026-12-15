@@ -252,11 +252,24 @@ def key_storage_report(home) -> str:
     return "keychain: none, file fallback"
 
 
+def ssl_report() -> str:
+    """How many CA certificates HTTPS calls can use, for --self-test:
+    "ssl: <n> CA certificates". 0 means every call to a provider fails."""
+    import ssl
+
+    try:
+        count = ssl.create_default_context().cert_store_stats().get("x509_ca", 0)
+    except Exception as error:  # noqa: BLE001 - reported, not fatal
+        return "ssl: error (%s)" % type(error).__name__
+    return "ssl: %d CA certificates" % count
+
+
 def self_test(wait_ms: int = 500) -> int:
     """Hidden --self-test (release smoke test): loads Main.qml offscreen in a
     temporary CODEVEIL_HOME. 0 when the window loads without QML errors.
-    Also reports the key storage (keychain backend or file fallback); a
-    missing keychain does not fail the test."""
+    Also reports the key storage (keychain backend or file fallback) and
+    the CA certificates HTTPS can use; neither fails the test here (the
+    release workflow checks the certificate count)."""
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     home = tempfile.mkdtemp(prefix="codeveil-selftest-")
     previous_home = os.environ.get("CODEVEIL_HOME")
@@ -264,6 +277,7 @@ def self_test(wait_ms: int = 500) -> int:
     app = None
     try:
         print("self-test: " + key_storage_report(home), flush=True)
+        print("self-test: " + ssl_report(), flush=True)
         try:
             service = start_service(home, allow_temp=True)
         except Exception as error:  # noqa: BLE001 - reported as a failure
