@@ -32,7 +32,6 @@ from ..providers.client import (
 MAX_KEY = 1024
 # Invisible characters that sneak in when copying from documents or chats.
 INVISIBLE = frozenset("\u200b\u200c\u200d\u2060\ufeff\u00a0\u00ad")
-TEST_TIMEOUT = 30
 TEST_MAX_TOKENS = 16
 
 
@@ -242,7 +241,6 @@ def check_connection(app, data: dict) -> dict:
             ErrorCode.PROVIDER_NOT_SAVED, "save the provider before testing it")}
     try:
         target = resolve(app.config, name, model)
-        target.timeout = min(target.timeout, TEST_TIMEOUT)
         target.max_tokens = TEST_MAX_TOKENS
         key = read_api_key(app.home, name, target.key_target)
         url, headers, body = build_request(

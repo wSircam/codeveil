@@ -59,6 +59,15 @@ elif sys.platform.startswith("linux"):
     ]
     hiddenimports += collect_submodules("secretstorage")
     hiddenimports += collect_submodules("jeepney")
+# CA certificates for HTTPS (see rthooks/ssl_certs.py). Required on macOS and
+# Linux, where the bundled OpenSSL cannot find the system certificates.
+if sys.platform != "win32":
+    try:
+        import certifi  # noqa: F401
+    except ImportError:
+        raise SystemExit("certifi is missing: python -m pip install certifi")
+    hiddenimports.append("certifi")
+    datas += collect_data_files("certifi")
 excludes = ["tests", "bench", "tkinter", "unittest", "pydoc", "test", "lib2to3", "turtle"]
 
 # CODE SIGNING (placeholder): set CODEVEIL_CODESIGN_IDENTITY in the release workflow once
@@ -73,7 +82,7 @@ a = Analysis(
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
-    runtime_hooks=[],
+    runtime_hooks=[os.path.join(SPECPATH, "rthooks", "ssl_certs.py")],
     excludes=excludes,
     noarchive=False,
 )
