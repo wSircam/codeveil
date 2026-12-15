@@ -2,9 +2,6 @@
 
 ## Download
 
-!!! note
-    No release has been published yet. Until then, [install from source](#install-from-source).
-
 No Python or git needed: download a file from the
 [Releases](https://github.com/wSircam/codeveil/releases) page.
 
@@ -14,16 +11,27 @@ No Python or git needed: download a file from the
     and adds a Start menu shortcut. A plain `codeveil-<version>-windows-x64.zip` with just
     `codeveil.exe` is also available.
 
-    The build is not signed yet, so Windows SmartScreen may warn about it: choose
-    **More info** > **Run anyway**.
+    The build is not signed yet, so Windows SmartScreen may warn about it ("Windows protected
+    your PC"): choose **More info** > **Run anyway**.
 
 === "macOS"
 
     `codeveil-<version>-macos-arm64.dmg` (Apple Silicon) or `codeveil-<version>-macos-x86_64.dmg`
-    (Intel). Open it, copy the files to a folder and double-click `Start codeveil.command`.
+    (Intel). Open it and drag `codeveil.app` to your Applications folder.
 
-    The build is not signed yet: the first time, right-click the file and choose **Open**, or run
-    `xattr -dr com.apple.quarantine <folder>`.
+    The build is not signed or notarized yet, so Gatekeeper blocks it the first time:
+    right-click `codeveil.app` and choose **Open**, then confirm **Open**. On newer macOS
+    versions, if there is no **Open** button, try to open it once, then go to
+    **System Settings** > **Privacy & Security** and choose **Open Anyway**. Or run this once in
+    Terminal:
+
+    ```
+    xattr -dr com.apple.quarantine /Applications/codeveil.app
+    ```
+
+=== "Linux"
+
+    `codeveil-<version>-linux-x86_64.tar.gz`: extract it and run `codeveil/codeveil`.
 
 Either way codeveil opens its own window; close it to stop codeveil.
 
