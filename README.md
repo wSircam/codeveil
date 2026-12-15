@@ -118,9 +118,23 @@ pip install ".[desktop]"
 codeveil
 ```
 
-Then add a provider, a model and its API key in **Settings**. Installers for Windows and macOS
-will be published on the [Releases](https://github.com/wSircam/codeveil/releases) page. See
+Then add a provider, a model and its API key in **Settings**. See
 [Getting started](https://wsircam.github.io/codeveil/getting-started/) for details.
+
+### Installers
+
+The [Releases](https://github.com/wSircam/codeveil/releases) page has a Windows installer
+(`-setup.exe`) and zip, macOS disk images (`.dmg`, Apple Silicon and Intel) and a Linux
+`.tar.gz`. They are built by GitHub Actions from the tagged source and are **not code-signed**,
+so the system warns the first time you open them:
+
+- **Windows (SmartScreen):** on "Windows protected your PC", choose **More info** >
+  **Run anyway**.
+- **macOS (Gatekeeper):** right-click `codeveil.app` and choose **Open**, then confirm. If macOS
+  offers no **Open** button, go to **System Settings** > **Privacy & Security** and choose
+  **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/codeveil.app` once.
+
+Each release lists SHA-256 checksums in `SHA256SUMS.txt`.
 
 ## Documentation
 
