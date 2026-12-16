@@ -236,3 +236,19 @@ class TestXmlKeptWords(FakeProviderService):
         for kept in ("com.shop.widget.Banner", "acme:mode", "xmlns:acme",
                      'class="com.shop.widget.Card"'):
             self.assertIn(kept, masked)
+
+
+class TestRouteInBackticks(FakeProviderService):
+    """A full name written in backticks in the message (`com.shop.Cart`)
+    gets the code rule: `com` stays, as in the code, and is no leak."""
+
+    def test_first_route_segment_stays_and_is_not_a_leak(self):
+        code = "package com.zorblax.qwvault\n\nclass SecretVault {\n    fun open(pin: String) = pin\n}\n"
+        chat = self.create_chat()
+        result = self.call(self.service.preview, chat["id"], {
+            "message": "check `com.zorblax.qwvault.SecretVault`",
+            "fragments": [{"filename": "SecretVault.kt", "label": "", "code": code, "mode": "auto"}]})
+        self.assertEqual(result["report"]["errors"], [], result.get("leaks"))
+        content = result["messages"][-1]["content"]
+        self.assertIn("`com.pkg1.pkg2.Cls1`", content)
+        self.assertNotIn("zorblax", content)
