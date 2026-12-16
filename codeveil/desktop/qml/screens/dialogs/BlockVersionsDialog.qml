@@ -229,8 +229,46 @@ Popup {
             border.color: Theme.border
             clip: true
 
+            // Code and How it was sent: one selectable text with syntax
+            // colors (as in the chat). Changes keeps its colored lines.
+            Flickable {
+                id: codeFlick
+                objectName: "blockCodeText"
+                visible: dlg.effectiveView !== "changes"
+                anchors.fill: parent
+                anchors.margins: 8
+                clip: true
+                contentWidth: width
+                contentHeight: codeText.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: AppScrollBar {}
+                TextEdit {
+                    id: codeText
+                    width: codeFlick.width - 12
+                    readOnly: true
+                    selectByMouse: true
+                    textFormat: TextEdit.PlainText
+                    text: dlg.current && dlg.effectiveView !== "changes"
+                          ? chats.blockViewText(dlg.current, dlg.effectiveView) : ""
+                    wrapMode: TextEdit.Wrap
+                    font.family: Theme.mono
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.text
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.textOnAccent
+                    readonly property string language: dlg.data && dlg.data.language ? dlg.data.language : ""
+                    readonly property string paintKey: language + "|" + Theme.dark + "|" + text
+                    onPaintKeyChanged: Qt.callLater(paint)
+                    Component.onCompleted: Qt.callLater(paint)
+                    function paint() {
+                        timeline.highlightCode(codeText.textDocument, language, Theme.codeColors())
+                    }
+                }
+            }
+
             ListView {
                 id: codeList
+                visible: dlg.effectiveView === "changes"
                 anchors.fill: parent
                 anchors.margins: 8
                 clip: true

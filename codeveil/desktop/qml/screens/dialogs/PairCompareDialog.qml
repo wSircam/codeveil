@@ -241,6 +241,41 @@ Popup {
              : Theme.text
     }
 
+    // A hunk header (@@ ... @@) as a divider between two separate pieces
+    // of the file: how many unchanged lines are hidden, and the code
+    // GitHub names after the @@.
+    function gapText(cell) {
+        const parts = []
+        if (cell.skipped > 0) parts.push(I18n.tr("compare.gap", { count: cell.skipped }))
+        if (cell.context) parts.push(cell.context)
+        return parts.length ? parts.join("  \u00b7  ") : "\u22ef"
+    }
+    component GapDivider: Item {
+        id: gap
+        property var cell: ({})
+        implicitHeight: gapLabel.implicitHeight + 12
+        Rectangle {
+            anchors.fill: parent
+            anchors.topMargin: 3
+            anchors.bottomMargin: 3
+            color: Theme.raised
+            border.color: Theme.border
+            radius: 3
+        }
+        Text {
+            id: gapLabel
+            anchors.verticalCenter: parent.verticalCenter
+            x: 8
+            width: parent.width - 16
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            text: dlg.gapText(gap.cell)
+            font.family: Theme.mono
+            font.pixelSize: Theme.fontSmall
+            color: Theme.subtle
+        }
+    }
+
     // One half of a side by side row: line number and text.
     component SplitCell: Rectangle {
         id: cellBox
@@ -433,12 +468,19 @@ Popup {
                     id: lineRow
                     required property var modelData
                     readonly property bool numbered: dlg.view === "changes" && dlg.numWidth > 0
+                    readonly property bool gap: modelData.kind === "marker" && modelData.skipped !== undefined
                     width: codeList.width - 12
-                    implicitHeight: lineText.implicitHeight
-                    color: dlg.lineBg(modelData.kind)
+                    implicitHeight: gap ? gapRow.implicitHeight : lineText.implicitHeight
+                    color: gap ? "transparent" : dlg.lineBg(modelData.kind)
+                    GapDivider {
+                        id: gapRow
+                        visible: lineRow.gap
+                        width: parent.width
+                        cell: lineRow.modelData
+                    }
                     Row {
                         id: nums
-                        visible: lineRow.numbered
+                        visible: lineRow.numbered && !lineRow.gap
                         Repeater {
                             model: [lineRow.modelData.old, lineRow.modelData.new]
                             Text {
@@ -455,6 +497,7 @@ Popup {
                     }
                     Text {
                         id: lineText
+                        visible: !lineRow.gap
                         x: lineRow.numbered ? nums.implicitWidth + 4 : 0
                         width: parent.width - x
                         wrapMode: Text.WrapAnywhere
@@ -484,19 +527,28 @@ Popup {
                     readonly property real half: (splitList.width - 12 - 1) / 2
                     // A hunk header (@@ ... @@) is one line across both sides.
                     readonly property bool header: modelData.left.kind === "marker"
-                    readonly property real cellHeight: Math.max(leftCell.textHeight,
-                                                                header ? 0 : rightCell.textHeight)
+                    readonly property bool gap: header && modelData.left.skipped !== undefined
+                    readonly property real cellHeight: gap ? gapCell.implicitHeight
+                        : Math.max(leftCell.textHeight, header ? 0 : rightCell.textHeight)
                     width: splitList.width - 12
                     spacing: 1
+                    GapDivider {
+                        id: gapCell
+                        visible: splitRow.gap
+                        width: splitRow.width
+                        height: splitRow.cellHeight
+                        cell: splitRow.modelData.left
+                    }
                     SplitCell {
                         id: leftCell
+                        visible: !splitRow.gap
                         cell: splitRow.modelData.left
                         width: splitRow.header ? splitRow.width : splitRow.half
                         height: splitRow.cellHeight
                     }
                     SplitCell {
                         id: rightCell
-                        visible: !splitRow.header
+                        visible: !splitRow.header && !splitRow.gap
                         cell: splitRow.modelData.right
                         width: splitRow.half
                         height: splitRow.cellHeight
