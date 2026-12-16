@@ -21,6 +21,10 @@ ColumnLayout {
     property var changedKeys: []
     property real fade: 1
     signal fileOpened(var part)
+    // Group of a file box like the Files tab ("snippet", "file", "folder"
+    // or "pr"); the card asks the composer (preview) or the chat (last send).
+    property var groupOf: function(part) { return part && part.side ? "pr" : "snippet" }
+    readonly property var fileParts: (root.segments || []).filter(s => s.key.indexOf("file:") === 0)
 
     readonly property var keys: (root.segments || []).map(s => s.key)
     readonly property int fileCount: root.keys.filter(k => k.indexOf("file:") === 0).length
@@ -135,115 +139,9 @@ ColumnLayout {
             required property string modelData
             required property int index
             readonly property bool isFile: modelData.indexOf("file:") === 0
+            visible: !isFile
             Layout.fillWidth: true
             spacing: 4
-        // "Files (n)" over the first file box: the list of files of the message.
-        Text {
-            visible: slot.isFile && (slot.index === 0 || root.keys[slot.index - 1].indexOf("file:") !== 0)
-            Layout.topMargin: 4
-            text: I18n.tr("preview.filesTitle", { count: root.fileCount })
-            font.family: Theme.sans
-            font.pixelSize: Theme.fontSmall
-            font.weight: Font.DemiBold
-            color: Theme.subtle
-            Accessible.role: Accessible.Heading
-            Accessible.name: text
-        }
-        // A file: one row, its window opens on a click (or Enter / its eye).
-        Rectangle {
-            id: fileRow
-            readonly property var part: slot.isFile ? root.find(slot.modelData) : null
-            readonly property bool leaky: !!part && part.leaks > 0
-            function open() { if (fileRow.part) root.fileOpened(fileRow.part) }
-            objectName: "fileRow_" + slot.modelData
-            visible: part !== null
-            Layout.fillWidth: true
-            implicitHeight: fileColumn.implicitHeight + 12
-            opacity: root.changedKeys.indexOf(slot.modelData) >= 0 ? root.fade : 1
-            radius: Theme.radius
-            color: fileHover.hovered ? Theme.cardHover : Theme.raised
-            border.width: activeFocus || leaky ? 2 : 1
-            border.color: activeFocus ? Theme.focusRing : leaky ? Theme.error : Theme.border
-            activeFocusOnTab: true
-            Accessible.role: Accessible.Button
-            Accessible.name: fileName.text + " " + fileMeta.text
-                             + (leaky ? " " + fileBadge.text : "")
-            Accessible.description: I18n.tr("preview.openFile")
-            Accessible.onPressAction: fileRow.open()
-            Keys.onReturnPressed: fileRow.open()
-            Keys.onEnterPressed: fileRow.open()
-            Keys.onSpacePressed: fileRow.open()
-            HoverHandler { id: fileHover; cursorShape: Qt.PointingHandCursor }
-            TapHandler { onTapped: fileRow.open() }
-            ToolTip.visible: fileHover.hovered
-            ToolTip.text: I18n.tr("preview.openFile")
-            ToolTip.delay: 600
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 6
-                spacing: 6
-                Icon { name: "file"; size: 13; color: fileRow.leaky ? Theme.error : Theme.subtle }
-                ColumnLayout {
-                    id: fileColumn
-                    Layout.fillWidth: true
-                    spacing: 1
-                    Text {
-                        id: fileName
-                        Layout.fillWidth: true
-                        text: !fileRow.part ? "" : (fileRow.part.real || fileRow.part.alias)
-                        textFormat: Text.PlainText
-                        elide: Text.ElideMiddle
-                        font.family: Theme.mono
-                        font.pixelSize: Theme.fontSmall
-                        font.weight: Font.DemiBold
-                        color: fileRow.leaky ? Theme.error : Theme.text
-                    }
-                    Text {
-                        id: fileMeta
-                        Layout.fillWidth: true
-                        text: !fileRow.part ? "" : [
-                            fileRow.part.real && fileRow.part.real !== fileRow.part.alias
-                                ? "\u2192 " + fileRow.part.alias : "",
-                            fileRow.part.sideKey ? I18n.tr(fileRow.part.sideKey) : "",
-                            root.charsText(fileRow.part)].filter(t => t !== "").join(" \u00b7 ")
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        font.family: Theme.sans
-                        font.pixelSize: 11
-                        color: Theme.subtle
-                    }
-                }
-                // "2 leaks", red, as the boxes show it.
-                Rectangle {
-                    objectName: "fileRowLeaks"
-                    visible: fileRow.leaky
-                    implicitWidth: fileBadge.implicitWidth + 12
-                    implicitHeight: fileBadge.implicitHeight + 4
-                    radius: height / 2
-                    color: Theme.error
-                    Text {
-                        id: fileBadge
-                        anchors.centerIn: parent
-                        text: fileRow.leaky ? I18n.tr("preview.leakBadge", { count: fileRow.part.leaks }) : ""
-                        font.family: Theme.sans
-                        font.pixelSize: 11
-                        font.weight: Font.DemiBold
-                        color: Theme.textOnAccent
-                    }
-                }
-                IconButton {
-                    objectName: "fileRowOpen"
-                    implicitWidth: 24
-                    implicitHeight: 24
-                    iconSize: 13
-                    iconName: "eye"
-                    tip: I18n.tr("preview.openFile")
-                    Accessible.name: tip
-                    onClicked: fileRow.open()
-                }
-            }
-        }
         Collapsible {
             id: seg
             readonly property string modelData: slot.modelData
@@ -448,6 +346,48 @@ ColumnLayout {
                 }
             }
         }
+        }
+    }
+
+    // The files of the message, grouped like the Files tab; each row opens
+    // the file's window.
+    Repeater {
+        model: ["snippet", "file", "folder", "pr"]
+        ColumnLayout {
+            id: fileGroup
+            required property string modelData
+            readonly property var parts: root.fileParts.filter(p => root.groupOf(p) === fileGroup.modelData)
+            visible: parts.length > 0
+            Layout.fillWidth: true
+            spacing: 2
+            Text {
+                Layout.topMargin: 4
+                text: I18n.tr("context.group." + fileGroup.modelData) + " (" + fileGroup.parts.length + ")"
+                font.family: Theme.sans
+                font.pixelSize: Theme.fontSmall
+                font.weight: Font.DemiBold
+                color: Theme.subtle
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
+            Repeater {
+                model: fileGroup.parts
+                FileRow {
+                    required property var modelData
+                    objectName: "fileRow_" + modelData.key
+                    Layout.fillWidth: true
+                    opacity: root.changedKeys.indexOf(modelData.key) >= 0 ? root.fade : 1
+                    path: (modelData.folder ? modelData.folder + "/" : "") + (modelData.real || modelData.alias)
+                    badge: modelData.sideKey ? I18n.tr(modelData.sideKey) : ""
+                    detail: [modelData.real && modelData.real !== modelData.alias ? "\u2192 " + modelData.alias : "",
+                             root.charsText(modelData)].filter(t => t !== "").join(" \u00b7 ")
+                    leaks: modelData.leaks || 0
+                    tip: I18n.tr("preview.openFile")
+                    eyeTip: I18n.tr("preview.openFile")
+                    onOpened: root.fileOpened(modelData)
+                    onEyeClicked: root.fileOpened(modelData)
+                }
+            }
         }
     }
 }

@@ -120,15 +120,27 @@ Card {
     // last send (a sent block) asks for its window.
     signal pendingFileOpened(int index)
     signal sentFileOpened(string blockId, string name)
+    // A sent pull request file: its compare window, both sides.
+    signal sentPairOpened(string baseId, string headId)
     function openFile(part) {
         const labels = (part.labels || []).join("\n")
         if (root.showPreview) {
             const index = composer.fileIndex(part.real || "", labels)
             if (index >= 0) root.pendingFileOpened(index)
-        } else {
-            const block = chats.blockFor(part.real || "", labels)
-            if (block.blockId) root.sentFileOpened(block.blockId, block.name)
+            return
         }
+        const pair = chats.pairFor(part.real || "", labels)
+        if (pair.baseId || pair.headId) {
+            root.sentPairOpened(pair.baseId || "", pair.headId || "")
+            return
+        }
+        const block = chats.blockFor(part.real || "", labels)
+        if (block.blockId) root.sentFileOpened(block.blockId, block.name)
+    }
+    function groupOf(part) {
+        const labels = (part.labels || []).join("\n")
+        return root.showPreview ? composer.fileGroup(part.real || "", labels)
+                                : chats.blockGroup(part.real || "", labels)
     }
 
     function placeText(place) {
@@ -286,6 +298,7 @@ Card {
         changedKeys: root.changedKeys
         fade: root.fade
         onFileOpened: (part) => root.openFile(part)
+        groupOf: (part) => root.groupOf(part)
     }
 
     Text {

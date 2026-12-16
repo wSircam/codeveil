@@ -827,6 +827,25 @@ class Tour:
         self.state.setPanelOpen(True)
         self.settle(700)
 
+    def scene_pr_sent_compare(self, view="changes"):
+        """A sent pull request file's window: both sides from the chat,
+        Changes first (or How it was sent)."""
+        self.scene_pr_sent_files()
+        files = self.bridges["chats"].current.get("prFiles") or []
+        changed = next(f for f in files if len(f["items"]) > 1)
+        ids = {item["side"]: item["blockId"] for item in changed["items"]}
+        dialog = self.find_objects("PairCompareDialog")[0]
+        self.call(dialog, "showSent", ids.get("base", ""), ids.get("head", ""), view)
+        self.wait(lambda: not dialog.property("pairLoading"), 5000)
+        self.settle(700)
+
+    def scene_pr_sent_review(self):
+        """Review tab after a pull request was sent: files grouped like the
+        Files tab, two lines each."""
+        self.scene_pr_sent_files()
+        self.state.setContextTab("review")
+        self.settle(700)
+
     def scene_pr_compare(self):
         """A changed file of the pull request, before and after."""
         self.open_chat("main")
@@ -1113,6 +1132,9 @@ class Tour:
             "pr_composer_box": self.scene_pr_composer_box,
             "pr_files_pairs": self.scene_pr_files_pairs,
             "pr_sent_files": self.scene_pr_sent_files,
+            "pr_sent_compare": self.scene_pr_sent_compare,
+            "pr_sent_compare_sent": lambda: self.scene_pr_sent_compare("sent"),
+            "pr_sent_review": self.scene_pr_sent_review,
             "pr_compare": self.scene_pr_compare,
             "pr_compare_split": self.scene_pr_compare_split,
             "pr_compare_sent": self.scene_pr_compare_sent,

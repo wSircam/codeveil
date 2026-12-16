@@ -73,6 +73,7 @@
     "compare.split": "Side by side",
     "compare.splitNote": "Before on the left, after on the right, line by line: red removed, green added.",
     "compare.code": "Code",
+    "compare.sentChangesNote": "Before and after as they were sent: - removed, + added. The //@ai lines say which lines each piece is.",
     "preview.openFile": "Open its window: real code and how it travels",
     "window.maximize": "Maximize",
     "window.restore": "Restore size",

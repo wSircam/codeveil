@@ -73,6 +73,7 @@
     "compare.split": "Lado a lado",
     "compare.splitNote": "Antes a la izquierda y despu\u00e9s a la derecha, l\u00ednea por l\u00ednea: en rojo lo quitado y en verde lo agregado.",
     "compare.code": "C\u00f3digo",
+    "compare.sentChangesNote": "Antes y despu\u00e9s tal como se enviaron: - quitada, + agregada. Las l\u00edneas //@ai dicen qu\u00e9 l\u00edneas es cada trozo.",
     "preview.openFile": "Abrir su ventana: c\u00f3digo real y c\u00f3mo viaja",
     "window.maximize": "Maximizar",
     "window.restore": "Restaurar tama\u00f1o",

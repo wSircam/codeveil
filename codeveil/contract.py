@@ -410,6 +410,9 @@ class BlockView(TypedDict):
     block_id: str
     filename_real: str
     label: str
+    # The file's alias and language id (local; for the compare window).
+    alias: str
+    language: str
     deleted: bool
     versions: List[BlockVersion]
 

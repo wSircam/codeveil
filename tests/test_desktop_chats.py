@@ -122,6 +122,28 @@ class TestPureViews(unittest.TestCase):
         self.assertEqual([i["blockId"] for i in files[1]["items"]], ["b3"])
         self.assertEqual(chat_context(None)["prFiles"], [])
 
+    def test_pair_view_joins_both_sides_per_send(self):
+        # A sent pull request file opens one compare window: each send that
+        # changed a side is a version, each side as it stood then.
+        from codeveil.desktop.bridge.chats import pair_view
+
+        def view(label, alias, versions):
+            return {"filename_real": "Main.kt", "label": label, "alias": alias, "language": "kotlin",
+                    "versions": [{"n": i + 1, "turn": t, "message": m, "code": c, "sent": c + "!"}
+                                 for i, (t, m, c) in enumerate(versions)]}
+        base = view("base/app", "Cls1.kt", [(1, 1, "old")])
+        head = view("head/app", "Cls1.kt #2", [(1, 1, "new"), (3, 2, "newer")])
+        data = pair_view(base, head)
+        self.assertEqual(data["name"], "app/Main.kt")
+        self.assertEqual(data["alias"], "Cls1.kt #2")
+        self.assertEqual(data["language"], "kotlin")
+        self.assertEqual([(v["n"], v["message"]) for v in data["versions"]], [(1, 1), (2, 2)])
+        self.assertEqual(data["versions"][1]["base"]["code"], "old")
+        self.assertEqual(data["versions"][1]["head"]["code"], "newer")
+        self.assertEqual(data["versions"][1]["head"]["sent"], "newer!")
+        only = pair_view(None, head)
+        self.assertIsNone(only["versions"][0]["base"])
+
     def test_usage_view_formats_the_rows(self):
         from codeveil.desktop.bridge.chats import usage_view
         view = usage_view({"models": [

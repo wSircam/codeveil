@@ -430,6 +430,9 @@ def block_view(chat, block_id: str) -> dict:
         "block_id": record.block_id,
         "filename_real": record.filename_real,
         "label": record.label,
+        # Local only (the compare window of a sent pull request file).
+        "alias": record.file_alias or "",
+        "language": language.id if language else "",
         "deleted": bool(record.deleted),
         "versions": versions,
     }
