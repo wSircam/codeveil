@@ -571,6 +571,20 @@ class TestBlockDialogQml(FakeProviderService):
         self.assertEqual(len(set(heights)), 1, heights)
         self.assertGreater(heights[0], 0)
 
+    def test_changes_view_only_with_a_previous_version(self):
+        # A first version has nothing to compare with: no Changes button;
+        # the views are Code and How it was sent, Changes would go last.
+        _shell, dialog = self._open_dialog()
+        self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000))
+        stack, views = [dialog.property("contentItem")], None
+        while stack and views is None:
+            item = stack.pop()
+            views = item if item.objectName() == "blockViews" else None
+            stack.extend(item.childItems())
+        self.assertIsNotNone(views)
+        options = views.property("options").toVariant()
+        self.assertEqual([option["value"] for option in options], ["code", "sent"])
+
     def test_dialog_shows_an_error_when_the_fragment_cannot_be_loaded(self):
         _shell, dialog = self._open_dialog(block_id="missing")
         self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000),
