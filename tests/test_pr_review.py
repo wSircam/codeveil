@@ -281,7 +281,9 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
             self.assertEqual([(i["path"], i["reason"], i["why"]["key"]) for i in bridge.prSkipped], [
                 ("scripts/deploy.py", "unsupported", "prReview.why.unsupported"),
                 ("docs/logo.png", "binary", "prReview.why.binary")])
-            self.assertIn("Review this pull request.", bridge.text)
+            # The box keeps what the user wrote, link included: the review
+            # request only goes in what is sent.
+            self.assertEqual(bridge.text, LINK)
             calls = len(gh.calls)
             bridge.send()
             chat_id, result = self.wait_finished()
@@ -324,6 +326,35 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         turn = self.service.load_chat(result["chat_id"])["turns"][0]
         self.assertTrue(turn["pr_review"])
         self.assertEqual(turn["text"], "Focus on null handling")
+
+    def test_note_and_link_sent_at_once_clear_the_box(self):
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh(files=[
+                {"filename": "Other.kt", "status": "added", "patch": "@@ -0,0 +1,1 @@\n"}],
+                contents={("Other.kt", HEAD_SHA): "class Other\n"})):
+            self.read_link(bridge, "Focus " + LINK)
+            # Nothing skipped: it is sent at once.
+            chat_id, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(bridge.text, "")
+        raw = self.fake.received[0]["raw"]
+        self.assertIn("Focus", raw)
+        self.assertNotIn("/pull/42", raw)
+
+    def test_snapshot_adds_the_request_and_keeps_the_box(self):
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh()):
+            self.read_link(bridge, "Focus on nulls " + LINK)
+        self.assertEqual(bridge.text, "Focus on nulls " + LINK)
+        bridge.text = "Check errors " + LINK + " please"
+        snapshot = bridge._snapshot()
+        self.assertEqual(snapshot["box_text"], "Check errors " + LINK + " please")
+        self.assertEqual(snapshot["pr_review"], {"note": "Check errors please"})
+        self.assertTrue(snapshot["message"].startswith("Check errors please\n\nReview this pull request."))
+        self.assertNotIn("github.com", snapshot["message"])
+        # Without the pull request pieces the box is a plain message again.
+        bridge.clearAttachments()
+        self.assertIsNone(bridge._snapshot()["pr_review"])
 
     def test_link_only_shows_an_empty_note(self):
         bridge = self.make_bridge()

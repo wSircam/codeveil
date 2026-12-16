@@ -150,6 +150,13 @@ def _catalog(language):
     return load_language(normalize_language(language))
 
 
+def pr_review_request(language=None) -> str:
+    """The review request a pull request review sends after the user's own
+    words (in the UI language): what the base/head pieces are and which
+    basic problems to point out."""
+    return _catalog(language).t("prReview.request")
+
+
 def _message(catalog, key: str, params=None, default=None):
     """Text of an i18n key with its {placeholders} filled; the English
     fallback (FILL_FALLBACKS, else `default`) when the key is missing."""

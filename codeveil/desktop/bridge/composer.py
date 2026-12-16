@@ -30,6 +30,7 @@ from PySide6.QtGui import QGuiApplication
 from ... import languages as _languages
 from ... import pr_review
 from ... import review_gate
+from ...chat.template import pr_review_request
 from ...errors import ErrorCode
 from ...ui_logic import attachments as att
 from ...ui_logic import autocomplete
@@ -132,6 +133,12 @@ def pr_fragments(items) -> list:
                           "to": None, "variant": variant, "variant_auto": True, "source": ""})
     return fragments
 
+def _box_text(snapshot: dict) -> str:
+    """What the box held when a send was taken: it goes back to the box if
+    the send fails (never the pull request request added to the message)."""
+    return snapshot.get("box_text", snapshot["message"])
+
+
 class ComposerBridge(QObject):
     """Message composer and sending. Exposed to QML as `composer`."""
 
@@ -180,11 +187,6 @@ class ComposerBridge(QObject):
         # fixed when the chat or the files to send change, not when a
         # switch is flipped: a row turned on stays where it was clicked.
         self._library_groups = {}
-        # Pull request review: the user's words around the link and the
-        # message built from them (see _fetch_pr); the note goes with the
-        # send while the box still holds that message.
-        self._pr_note = None
-        self._pr_message = ""
         self._draft_names = None
         self._model_value = ""
         self._error = None
@@ -315,8 +317,6 @@ class ComposerBridge(QObject):
         return autocomplete.suggest(text, caret, self._names())
 
     def _replace_text(self, text: str) -> None:
-        if text != self._pr_message:
-            self._pr_note = None
         if text != self._text:
             self._text = text
             self.textChanged.emit()
@@ -421,8 +421,6 @@ class ComposerBridge(QObject):
         value = str(value or "")
         if value != self._text:
             self._text = value
-            if value != self._pr_message:
-                self._pr_note = None
             self.textChanged.emit()
             self._drop_nothing_error()
 
@@ -1104,19 +1102,40 @@ class ComposerBridge(QObject):
             return False
         return True
 
+    def _pr_message(self):
+        """(message to send, note) while the box holds pull request pieces:
+        the note is the user's own words without any pull request link (the
+        link never travels) and the message adds the review request after
+        them. None without pull request pieces. The box keeps what the user
+        wrote, link included: the request only goes in what is sent (and in
+        its own box of the preview)."""
+        if not any(att.attachment_group(f.get("label"), f.get("source")) == "pr"
+                   for f in self._fragments):
+            return None
+        note = self._text or ""
+        found = pr_review.find_link(note)
+        while found is not None:
+            note = found[1]
+            found = pr_review.find_link(note)
+        note = note.strip()
+        request = pr_review_request(self._ui_language() or None)
+        return (note + "\n\n" + request if note else request), note
+
     def _snapshot(self) -> dict:
         """What a send carries: the message and the snippet payload (base
-        name, label, code, mode only), for the open chat."""
+        name, label, code, mode only), for the open chat. box_text is the
+        text of the box itself (with a pull request it differs from the
+        message: _pr_message)."""
         chosen = self._chosen() or {"provider": None, "model": None}
         chat = self._chat
+        pr = self._pr_message()
         return {
             "key": self._chat_key,
             "chat_id": self._chat_id(chat),
             "draft": compose.draft_data(chat),
-            "message": self._text,
-            "pr_review": ({"note": self._pr_note}
-                          if self._pr_note is not None and self._text == self._pr_message
-                          else None),
+            "message": pr[0] if pr else self._text,
+            "box_text": self._text,
+            "pr_review": {"note": pr[1]} if pr else None,
             "fragments": att.fragments_payload(self._fragments),
             "provider": chosen["provider"],
             "model": chosen["model"],
@@ -1185,7 +1204,7 @@ class ComposerBridge(QObject):
         key = self._chat_key
         request = self._load_request
         language = self._ui_language()
-        link, note = found
+        link = found[0]
         typed = self._text
 
         def done(result):
@@ -1193,13 +1212,9 @@ class ComposerBridge(QObject):
             if key != self._chat_key or request != self._load_request or self._text != typed:
                 self.stateChanged.emit()
                 return
+            # The box keeps the user's text and the link: the review request
+            # is added to what is sent only (_pr_message).
             self._fragments.extend(pr_fragments(result.get("fragments") or []))
-            request_text = str(result.get("message") or "")
-            # The user's own words go first; the review request follows.
-            message = note + "\n\n" + request_text if note else request_text
-            self._pr_message = message
-            self._replace_text(message)
-            self._pr_note = note
             self._refresh_chips()
             skipped = result.get("skipped") or []
             self._pr_skipped = [dict(item, why=msg_dict(item["why"]))
@@ -1490,7 +1505,7 @@ class ComposerBridge(QObject):
             # put back in this box, the snippets are only in the record.
             taken = list(record["backup"])
         elif record["snapshot"].get("cleared"):
-            text = failed_send.strip_sent_text(self._text, snapshot["message"])
+            text = failed_send.strip_sent_text(self._text, _box_text(snapshot))
             if text != self._text:
                 self._replace_text(text)
             taken = [f for f in self._fragments if any(f is b for b in record["backup"])]
@@ -1630,7 +1645,7 @@ class ComposerBridge(QObject):
         and the snippets are in the box again (kept if already there)."""
         record = self._failed.pop(self._chat_key, None)
         if record is not None:
-            message = record["snapshot"]["message"]
+            message = _box_text(record["snapshot"])
             if not failed_send.has_sent_text(self._text, message):
                 self._replace_text(compose.restored_text(self._text, message))
             back = failed_send.missing_items(self._fragments, record["backup"])
@@ -1649,7 +1664,7 @@ class ComposerBridge(QObject):
             return
         snapshot["snippets_backup"] = self._fragments
         self._fragments = []
-        if self._text == snapshot["message"]:
+        if self._text == _box_text(snapshot):
             self._replace_text("")
         self._last_send = snapshot
         self._refresh_chips()
@@ -1675,7 +1690,7 @@ class ComposerBridge(QObject):
             snapshot["restored"] = False
             return
         snapshot["restored"] = True
-        self._replace_text(compose.restored_text(self._text, snapshot["message"]))
+        self._replace_text(compose.restored_text(self._text, _box_text(snapshot)))
         backup = snapshot.pop("snippets_backup", None) or []
         if backup:
             self._fragments = backup + self._fragments
