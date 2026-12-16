@@ -405,6 +405,19 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         self.assertEqual(len(bridge._fragments), before)
         self.assertEqual({f["pr_link"] for f in bridge._fragments}, {other})
 
+    def test_deleting_the_link_removes_its_pieces(self):
+        # Owner bug: after the files of a pull request were read, deleting
+        # the link and sending still sent them. They go with the link.
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh()):
+            self.read_link(bridge, "Focus " + LINK)
+        self.assertTrue(any(f.get("pr_link") for f in bridge._fragments))
+        bridge.text = "Focus " + LINK + " on nulls"      # the link is still there
+        self.assertTrue(any(f.get("pr_link") for f in bridge._fragments))
+        bridge.text = "Focus on nulls"
+        self.assertFalse(any(f.get("pr_link") for f in bridge._fragments))
+        self.assertIsNone(bridge._snapshot()["pr_review"])
+
     def test_files_tab_shows_one_row_per_changed_file(self):
         bridge = self.make_bridge()
         with mock.patch.object(pr_review, "run_gh", FakeGh()):
