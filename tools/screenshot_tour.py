@@ -813,6 +813,18 @@ class Tour:
         self.state.setPanelOpen(True)
         self.settle(600)
 
+    def scene_pr_sent_files(self):
+        """Files tab after a pull request was sent: one row per file, a
+        modified one with Before and After under it."""
+        self.open_chat("main")
+        self.pr_box()
+        composer = self.bridges["composer"]
+        composer.send()
+        self.wait(lambda: self.bridges["chats"].current.get("prFiles"), 10000)
+        self.state.setContextTab("files")
+        self.state.setPanelOpen(True)
+        self.settle(700)
+
     def scene_pr_compare(self):
         """A changed file of the pull request, before and after."""
         self.open_chat("main")
@@ -1076,6 +1088,7 @@ class Tour:
             "pr_bubble": self.scene_pr_bubble,
             "pr_composer_box": self.scene_pr_composer_box,
             "pr_files_pairs": self.scene_pr_files_pairs,
+            "pr_sent_files": self.scene_pr_sent_files,
             "pr_compare": self.scene_pr_compare,
             "pr_compare_split": self.scene_pr_compare_split,
             "pr_compare_sent": self.scene_pr_compare_sent,
