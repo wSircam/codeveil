@@ -347,6 +347,8 @@ class Tour:
         self.state.setPanelOpen(False)
         self.state.setContextTab("files")
         self.state.setSideMenuOpen(False)
+        self.state.fileWindowSize = [0, 0]
+        self.state.fileWindowMaximized = False
         self.set_providers(True)
         self.bridges["composer"].text = ""
         self.bridges["composer"].clearAttachments()
@@ -737,8 +739,8 @@ class Tour:
         self.settle(900)
 
     def scene_pr_bubble(self):
-        """A pull request review being sent: tag, the user's note and long
-        path labels cut in the middle."""
+        """A pull request review being sent: tag, its link, the user's note
+        and one row per file (long paths cut in the middle, sides tagged)."""
         self.open_chat("main")
         labels = ["base/projects/core/books-core-coroutines/src/commonMain/kotlin/org/books/"
                   "core/coroutine/BooksCoroutineScope.kt",
@@ -747,8 +749,240 @@ class Tour:
                   "head/projects/core/books-core-coroutines/src/commonTest/kotlin/StartJobsTest.kt"]
         self.events.sendStartedWithText.emit(
             self.ids["main"], "Focus on null handling, please",
-            {"fragments": labels, "prReview": True})
+            {"fragments": labels, "prReview": True,
+             "prLink": "https://github.com/example/books-app/pull/42"})
         self.settle(500)
+
+    # -- pull request review: per-file preview, files tab pairs ----------------
+
+    PR_LINK = "https://github.com/example/books-app/pull/42"
+
+    def pr_box(self):
+        """The box after a pull request was read: the user's words with the
+        link, and the base/head pieces of three changed files."""
+        from codeveil.desktop.bridge.composer import pr_fragments
+
+        base = ("//@ai base, lines 1-12\npackage com.books.app.ui;\n\n"
+                "import android.os.Bundle;\nimport android.widget.TextView;\n\n"
+                "public class SearchActivity extends BaseActivity {\n"
+                "    private TextView title;\n"
+                "    protected void onCreate(Bundle state) {\n"
+                "        super.onCreate(state);\n"
+                "        title.setText(\"Search\");\n    }\n}\n")
+        head = base.replace("//@ai base, lines 1-12", "//@ai head, lines 1-13").replace(
+            "        title.setText(\"Search\");\n",
+            "        title.setText(\"Search books\");\n        title.setMaxLines(2);\n")
+        layout = ('<!--@ai head, lines 1-6 -->\n<LinearLayout '
+                  'xmlns:android="http://schemas.android.com/apk/res/android"\n'
+                  '    xmlns:app="http://schemas.android.com/apk/res-auto">\n'
+                  '    <androidx.appcompat.widget.Toolbar android:id="@+id/toolbar"\n'
+                  '        app:title="@string/search" />\n</LinearLayout>\n')
+        patch = ("@@ -8,5 +8,6 @@ public class SearchActivity extends BaseActivity {\n"
+                 "     private TextView title;\n"
+                 "     protected void onCreate(Bundle state) {\n"
+                 "         super.onCreate(state);\n"
+                 "-        title.setText(\"Search\");\n"
+                 "+        title.setText(\"Search books\");\n"
+                 "+        title.setMaxLines(2);\n"
+                 "     }\n")
+        composer = self.bridges["composer"]
+        composer._fragments.extend(pr_fragments([
+            {"filename": "SearchActivity.java", "label": "base/app/src/main/java/ui", "code": base,
+             "patch": patch},
+            {"filename": "SearchActivity.java", "label": "head/app/src/main/java/ui", "code": head,
+             "patch": patch},
+            {"filename": "activity_search.xml", "label": "head/app/src/main/res/layout",
+             "code": layout}]))
+        from codeveil.desktop.bridge.composer import msg_dict
+        from codeveil.ui_logic import compose
+        composer._pr_skipped = [dict(item, why=msg_dict(item["why"])) for item in
+                                compose.pr_skipped_items([{"path": "app/src/main/java/ui/LegacySearch.java",
+                                                           "reason": "removed"}])]
+        composer._replace_text("Help me review this PR " + self.PR_LINK)
+        composer._refresh_chips()
+
+    def scene_pr_composer_box(self):
+        """The box keeps the user's words and the link after reading it."""
+        self.open_chat("main")
+        self.pr_box()
+        self.settle(500)
+
+    def scene_pr_files_pairs(self):
+        """Files tab: one row per changed file, with before/after."""
+        self.open_chat("main")
+        self.pr_box()
+        self.state.setContextTab("files")
+        self.state.setPanelOpen(True)
+        self.settle(600)
+
+    def scene_pr_sent_files(self):
+        """Files tab after a pull request was sent: one row per file, a
+        modified one with Before and After under it."""
+        self.open_chat("main")
+        self.pr_box()
+        composer = self.bridges["composer"]
+        composer.send()
+        self.wait(lambda: self.bridges["chats"].current.get("prFiles"), 10000)
+        self.state.setContextTab("files")
+        self.state.setPanelOpen(True)
+        self.settle(700)
+
+    def scene_pr_sent_compare(self, view="changes"):
+        """A sent pull request file's window: both sides from the chat,
+        Changes first (or How it was sent)."""
+        self.scene_pr_sent_files()
+        files = self.bridges["chats"].current.get("prFiles") or []
+        changed = next(f for f in files if len(f["items"]) > 1)
+        ids = {item["side"]: item["blockId"] for item in changed["items"]}
+        dialog = self.find_objects("PairCompareDialog")[0]
+        self.call(dialog, "showSent", ids.get("base", ""), ids.get("head", ""), view)
+        self.wait(lambda: not dialog.property("pairLoading"), 5000)
+        self.settle(700)
+
+    def scene_pr_sent_review(self):
+        """Review tab after a pull request was sent: files grouped like the
+        Files tab, two lines each."""
+        self.scene_pr_sent_files()
+        self.state.setContextTab("review")
+        self.settle(700)
+
+    def scene_pr_compare(self):
+        """A changed file of the pull request, before and after."""
+        self.open_chat("main")
+        self.pr_box()
+        self.state.setContextTab("files")
+        self.state.setPanelOpen(True)
+        self.settle(400)
+        dialog = self.find_objects("PairCompareDialog")[0]
+        self.call(dialog, "show", 0, "")
+        self.settle(700)
+
+    def scene_pr_compare_split(self):
+        """The same file side by side: before left, after right."""
+        self.scene_pr_compare()
+        dialog = self.find_objects("PairCompareDialog")[0]
+        dialog.setProperty("view", "split")
+        self.settle(500)
+
+    def scene_pr_compare_obf(self, view="changes"):
+        """The eye's window switched to Changes (or Side by side): the diff
+        of the two obfuscated sides."""
+        self.scene_pr_compare_sent()
+        dialog = self.find_objects("PairCompareDialog")[0]
+        dialog.setProperty("view", view)
+        self.settle(500)
+
+    def scene_pr_compare_sent(self):
+        """The eye of a Files tab row: the file's window on How it will be
+        sent (obfuscated, as the AI gets it)."""
+        self.open_chat("main")
+        self.pr_box()
+        self.state.setContextTab("files")
+        self.state.setPanelOpen(True)
+        self.settle(400)
+        dialog = self.find_objects("PairCompareDialog")[0]
+        self.call(dialog, "show", 0, "sent")
+        self.wait(lambda: dialog.property("sentSegments") is not None, 5000)
+        self.settle(700)
+
+    def scene_snippet_compare(self, view=""):
+        """The eye of a typed snippet in the Files tab: its window, real
+        code or How it will be sent, like a pull request file."""
+        self.open_chat("main")
+        composer = self.bridges["composer"]
+        code = ("class BookRepository(private val api: BookApi) {\n"
+                "    fun shelf(owner: String) = api.booksOf(owner)\n}\n")
+        composer.saveSnippet(-1, "BookRepository", "kotlin", "", True, code, "", "")
+        self.state.setContextTab("files")
+        self.state.setPanelOpen(True)
+        self.settle(400)
+        dialog = self.find_objects("PairCompareDialog")[0]
+        self.call(dialog, "show", 0, view)
+        if view == "sent":
+            self.wait(lambda: dialog.property("sentSegments") is not None, 5000)
+        self.settle(700)
+
+    def scene_file_window_wide(self):
+        """The file window dragged wider than its default (size kept)."""
+        self.state.fileWindowSize = [1240, 820]
+        self.scene_pr_compare_split()
+
+    def scene_pr_preview_files(self):
+        """Review tab: the user's words, the review request and one closed
+        box per file (alias and real name), from a real preview."""
+        self.open_chat("main")
+        self.pr_box()
+        self.bridges["composer"].review()
+        self.wait(lambda: self.bridges["review"].previewVisible, 5000)
+        self.state.setPanelOpen(True)
+        self.settle(700)
+
+    def scene_pr_preview_focus(self):
+        """The eye of a Files tab row: the preview with that file open."""
+        self.open_chat("main")
+        self.pr_box()
+        self.bridges["composer"].reviewFile(2)
+        self.wait(lambda: self.bridges["review"].previewVisible, 5000)
+        self.state.setPanelOpen(True)
+        self.settle(700)
+
+    def scene_pr_preview_changed(self):
+        """A modified file's box open: After shown, Before / After / Side by
+        side switch above the code."""
+        self.open_chat("main")
+        self.pr_box()
+        self.bridges["composer"].reviewFile(0)
+        self.wait(lambda: self.bridges["review"].previewVisible, 5000)
+        self.state.setPanelOpen(True)
+        self.settle(700)
+
+    def scene_pr_preview_split(self):
+        """A modified file's box switched to Side by side."""
+        self.scene_pr_preview_changed()
+        stack = [self.window.contentItem()]
+        while stack:
+            box = stack.pop()
+            stack.extend(box.childItems())
+            if (box.objectName().startswith("segment_file:")
+                    and box.property("both") and box.property("open")):
+                box.setProperty("pickedView", "split")
+        self.settle(500)
+
+    def scene_pr_preview_leak(self):
+        """A leak in one file: that box turns red, counts it and opens."""
+        from codeveil.errors import LEAKS_ERROR
+        self.open_chat("main")
+        code1 = "//@ai head, lines 1-3\nclass Cls1 {\n    fun fn1() = 1\n}"
+        code2 = ("//@ai head, lines 10-14\nclass Cls2 {\n    fun fn2() = BookVault.open()\n"
+                 "    // ask BookVault support\n}")
+        request = "Review this pull request. Point out only basic problems."
+        layout = [{"kind": "text", "text": "Help me review this PR"},
+                  {"kind": "pr", "text": request},
+                  {"kind": "file", "alias": "Cls1.kt", "real": "SearchScreen.kt",
+                   "label": "head/app/ui", "code": code1, "text": "x"},
+                  {"kind": "file", "alias": "Cls2.kt", "real": "BookStore.kt",
+                   "label": "head/app/data", "code": code2, "text": "x"}]
+        content = "\n\n".join(["Help me review this PR", request, code1, code2])
+        self.bridges["review"].showPreview({
+            "chat_id": self.ids["main"], "ok": False, "markdown": content,
+            "system": "You are reviewing obfuscated code.",
+            "messages": [{"role": "user", "content": content}], "layout": layout,
+            "report": {"errors": ["leak: original name in the output"], "counts": {"Cls": 2}},
+            "leaks": [{"kind": "name", "value": "BookVault"}],
+            "error": LEAKS_ERROR, "blocking": False,
+        })
+        self.state.setPanelOpen(True)
+        self.settle(600)
+
+    def scene_snippet_scrollbar(self):
+        """A long snippet in its dialog: the scroll bar shows how far it goes."""
+        self.open_chat("main")
+        code = "\n".join("    val step%d = %d" % (n, n) for n in range(1, 120))
+        composer = self.bridges["composer"]
+        composer.saveSnippet(-1, "LongSteps", "kotlin", "", True,
+                             "class LongSteps {\n" + code + "\n}", "", "")
+        composer.openAttachment(0)
+        self.settle(700)
 
     def settings_scene(self, tab: int):
         def scene():
@@ -903,6 +1137,26 @@ class Tour:
             "pr_loading": self.scene_pr_loading,
             "pr_skipped_notice": self.scene_pr_skipped_notice,
             "pr_bubble": self.scene_pr_bubble,
+            "pr_composer_box": self.scene_pr_composer_box,
+            "pr_files_pairs": self.scene_pr_files_pairs,
+            "pr_sent_files": self.scene_pr_sent_files,
+            "pr_sent_compare": self.scene_pr_sent_compare,
+            "pr_compare_obf": lambda: self.scene_pr_compare_obf("changes"),
+            "pr_compare_obf_split": lambda: self.scene_pr_compare_obf("split"),
+            "pr_sent_compare_sent": lambda: self.scene_pr_sent_compare("sent"),
+            "pr_sent_review": self.scene_pr_sent_review,
+            "pr_compare": self.scene_pr_compare,
+            "pr_compare_split": self.scene_pr_compare_split,
+            "pr_compare_sent": self.scene_pr_compare_sent,
+            "snippet_compare": self.scene_snippet_compare,
+            "file_window_wide": self.scene_file_window_wide,
+            "snippet_compare_sent": lambda: self.scene_snippet_compare("sent"),
+            "pr_preview_files": self.scene_pr_preview_files,
+            "pr_preview_focus": self.scene_pr_preview_focus,
+            "pr_preview_changed": self.scene_pr_preview_changed,
+            "pr_preview_split": self.scene_pr_preview_split,
+            "pr_preview_leak": self.scene_pr_preview_leak,
+            "snippet_scrollbar": self.scene_snippet_scrollbar,
         }
         count = len(self.bridges["settings"].sections) or SETTINGS_TABS
         for tab in range(count):

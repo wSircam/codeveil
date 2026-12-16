@@ -107,6 +107,10 @@ class Language:
     restore_block: Callable = None
     leak_names: Callable = None
     resources: Callable = None
+    # Optional: mask_kept(code, allowlist) -> code with the parts the
+    # language keeps on purpose (not user names) blanked out, for the leak
+    # scan of names (XML namespace prefixes and kept class paths).
+    mask_kept: Callable = None
     # Optional: parses_cleanly(text) -> bool (no unterminated string or
     # comment, balanced brackets or tags). None counts as clean.
     parses_cleanly: Callable = None

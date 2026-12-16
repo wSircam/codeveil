@@ -32,7 +32,7 @@ Rectangle {
         y: 14
         Accessible.name: I18n.tr("context.tabs")
         options: [
-            { value: "files", label: I18n.tr("context.tabFiles", { count: composer.attachments.count }) },
+            { value: "files", label: I18n.tr("context.tabFiles", { count: composer.attachments.shownCount }) },
             { value: "names", label: (chats.current.newCount || 0) > 0
                                       ? I18n.tr("context.tabNamesCount", { count: chats.current.newCount })
                                       : I18n.tr("context.tabNames") },
@@ -69,7 +69,9 @@ Rectangle {
             id: filesView
             width: flick.width
             visible: root.onFiles
-            onSentClicked: (blockId, name) => blockDialog.show(blockId, name)
+            onSentClicked: (blockId, name, view) => blockDialog.showView(blockId, name, view)
+            onPairClicked: (index, view) => pairDialog.show(index, view)
+            onSentPairClicked: (baseId, headId, view) => pairDialog.showSent(baseId, headId, view)
         }
 
         NamesView {
@@ -87,10 +89,14 @@ Rectangle {
             ReviewCard {
                 Layout.fillWidth: true
                 onPromptRequested: promptDialog.open()
+                onPendingFileOpened: (index) => pairDialog.show(index, "sent")
+                onSentFileOpened: (blockId, name) => blockDialog.showView(blockId, name, "sent")
+                onSentPairOpened: (baseId, headId) => pairDialog.showSent(baseId, headId, "sent")
             }
         }
     }
 
     PromptDialog { id: promptDialog }
     BlockVersionsDialog { id: blockDialog; objectName: "contextBlockDialog" }
+    PairCompareDialog { id: pairDialog; objectName: "contextPairDialog" }
 }

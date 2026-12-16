@@ -12,8 +12,13 @@ Popup {
     anchors.centerIn: parent
     modal: true
     padding: 0
-    width: Math.min(820, parent.width - 48)
-    height: Math.min(600, parent.height - 48)
+    // The size the user dragged (shared by the file windows, kept between
+    // runs), or the whole main window when maximized; it always fits.
+    readonly property var savedSize: appState.fileWindowSize
+    width: appState.fileWindowMaximized ? parent.width - 48
+        : Math.min(savedSize[0] > 0 ? savedSize[0] : 820, parent.width - 48)
+    height: appState.fileWindowMaximized ? parent.height - 48
+        : Math.min(savedSize[1] > 0 ? savedSize[1] : 600, parent.height - 48)
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     property string blockName: ""
@@ -36,14 +41,16 @@ Popup {
         : effectiveView === "changes" ? I18n.tr("block.changesNote")
         : (!hasChanges && versions.length > 1 ? I18n.tr("block.firstVersionNote") : "")
 
-    function show(id, name) {
+    function show(id, name) { showView(id, name, "code") }
+    // firstView: "code", "changes" or "sent" (the obfuscated text).
+    function showView(id, name, firstView) {
         blockId = id
         blockName = name
         data = null
         error = null
         loading = true
         index = 0
-        view = "code"
+        view = firstView || "code"
         copied = false
         open()
         chats.loadBlock(id)
@@ -86,6 +93,14 @@ Popup {
         radius: Theme.radiusLarge
         color: Theme.bg
         border.color: Theme.border
+        ResizeGrips {
+            maxWidth: dlg.parent ? dlg.parent.width - 48 : 4000
+            maxHeight: dlg.parent ? dlg.parent.height - 48 : 4000
+            onResized: (w, h) => {
+                appState.fileWindowMaximized = false
+                appState.fileWindowSize = [Math.round(w), Math.round(h)]
+            }
+        }
     }
 
     contentItem: ColumnLayout {
@@ -103,6 +118,13 @@ Popup {
                 font.pixelSize: 15
                 font.weight: Font.DemiBold
                 color: Theme.text
+            }
+            IconButton {
+                objectName: "fileWindowMaximize"
+                iconName: appState.fileWindowMaximized ? "restore" : "maximize"
+                tip: I18n.tr(appState.fileWindowMaximized ? "window.restore" : "window.maximize")
+                Accessible.name: tip
+                onClicked: appState.fileWindowMaximized = !appState.fileWindowMaximized
             }
             IconButton { iconName: "close"; tip: I18n.tr("common.close"); onClicked: dlg.close() }
         }
@@ -154,30 +176,39 @@ Popup {
         Segmented {
             Layout.leftMargin: 16
             visible: dlg.current !== null
+            objectName: "blockViews"
+            // Changes (against the previous version) last, and only when
+            // there is a previous version to compare with.
             options: [
                 { value: "code", label: I18n.tr("block.viewCode") },
-                { value: "changes", label: I18n.tr("block.viewChanges"), enabled: dlg.hasChanges },
                 { value: "sent", label: I18n.tr("block.viewSent") }
-            ]
+            ].concat(dlg.hasChanges ? [{ value: "changes", label: I18n.tr("block.viewChanges") }] : [])
             current: dlg.effectiveView
             onPicked: (v) => { if (v !== "changes" || dlg.hasChanges) dlg.view = v }
         }
 
-        Text {
+        // The note and the loading line share one slot, as tall as the
+        // tallest note: switching views does not move the code below.
+        Item {
             Layout.fillWidth: true
             Layout.leftMargin: 16
             Layout.rightMargin: 16
-            visible: !dlg.loading && dlg.note !== ""
-            text: dlg.note
-            wrapMode: Text.WordWrap
-            font.family: Theme.sans
-            font.pixelSize: Theme.fontSmall
-            color: Theme.subtle
-        }
-        LoadingLabel {
-            Layout.leftMargin: 16
-            visible: dlg.loading
-            text: I18n.tr("common.loading")
+            visible: dlg.current !== null || dlg.loading || dlg.note !== ""
+            implicitHeight: Math.max(noteLine.implicitHeight, loadingLine.visible ? loadingLine.implicitHeight : 0)
+            SteadyNote {
+                id: noteLine
+                objectName: "blockNote"
+                width: parent.width
+                visible: !dlg.loading
+                text: dlg.note
+                notes: dlg.current === null ? [] : ["block.sentNote", "block.changesNote",
+                                                   "block.firstVersionNote"].map(key => I18n.tr(key))
+            }
+            LoadingLabel {
+                id: loadingLine
+                visible: dlg.loading
+                text: I18n.tr("common.loading")
+            }
         }
         ErrorText {
             Layout.fillWidth: true

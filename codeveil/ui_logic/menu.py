@@ -201,8 +201,20 @@ def context_blocks(chat) -> list:
     return [b for b in (chat or {}).get("blocks") or [] if not b.get("deleted")]
 
 
-def clamp_panel_width(width, window_width) -> int:
-    """Right panel width between the minimum and half the window
-    (clampPanelWidth)."""
-    maximum = max(PANEL_WIDTH_MIN, math.floor(window_width / 2))
+# Share of the window that the chat column keeps when the right panel is
+# dragged as wide as it goes (so the two drag handles never meet).
+CHAT_KEEP_SHARE = 0.10
+
+
+def panel_width_max(window_width, side_width=0) -> int:
+    """The widest the right panel gets: the window less the side menu and
+    a tenth of the window for the chat column (never below the minimum)."""
+    keep = math.ceil(window_width * CHAT_KEEP_SHARE)
+    return max(PANEL_WIDTH_MIN, math.floor(window_width - side_width - keep))
+
+
+def clamp_panel_width(width, window_width, side_width=0) -> int:
+    """Right panel width between the minimum and panel_width_max
+    (clampPanelWidth). side_width: the side menu's width."""
+    maximum = panel_width_max(window_width, side_width)
     return min(maximum, max(PANEL_WIDTH_MIN, math.floor(width + 0.5)))

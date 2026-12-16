@@ -100,6 +100,50 @@ class TestPureViews(unittest.TestCase):
         self.assertFalse(archived["titleEditable"])
         self.assertEqual([i["id"] for i in archived["menuItems"]], ["edit", "unarchive", "delete"])
 
+    def test_sent_pull_request_files_are_grouped_per_file(self):
+        # Owner: "Ya enviados" lists one row per pull request file, with
+        # Before / After under a modified one.
+        def block(block_id, name, label, version=1):
+            return {"block_id": block_id, "filename_real": name, "label": label,
+                    "version": version, "version_count": version, "deleted": False}
+        view = {"id": "x", "title": "T", "title_auto": False, "status": "active", "blocks": [
+            block("b1", "Main.kt", "head/app"),
+            block("b2", "Main.kt", "base/app", 2),
+            block("b3", "New.kt", "head/app"),
+            block("b4", "Note.kt", ""),
+        ]}
+        context = chat_context(view)
+        files = context["prFiles"]
+        self.assertEqual([f["name"] for f in files], ["app/Main.kt", "app/New.kt"])
+        self.assertEqual(files[0]["sides"], ["base", "head"])
+        self.assertEqual([(i["blockId"], i["side"], i["version"]) for i in files[0]["items"]],
+                         [("b2", "base", 2), ("b1", "head", 1)])
+        self.assertEqual(files[1]["sides"], ["head"])
+        self.assertEqual([i["blockId"] for i in files[1]["items"]], ["b3"])
+        self.assertEqual(chat_context(None)["prFiles"], [])
+
+    def test_pair_view_joins_both_sides_per_send(self):
+        # A sent pull request file opens one compare window: each send that
+        # changed a side is a version, each side as it stood then.
+        from codeveil.desktop.bridge.chats import pair_view
+
+        def view(label, alias, versions):
+            return {"filename_real": "Main.kt", "label": label, "alias": alias, "language": "kotlin",
+                    "versions": [{"n": i + 1, "turn": t, "message": m, "code": c, "sent": c + "!"}
+                                 for i, (t, m, c) in enumerate(versions)]}
+        base = view("base/app", "Cls1.kt", [(1, 1, "old")])
+        head = view("head/app", "Cls1.kt #2", [(1, 1, "new"), (3, 2, "newer")])
+        data = pair_view(base, head)
+        self.assertEqual(data["name"], "app/Main.kt")
+        self.assertEqual(data["alias"], "Cls1.kt #2")
+        self.assertEqual(data["language"], "kotlin")
+        self.assertEqual([(v["n"], v["message"]) for v in data["versions"]], [(1, 1), (2, 2)])
+        self.assertEqual(data["versions"][1]["base"]["code"], "old")
+        self.assertEqual(data["versions"][1]["head"]["code"], "newer")
+        self.assertEqual(data["versions"][1]["head"]["sent"], "newer!")
+        only = pair_view(None, head)
+        self.assertIsNone(only["versions"][0]["base"])
+
     def test_usage_view_formats_the_rows(self):
         from codeveil.desktop.bridge.chats import usage_view
         view = usage_view({"models": [
@@ -543,12 +587,131 @@ class TestBlockDialogQml(FakeProviderService):
                                  Q_ARG("QVariant", block["name"]))
         return shell, dialog
 
+    def test_a_sent_file_row_finds_its_block(self):
+        # The Review tab's last send lists files; a row opens its block.
+        shell, _dialog = self._open_dialog()
+        chats = shell.bridges["chats"]
+        raw = chats._view["blocks"][0]
+        found = chats.blockFor(raw["filename_real"], raw.get("label") or "")
+        self.assertEqual(found["blockId"], raw["block_id"])
+        self.assertEqual(chats.blockFor("Missing.kt", ""), {})
+
+    def test_review_tab_file_row_opens_how_it_was_sent(self):
+        # Review tab, last send: files are rows; a click opens the file's
+        # window on How it was sent.
+        from PySide6.QtCore import QPointF, Qt
+        from PySide6.QtTest import QTest
+        shell, dialog = self._open_dialog()
+        dialog.setProperty("visible", False)
+        self.assertTrue(spin_until(lambda: not dialog.property("opened"), 3000))
+        shell.app_state.setPanelOpen(True)
+        shell.app_state.setContextTab("review")
+        review = shell.bridges["review"]
+        self.assertTrue(spin_until(lambda: len(review.lastSegments) > 0, 5000))
+        key = next(s["key"] for s in review.lastSegments if s["key"].startswith("file:"))
+        row = None
+
+        def find_row():
+            nonlocal row
+            stack = [self.window.contentItem()]
+            while stack:
+                item = stack.pop()
+                if item.objectName() == "fileRow_" + key and item.isVisible():
+                    row = item
+                    return True
+                stack.extend(item.childItems())
+            return False
+        self.assertTrue(spin_until(find_row, 3000))
+
+        def center():
+            return row.mapToScene(QPointF(row.width() / 2, row.height() / 2)).toPoint()
+        # The panel slides in: click once it is in place.
+        self.assertTrue(spin_until(lambda: center().x() < row.window().width(), 3000))
+        spin_until(lambda: False, 400)
+        QTest.mouseClick(row.window(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         center())
+        self.assertTrue(spin_until(lambda: dialog.property("opened"), 3000))
+        self.assertEqual(dialog.property("view"), "sent")
+
     def test_dialog_shows_the_versions_of_the_fragment(self):
         _shell, dialog = self._open_dialog()
         self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000),
                         "the fragment dialog stays on loading")
         self.assertIsNone(dialog.property("error"))
         self.assertIsNotNone(dialog.property("current"))
+
+    def test_switching_views_keeps_the_note_height(self):
+        # The note under the view switch ("how it was sent" adds a line)
+        # keeps one height, so the code below does not jump.
+        from PySide6.QtWidgets import QApplication
+        _shell, dialog = self._open_dialog()
+        self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000))
+        stack, note = [dialog.property("contentItem")], None
+        while stack and note is None:
+            item = stack.pop()
+            note = item if item.objectName() == "blockNote" else None
+            stack.extend(item.childItems())
+        self.assertIsNotNone(note)
+        heights = []
+        for view in ("code", "sent", "code"):
+            dialog.setProperty("view", view)
+            for _ in range(5):
+                QApplication.processEvents()
+            heights.append(note.property("implicitHeight"))
+        self.assertEqual(len(set(heights)), 1, heights)
+        self.assertGreater(heights[0], 0)
+
+    def test_changes_view_only_with_a_previous_version(self):
+        # A first version has nothing to compare with: no Changes button;
+        # the views are Code and How it was sent, Changes would go last.
+        _shell, dialog = self._open_dialog()
+        self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000))
+        stack, views = [dialog.property("contentItem")], None
+        while stack and views is None:
+            item = stack.pop()
+            views = item if item.objectName() == "blockViews" else None
+            stack.extend(item.childItems())
+        self.assertIsNotNone(views)
+        options = views.property("options").toVariant()
+        self.assertEqual([option["value"] for option in options], ["code", "sent"])
+
+    def test_the_window_can_be_resized_and_maximized(self):
+        # Owner: the file window can be made bigger (edges, maximize) and
+        # keeps that size for the next file.
+        from PySide6.QtCore import QPoint, QPointF, Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+        _shell, dialog = self._open_dialog()
+        self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000))
+        self.assertTrue(spin_until(lambda: dialog.property("opened"), 3000))
+        background = dialog.property("background")
+        stack, grip = [background], None
+        while stack and grip is None:
+            item = stack.pop()
+            grip = item if item.objectName() == "gripRight" else None
+            stack.extend(item.childItems())
+        self.assertIsNotNone(grip)
+        before = dialog.property("width")
+        quick = grip.window()
+        center = grip.mapToScene(QPointF(grip.width() / 2, grip.height() / 2)).toPoint()
+        QTest.mousePress(quick, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, center)
+        for step in range(1, 6):
+            QTest.mouseMove(quick, center - QPoint(10 * step, 0))
+            QApplication.processEvents()
+        QTest.mouseRelease(quick, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                           center - QPoint(50, 0))
+        QApplication.processEvents()
+        self.assertLess(dialog.property("width"), before)
+        stack, button = [dialog.property("contentItem")], None
+        while stack and button is None:
+            item = stack.pop()
+            button = item if item.objectName() == "fileWindowMaximize" else None
+            stack.extend(item.childItems())
+        self.assertIsNotNone(button)
+        QTest.mouseClick(quick, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint())
+        QApplication.processEvents()
+        self.assertEqual(dialog.property("width"), dialog.property("parent").property("width") - 48)
 
     def test_dialog_shows_an_error_when_the_fragment_cannot_be_loaded(self):
         _shell, dialog = self._open_dialog(block_id="missing")

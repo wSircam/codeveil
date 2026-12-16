@@ -151,8 +151,11 @@ def _mask_kept_paths(code: str, language, allowlist) -> str:
     A segment like `view` of `import android.view.View` is part of the
     framework: it does not count as an appearance of a user name. What
     follows the route (the `as` alias) and all the rest of the code is
-    kept and scanned.
+    kept and scanned. A language with a mask_kept hook (XML) also blanks
+    out what it keeps on purpose outside such statements.
     """
+    if language.mask_kept is not None:
+        code = language.mask_kept(code, allowlist)
     if "import" not in code and "package" not in code:
         return code
     tokens = language.tokenize(code)

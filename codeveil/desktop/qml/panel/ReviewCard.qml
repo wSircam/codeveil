@@ -39,7 +39,11 @@ Card {
     // Part keys whose box changes between two segment lists.
     function diffKeys(before, after) {
         const out = []
-        const keys = ["header", "previous", "new"]
+        const keys = []
+        const lists = [before || [], after || []]
+        for (let l = 0; l < lists.length; l++)
+            for (let j = 0; j < lists[l].length; j++)
+                if (keys.indexOf(lists[l][j].key) < 0) keys.push(lists[l][j].key)
         for (let i = 0; i < keys.length; i++) {
             const a = root.partOf(before || [], keys[i])
             const b = root.partOf(after || [], keys[i])
@@ -63,7 +67,7 @@ Card {
             root.changedKeys = root.diffKeys(root.shownSegments, next)
             root.modeSwap = preview !== root.showPreview
         } else {
-            root.changedKeys = ["header", "previous", "new"]
+            root.changedKeys = root.diffKeys([], root.shownSegments.concat(next))
             root.modeSwap = root.modeSwap || preview !== root.showPreview
         }
         root.pending = preview
@@ -88,14 +92,14 @@ Card {
         }
     }
     // Editing the message or its snippets makes the preview out of date:
-    // it closes, and the card shows the last send again.
+    // it closes with its leaks, and the card shows the last send again.
     Connections {
         target: composer
-        function onTextChanged() { review.hidePreview() }
+        function onTextChanged() { review.contentChanged() }
     }
     Connections {
         target: composer.attachments
-        function onCountChanged() { review.hidePreview() }
+        function onCountChanged() { review.contentChanged() }
     }
 
     SequentialAnimation {
@@ -112,13 +116,39 @@ Card {
     }
 
     signal promptRequested()
+    // A file row of the preview (a pending snippet: its index) or of the
+    // last send (a sent block) asks for its window.
+    signal pendingFileOpened(int index)
+    signal sentFileOpened(string blockId, string name)
+    // A sent pull request file: its compare window, both sides.
+    signal sentPairOpened(string baseId, string headId)
+    function openFile(part) {
+        const labels = (part.labels || []).join("\n")
+        if (root.showPreview) {
+            const index = composer.fileIndex(part.real || "", labels)
+            if (index >= 0) root.pendingFileOpened(index)
+            return
+        }
+        const pair = chats.pairFor(part.real || "", labels)
+        if (pair.baseId || pair.headId) {
+            root.sentPairOpened(pair.baseId || "", pair.headId || "")
+            return
+        }
+        const block = chats.blockFor(part.real || "", labels)
+        if (block.blockId) root.sentFileOpened(block.blockId, block.name)
+    }
+    function groupOf(part) {
+        const labels = (part.labels || []).join("\n")
+        return root.showPreview ? composer.fileGroup(part.real || "", labels)
+                                : chats.blockGroup(part.real || "", labels)
+    }
 
     function placeText(place) {
         const key = place.count === 1 ? "preview.leakLine" : "preview.leakLines"
         const lines = place.more > 0
             ? I18n.tr("preview.leakMoreLines", { lines: place.lines, more: place.more })
             : place.lines
-        return I18n.tr(key, { segment: I18n.tr(place.titleKey), lines: lines })
+        return I18n.tr(key, { segment: place.name !== "" ? place.name : I18n.tr(place.titleKey), lines: lines })
     }
 
     function leakText(leak) {
@@ -267,6 +297,8 @@ Card {
         segments: root.shownSegments
         changedKeys: root.changedKeys
         fade: root.fade
+        onFileOpened: (part) => root.openFile(part)
+        groupOf: (part) => root.groupOf(part)
     }
 
     Text {

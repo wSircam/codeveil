@@ -50,9 +50,10 @@ ColumnLayout {
         Accessible.name: I18n.tr("desktop.settings.instructions.language")
     }
     ScrollView {
+        id: instructionsScroll
         Layout.fillWidth: true
         Layout.preferredHeight: 220
-        ScrollBar.vertical: AppScrollBar {}
+        ScrollBar.vertical: AppScrollBar { view: instructionsScroll }
         TextArea {
             id: area
             objectName: "instructions-text"

@@ -127,6 +127,40 @@ def response_parts(turn, entries=None, tint=()) -> list:
     return parts
 
 
+_SENT_SIDE_KEYS = {("base", "head"): ["context.sideBase", "context.sideHead"],
+                   ("head",): ["context.sideAdded"], ("base",): ["context.sideRemoved"]}
+
+
+def sent_files(labels) -> list:
+    """The files of a sent message, one entry each: [{"name", "sideKeys"}].
+    The base/ and head/ pieces of one pull request file share an entry
+    (named without the side), tagged Before + After, New or Removed; any
+    other label is its own entry with no tags."""
+    out, by_name = [], {}
+    for label in labels or []:
+        label = str(label)
+        side, _, name = label.partition("/")
+        if side not in ("base", "head") or not name:
+            out.append({"name": label, "sides": []})
+            continue
+        entry = by_name.get(name)
+        if entry is None:
+            entry = by_name[name] = {"name": name, "sides": []}
+            out.append(entry)
+        if side not in entry["sides"]:
+            entry["sides"].append(side)
+    for entry in out:
+        sides = tuple(sorted(entry.pop("sides"), key=("base", "head").index))
+        entry["sideKeys"] = list(_SENT_SIDE_KEYS.get(sides, []))
+    return out
+
+
+def pr_summary(files) -> dict:
+    """The line under a pull request review message: how many files went
+    (the server's new/updated count counts each side apart)."""
+    return {"key": "timeline.prFiles", "params": {"count": len(files)}}
+
+
 def build_entries(chat, fragments=None) -> list:
     """Rows of TimelineModel for a ChatView. fragments: message turn n ->
     labels of the fragments sent with it."""
@@ -148,12 +182,17 @@ def build_entries(chat, fragments=None) -> list:
             })
         else:
             summary = turn.get("summary") or ""
+            labels = list((fragments or {}).get(n, []))
+            files = sent_files(labels)
+            pr = bool(turn.get("pr_review"))
             rows.append({
                 "key": "t%d" % n, "kind": "message", "turn": n,
                 "text": str(turn.get("text") or ""),
-                "prReview": bool(turn.get("pr_review")),
-                "summary": send_summary_view(summary),
-                "fragments": list((fragments or {}).get(n, [])),
+                "prReview": pr,
+                "prLink": str(turn.get("pr_link") or ""),
+                "summary": pr_summary(files) if pr and files else send_summary_view(summary),
+                "fragments": labels,
+                "files": files,
             })
     return rows
 
@@ -383,6 +422,12 @@ class TimelineBridge(QObject):
         """Syntax colors on a code block (QQuickTextDocument of its TextEdit)
         for that language, with the theme colors by kind. Called again when
         the language or the theme changes: the old highlighter is dropped."""
+        self.highlightMarked(text_document, language, colors, [])
+
+    @Slot(QObject, str, "QVariantMap", "QVariantList")
+    def highlightMarked(self, text_document, language: str, colors, marks) -> None:
+        """highlightCode with extra spans [[start, length]] painted with the
+        "leak" color over the syntax colors (the send preview's leaks)."""
         if text_document is None:
             return
         document = text_document.textDocument()
@@ -396,7 +441,8 @@ class TimelineBridge(QObject):
         else:
             # Forget the highlighter when its block goes away.
             document.destroyed.connect(lambda *_args, key=key: self._highlighters.pop(key, None))
-        self._highlighters[key] = CodeHighlighter(document, language or "", dict(colors or {}))
+        self._highlighters[key] = CodeHighlighter(document, language or "", dict(colors or {}),
+                                                  [list(m) for m in marks or []])
 
     @Slot(str)
     def copyText(self, text: str) -> None:
@@ -560,12 +606,14 @@ class TimelineBridge(QObject):
         key = payload.get("send_key") if isinstance(payload, dict) else None
         return key is None or key == self._send_key
 
-    def _show_pending(self, text: str, fragments, pr_review: bool = False) -> None:
+    def _show_pending(self, text: str, fragments, pr_review: bool = False,
+                      pr_link: str = "") -> None:
         self._sending = True
         self._model.remove("live")
+        labels = [str(name) for name in fragments or []]
         row = {"key": "pending", "kind": "pending", "text": text or "", "prReview": pr_review,
-               "fragments": [str(name) for name in fragments or []], "status": "sending",
-               "error": {}}
+               "prLink": pr_link if pr_review else "", "fragments": labels,
+               "files": sent_files(labels), "status": "sending", "error": {}}
         if not self._model.update("pending", **row):
             self._model.append(row)
         self.stateChanged.emit()
@@ -585,11 +633,13 @@ class TimelineBridge(QObject):
             self._send_key = payload.get("send_key")
             fragments = payload.get("fragments") or []
             pr_review = bool(payload.get("prReview"))
+            pr_link = str(payload.get("prLink") or "")
             edit_from = int(payload.get("editFrom") or 0)
         else:
             fragments = payload
             pr_review = False
-        self._show_pending(text, fragments, pr_review)
+            pr_link = ""
+        self._show_pending(text, fragments, pr_review, pr_link)
         if edit_from:
             # An edit: the replaced message and what follows leave the view.
             self._edit_from = edit_from

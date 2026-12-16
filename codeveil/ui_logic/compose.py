@@ -11,6 +11,7 @@ import bisect
 import json
 import re
 
+from .. import languages as _languages
 from .messages import Msg, msg
 
 REASONING_LEVELS = ("default", "low", "medium", "high")
@@ -23,6 +24,7 @@ PR_SKIP_REASONS = {
     "no_diff": "prReview.why.noDiff",
     "too_large": "prReview.why.tooLarge",
     "unreadable": "prReview.why.unreadable",
+    "removed": "prReview.why.removed",
 }
 
 
@@ -194,22 +196,98 @@ def restored_text(current, sent) -> str:
     return sent + "\n\n" + current
 
 
-def preview_segments(data) -> list:
+# Parts of the new message that go in its own box ("new"): the rest are
+# the pull request request ("pr") and one box per file ("file:<alias>").
+_MESSAGE_KINDS = ("goal", "text", "unchanged")
+SIDES = ("base", "head")
+
+
+def file_title(alias: str, real: str) -> str:
+    """Title of a file box: the real name that stays here and, when it
+    differs, the alias the AI sees ("MainActivity.java \u2192 Cls1.java")."""
+    if real and real != alias:
+        return "%s \u2192 %s" % (real, alias)
+    return alias
+
+
+def _file_segment(part: dict) -> dict:
+    """Box of one file of the message: its code as sent, alias, real name,
+    side (base/head of a pull request, else "") and folder (local)."""
+    label = str(part.get("label") or "")
+    side, _, folder = label.partition("/")
+    if side not in SIDES:
+        side, folder = "", label
+    alias = str(part.get("alias") or "")
+    real = str(part.get("real") or "")
+    # Language of the code, for its syntax colors: from the real name, else
+    # the alias (both keep the extension).
+    language = _languages.by_filename(real) or _languages.by_filename(alias.split(" ")[0])
+    return {"key": "file:" + alias, "title": msg("preview.segmentFile"),
+            "text": str(part.get("code") or ""), "open": False,
+            "file": {"alias": alias, "real": real, "name": file_title(alias, real),
+                     "side": side, "folder": folder, "labels": [label],
+                     "language": language.id if language else ""}}
+
+
+def _file_segments(parts) -> list:
+    """One box per changed file: the before and after parts of the same
+    pull request file (same real name and folder, one after the other) go
+    in one box with side "both", their texts joined as they travel."""
+    out = []
+    for part in parts:
+        segment = _file_segment(part)
+        info = segment["file"]
+        last = out[-1]["file"] if out else None
+        if (last and last["side"] == "base" and info["side"] == "head"
+                and last["real"] == info["real"] and last["folder"] == info["folder"]):
+            base = out[-1]["text"]
+            out[-1]["text"] = base + "\n\n" + segment["text"]
+            last["side"] = "both"
+            # Each side alone (its place in the joined text), for the box's
+            # Before / After / Side by side views.
+            last["sides"] = [{"side": "base", "start": 0, "text": base},
+                             {"side": "head", "start": len(base) + 2, "text": segment["text"]}]
+            last["labels"] = last["labels"] + info["labels"]
+            continue
+        out.append(segment)
+    return out
+
+
+def _new_segments(data, title_key: str) -> list:
+    """The new message: one box with the user's words (goal and the list
+    of unchanged files included), the pull request request in its own box
+    and one box per file, from data["layout"]. Without a layout (an older
+    result) the whole message is one box."""
+    messages = data.get("messages") or []
+    layout = data.get("layout") or []
+    whole = (messages[-1].get("content") or "") if messages else (data.get("markdown") or "")
+    if not layout:
+        return [{"key": "new", "title": msg(title_key), "text": whole, "open": True}]
+    text = "\n\n".join(p.get("text") or "" for p in layout if p.get("kind") in _MESSAGE_KINDS)
+    segments = [{"key": "new", "title": msg(title_key), "text": text, "open": True}]
+    for part in layout:
+        if part.get("kind") == "pr":
+            segments.append({"key": "pr", "title": msg("preview.segmentPr"),
+                             "text": part.get("text") or "", "open": False})
+    segments.extend(_file_segments(p for p in layout if p.get("kind") == "file"))
+    return segments
+
+
+def preview_segments(data, title_key: str = "preview.segmentNew") -> list:
     """Segments of the final text: header, previous messages and the new
-    message (previewSegments). Each is {key, title: Msg, text, open}."""
+    message split in parts (_new_segments). Each is {key, title: Msg,
+    text, open}; a file box also has "file" (alias, real name, side,
+    folder). title_key names the new message box."""
     messages = data.get("messages") or []
     if not messages:
-        return [{"key": "new", "title": msg("preview.segmentNew"),
-                 "text": data.get("markdown") or "", "open": True}]
+        return _new_segments(data, title_key)
     previous = "\n\n".join("=== %s ===\n%s" % (m.get("role"), m.get("content")) for m in messages[:-1])
     segments = [{"key": "header", "title": msg("preview.segmentHeader"),
                  "text": data.get("system") or "", "open": False}]
     if previous:
         segments.append({"key": "previous", "title": msg("preview.segmentPrevious"),
                          "text": previous, "open": False})
-    segments.append({"key": "new", "title": msg("preview.segmentNew"),
-                     "text": messages[-1].get("content") or "", "open": True})
-    return segments
+    return segments + _new_segments(data, title_key)
 
 
 # ---------------------------------------------------------------------------
@@ -266,7 +344,9 @@ def leak_spots(segments: list, leaks) -> dict:
     """Where each leak is in the preview segments (from preview_segments).
 
     Returns {"leaks": [{kind, value, places: [{key, title: Msg, lines,
-    more}]}], "parts": {segment key: [{text, leak}]}}. lines are 1-based
+    more, name?}]}], "parts": {segment key: [{text, leak}]}, "counts":
+    {segment key: highlighted spans}}. name is the file box's title
+    (alias and real name) when the leak is in a file. lines are 1-based
     line numbers inside the segment (at most MAX_LEAK_LINES, more counts
     the rest); a segment without leaks has no entry in parts. A leak that
     is not found in any segment keeps an empty places list.
@@ -295,16 +375,21 @@ def leak_spots(segments: list, leaks) -> dict:
                 if not lines or lines[-1] != line:
                     lines.append(line)
             if lines:
-                places.append({"key": segment["key"], "title": segment["title"],
-                               "lines": lines[:MAX_LEAK_LINES],
-                               "more": max(0, len(lines) - MAX_LEAK_LINES)})
+                place = {"key": segment["key"], "title": segment["title"],
+                         "lines": lines[:MAX_LEAK_LINES],
+                         "more": max(0, len(lines) - MAX_LEAK_LINES)}
+                if segment.get("file"):
+                    place["name"] = segment["file"]["name"]
+                places.append(place)
         found.append({"kind": kind, "value": value, "places": places})
     parts = {}
+    counts = {}
     for segment in segments:
         spans = spans_by_key.get(segment["key"])
         if spans:
             parts[segment["key"]] = _parts(segment.get("text") or "", _merge_spans(spans))
-    return {"leaks": found, "parts": parts}
+            counts[segment["key"]] = len(spans)
+    return {"leaks": found, "parts": parts, "counts": counts}
 
 
 # ---------------------------------------------------------------------------

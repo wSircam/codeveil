@@ -72,7 +72,7 @@ class FakeGh:
         self.calls.append(path)
         if self.fail is not None:
             raise self.fail
-        if path == "repos/acme-bank/payments-app/pulls/42":
+        if path in ("repos/acme-bank/payments-app/pulls/42", "repos/acme-bank/payments-app/pulls/43"):
             return json.dumps({"base": {"sha": BASE_SHA}, "head": {"sha": HEAD_SHA}})
         if path.startswith("repos/acme-bank/payments-app/compare/"):
             return json.dumps({"merge_base_commit": {"sha": MERGE_BASE}, "files": self.files})
@@ -169,12 +169,15 @@ class TestFetch(unittest.TestCase):
         self.assertIn("repos/acme-bank/payments-app/compare/%s...%s" % (BASE_SHA, HEAD_SHA),
                       gh.calls)
 
-    def test_removed_file_has_only_a_base(self):
+    def test_removed_file_is_skipped_and_not_downloaded(self):
         gh = FakeGh(files=[{"filename": "A.kt", "status": "removed",
-                            "patch": "@@ -1,3 +0,0 @@\n"}],
-                    contents={("A.kt", MERGE_BASE): NEW_FILE})
+                            "patch": "@@ -1,3 +0,0 @@\n"},
+                           {"filename": "B.kt", "status": "added", "patch": "@@ -0,0 +1,1 @@\n"}],
+                    contents={("A.kt", MERGE_BASE): NEW_FILE, ("B.kt", HEAD_SHA): NEW_FILE})
         review = pr_review.fetch_review(LINK, gh=gh)
-        self.assertEqual([f["label"] for f in review.fragments], ["base"])
+        self.assertEqual([f["filename"] for f in review.fragments], ["B.kt"])
+        self.assertEqual(review.skipped, [{"path": "A.kt", "reason": pr_review.SKIP_REMOVED}])
+        self.assertFalse([c for c in gh.calls if "/contents/A.kt" in c])
 
     def test_renamed_file_reads_its_old_path(self):
         gh = FakeGh(files=[{"filename": "B.kt", "previous_filename": "A.kt",
@@ -281,7 +284,9 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
             self.assertEqual([(i["path"], i["reason"], i["why"]["key"]) for i in bridge.prSkipped], [
                 ("scripts/deploy.py", "unsupported", "prReview.why.unsupported"),
                 ("docs/logo.png", "binary", "prReview.why.binary")])
-            self.assertIn("Review this pull request.", bridge.text)
+            # The box keeps what the user wrote, link included: the review
+            # request only goes in what is sent.
+            self.assertEqual(bridge.text, LINK)
             calls = len(gh.calls)
             bridge.send()
             chat_id, result = self.wait_finished()
@@ -324,6 +329,170 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         turn = self.service.load_chat(result["chat_id"])["turns"][0]
         self.assertTrue(turn["pr_review"])
         self.assertEqual(turn["text"], "Focus on null handling")
+        # The chat keeps the link to show it (it never went to the AI).
+        self.assertEqual(turn["pr_link"], LINK)
+
+    def test_sent_bubble_shows_one_row_per_file_and_counts_files(self):
+        from codeveil.desktop.bridge.timeline import build_entries, load_view
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh()):
+            self.read_link(bridge, "Focus " + LINK)
+            bridge.send()
+            chat_id, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        view = load_view(self.service, result["chat_id"])
+        row = build_entries(view["chat"], view["fragments"])[0]
+        self.assertEqual(row["prLink"], LINK)
+        names = [f["name"] for f in row["files"]]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertLess(len(row["files"]), len(row["fragments"]))
+        self.assertIn(["context.sideBase", "context.sideHead"], [f["sideKeys"] for f in row["files"]])
+        self.assertEqual(row["summary"], {"key": "timeline.prFiles",
+                                          "params": {"count": len(row["files"])}})
+
+    def test_a_link_that_is_not_a_pull_request_is_not_kept(self):
+        from codeveil.chat.api import _pr_link
+        self.assertEqual(_pr_link(LINK), LINK)
+        self.assertEqual(_pr_link("https://example.com/x"), "")
+        self.assertEqual(_pr_link(None), "")
+
+    def test_note_and_link_sent_at_once_clear_the_box(self):
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh(files=[
+                {"filename": "Other.kt", "status": "added", "patch": "@@ -0,0 +1,1 @@\n"}],
+                contents={("Other.kt", HEAD_SHA): "class Other\n"})):
+            self.read_link(bridge, "Focus " + LINK)
+            # Nothing skipped: it is sent at once.
+            chat_id, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(bridge.text, "")
+        raw = self.fake.received[0]["raw"]
+        self.assertIn("Focus", raw)
+        self.assertNotIn("/pull/42", raw)
+
+    def test_snapshot_adds_the_request_and_keeps_the_box(self):
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh()):
+            self.read_link(bridge, "Focus on nulls " + LINK)
+        self.assertEqual(bridge.text, "Focus on nulls " + LINK)
+        bridge.text = "Check errors " + LINK + " please"
+        snapshot = bridge._snapshot()
+        self.assertEqual(snapshot["box_text"], "Check errors " + LINK + " please")
+        self.assertEqual(snapshot["pr_review"], {"note": "Check errors please", "link": LINK})
+        self.assertTrue(snapshot["message"].startswith("Check errors please\n\nReview this pull request."))
+        self.assertNotIn("github.com", snapshot["message"])
+        # Without the pull request pieces the box is a plain message again.
+        bridge.clearAttachments()
+        self.assertIsNone(bridge._snapshot()["pr_review"])
+
+    def test_a_new_link_replaces_the_pieces_of_the_old_one(self):
+        # Owner bug: after a pull request was read, pasting another link in
+        # its place kept the old files. The new link is read and its
+        # pieces replace the old ones; the same link is not read again.
+        bridge = self.make_bridge()
+        gh = FakeGh()
+        with mock.patch.object(pr_review, "run_gh", gh):
+            self.read_link(bridge, LINK)
+            before = len(bridge._fragments)
+            self.assertTrue(before)
+            self.assertIsNone(bridge._pr_link())   # same link: nothing to read
+            other = LINK.replace("/pull/42", "/pull/43")
+            bridge.text = "Now this one " + other
+            self.assertEqual(bridge._pr_link()[0], other)
+            bridge.review()
+            self.assertTrue(spin_until(lambda: not bridge.fetchingPr))
+        self.assertTrue(any("/pulls/43" in call for call in gh.calls), gh.calls)
+        self.assertEqual(len(bridge._fragments), before)
+        self.assertEqual({f["pr_link"] for f in bridge._fragments}, {other})
+
+    def test_pair_preview_gives_the_obfuscated_boxes_of_one_file(self):
+        # The eye of a pull request file in the Files tab opens its window
+        # on "How it will be sent": that file's boxes of a quiet preview.
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh()):
+            self.read_link(bridge, LINK)
+        items = bridge.attachments.items()
+        both = next(i for i, item in enumerate(items) if item["sides"] == ["base", "head"])
+        got = []
+        bridge.pairPreviewReady.connect(lambda index, data: got.append((index, data)))
+        bridge.pairPreview(both)
+        self.assertTrue(spin_until(lambda: got, 5000))
+        index, data = got[0]
+        self.assertEqual(index, both)
+        self.assertIsNone(data["error"])
+        self.assertEqual(len(data["segments"]), 1)
+        box = data["segments"][0]
+        self.assertEqual(box["side"], "both")
+        self.assertIn("@ai base", box["text"])
+        self.assertNotIn("TransferService", box["text"])
+        # The Review tab's file row finds the same file again (its window).
+        self.assertEqual(bridge.fileIndex(box["real"], "\n".join(box["labels"])), both)
+        self.assertEqual(bridge.fileIndex("Missing.kt", "head/x"), -1)
+
+    def test_a_sent_pull_request_file_opens_both_sides(self):
+        # After a send, a pull request file's blocks are found by its name
+        # and labels, and loadPair gives both sides for the compare window.
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh()):
+            self.read_link(bridge, LINK)
+        items = bridge.attachments.items()
+        both = next(i for i, item in enumerate(items) if item["sides"] == ["base", "head"])
+        labels = [str(bridge._fragments[i].get("label")) for i in bridge._pair_indexes(both)]
+        real = str(bridge._fragments[both].get("filename"))
+        self.assertEqual(bridge.fileGroup(real, "\n".join(labels)), "pr")
+        from codeveil.desktop.bridge.chats import ChatsBridge
+        from codeveil.desktop.bridge.context import BridgeContext
+        chats = ChatsBridge(BridgeContext(self.service, self.tasks, self.app_state, self.events))
+        bridge.send()
+        self.assertTrue(spin_until(lambda: chats.current.get("prFiles"), 8000))
+        pair = chats.pairFor(real, "\n".join(labels))
+        self.assertTrue(pair["baseId"] and pair["headId"])
+        got = []
+        chats.pairLoaded.connect(lambda key, data: got.append(data))
+        chats.loadPair(pair["baseId"], pair["headId"])
+        self.assertTrue(spin_until(lambda: got, 5000))
+        version = got[0]["versions"][-1]
+        self.assertTrue(version["base"]["code"] and version["head"]["code"])
+        self.assertEqual(chats.blockGroup(real, "\n".join(labels)), "pr")
+
+    def test_deleting_the_link_removes_its_pieces(self):
+        # Owner bug: after the files of a pull request were read, deleting
+        # the link and sending still sent them. They go with the link.
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh()):
+            self.read_link(bridge, "Focus " + LINK)
+        self.assertTrue(any(f.get("pr_link") for f in bridge._fragments))
+        bridge.text = "Focus " + LINK + " on nulls"      # the link is still there
+        self.assertTrue(any(f.get("pr_link") for f in bridge._fragments))
+        bridge.text = "Focus on nulls"
+        self.assertFalse(any(f.get("pr_link") for f in bridge._fragments))
+        self.assertIsNone(bridge._snapshot()["pr_review"])
+
+    def test_files_tab_shows_one_row_per_changed_file(self):
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh()):
+            self.read_link(bridge, LINK)
+        items = bridge.attachments.items()
+        pairs = {item["pair"] for item in items}
+        self.assertEqual(bridge.attachments.shownCount, len(pairs))
+        self.assertLess(bridge.attachments.shownCount, bridge.attachments.count)
+        self.assertEqual(bridge.attachments.groupCounts["pr"], len(pairs))
+        both = next(i for i, item in enumerate(items) if item["sides"] == ["base", "head"])
+        data = bridge.pairData(both)
+        self.assertTrue(data["base"] and data["head"])
+        # Changes and side by side come from the patch GitHub gave.
+        self.assertTrue(data["patch"].startswith("@@"))
+        lines = bridge.pairLines(data)
+        self.assertTrue(any(line["kind"] == "removed" and line["old"] for line in lines))
+        self.assertTrue(any(line["kind"] == "added" and line["new"] for line in lines))
+        self.assertEqual(lines[0]["kind"], "marker")
+        rows = bridge.pairSplit(data)
+        self.assertTrue(any(row["left"]["kind"] == "removed" and row["right"]["kind"] == "added"
+                            for row in rows))
+        self.assertTrue(all(set(row) == {"left", "right"} for row in rows))
+        before = bridge.attachments.count
+        bridge.removePair(both)
+        self.assertEqual(bridge.attachments.count, before - 2)
 
     def test_link_only_shows_an_empty_note(self):
         bridge = self.make_bridge()
@@ -502,15 +671,17 @@ class TestPullRequestEdgeCases(FakeProviderService):
         self.assertNotIn("pin", text)
         self.assertNothingSensitive(text)
 
-    def test_deleted_file_sends_only_its_obfuscated_base(self):
+    def test_deleted_file_is_never_sent(self):
         files = [{"filename": "src/acmebank/SalaryExport.kt", "status": "removed",
-                  "patch": "@@ -1,5 +0,0 @@\n"}]
+                  "patch": "@@ -1,5 +0,0 @@\n"},
+                 {"filename": "Other.kt", "status": "added", "patch": "@@ -0,0 +1,1 @@\n"}]
         contents = {("src/acmebank/SalaryExport.kt", MERGE_BASE):
-                    _kotlin("SalaryExport", '    val url = "%s"\n' % SECRET_HOST)}
+                    _kotlin("SalaryExport", '    val url = "%s"\n' % SECRET_HOST),
+                    ("Other.kt", HEAD_SHA): "class Other\n"}
         review, text = self.sent(files, contents)
-        self.assertEqual([f["label"] for f in review.fragments], ["base/src/acmebank"])
-        self.assertIn("@ai base, lines 1-5", text)
-        self.assertNotIn("@ai head", text)
+        self.assertEqual(review.skipped, [{"path": "src/acmebank/SalaryExport.kt",
+                                           "reason": pr_review.SKIP_REMOVED}])
+        self.assertNotIn("@ai base", text)
         self.assertNothingSensitive(text, SECRET_HOST)
 
     def test_binary_files_are_never_sent(self):
@@ -631,3 +802,163 @@ class TestPullRequestEdgeCases(FakeProviderService):
 if __name__ == "__main__":
     unittest.main()
 
+
+
+class TestPreviewLayout(FakeProviderService):
+    """The preview splits the message: the user's words, the review
+    request and one part per file, joined exactly as they travel."""
+
+    def test_pull_request_parts(self):
+        review = pr_review.fetch_review(LINK, gh=FakeGh())
+        chat = self.create_chat()
+        request = "Review this pull request. Point out basic problems."
+        result = self.call(self.service.preview, chat["id"], {
+            "message": "Focus on nulls\n\n" + request, "fragments": review.fragments,
+            "pr_review": {"note": "Focus on nulls"}})
+        layout = result["layout"]
+        kinds = [part["kind"] for part in layout]
+        self.assertEqual(kinds[:3], ["goal", "text", "pr"])
+        self.assertEqual(layout[1]["text"], "Focus on nulls")
+        self.assertEqual(layout[2]["text"], request)
+        files = [part for part in layout if part["kind"] == "file"]
+        self.assertEqual(len(files), len(review.fragments))
+        self.assertEqual([(f["real"], f["label"]) for f in files],
+                         [(f["filename"], f["label"]) for f in review.fragments])
+        self.assertTrue(all(f["alias"] != f["real"] for f in files))
+        # Joined, the parts are exactly the message that travels.
+        self.assertEqual("\n\n".join(part["text"] for part in layout),
+                         result["messages"][-1]["content"])
+
+    def test_patch_never_travels(self):
+        # The GitHub patch stays on the fragments for the compare dialog
+        # only: the message that travels has the obfuscated pieces.
+        review = pr_review.fetch_review(LINK, gh=FakeGh())
+        self.assertTrue(all(f["patch"] for f in review.fragments))
+        chat = self.create_chat()
+        result = self.call(self.service.preview, chat["id"], {
+            "message": "n\n\nReview this.", "fragments": review.fragments,
+            "pr_review": {"note": "n"}})
+        sent = result["messages"][-1]["content"]
+        self.assertNotIn("@@ -44", sent)
+        self.assertNotIn("TransferService", sent)
+
+    def test_one_box_per_changed_file(self):
+        # The before and after parts of a modified file share one box, its
+        # text both parts as they travel; a new file has its own box.
+        from codeveil.desktop.bridge.review import shape_segments
+        review = pr_review.fetch_review(LINK, gh=FakeGh())
+        chat = self.create_chat()
+        result = self.call(self.service.preview, chat["id"], {
+            "message": "n\n\nReview this.", "fragments": review.fragments,
+            "pr_review": {"note": "n"}})
+        files = [s for s in shape_segments(result) if s["key"].startswith("file:")]
+        self.assertEqual([(f["real"], f["sideKey"]) for f in files], [
+            ("TransferService.kt", "context.sideChanged"), ("LimitChecker.kt", "context.sideAdded")])
+        parts = [p["text"] for p in result["layout"] if p["kind"] == "file"]
+        self.assertIn("@ai base", files[0]["text"])
+        self.assertIn("@ai head", files[0]["text"])
+        self.assertEqual(len(parts), 3)
+        # Each side alone, at its place in the shared text, for the box's
+        # Before / After / Side by side switch.
+        base, head = files[0]["sideTexts"]
+        self.assertEqual((base["side"], head["side"]), ("base", "head"))
+        for side in (base, head):
+            start = side["start"]
+            self.assertEqual(files[0]["text"][start:start + len(side["text"])], side["text"])
+        self.assertIn("@ai base", base["text"])
+        self.assertNotIn("@ai head", base["text"])
+        self.assertIn("@ai head", head["text"])
+        self.assertEqual(files[1]["sideTexts"], [])
+        # The Files tab eye on either side opens the shared box.
+        label = review.fragments[1]["label"]
+        focused = shape_segments(result, focus=[["TransferService.kt", label]])
+        self.assertTrue(next(s for s in focused if s["key"] == files[0]["key"])["open"])
+
+    def test_plain_message_has_no_request_part(self):
+        chat = self.create_chat()
+        result = self.call(self.service.preview, chat["id"], {"message": "a\n\nb"})
+        self.assertEqual([part["kind"] for part in result["layout"]], ["goal", "text"])
+
+    def test_last_sent_keeps_the_parts(self):
+        review = pr_review.fetch_review(LINK, gh=FakeGh())
+        chat = self.create_chat()
+        sent = self.call(self.service.send, chat["id"], {
+            "message": "Note\n\nReview this pull request.", "fragments": review.fragments,
+            "pr_review": {"note": "Note"}})
+        self.assertTrue(sent["ok"], sent)
+        last = self.service.last_sent(chat["id"])
+        kinds = [part["kind"] for part in last["layout"]]
+        self.assertEqual(kinds[:3], ["goal", "text", "pr"])
+        self.assertEqual("\n\n".join(part["text"] for part in last["layout"]), last["text"])
+
+
+class TestPatchViews(unittest.TestCase):
+    """The compare dialog shows the GitHub patch as is: unified with line
+    numbers, or side by side with a removed run facing the added run."""
+
+    PATCH = ("@@ -3,4 +3,4 @@ class A {\n"
+             " keep\n-old one\n-old two\n+new one\n context\n"
+             "\\ No newline at end of file\n")
+
+    def test_unified(self):
+        from codeveil.ui_logic.attachments import patch_lines
+        lines = patch_lines(self.PATCH)
+        self.assertEqual([(l["kind"], l["old"], l["new"]) for l in lines], [
+            ("marker", 0, 0), ("same", 3, 3), ("removed", 4, 0), ("removed", 5, 0),
+            ("added", 0, 4), ("same", 6, 5)])
+        self.assertEqual(lines[2]["text"], "- old one")
+
+    def test_side_by_side(self):
+        from codeveil.ui_logic.attachments import patch_split
+        rows = patch_split(self.PATCH)
+        cells = [((r["left"]["kind"], r["left"]["num"]), (r["right"]["kind"], r["right"]["num"]))
+                 for r in rows]
+        self.assertEqual(cells, [
+            (("marker", 0), ("marker", 0)), (("same", 3), ("same", 3)),
+            (("removed", 4), ("added", 4)), (("removed", 5), ("empty", 0)),
+            (("same", 6), ("same", 5))])
+        self.assertEqual(rows[2]["left"]["text"], "old one")
+
+
+class TestHeaderWordingIsNotALeak(FakeProviderService):
+    """A word of the user's message that is also a project name (here the
+    package segment "example") and shows up only in the header's own
+    wording ("for example") is not a leak; in the message it still is."""
+
+    CODE = "package com.example.books\nclass Shelf {\n    val host = \"build.internal.example.net\"\n}\n"
+
+    def preview(self, message):
+        chat = self.create_chat()
+        return self.call(self.service.preview, chat["id"], {
+            "message": message, "fragments": [{"filename": "Shelf.kt", "label": "", "code": self.CODE}]})
+
+    def test_replaced_host_and_email_are_not_leaks(self):
+        for message in ("The server is build.internal.example.net", "Tell ana@example.org"):
+            with self.subTest(message=message):
+                result = self.preview(message)
+                self.assertTrue(result["ok"], result)
+                self.assertNotIn("example", result["messages"][-1]["content"].split("\n\n", 1)[-1])
+
+    def test_the_word_kept_in_the_message_is_still_a_leak(self):
+        from codeveil.core.report import MSG_NAME
+        from codeveil.chat.turns import _scan_written_text
+        from codeveil.core.textproc import Report
+
+        class Work:
+            goal = ""
+            turns = []
+            terms = []
+
+            class mapping:
+                @staticmethod
+                def alias_of(word):
+                    return "pkg1" if word == "example" else None
+        report = Report()
+        header = "Every new name starts with NEW_ (for example NEW_x)."
+        _scan_written_text(header + "\n\nsee example", Work, "see example", report, Report(),
+                           header=header, header_template=header)
+        self.assertIn(MSG_NAME, report.errors)
+        report = Report()
+        _scan_written_text(header + "\n\nsee pkg1", Work, "see example", report, Report(),
+                           header=header, header_template=header)
+        self.assertNotIn(MSG_NAME, report.errors)

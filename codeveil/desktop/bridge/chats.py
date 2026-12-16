@@ -131,6 +131,59 @@ def menu_items_view(chat) -> list:
     ]
 
 
+def sent_pr_files(shown, blocks) -> list:
+    """Sent pull request pieces of the Files tab, one entry per file:
+    {"name": folder/name, "sides": ["base", "head"] (or one side),
+    "items": [block view + "side"]} with the base before the head. The
+    blocks of one changed file share the folder/name key
+    (attachment_rules.pr_pairs)."""
+    pairs = attachment_rules.pr_pairs(
+        [{"label": b.get("label"), "filename": b.get("filename_real"), "source": b.get("source")}
+         for b in shown])
+    files = {}
+    for pair, view in zip(pairs, blocks):
+        if not pair["pair"]:
+            continue
+        entry = files.setdefault(pair["pair"], {"name": pair["pair"].lstrip("/"),
+                                                "sides": pair["sides"], "items": []})
+        entry["items"].append(dict(view, side=pair["side"]))
+    for entry in files.values():
+        entry["items"].sort(key=lambda item: ("base", "head").index(item["side"]))
+    return list(files.values())
+
+
+def pair_view(base, head) -> dict:
+    """Both sides of a sent pull request file (two block views, either
+    None) for the compare window: {name (folder/file, no side), alias,
+    language, versions: [{n, message, base: {code, sent, filename} or
+    None, head: ...}]} with one entry per send that changed a side, each
+    side as it stood then (its latest version up to that send)."""
+    sides = {"base": base, "head": head}
+    first = base or head or {}
+    folder = str(first.get("label") or "").partition("/")[2]
+    filename = str(first.get("filename_real") or "")
+    turns = sorted({v["turn"] for view in sides.values() if view for v in view["versions"]})
+    versions = []
+    for index, turn in enumerate(turns):
+        entry = {"n": index + 1, "message": 0, "base": None, "head": None}
+        for side, view in sides.items():
+            if not view:
+                continue
+            upto = [v for v in view["versions"] if v["turn"] <= turn]
+            if not upto:
+                continue
+            version = upto[-1]
+            entry[side] = {"code": version["code"], "sent": version["sent"],
+                           "filename": str(view.get("filename_real") or "")}
+            if version["turn"] == turn:
+                entry["message"] = version.get("message", 0)
+        versions.append(entry)
+    return {"name": (folder + "/" if folder else "") + filename,
+            "alias": str((head or base or {}).get("alias") or ""),
+            "language": str(first.get("language") or ""),
+            "versions": versions}
+
+
 def chat_context(view) -> dict:
     """Plain map of the open chat for the top bar and the context view.
 
@@ -141,11 +194,18 @@ def chat_context(view) -> dict:
             "chatId": "", "isDraft": True, "isArchived": False, "title": "",
             "isNew": True, "goal": "",
             "titleEditable": False,
-            "menuItems": [], "blocks": [], "newPending": [], "newNamed": [],
+            "menuItems": [], "blocks": [], "prFiles": [], "newPending": [], "newNamed": [],
             "newGroups": [], "newCount": 0,
         }
     chat = dict(view)
     title = menu_rules.display_title(chat)
+    shown = menu_rules.context_blocks(chat)
+    blocks = [
+        {"blockId": block["block_id"], "name": menu_rules.fragment_label(block),
+         "version": block.get("version", 1),
+         "group": attachment_rules.attachment_group(block.get("label"), block.get("source"))}
+        for block in shown
+    ]
     return {
         "chatId": chat["id"],
         "isDraft": False,
@@ -155,12 +215,8 @@ def chat_context(view) -> dict:
         "goal": chat.get("goal") or "",
         "titleEditable": menu_rules.title_editable(chat),
         "menuItems": menu_items_view(chat),
-        "blocks": [
-            {"blockId": block["block_id"], "name": menu_rules.fragment_label(block),
-             "version": block.get("version", 1),
-             "group": attachment_rules.attachment_group(block.get("label"), block.get("source"))}
-            for block in menu_rules.context_blocks(chat)
-        ],
+        "blocks": blocks,
+        "prFiles": sent_pr_files(shown, blocks),
         "newPending": [
             {"name": name, "places": [place_view(p) for p in places]}
             for name, places in (chat.get("new_pending") or {}).items()
@@ -194,6 +250,10 @@ class ChatsBridge(QObject):
     # Versions of a fragment: (block id, BlockView dict), or (block id, error of loading it).
     # Every loadBlock call ends in exactly one of the two.
     blockLoaded = Signal(str, "QVariant")
+    # Both sides of a sent pull request file (loadPair): its key
+    # "<base id>|<head id>" and pair_view's data, or an error.
+    pairLoaded = Signal(str, "QVariant")
+    pairFailed = Signal(str, "QVariant")
     blockFailed = Signal(str, "QVariant")
     # Title and goal of a chat loaded for the edit dialog.
     detailsLoaded = Signal("QVariant")
@@ -691,6 +751,21 @@ class ChatsBridge(QObject):
                   self._after_edit("resolveNew", chat_id), failed)
 
     # -- fragments ----------------------------------------------------------------------------
+    @Slot(str, str, result="QVariantMap")
+    def blockFor(self, real: str, labels: str) -> dict:
+        """The sent block of the open chat that a file box of the last send
+        stands for (real name and one of its labels, one per line; a box
+        with both sides of a pull request file gives the After one):
+        {blockId, name}, or {} when none is."""
+        wanted = labels.split("\n") if labels else [""]
+        found = {}
+        for label in wanted:
+            for block in menu_rules.context_blocks(dict(self._view) if self._view else {}):
+                if (str(block.get("filename_real") or "") == real
+                        and str(block.get("label") or "") == label):
+                    found = {"blockId": block["block_id"], "name": menu_rules.fragment_label(block)}
+        return found
+
     @Slot(str)
     def loadBlock(self, block_id: str) -> None:
         """Loads the versions of a fragment of the open chat (BlockVersionsDialog).
@@ -706,6 +781,52 @@ class ChatsBridge(QObject):
         self._run(lambda: service.block(chat_id, block_id),
                   lambda view: self.blockLoaded.emit(block_id, view),
                   lambda error: self.blockFailed.emit(block_id, error))
+
+    @Slot(str, str)
+    def loadPair(self, base_id: str, head_id: str) -> None:
+        """Loads both sides of a sent pull request file (either id may be
+        "" for a file with one side) for the compare window. Always answers
+        with pairLoaded or pairFailed, tagged "<base id>|<head id>"."""
+        key = base_id + "|" + head_id
+        chat_id = self._open_id
+        if not chat_id or self.ctx is None or self.ctx.service is None:
+            error = AppError(ErrorCode.CHAT_NOT_FOUND, "no open chat to read the fragment from")
+            self.pairFailed.emit(key, error_dict(error))
+            return
+        service = self.ctx.service
+
+        def work():
+            return pair_view(service.block(chat_id, base_id) if base_id else None,
+                             service.block(chat_id, head_id) if head_id else None)
+        self._run(work, lambda view: self.pairLoaded.emit(key, view),
+                  lambda error: self.pairFailed.emit(key, error))
+
+    @Slot(str, str, result=str)
+    def blockGroup(self, real: str, labels: str) -> str:
+        """Files tab group of the sent block a last-send file box stands
+        for ("snippet", "file", "folder" or "pr")."""
+        wanted = labels.split("\n") if labels else [""]
+        for block in menu_rules.context_blocks(dict(self._view) if self._view else {}):
+            if (str(block.get("filename_real") or "") == real
+                    and str(block.get("label") or "") in wanted):
+                return attachment_rules.attachment_group(block.get("label"), block.get("source"))
+        return attachment_rules.attachment_group(wanted[0], None)
+
+    @Slot(str, str, result="QVariantMap")
+    def pairFor(self, real: str, labels: str) -> dict:
+        """The sent blocks of one pull request file of the open chat, from a
+        file box of the last send (real name, labels one per line) or a
+        Files tab row: {baseId, headId} ("" for a missing side), {} when
+        it is not a pull request file."""
+        wanted = labels.split("\n") if labels else []
+        out = {"baseId": "", "headId": ""}
+        for block in menu_rules.context_blocks(dict(self._view) if self._view else {}):
+            label = str(block.get("label") or "")
+            side = label.partition("/")[0]
+            if (side in ("base", "head") and label in wanted
+                    and str(block.get("filename_real") or "") == real):
+                out[side + "Id"] = block["block_id"]
+        return out if out["baseId"] or out["headId"] else {}
 
     @Slot("QVariant", str, result="QVariantList")
     def blockLines(self, version, view: str) -> list:

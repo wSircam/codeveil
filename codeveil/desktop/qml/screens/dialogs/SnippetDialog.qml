@@ -370,10 +370,11 @@ Popup {
                 border.color: codeArea.activeFocus ? Theme.accent : Theme.borderStrong
 
                 ScrollView {
+                    id: codeScroll
                     anchors.fill: parent
                     anchors.margins: 6
                     visible: dlg.info.large !== true
-                    ScrollBar.vertical: AppScrollBar {}
+                    ScrollBar.vertical: AppScrollBar { view: codeScroll }
                     TextArea {
                         id: codeArea
                         objectName: "snippetCode"

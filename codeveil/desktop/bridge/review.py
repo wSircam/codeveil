@@ -56,44 +56,88 @@ def shape_review(report) -> Optional[dict]:
     }
 
 
-def shape_segments(data, parts=None) -> list:
+def shape_segments(data, spots=None, title_key: str = "preview.segmentNew",
+                   focus=None) -> list:
     """compose.preview_segments with the title as a key and the char count.
-    parts (from compose.leak_spots) gives each segment with leaks its text
-    cut at the leaks, so QML can highlight them; [] means plain text."""
+    spots (from compose.leak_spots) gives each segment with leaks its text
+    cut at the leaks, so QML can highlight them ([] means plain text), and
+    how many leaks it holds: a box with leaks opens by itself. A file box
+    also carries its name (real name and alias), alias, real name, side,
+    folder and sideKey: the i18n key of its side for people ("Before" /
+    "After", or "New" / "Removed" when the file has only one side). focus:
+    [(real name, label)] of the files whose boxes open (asked from the
+    Files tab)."""
     out = []
-    parts = parts or {}
-    for segment in compose.preview_segments(data):
+    spots = spots or {}
+    parts = spots.get("parts") or {}
+    counts = spots.get("counts") or {}
+    for segment in compose.preview_segments(data, title_key):
         text = segment["text"]
-        out.append({"key": segment["key"], "titleKey": segment["title"].key,
-                    "text": text, "open": segment["open"] or segment["key"] in parts,
-                    "chars": len(text), "parts": parts.get(segment["key"], [])})
+        key = segment["key"]
+        item = {"key": key, "titleKey": segment["title"].key, "text": text,
+                "open": segment["open"] or key in parts, "chars": len(text),
+                "parts": parts.get(key, []), "leaks": counts.get(key, 0),
+                "name": "", "alias": "", "real": "", "side": "", "folder": "",
+                "sideKey": "", "language": "", "sideTexts": [], "labels": []}
+        info = segment.get("file")
+        if info:
+            item.update(name=info["name"], alias=info["alias"], real=info["real"],
+                        side=info["side"], folder=info["folder"],
+                        language=info.get("language", ""),
+                        sideTexts=[dict(s) for s in info.get("sides") or []],
+                        labels=[str(label) for label in info.get("labels") or []])
+            wanted = [list(f) for f in focus or []]
+            if any([info["real"], label] in wanted for label in info.get("labels") or []):
+                item["open"] = True
+                item["focused"] = True
+        out.append(item)
+    _set_side_keys(out)
     return out
 
 
-def shape_sent_segments(system, messages) -> list:
+_SIDE_KEYS = {("base", True): "context.sideBase", ("head", True): "context.sideHead",
+              ("base", False): "context.sideRemoved", ("head", False): "context.sideAdded",
+              ("both", False): "context.sideChanged"}
+
+
+def _set_side_keys(items) -> None:
+    """sideKey of each pull request file box: "modified" for a box
+    that holds both sides, before/after when the same file (real name and
+    folder) has its sides in two boxes, else new/removed."""
+    sides = {}
+    for item in items:
+        if item["side"]:
+            sides.setdefault((item["real"], item["folder"]), set()).add(item["side"])
+    for item in items:
+        if item["side"]:
+            both = len(sides[(item["real"], item["folder"])] - {"both"}) == 2
+            item["sideKey"] = _SIDE_KEYS.get((item["side"], both), "")
+
+
+def shape_sent_segments(last) -> list:
     """The boxed parts of a send that already went out (Review tab): the
-    same segments as the preview, the last one titled as the message sent.
-    [] when there are no messages."""
-    messages = [dict(m) for m in messages or []]
+    same segments as the preview, the message box titled as the message
+    sent. last: {system, messages, layout?}; [] when there are no messages."""
+    last = last or {}
+    messages = [dict(m) for m in last.get("messages") or []]
     if not messages:
         return []
-    out = shape_segments({"system": system or "", "messages": messages})
-    for segment in out:
-        if segment["key"] == "new":
-            segment["titleKey"] = "review.segmentSent"
-    return out
+    data = {"system": last.get("system") or "", "messages": messages,
+            "layout": [dict(p) for p in last.get("layout") or []]}
+    return shape_segments(data, title_key="review.segmentSent")
 
 
 def shape_leaks(found) -> list:
     """The leaks of compose.leak_spots for the preview list: kind as an
-    i18n key, and per segment its title key, the line numbers as text and
-    how many more lines there are."""
+    i18n key, and per segment its title key (or the file name, for a
+    file box), the line numbers as text and how many more lines there are."""
     out = []
     for item in found:
         out.append({
             "kindKey": "preview.leakKind." + item["kind"],
             "value": item["value"],
             "places": [{"titleKey": place["title"].key,
+                        "name": place.get("name", ""),
                         "lines": ", ".join(str(line) for line in place["lines"]),
                         "count": len(place["lines"]) + place["more"],
                         "more": place["more"]}
@@ -102,7 +146,15 @@ def shape_leaks(found) -> list:
     return out
 
 
-def shape_preview(data) -> dict:
+def focused_segments(data, focus) -> list:
+    """The file boxes of a preview that hold the files of `focus`
+    [(real name, label)], leaks marked: how one pull request file of the
+    Files tab will travel (its compare dialog's "How it will be sent")."""
+    spots = compose.leak_spots(compose.preview_segments(data), data.get("leaks"))
+    return [item for item in shape_segments(data, spots, focus=focus) if item.get("focused")]
+
+
+def shape_preview(data, focus=None) -> dict:
     """What the preview card shows for a PreviewResult."""
     report = data.get("report") or {}
     spots = compose.leak_spots(compose.preview_segments(data), data.get("leaks"))
@@ -111,7 +163,7 @@ def shape_preview(data) -> dict:
         "blocking": bool(data.get("blocking")),
         "hasErrors": bool(report.get("errors")),
         "text": data.get("markdown") or "",
-        "segments": shape_segments(data, spots["parts"]),
+        "segments": shape_segments(data, spots, focus=focus),
         "leaks": shape_leaks(spots["leaks"]),
         "report": shape_review(report),
     }
@@ -143,6 +195,9 @@ class ReviewBridge(QObject):
         # Reviews kept in memory per chat id (a preview or a send that did not
         # go out); they win over the saved one of the last send.
         self._memory: dict = {}
+        # Chat ids whose review in memory comes from a preview: it describes
+        # the box as it was then, so it goes when the box changes.
+        self._from_preview: set = set()
         self._chat_token = 0
         # The last message of the open chat as it was sent (obfuscated).
         self._last_sent = ""
@@ -242,11 +297,13 @@ class ReviewBridge(QObject):
         if chat_id != open_id:
             if report and chat_id:
                 self._memory[chat_id] = report
+                self._from_preview.add(chat_id)
             return
-        self._preview = shape_preview(result)
+        self._preview = shape_preview(result, result.get("focus"))
         self._risk = False
         if report:
             self._memory[chat_id] = report
+            self._from_preview.add(chat_id)
             self._set_last_review(shape_review(report))
         self._visible = True
         if self.ctx is not None:
@@ -254,6 +311,18 @@ class ReviewBridge(QObject):
         self.previewChanged.emit()
         self.riskAcceptedChanged.emit()
         self.previewVisibleChanged.emit()
+
+    @Slot()
+    def contentChanged(self) -> None:
+        """The message or its snippets changed: the preview no longer shows
+        what would be sent, so it closes, and the review it left (its leaks)
+        goes too; the review of the last real send comes back."""
+        self.hidePreview()
+        open_id = self._open_chat_id()
+        if open_id in self._from_preview:
+            self._from_preview.discard(open_id)
+            self._memory.pop(open_id, None)
+            self._load_review(open_id)
 
     @Slot()
     def hidePreview(self) -> None:
@@ -272,9 +341,15 @@ class ReviewBridge(QObject):
         if clipboard is not None:
             clipboard.setText(self._preview.get("text", ""))
 
+    @Slot(float, float, float, result=int)
+    def clampPanelWidth(self, width: float, window_width: float, side_width: float = 0) -> int:
+        """The right panel width the handle may set: up to the window less
+        the side menu and a tenth for the chat (menu.clamp_panel_width)."""
+        return menu.clamp_panel_width(width, window_width, side_width)
+
     @Slot(float, float, result=int)
-    def clampPanelWidth(self, width: float, window_width: float) -> int:
-        return menu.clamp_panel_width(width, window_width)
+    def panelWidthMax(self, window_width: float, side_width: float) -> int:
+        return menu.panel_width_max(window_width, side_width)
 
     # -- internals --------------------------------------------------------------------
     def _open_chat_id(self) -> str:
@@ -286,6 +361,11 @@ class ReviewBridge(QObject):
 
     def _on_chat_opened(self, chat_id: str) -> None:
         self.hidePreview()
+        if not chat_id:
+            # A new chat starts empty: nothing of the draft left behind
+            # (its preview or a failed send of it) is its review.
+            self._memory.pop("", None)
+            self._from_preview.discard("")
         self._load_review(chat_id)
         self._load_last_sent(chat_id)
 
@@ -317,7 +397,7 @@ class ReviewBridge(QObject):
         self._sent_token += 1
         # "markdown" is the whole request as the preview renders it.
         self._set_last_sent(str(users[-1].get("content") or ""), str(result.get("markdown") or ""),
-                            shape_sent_segments(result.get("system"), messages))
+                            shape_sent_segments(result))
 
     def _load_last_sent(self, chat_id: str) -> None:
         self._sent_token += 1
@@ -331,7 +411,7 @@ class ReviewBridge(QObject):
             if token == self._sent_token:
                 last = last or {}
                 self._set_last_sent(str(last.get("text") or ""), str(last.get("prompt") or ""),
-                                    shape_sent_segments(last.get("system"), last.get("messages")))
+                                    shape_sent_segments(last))
 
         def on_error(_error):
             if token == self._sent_token:
@@ -343,6 +423,7 @@ class ReviewBridge(QObject):
     def _on_send_finished(self, chat_id: str, result) -> None:
         result = dict(result or {})
         key = chat_id or self._open_chat_id()
+        self._from_preview.discard(key)
         if result.get("ok"):
             self._memory.pop(key, None)
             self._memory.pop("", None)

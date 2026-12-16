@@ -48,9 +48,10 @@ ColumnLayout {
 
     FieldLabel { text: root.label }
     ScrollView {
+        id: listScroll
         Layout.fillWidth: true
         Layout.preferredHeight: 130
-        ScrollBar.vertical: AppScrollBar {}
+        ScrollBar.vertical: AppScrollBar { view: listScroll }
         TextArea {
             id: area
             color: Theme.text

@@ -308,7 +308,7 @@ Item {
                     // many in red and opens the Context panel, which says why.
                     readonly property int skipped: composer.prSkipped.length
                     onClicked: appState.showContext("files")
-                    Accessible.name: I18n.tr("compose.files", { count: composer.attachments.count })
+                    Accessible.name: I18n.tr("compose.files", { count: composer.attachments.shownCount })
                                      + (skipped > 0 ? ", " + I18n.tr("compose.filesSkipped", { count: skipped }) : "")
                     Accessible.description: skipped > 0 ? I18n.tr("compose.filesSkippedLabel")
                                                         : I18n.tr("compose.filesLabel")
@@ -352,7 +352,7 @@ Item {
                             }
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: I18n.tr("compose.files", { count: composer.attachments.count })
+                                text: I18n.tr("compose.files", { count: composer.attachments.shownCount })
                                 font.family: Theme.sans
                                 font.pixelSize: 12
                                 color: Theme.text

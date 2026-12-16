@@ -22,6 +22,11 @@ ROLE_NAMES = (
     "pill",
     "auto",
     "group",
+    "pair",
+    "side",
+    "lead",
+    "sides",
+    "pairName",
 )
 _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 
@@ -62,6 +67,7 @@ def chip_item(fragment: dict, languages=None) -> dict:
         "pill": rules.pill_label(fragment, entries).as_dict(),
         "auto": rules.auto_tag(fragment),
         "group": rules.attachment_group(fragment.get("label"), fragment.get("source")),
+        "pair": "", "side": "", "lead": True, "sides": [], "pairName": "",
     }
 
 
@@ -76,6 +82,7 @@ def image_item(image: dict) -> dict:
         "pill": {"key": "", "params": {}, "verbatim": image.get("name") or ""},
         "auto": False,
         "group": "image",
+        "pair": "", "side": "", "lead": True, "sides": [], "pairName": "",
     }
 
 
@@ -84,8 +91,12 @@ class AttachmentsModel(QAbstractListModel):
 
     Roles: name, kind ("snippet", "file" or "image"), lines, range
     ("120-160" or ""), detail (Msg dict for the small text), pill (Msg dict
-    of the chip text), auto (show the "auto" tag) and group (the Files tab
-    section: ui_logic.attachments.attachment_group, or "image").
+    of the chip text), auto (show the "auto" tag), group (the Files tab
+    section: ui_logic.attachments.attachment_group, or "image") and, for a
+    pull request piece, how it pairs with the other side of its file
+    (ui_logic.attachments.pr_pairs: pair, side, lead, sides) and the
+    file's name (pairName; its folder is in pair). The Files tab shows one row
+    per changed file: the lead row of each pair.
     """
 
     countChanged = Signal()
@@ -112,12 +123,19 @@ class AttachmentsModel(QAbstractListModel):
     def count(self) -> int:
         return len(self._items)
 
+    @Property(int, notify=countChanged)
+    def shownCount(self) -> int:
+        """Rows the Files tab shows: the base and head of one changed file
+        of a pull request count once (a 3-file pull request is 3 files)."""
+        return sum(1 for item in self._items if item["lead"])
+
     @Property("QVariantMap", notify=countChanged)
     def groupCounts(self) -> dict:
         """Items per group (ui_logic.attachments.ATTACHMENT_GROUPS)."""
         counts = {group: 0 for group in rules.ATTACHMENT_GROUPS}
         for item in self._items:
-            counts[item["group"]] = counts.get(item["group"], 0) + 1
+            if item["lead"]:
+                counts[item["group"]] = counts.get(item["group"], 0) + 1
         return counts
 
     def items(self) -> list:
@@ -127,7 +145,12 @@ class AttachmentsModel(QAbstractListModel):
         """Shows the given snippets and images."""
         entries = languages if languages is not None else rules.language_entries()
         self.beginResetModel()
-        self._items = [chip_item(f, entries) for f in fragments] + [image_item(i) for i in images]
+        items = [chip_item(f, entries) for f in fragments]
+        for item, pair in zip(items, rules.pr_pairs(fragments)):
+            item.update(pair)
+            if pair["pair"]:
+                item["pairName"] = pair["pair"].rsplit("/", 1)[-1]
+        self._items = items + [image_item(i) for i in images]
         self.endResetModel()
         self.countChanged.emit()
 
