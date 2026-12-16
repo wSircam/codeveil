@@ -429,6 +429,32 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         self.assertEqual(bridge.fileIndex(box["real"], "\n".join(box["labels"])), both)
         self.assertEqual(bridge.fileIndex("Missing.kt", "head/x"), -1)
 
+    def test_a_sent_pull_request_file_opens_both_sides(self):
+        # After a send, a pull request file's blocks are found by its name
+        # and labels, and loadPair gives both sides for the compare window.
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh()):
+            self.read_link(bridge, LINK)
+        items = bridge.attachments.items()
+        both = next(i for i, item in enumerate(items) if item["sides"] == ["base", "head"])
+        labels = [str(bridge._fragments[i].get("label")) for i in bridge._pair_indexes(both)]
+        real = str(bridge._fragments[both].get("filename"))
+        self.assertEqual(bridge.fileGroup(real, "\n".join(labels)), "pr")
+        from codeveil.desktop.bridge.chats import ChatsBridge
+        from codeveil.desktop.bridge.context import BridgeContext
+        chats = ChatsBridge(BridgeContext(self.service, self.tasks, self.app_state, self.events))
+        bridge.send()
+        self.assertTrue(spin_until(lambda: chats.current.get("prFiles"), 8000))
+        pair = chats.pairFor(real, "\n".join(labels))
+        self.assertTrue(pair["baseId"] and pair["headId"])
+        got = []
+        chats.pairLoaded.connect(lambda key, data: got.append(data))
+        chats.loadPair(pair["baseId"], pair["headId"])
+        self.assertTrue(spin_until(lambda: got, 5000))
+        version = got[0]["versions"][-1]
+        self.assertTrue(version["base"]["code"] and version["head"]["code"])
+        self.assertEqual(chats.blockGroup(real, "\n".join(labels)), "pr")
+
     def test_deleting_the_link_removes_its_pieces(self):
         # Owner bug: after the files of a pull request were read, deleting
         # the link and sending still sent them. They go with the link.

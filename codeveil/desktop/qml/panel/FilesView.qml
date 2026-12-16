@@ -15,85 +15,24 @@ ColumnLayout {
     // view: the block dialog's first view ("code", or "sent" for the
     // obfuscated text as it travelled).
     signal sentClicked(string blockId, string name, string view)
+    // A sent pull request file: its window (both sides) on `view`
+    // ("changes", "base", "head", "code" or "sent").
+    signal sentPairClicked(string baseId, string headId, string view)
     // A pending row asks for its window: a pull request file (both sides)
     // or one snippet (its code and How it will be sent).
     signal pairClicked(int index, string view)
 
-    // Side badges of a pull request file: before/after, or new/removed
-    // when the file only has one side.
-    function sideTexts(sides) {
-        if (sides.length === 2) return [I18n.tr("context.sideBase"), I18n.tr("context.sideHead")]
-        if (sides.length === 1) return [I18n.tr(sides[0] === "head" ? "context.sideAdded" : "context.sideRemoved")]
-        return []
+    // Badge of a pending pull request file: modified (both sides), or
+    // new/removed when the file only has one side.
+    function sideBadge(sides) {
+        if (sides.length === 2) return I18n.tr("context.sideChanged")
+        if (sides.length === 1) return I18n.tr(sides[0] === "head" ? "context.sideAdded" : "context.sideRemoved")
+        return ""
     }
 
     readonly property var blocks: chats.current.blocks || []
     readonly property var prFiles: chats.current.prFiles || []
 
-    // A sent block: its name (or Before / After under a pull request
-    // file), version and eye. A click opens its code, the eye how it was
-    // sent.
-    component SentRow: Rectangle {
-        id: sent
-        property var block: ({})
-        property bool indented: false
-        property string shownName: block.name || ""
-        property string badge: ""
-        function open(view) { root.sentClicked(sent.block.blockId, sent.block.name, view) }
-        objectName: "contextSentRow"
-        implicitHeight: 30
-        radius: Theme.radius
-        color: sentHover.hovered ? Theme.cardHover : "transparent"
-        border.width: activeFocus ? 2 : 0
-        border.color: Theme.focusRing
-        activeFocusOnTab: true
-        Accessible.role: Accessible.Button
-        Accessible.name: sent.block.name + " " + I18n.tr("block.versionShort", { n: sent.block.version })
-        Accessible.description: I18n.tr("context.fragmentTitle")
-        Accessible.onPressAction: sent.open("code")
-        Keys.onReturnPressed: sent.open("code")
-        Keys.onEnterPressed: sent.open("code")
-        Keys.onSpacePressed: sent.open("code")
-        HoverHandler { id: sentHover; cursorShape: Qt.PointingHandCursor }
-        TapHandler { onTapped: sent.open("code") }
-        ToolTip.visible: sentHover.hovered
-        ToolTip.text: I18n.tr("context.fragmentTitle")
-        ToolTip.delay: 600
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: sent.indented ? 30 : 8
-            anchors.rightMargin: 6
-            spacing: 6
-            Icon { visible: !sent.indented; name: "file"; size: 13; color: Theme.subtle }
-            Text {
-                Layout.fillWidth: true
-                text: sent.shownName
-                textFormat: Text.PlainText
-                elide: Text.ElideMiddle
-                font.family: sent.indented ? Theme.sans : Theme.mono
-                font.pixelSize: Theme.fontSmall
-                color: Theme.text
-            }
-            Badge { visible: sent.badge !== ""; text: sent.badge }
-            Text {
-                text: I18n.tr("block.versionShort", { n: sent.block.version })
-                font.family: Theme.sans
-                font.pixelSize: 11
-                color: Theme.subtle
-            }
-            // Straight to the obfuscated text as it was sent.
-            IconButton {
-                objectName: "contextSentObfuscated"
-                implicitWidth: 24
-                implicitHeight: 24
-                iconSize: 13
-                iconName: "eye"
-                tip: I18n.tr("context.sentObfuscated", { name: sent.block.name })
-                Accessible.name: tip
-                onClicked: sent.open("sent")
-            }
-        }
-    }
 
     Card {
         Layout.fillWidth: true
@@ -191,7 +130,7 @@ ColumnLayout {
 
                         Layout.fillWidth: true
                         visible: row.group === section.modelData && row.lead
-                        implicitHeight: 32
+                        implicitHeight: row.isPair ? 44 : 32
                         radius: Theme.radius
                         color: rowHover.hovered && row.openable ? Theme.cardHover : "transparent"
                         border.width: activeFocus ? 2 : 0
@@ -247,23 +186,44 @@ ColumnLayout {
                                 size: 13
                                 color: Theme.subtle
                             }
-                            Text {
+                            // A pull request file: its real name, and under it
+                            // its badge (Modified / New / Removed) and folder.
+                            ColumnLayout {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 40
-                                text: row.label
-                                textFormat: Text.PlainText
-                                elide: Text.ElideMiddle
-                                font.family: Theme.mono
-                                font.pixelSize: Theme.fontSmall
-                                color: Theme.text
+                                spacing: 2
+                                // The pair key is "folder/name".
+                                readonly property string path: row.isPair ? row.pair.replace(/^\//, "") : row.label
+                                readonly property int cut: row.isPair ? path.lastIndexOf("/") : -1
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: parent.cut >= 0 ? parent.path.slice(parent.cut + 1) : row.label
+                                    textFormat: Text.PlainText
+                                    elide: Text.ElideMiddle
+                                    font.family: Theme.mono
+                                    font.pixelSize: Theme.fontSmall
+                                    font.weight: row.isPair ? Font.DemiBold : Font.Normal
+                                    color: Theme.text
+                                }
+                                RowLayout {
+                                    visible: row.isPair
+                                    Layout.fillWidth: true
+                                    spacing: 6
+                                    Badge { text: root.sideBadge(row.sides) }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: parent.parent.cut >= 0 ? parent.parent.path.slice(0, parent.parent.cut) : ""
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideRight
+                                        font.family: Theme.sans
+                                        font.pixelSize: 11
+                                        color: Theme.subtle
+                                    }
+                                }
                             }
                             Badge {
                                 visible: row.auto && !row.isPair
                                 text: I18n.tr("language.auto")
-                            }
-                            Repeater {
-                                model: row.isPair ? root.sideTexts(row.sides) : []
-                                Badge { required property string modelData; text: modelData }
                             }
                             // How this snippet will travel: its window on
                             // How it will be sent (obfuscated, as the AI gets
@@ -448,10 +408,16 @@ ColumnLayout {
                 Repeater {
                     model: sentSection.modelData === "pr" ? []
                            : root.blocks.filter(b => b.group === sentSection.modelData)
-                    delegate: SentRow {
+                    delegate: FileRow {
                         required property var modelData
+                        objectName: "contextSentRow"
                         Layout.fillWidth: true
-                        block: modelData
+                        path: modelData.name
+                        version: I18n.tr("block.versionShort", { n: modelData.version })
+                        tip: I18n.tr("context.fragmentTitle")
+                        eyeTip: I18n.tr("context.sentObfuscated", { name: modelData.name })
+                        onOpened: root.sentClicked(modelData.blockId, modelData.name, "code")
+                        onEyeClicked: root.sentClicked(modelData.blockId, modelData.name, "sent")
                     }
                 }
                 // A pull request: one row per file with its badge (Modified,
@@ -463,40 +429,40 @@ ColumnLayout {
                         id: prFile
                         required property var modelData
                         readonly property bool changed: modelData.items.length > 1
+                        readonly property var baseItem: modelData.items.find(i => i.side === "base") || null
+                        readonly property var headItem: modelData.items.find(i => i.side === "head") || null
+                        function open(view) {
+                            root.sentPairClicked(prFile.baseItem ? prFile.baseItem.blockId : "",
+                                                 prFile.headItem ? prFile.headItem.blockId : "", view)
+                        }
                         objectName: "contextSentPrFile"
                         Layout.fillWidth: true
                         spacing: 0
-                        RowLayout {
-                            visible: prFile.changed
+                        FileRow {
+                            objectName: "contextSentPrRow"
                             Layout.fillWidth: true
-                            Layout.leftMargin: 8
-                            Layout.rightMargin: 6
-                            Layout.preferredHeight: 30
-                            spacing: 6
-                            Icon { name: "file"; size: 13; color: Theme.subtle }
-                            Text {
-                                Layout.fillWidth: true
-                                text: prFile.modelData.name
-                                textFormat: Text.PlainText
-                                elide: Text.ElideMiddle
-                                font.family: Theme.mono
-                                font.pixelSize: Theme.fontSmall
-                                color: Theme.text
-                            }
-                            Badge { text: I18n.tr("context.sideChanged") }
+                            path: prFile.modelData.name
+                            badge: I18n.tr(prFile.changed ? "context.sideChanged"
+                                           : prFile.headItem ? "context.sideAdded" : "context.sideRemoved")
+                            version: prFile.changed ? "" : I18n.tr("block.versionShort", { n: prFile.modelData.items[0].version })
+                            tip: I18n.tr("context.comparePair", { name: prFile.modelData.name })
+                            eyeTip: I18n.tr("context.sentObfuscated", { name: prFile.modelData.name })
+                            onOpened: prFile.open(prFile.changed ? "changes" : "code")
+                            onEyeClicked: prFile.open("sent")
                         }
                         Repeater {
-                            model: prFile.modelData.items
-                            delegate: SentRow {
+                            model: prFile.changed ? prFile.modelData.items : []
+                            delegate: FileRow {
                                 required property var modelData
+                                objectName: "contextSentSideRow"
                                 Layout.fillWidth: true
-                                block: modelData
-                                indented: prFile.changed
-                                shownName: prFile.changed
-                                    ? I18n.tr(modelData.side === "base" ? "context.sideBase" : "context.sideHead")
-                                    : prFile.modelData.name
-                                badge: prFile.changed ? ""
-                                    : I18n.tr(modelData.side === "head" ? "context.sideAdded" : "context.sideRemoved")
+                                indented: true
+                                shownName: I18n.tr(modelData.side === "base" ? "context.sideBase" : "context.sideHead")
+                                version: I18n.tr("block.versionShort", { n: modelData.version })
+                                tip: I18n.tr("context.comparePair", { name: prFile.modelData.name })
+                                eyeTip: I18n.tr("context.sentObfuscated", { name: prFile.modelData.name })
+                                onOpened: prFile.open(modelData.side)
+                                onEyeClicked: prFile.open("sent")
                             }
                         }
                     }

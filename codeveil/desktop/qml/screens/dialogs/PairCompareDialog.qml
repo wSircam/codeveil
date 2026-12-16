@@ -27,6 +27,18 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     property int index: -1
+    // A sent pull request file (Files tab "Already sent", Review tab last
+    // send): both sides come from the chat (chats.loadPair), one entry per
+    // send in `pairVersions`; "sent" is How it was sent.
+    property bool sentMode: false
+    property string pairKey: ""
+    property var pairVersions: []
+    property int versionIndex: 0
+    property bool pairLoading: false
+    property var pairError: null
+    property string pairAlias: ""
+    property string pairLanguage: ""
+    property string pendingView: ""
     property var data: ({ name: "", base: null, head: null, plain: false })
     // "changes", "split", "base", "head" or "sent" (obfuscated).
     property string view: "changes"
@@ -38,8 +50,65 @@ Popup {
                                         && dlg.sentError === null
     onViewChanged: dlg.loadSent()
     function loadSent() {
+        if (dlg.sentMode) return
         if (dlg.view === "sent" && dlg.sentSegments === null && dlg.index >= 0)
             composer.pairPreview(dlg.index)
+    }
+    // A sent version as the window shows it: the real code of each side
+    // and one box of what travelled (both sides joined, as the AI got them).
+    function useVersion(i) {
+        const v = dlg.pairVersions[i]
+        if (!v) return
+        dlg.versionIndex = i
+        const side = (x) => x ? { code: x.code, filename: x.filename } : null
+        dlg.data = { name: dlg.data.name, base: side(v.base), head: side(v.head), patch: "", plain: false }
+        const b = v.base ? v.base.sent : "", h = v.head ? v.head.sent : ""
+        const two = !!v.base && !!v.head
+        dlg.sentSegments = [{
+            alias: dlg.pairAlias, leaks: 0, parts: [], language: dlg.pairLanguage,
+            sideKey: two ? "context.sideChanged" : (v.head ? "context.sideAdded" : "context.sideRemoved"),
+            text: two ? b + "\n\n" + h : (b || h),
+            sideTexts: two ? [{ side: "base", start: 0, text: b }, { side: "head", start: b.length + 2, text: h }] : []
+        }]
+    }
+    function firstViewFor(wanted) {
+        if (wanted === "sent") return "sent"
+        if (dlg.both) return wanted === "base" || wanted === "head" || wanted === "split" ? wanted : "changes"
+        return dlg.onlySide
+    }
+    // A sent pull request file: ids of its blocks ("" for a missing side).
+    function showSent(baseId, headId, firstView) {
+        sentMode = true
+        index = -1
+        pairKey = baseId + "|" + headId
+        pairVersions = []
+        pairError = null
+        pairLoading = true
+        pendingView = firstView || ""
+        data = { name: "", base: null, head: null, patch: "", plain: false }
+        sentSegments = []
+        sentError = null
+        view = "code"
+        open()
+        chats.loadPair(baseId, headId)
+    }
+    Connections {
+        target: chats
+        function onPairLoaded(key, result) {
+            if (key !== dlg.pairKey || !dlg.sentMode) return
+            dlg.pairLoading = false
+            dlg.pairAlias = result.alias || ""
+            dlg.pairLanguage = result.language || ""
+            dlg.data = { name: result.name || "", base: null, head: null, patch: "", plain: false }
+            dlg.pairVersions = result.versions || []
+            dlg.useVersion(dlg.pairVersions.length - 1)
+            dlg.view = dlg.firstViewFor(dlg.pendingView)
+        }
+        function onPairFailed(key, error) {
+            if (key !== dlg.pairKey || !dlg.sentMode) return
+            dlg.pairLoading = false
+            dlg.pairError = error
+        }
     }
     Connections {
         target: composer
@@ -75,12 +144,18 @@ Popup {
     readonly property bool both: !!data.base && !!data.head
     readonly property string onlySide: data.base ? "base" : "head"
     readonly property var lines: {
-        if (dlg.view === "changes") return composer.pairLines(dlg.data)
-        if (dlg.view === "split" || dlg.view === "sent") return []
+        // A sent file has no GitHub patch: the diff of the two sides sent
+        // (plain strings: a JS object would not reach the slot as a dict).
+        if (dlg.view === "changes") return dlg.sentMode
+            ? composer.textLines(dlg.data.base ? dlg.data.base.code : "", dlg.data.head ? dlg.data.head.code : "")
+            : composer.pairLines(dlg.data)
+        if (dlg.view === "split" || dlg.view === "sent" || dlg.view === "code") return []
         const side = dlg.view === "base" ? dlg.data.base : dlg.data.head
         return (side ? side.code : "").split("\n").map(t => ({ kind: "same", text: t, old: 0, new: 0 }))
     }
-    readonly property var rows: dlg.view === "split" ? composer.pairSplit(dlg.data) : []
+    readonly property var rows: dlg.view !== "split" ? []
+        : dlg.sentMode ? composer.textSplit(dlg.data.base ? dlg.data.base.code : "", dlg.data.head ? dlg.data.head.code : "")
+        : composer.pairSplit(dlg.data)
     // Width of a line number column, from the largest number shown.
     readonly property int numWidth: {
         let top = 0
@@ -140,6 +215,11 @@ Popup {
 
     // firstView: "sent" opens How it will be sent; else the real code.
     function show(i, firstView) {
+        sentMode = false
+        pairKey = ""
+        pairVersions = []
+        pairLoading = false
+        pairError = null
         index = i
         data = composer.pairData(i)
         sentSegments = null
@@ -195,8 +275,32 @@ Popup {
             IconButton { iconName: "close"; tip: I18n.tr("common.close"); onClicked: dlg.close() }
         }
 
+        // Versions of a sent file (one per send that changed it).
+        Segmented {
+            objectName: "pairVersions"
+            visible: dlg.sentMode && dlg.pairVersions.length > 1
+            Layout.leftMargin: 16
+            options: dlg.pairVersions.map((v, i) => ({
+                value: String(i),
+                label: v.message ? I18n.tr("block.versionMessage", { n: v.n, message: v.message })
+                                 : I18n.tr("block.versionShort", { n: v.n }) }))
+            current: String(dlg.versionIndex)
+            onPicked: (v) => dlg.useVersion(Number(v))
+        }
+        LoadingLabel {
+            visible: dlg.pairLoading
+            Layout.leftMargin: 16
+            text: I18n.tr("common.loading")
+        }
+        ErrorText {
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            error: dlg.pairError
+        }
+
         Segmented {
             objectName: "pairViews"
+            visible: !dlg.pairLoading && !dlg.pairError
             Layout.leftMargin: 16
             options: (dlg.both ? [
                 { value: "changes", label: I18n.tr("compare.changes") },
@@ -205,7 +309,7 @@ Popup {
                 { value: "head", label: I18n.tr("context.sideHead") }
             ] : [
                 { value: dlg.onlySide, label: I18n.tr("compare.code") }
-            ]).concat([{ value: "sent", label: I18n.tr("compare.sent") }])
+            ]).concat([{ value: "sent", label: I18n.tr(dlg.sentMode ? "block.viewSent" : "compare.sent") }])
             current: dlg.view
             onPicked: (v) => dlg.view = v
         }
@@ -214,17 +318,17 @@ Popup {
             Layout.fillWidth: true
             Layout.leftMargin: 16
             Layout.rightMargin: 16
-            text: dlg.view === "sent" ? I18n.tr("compare.sentNote")
+            text: dlg.view === "sent" ? I18n.tr(dlg.sentMode ? "block.sentNote" : "compare.sentNote")
                 : dlg.data.plain ? I18n.tr("compare.codeNote")
                 : !dlg.both ? I18n.tr(dlg.onlySide === "head" ? "compare.onlyAdded" : "compare.onlyRemoved")
-                : dlg.view === "changes" ? I18n.tr("compare.changesNote")
+                : dlg.view === "changes" ? I18n.tr(dlg.sentMode ? "compare.sentChangesNote" : "compare.changesNote")
                 : dlg.view === "split" ? I18n.tr("compare.splitNote")
                 : I18n.tr(dlg.view === "base" ? "compare.baseNote" : "compare.headNote")
-            notes: (dlg.both ? ["compare.changesNote", "compare.splitNote", "compare.baseNote",
+            notes: (dlg.both ? ["compare.changesNote", "compare.sentChangesNote", "compare.splitNote", "compare.baseNote",
                                 "compare.headNote"]
                              : dlg.data.plain ? ["compare.codeNote"]
                              : ["compare.onlyAdded", "compare.onlyRemoved"])
-                   .concat(["compare.sentNote"]).map(key => I18n.tr(key))
+                   .concat(["compare.sentNote", "block.sentNote"]).map(key => I18n.tr(key))
         }
 
         Rectangle {

@@ -71,6 +71,7 @@ Rectangle {
             visible: root.onFiles
             onSentClicked: (blockId, name, view) => blockDialog.showView(blockId, name, view)
             onPairClicked: (index, view) => pairDialog.show(index, view)
+            onSentPairClicked: (baseId, headId, view) => pairDialog.showSent(baseId, headId, view)
         }
 
         NamesView {
@@ -90,6 +91,7 @@ Rectangle {
                 onPromptRequested: promptDialog.open()
                 onPendingFileOpened: (index) => pairDialog.show(index, "sent")
                 onSentFileOpened: (blockId, name) => blockDialog.showView(blockId, name, "sent")
+                onSentPairOpened: (baseId, headId) => pairDialog.showSent(baseId, headId, "sent")
             }
         }
     }

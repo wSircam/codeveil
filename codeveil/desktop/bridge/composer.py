@@ -1315,6 +1315,17 @@ class ComposerBridge(QObject):
                 return i
         return -1
 
+    @Slot(str, str, result=str)
+    def fileGroup(self, real: str, labels: str) -> str:
+        """Files tab group of the pending snippet a preview file box
+        stands for ("snippet", "file", "folder" or "pr")."""
+        index = self.fileIndex(real, labels)
+        if index < 0:
+            first = (labels.split("\n") or [""])[0]
+            return att.attachment_group(first, None)
+        fragment = self._fragments[index]
+        return att.attachment_group(fragment.get("label"), fragment.get("source"))
+
     @Slot(int, result="QVariantMap")
     def pairData(self, index: int) -> dict:
         """Both sides of the pull request file of attachment `index`, for
@@ -1365,6 +1376,12 @@ class ComposerBridge(QObject):
         [{left, right}] from the GitHub patch, or from the two sent sides."""
         base, head, patch = self._pair_codes(data)
         return att.patch_split(patch) if patch else att.pair_split(base, head)
+
+    @Slot(str, str, result="QVariantList")
+    def textLines(self, base: str, head: str) -> list:
+        """Unified view of two texts (both sides of a sent pull request
+        file, real code): [{kind, text, old, new}] as in pairLines."""
+        return [dict(line, old=0, new=0) for line in att.pair_diff(base, head)]
 
     @Slot(str, str, result="QVariantList")
     def textSplit(self, base: str, head: str) -> list:
