@@ -774,8 +774,6 @@ class Tour:
                   '    xmlns:app="http://schemas.android.com/apk/res-auto">\n'
                   '    <androidx.appcompat.widget.Toolbar android:id="@+id/toolbar"\n'
                   '        app:title="@string/search" />\n</LinearLayout>\n')
-        old = ("//@ai base, lines 1-4\npackage com.books.app.ui;\n\n"
-               "public class LegacySearch {\n}\n")
         patch = ("@@ -8,5 +8,6 @@ public class SearchActivity extends BaseActivity {\n"
                  "     private TextView title;\n"
                  "     protected void onCreate(Bundle state) {\n"
@@ -791,8 +789,12 @@ class Tour:
             {"filename": "SearchActivity.java", "label": "head/app/src/main/java/ui", "code": head,
              "patch": patch},
             {"filename": "activity_search.xml", "label": "head/app/src/main/res/layout",
-             "code": layout},
-            {"filename": "LegacySearch.java", "label": "base/app/src/main/java/ui", "code": old}]))
+             "code": layout}]))
+        from codeveil.desktop.bridge.composer import msg_dict
+        from codeveil.ui_logic import compose
+        composer._pr_skipped = [dict(item, why=msg_dict(item["why"])) for item in
+                                compose.pr_skipped_items([{"path": "app/src/main/java/ui/LegacySearch.java",
+                                                           "reason": "removed"}])]
         composer._replace_text("Help me review this PR " + self.PR_LINK)
         composer._refresh_chips()
 

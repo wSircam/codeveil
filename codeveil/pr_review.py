@@ -66,6 +66,9 @@ SKIP_NO_DIFF = "no_diff"
 SKIP_TOO_LARGE = "too_large"
 SKIP_UNREADABLE = "unreadable"
 SKIP_BINARY = "binary"
+# A file the pull request deletes: its old code adds little to a review of
+# the changes, costs tokens and sends code that no longer exists.
+SKIP_REMOVED = "removed"
 
 # Extensions of files that are binary. GitHub gives no patch for a binary
 # file, and also none for an empty one, so the extension tells them apart.
@@ -327,6 +330,9 @@ def fetch_review(link: str, gh=None) -> Review:
         status = str(item.get("status") or "modified")
         name = os.path.basename(path)
         patch = item.get("patch") or ""
+        if status == "removed":
+            review.skipped.append({"path": path, "reason": SKIP_REMOVED})
+            continue
         if not patch and os.path.splitext(name)[1].lower() in BINARY_EXTENSIONS:
             review.skipped.append({"path": path, "reason": SKIP_BINARY})
             continue

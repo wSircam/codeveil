@@ -23,6 +23,7 @@ PR_SKIP_REASONS = {
     "no_diff": "prReview.why.noDiff",
     "too_large": "prReview.why.tooLarge",
     "unreadable": "prReview.why.unreadable",
+    "removed": "prReview.why.removed",
 }
 
 
@@ -220,7 +221,26 @@ def _file_segment(part: dict) -> dict:
             "text": str(part.get("code") or ""), "open": False,
             "file": {"alias": alias, "real": str(part.get("real") or ""),
                      "name": file_title(alias, str(part.get("real") or "")),
-                     "side": side, "folder": folder}}
+                     "side": side, "folder": folder, "labels": [label]}}
+
+
+def _file_segments(parts) -> list:
+    """One box per changed file: the before and after parts of the same
+    pull request file (same real name and folder, one after the other) go
+    in one box with side "both", their texts joined as they travel."""
+    out = []
+    for part in parts:
+        segment = _file_segment(part)
+        info = segment["file"]
+        last = out[-1]["file"] if out else None
+        if (last and last["side"] == "base" and info["side"] == "head"
+                and last["real"] == info["real"] and last["folder"] == info["folder"]):
+            out[-1]["text"] += "\n\n" + segment["text"]
+            last["side"] = "both"
+            last["labels"] = last["labels"] + info["labels"]
+            continue
+        out.append(segment)
+    return out
 
 
 def _new_segments(data, title_key: str) -> list:
@@ -239,7 +259,7 @@ def _new_segments(data, title_key: str) -> list:
         if part.get("kind") == "pr":
             segments.append({"key": "pr", "title": msg("preview.segmentPr"),
                              "text": part.get("text") or "", "open": False})
-    segments.extend(_file_segment(p) for p in layout if p.get("kind") == "file")
+    segments.extend(_file_segments(p for p in layout if p.get("kind") == "file"))
     return segments
 
 
