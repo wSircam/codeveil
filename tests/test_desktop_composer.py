@@ -175,6 +175,15 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertFalse(bridge.tokens["enabled"])
         self.assertFalse(hasattr(bridge, "profiles"))
 
+    def test_new_chat_starts_with_an_empty_box(self):
+        bridge = self.make_bridge()
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
+        bridge.text = MESSAGE
+        self.events.chatOpened.emit("")
+        self.assertEqual(bridge.text, "")
+        self.assertEqual(bridge.attachments.count, 0)
+        self.assertEqual(bridge.prSkipped, [])
+
     def test_nothing_to_send_shows_a_notice(self):
         bridge = self.make_bridge()
         bridge.send()

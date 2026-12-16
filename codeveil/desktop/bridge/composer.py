@@ -395,7 +395,21 @@ class ComposerBridge(QObject):
     def _on_chat_opened(self, chat_id: str) -> None:
         # "New chat" while a draft is already open still starts a new one.
         if chat_id == self.ctx.app_state.openChatId:
+            if not chat_id:
+                self._empty_box()
             self._open(chat_id, fresh=True)
+
+    def _empty_box(self) -> None:
+        """A new chat starts with an empty box: no text, snippets, images or
+        pull request notice of the chat left behind. (A fork fills its box
+        right after it opens its draft.)"""
+        self._fragments = []
+        self._images = []
+        self._pr_skipped = []
+        self._notice = None
+        self._review_focus = None
+        self._replace_text("")
+        self._refresh_chips()
 
     @Slot(str)
     def _on_chat_changed(self, chat_id: str) -> None:

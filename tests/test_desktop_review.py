@@ -104,6 +104,23 @@ class TestBridge(PanelCase):
         self.assertFalse(self.bridge.previewVisible)
         self.assertFalse(self.bridge.canSend)
 
+    def test_changing_the_box_drops_the_leaks_of_its_preview(self):
+        self.state.setOpenChatId("")
+        self.bridge.showPreview({"report": REPORT, "blocking": False, "markdown": "x",
+                                 "messages": [], "chat_id": ""})
+        self.assertTrue(self.bridge.lastReview["errors"])
+        self.bridge.contentChanged()
+        self.assertFalse(self.bridge.previewVisible)
+        self.assertIsNone(self.bridge.lastReview)
+
+    def test_new_chat_forgets_the_review_of_the_draft(self):
+        self.state.setOpenChatId("")
+        self.bridge.showPreview({"report": REPORT, "blocking": False, "markdown": "x",
+                                 "messages": [], "chat_id": ""})
+        self.events.chatOpened.emit("")
+        self.assertFalse(self.bridge.previewVisible)
+        self.assertIsNone(self.bridge.lastReview)
+
     def test_risk_gates_the_send(self):
         self.bridge.showPreview({"report": REPORT, "blocking": False, "markdown": "x", "messages": []})
         self.assertTrue(self.bridge.preview["hasErrors"])

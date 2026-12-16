@@ -88,14 +88,14 @@ Card {
         }
     }
     // Editing the message or its snippets makes the preview out of date:
-    // it closes, and the card shows the last send again.
+    // it closes with its leaks, and the card shows the last send again.
     Connections {
         target: composer
-        function onTextChanged() { review.hidePreview() }
+        function onTextChanged() { review.contentChanged() }
     }
     Connections {
         target: composer.attachments
-        function onCountChanged() { review.hidePreview() }
+        function onCountChanged() { review.contentChanged() }
     }
 
     SequentialAnimation {
