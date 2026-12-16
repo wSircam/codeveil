@@ -1314,6 +1314,12 @@ class ComposerBridge(QObject):
         base, head, patch = self._pair_codes(data)
         return att.patch_split(patch) if patch else att.pair_split(base, head)
 
+    @Slot(str, str, result="QVariantList")
+    def textSplit(self, base: str, head: str) -> list:
+        """Side by side view of two texts (the sides of a changed file as
+        they travel, obfuscated): rows [{left, right}] as in pairSplit."""
+        return att.pair_split(base, head)
+
     @Slot(int)
     def removePair(self, index: int) -> None:
         """Removes every snippet of the Files tab row of `index` (both sides

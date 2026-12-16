@@ -849,6 +849,28 @@ class Tour:
         self.state.setPanelOpen(True)
         self.settle(700)
 
+    def scene_pr_preview_changed(self):
+        """A modified file's box open: After shown, Before / After / Side by
+        side switch above the code."""
+        self.open_chat("main")
+        self.pr_box()
+        self.bridges["composer"].reviewFile(0)
+        self.wait(lambda: self.bridges["review"].previewVisible, 5000)
+        self.state.setPanelOpen(True)
+        self.settle(700)
+
+    def scene_pr_preview_split(self):
+        """A modified file's box switched to Side by side."""
+        self.scene_pr_preview_changed()
+        stack = [self.window.contentItem()]
+        while stack:
+            box = stack.pop()
+            stack.extend(box.childItems())
+            if (box.objectName().startswith("segment_file:")
+                    and box.property("both") and box.property("open")):
+                box.setProperty("pickedView", "split")
+        self.settle(500)
+
     def scene_pr_preview_leak(self):
         """A leak in one file: that box turns red, counts it and opens."""
         from codeveil.errors import LEAKS_ERROR
@@ -1044,6 +1066,8 @@ class Tour:
             "pr_compare_split": self.scene_pr_compare_split,
             "pr_preview_files": self.scene_pr_preview_files,
             "pr_preview_focus": self.scene_pr_preview_focus,
+            "pr_preview_changed": self.scene_pr_preview_changed,
+            "pr_preview_split": self.scene_pr_preview_split,
             "pr_preview_leak": self.scene_pr_preview_leak,
             "snippet_scrollbar": self.scene_snippet_scrollbar,
         }

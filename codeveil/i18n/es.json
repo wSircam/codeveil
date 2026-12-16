@@ -67,7 +67,7 @@
     "context.sideHead": "Despu\u00e9s",
     "context.sideAdded": "Nuevo",
     "context.sideRemoved": "Eliminado",
-    "context.sideBoth": "Antes y despu\u00e9s",
+    "context.sideChanged": "Modificado",
     "context.comparePair": "Ver {name}: antes y despu\u00e9s",
     "compare.changes": "Cambios",
     "compare.split": "Lado a lado",

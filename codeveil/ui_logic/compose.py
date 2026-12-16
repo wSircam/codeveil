@@ -240,8 +240,13 @@ def _file_segments(parts) -> list:
         last = out[-1]["file"] if out else None
         if (last and last["side"] == "base" and info["side"] == "head"
                 and last["real"] == info["real"] and last["folder"] == info["folder"]):
-            out[-1]["text"] += "\n\n" + segment["text"]
+            base = out[-1]["text"]
+            out[-1]["text"] = base + "\n\n" + segment["text"]
             last["side"] = "both"
+            # Each side alone (its place in the joined text), for the box's
+            # Before / After / Side by side views.
+            last["sides"] = [{"side": "base", "start": 0, "text": base},
+                             {"side": "head", "start": len(base) + 2, "text": segment["text"]}]
             last["labels"] = last["labels"] + info["labels"]
             continue
         out.append(segment)

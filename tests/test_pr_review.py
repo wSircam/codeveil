@@ -744,11 +744,22 @@ class TestPreviewLayout(FakeProviderService):
             "pr_review": {"note": "n"}})
         files = [s for s in shape_segments(result) if s["key"].startswith("file:")]
         self.assertEqual([(f["real"], f["sideKey"]) for f in files], [
-            ("TransferService.kt", "context.sideBoth"), ("LimitChecker.kt", "context.sideAdded")])
+            ("TransferService.kt", "context.sideChanged"), ("LimitChecker.kt", "context.sideAdded")])
         parts = [p["text"] for p in result["layout"] if p["kind"] == "file"]
         self.assertIn("@ai base", files[0]["text"])
         self.assertIn("@ai head", files[0]["text"])
         self.assertEqual(len(parts), 3)
+        # Each side alone, at its place in the shared text, for the box's
+        # Before / After / Side by side switch.
+        base, head = files[0]["sideTexts"]
+        self.assertEqual((base["side"], head["side"]), ("base", "head"))
+        for side in (base, head):
+            start = side["start"]
+            self.assertEqual(files[0]["text"][start:start + len(side["text"])], side["text"])
+        self.assertIn("@ai base", base["text"])
+        self.assertNotIn("@ai head", base["text"])
+        self.assertIn("@ai head", head["text"])
+        self.assertEqual(files[1]["sideTexts"], [])
         # The Files tab eye on either side opens the shared box.
         label = review.fragments[1]["label"]
         focused = shape_segments(result, focus=[["TransferService.kt", label]])
