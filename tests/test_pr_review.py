@@ -405,6 +405,27 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         self.assertEqual(len(bridge._fragments), before)
         self.assertEqual({f["pr_link"] for f in bridge._fragments}, {other})
 
+    def test_pair_preview_gives_the_obfuscated_boxes_of_one_file(self):
+        # The eye of a pull request file in the Files tab opens its window
+        # on "How it will be sent": that file's boxes of a quiet preview.
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh()):
+            self.read_link(bridge, LINK)
+        items = bridge.attachments.items()
+        both = next(i for i, item in enumerate(items) if item["sides"] == ["base", "head"])
+        got = []
+        bridge.pairPreviewReady.connect(lambda index, data: got.append((index, data)))
+        bridge.pairPreview(both)
+        self.assertTrue(spin_until(lambda: got, 5000))
+        index, data = got[0]
+        self.assertEqual(index, both)
+        self.assertIsNone(data["error"])
+        self.assertEqual(len(data["segments"]), 1)
+        box = data["segments"][0]
+        self.assertEqual(box["side"], "both")
+        self.assertIn("@ai base", box["text"])
+        self.assertNotIn("TransferService", box["text"])
+
     def test_deleting_the_link_removes_its_pieces(self):
         # Owner bug: after the files of a pull request were read, deleting
         # the link and sending still sent them. They go with the link.

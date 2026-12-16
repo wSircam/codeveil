@@ -6,9 +6,10 @@ import "../../components"
 
 // One changed file of a pull request, before and after (Files tab): the
 // GitHub patch in one column (Changes) or side by side, or each side as it
-// is sent. Real code: the "See obfuscated" button opens the preview with
-// both boxes open, as the AI will get them. Data comes from
-// composer.pairData / pairLines / pairSplit.
+// is sent (real code), and "How it will be sent": the file obfuscated, as
+// the AI will get it (the eye of the Files tab opens it there, like "How it
+// was sent" of a sent file). Data comes from composer.pairData /
+// pairLines / pairSplit / pairPreview.
 Popup {
     id: dlg
     parent: Overlay.overlay
@@ -21,13 +22,42 @@ Popup {
 
     property int index: -1
     property var data: ({ name: "", base: null, head: null })
-    // "changes", "split", "base" or "head".
+    // "changes", "split", "base", "head" or "sent" (obfuscated).
     property string view: "changes"
+    // "How it will be sent": the file boxes of a quiet preview
+    // (composer.pairPreview), loaded when that view opens.
+    property var sentSegments: null
+    property var sentError: null
+    readonly property bool sentLoading: dlg.view === "sent" && dlg.sentSegments === null
+                                        && dlg.sentError === null
+    onViewChanged: dlg.loadSent()
+    function loadSent() {
+        if (dlg.view === "sent" && dlg.sentSegments === null && dlg.index >= 0)
+            composer.pairPreview(dlg.index)
+    }
+    Connections {
+        target: composer
+        function onPairPreviewReady(i, result) {
+            if (i !== dlg.index) return
+            dlg.sentError = result.error || null
+            dlg.sentSegments = result.error ? [] : (result.segments || [])
+        }
+    }
+    // [[start, length]] of the leaks in a box's text, from its parts.
+    function leakMarks(parts) {
+        const marks = []
+        let position = 0
+        for (let i = 0; i < (parts || []).length; i++) {
+            if (parts[i].leak) marks.push([position, parts[i].text.length])
+            position += parts[i].text.length
+        }
+        return marks
+    }
     readonly property bool both: !!data.base && !!data.head
     readonly property string onlySide: data.base ? "base" : "head"
     readonly property var lines: {
         if (dlg.view === "changes") return composer.pairLines(dlg.data)
-        if (dlg.view === "split") return []
+        if (dlg.view === "split" || dlg.view === "sent") return []
         const side = dlg.view === "base" ? dlg.data.base : dlg.data.head
         return (side ? side.code : "").split("\n").map(t => ({ kind: "same", text: t, old: 0, new: 0 }))
     }
@@ -89,10 +119,14 @@ Popup {
         font.pixelSize: Theme.fontSmall
     }
 
-    function show(i) {
+    // firstView: "sent" opens How it will be sent; else the real code.
+    function show(i, firstView) {
         index = i
         data = composer.pairData(i)
-        view = both ? "changes" : onlySide
+        sentSegments = null
+        sentError = null
+        view = firstView === "sent" ? "sent" : (both ? "changes" : onlySide)
+        loadSent()
         open()
     }
 
@@ -128,14 +162,16 @@ Popup {
         }
 
         Segmented {
+            objectName: "pairViews"
             Layout.leftMargin: 16
-            visible: dlg.both
-            options: [
+            options: (dlg.both ? [
                 { value: "changes", label: I18n.tr("compare.changes") },
                 { value: "split", label: I18n.tr("compare.split") },
                 { value: "base", label: I18n.tr("context.sideBase") },
                 { value: "head", label: I18n.tr("context.sideHead") }
-            ]
+            ] : [
+                { value: dlg.onlySide, label: I18n.tr("compare.code") }
+            ]).concat([{ value: "sent", label: I18n.tr("compare.sent") }])
             current: dlg.view
             onPicked: (v) => dlg.view = v
         }
@@ -144,12 +180,15 @@ Popup {
             Layout.fillWidth: true
             Layout.leftMargin: 16
             Layout.rightMargin: 16
-            text: !dlg.both ? I18n.tr(dlg.onlySide === "head" ? "compare.onlyAdded" : "compare.onlyRemoved")
+            text: dlg.view === "sent" ? I18n.tr("compare.sentNote")
+                : !dlg.both ? I18n.tr(dlg.onlySide === "head" ? "compare.onlyAdded" : "compare.onlyRemoved")
                 : dlg.view === "changes" ? I18n.tr("compare.changesNote")
                 : dlg.view === "split" ? I18n.tr("compare.splitNote")
                 : I18n.tr(dlg.view === "base" ? "compare.baseNote" : "compare.headNote")
-            notes: dlg.both ? ["compare.changesNote", "compare.splitNote", "compare.baseNote",
-                               "compare.headNote"].map(key => I18n.tr(key)) : []
+            notes: (dlg.both ? ["compare.changesNote", "compare.splitNote", "compare.baseNote",
+                                "compare.headNote"]
+                             : ["compare.onlyAdded", "compare.onlyRemoved"])
+                   .concat(["compare.sentNote"]).map(key => I18n.tr(key))
         }
 
         Rectangle {
@@ -165,7 +204,7 @@ Popup {
             ListView {
                 id: codeList
                 objectName: "pairLines"
-                visible: dlg.view !== "split"
+                visible: dlg.view !== "split" && dlg.view !== "sent"
                 anchors.fill: parent
                 anchors.margins: 8
                 clip: true
@@ -246,6 +285,77 @@ Popup {
                     }
                 }
             }
+
+            // How it will be sent: each box of the file, obfuscated, with
+            // syntax colors and its leaks marked (as in the Review tab).
+            Flickable {
+                id: sentFlick
+                objectName: "pairSent"
+                visible: dlg.view === "sent"
+                anchors.fill: parent
+                anchors.margins: 8
+                clip: true
+                contentWidth: width
+                contentHeight: sentColumn.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: AppScrollBar {}
+                Column {
+                    id: sentColumn
+                    width: sentFlick.width - 12
+                    spacing: 10
+                    LoadingLabel {
+                        visible: dlg.sentLoading
+                        text: I18n.tr("common.loading")
+                    }
+                    ErrorText {
+                        width: parent.width
+                        error: dlg.sentError
+                    }
+                    Repeater {
+                        model: dlg.view === "sent" && dlg.sentSegments ? dlg.sentSegments : []
+                        Column {
+                            id: sentBox
+                            required property var modelData
+                            width: sentColumn.width
+                            spacing: 4
+                            Text {
+                                text: [sentBox.modelData.alias,
+                                       sentBox.modelData.sideKey ? I18n.tr(sentBox.modelData.sideKey) : "",
+                                       sentBox.modelData.leaks > 0
+                                           ? I18n.tr("preview.leakBadge", { count: sentBox.modelData.leaks }) : ""]
+                                      .filter(t => t !== "").join(" \u00b7 ")
+                                font.family: Theme.mono
+                                font.pixelSize: Theme.fontSmall
+                                font.weight: Font.DemiBold
+                                color: sentBox.modelData.leaks > 0 ? Theme.error : Theme.subtle
+                            }
+                            TextEdit {
+                                id: sentText
+                                width: parent.width
+                                readOnly: true
+                                selectByMouse: true
+                                textFormat: TextEdit.PlainText
+                                text: sentBox.modelData.text
+                                wrapMode: TextEdit.Wrap
+                                font.family: Theme.mono
+                                font.pixelSize: Theme.fontSmall
+                                color: Theme.text
+                                selectionColor: Theme.accent
+                                selectedTextColor: Theme.textOnAccent
+                                readonly property string paintKey: sentBox.modelData.language + "|" + Theme.dark
+                                                                   + "|" + text
+                                onPaintKeyChanged: Qt.callLater(paint)
+                                Component.onCompleted: Qt.callLater(paint)
+                                function paint() {
+                                    timeline.highlightMarked(sentText.textDocument, sentBox.modelData.language,
+                                                             Theme.codeColors(),
+                                                             dlg.leakMarks(sentBox.modelData.parts))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         RowLayout {
@@ -253,18 +363,6 @@ Popup {
             Layout.margins: 16
             Layout.topMargin: 0
             Item { Layout.fillWidth: true }
-            AccentButton {
-                objectName: "pairSeeObfuscated"
-                outlined: true
-                iconName: "eye"
-                enabled: composer.canSend
-                text: I18n.tr("compare.seeObfuscated")
-                onClicked: {
-                    const i = dlg.index
-                    dlg.close()
-                    composer.reviewFile(i)
-                }
-            }
             AccentButton {
                 outlined: true
                 text: I18n.tr("common.close")

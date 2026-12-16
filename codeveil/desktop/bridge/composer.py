@@ -148,6 +148,9 @@ class ComposerBridge(QObject):
     # Pull request files were not sent: the files chip blinks.
     skippedAttention = Signal()
     textChanged = Signal()
+    # A pull request file's preview (pairPreview): its index and
+    # {"segments": [file boxes as review.focused_segments], "error"}.
+    pairPreviewReady = Signal(int, "QVariant")
     # The bridge replaced the text (send cleared it, a failed send put it back).
     textReplaced = Signal(str)
     # The selection dialog data changed / is ready to be shown.
@@ -1359,6 +1362,42 @@ class ComposerBridge(QObject):
             return
         self._fragments = [f for i, f in enumerate(self._fragments) if i not in indexes]
         self._refresh_chips()
+
+    @Slot(int)
+    def pairPreview(self, index: int) -> None:
+        """How the pull request file of attachment `index` will travel:
+        the preview of the next send, quietly (the panel stays as it is),
+        reduced to that file's boxes; the answer is pairPreviewReady."""
+        indexes = self._pair_indexes(index)
+        if not indexes or self.ctx is None or self._service is None:
+            self.pairPreviewReady.emit(index, {"segments": [], "error": None})
+            return
+        from .review import focused_segments
+        focus = [[str(self._fragments[i].get("filename") or ""),
+                  str(self._fragments[i].get("label") or "")] for i in indexes]
+        snapshot = self._snapshot()
+        body = self._body(snapshot)
+        service = self._service
+        chat_id = snapshot["chat_id"]
+        if chat_id:
+            work = lambda: service.preview(chat_id, body)  # noqa: E731
+        else:
+            work = lambda: service.draft_preview(body)  # noqa: E731
+        key = snapshot["key"]
+
+        def done(result):
+            if key != self._chat_key:
+                return
+            result = dict(result or {})
+            self.pairPreviewReady.emit(index, {
+                "segments": focused_segments(result, focus),
+                "error": error_display(result["error"]) if result.get("error") else None})
+
+        def failed(error):
+            if key == self._chat_key:
+                self.pairPreviewReady.emit(index, {"segments": [], "error": error_display(error)})
+
+        self.ctx.tasks.run(work, done, failed)
 
     @Slot(int)
     def reviewFile(self, index: int) -> None:

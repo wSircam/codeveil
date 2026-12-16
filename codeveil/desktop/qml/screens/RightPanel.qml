@@ -70,7 +70,7 @@ Rectangle {
             width: flick.width
             visible: root.onFiles
             onSentClicked: (blockId, name, view) => blockDialog.showView(blockId, name, view)
-            onPairClicked: (index) => pairDialog.show(index)
+            onPairClicked: (index, view) => pairDialog.show(index, view)
         }
 
         NamesView {

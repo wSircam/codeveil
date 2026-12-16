@@ -16,7 +16,7 @@ ColumnLayout {
     // obfuscated text as it travelled).
     signal sentClicked(string blockId, string name, string view)
     // A pull request file (both sides) asks for the compare dialog.
-    signal pairClicked(int index)
+    signal pairClicked(int index, string view)
 
     // Side badges of a pull request file: before/after, or new/removed
     // when the file only has one side.
@@ -114,7 +114,7 @@ ColumnLayout {
                             : kind === "image" ? name : Msg.tr(pill)
                         function activate() {
                             if (!row.openable) return
-                            if (row.isPair) root.pairClicked(row.index)
+                            if (row.isPair) root.pairClicked(row.index, "")
                             else composer.openAttachment(row.index)
                         }
                         readonly property string detailText: {
@@ -211,7 +211,10 @@ ColumnLayout {
                                 opacity: enabled ? 1 : 0.5
                                 tip: I18n.tr("context.previewAttachment", { name: row.name })
                                 Accessible.name: tip
-                                onClicked: composer.reviewFile(row.index)
+                                // A pull request file: its window, on How it
+                                // will be sent (like a sent file's eye).
+                                onClicked: row.isPair ? root.pairClicked(row.index, "sent")
+                                                      : composer.reviewFile(row.index)
                             }
                             Text {
                                 visible: !row.isPair
