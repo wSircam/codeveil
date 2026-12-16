@@ -15,7 +15,7 @@ THEMES = ("system", "light", "dark")
 # Tabs of the Context side panel: attachments, and the preview/review.
 CONTEXT_TABS = ("files", "names", "review")
 MIN_PANEL_WIDTH = 280
-MAX_PANEL_WIDTH = 900
+MAX_PANEL_WIDTH = 10000  # the window limits it (menu.panel_width_max)
 
 
 class AppState(QObject):

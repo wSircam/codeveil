@@ -219,7 +219,9 @@ class TestBridge(PanelCase):
         self.bridge.copyText()
         self.assertEqual(QGuiApplication.clipboard().text(), "final text")
         self.assertEqual(self.bridge.clampPanelWidth(100, 1000), 300)
-        self.assertEqual(self.bridge.clampPanelWidth(900, 1000), 500)
+        self.assertEqual(self.bridge.clampPanelWidth(950, 1000), 900)
+        self.assertEqual(self.bridge.clampPanelWidth(950, 1000, 56), 844)
+        self.assertEqual(self.bridge.panelWidthMax(1000, 264), 636)
 
 
 class TestQml(PanelCase):
