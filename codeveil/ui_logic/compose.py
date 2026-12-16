@@ -201,10 +201,10 @@ SIDES = ("base", "head")
 
 
 def file_title(alias: str, real: str) -> str:
-    """Title of a file box: the alias the AI sees and, when it differs,
-    the real name that stays here ("Cls1.java \u2190 MainActivity.java")."""
+    """Title of a file box: the real name that stays here and, when it
+    differs, the alias the AI sees ("MainActivity.java \u2192 Cls1.java")."""
     if real and real != alias:
-        return "%s \u2190 %s" % (alias, real)
+        return "%s \u2192 %s" % (real, alias)
     return alias
 
 

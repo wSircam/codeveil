@@ -97,12 +97,15 @@ class TestBridge(PanelCase):
         self.assertTrue(self.bridge.previewVisible)
         self.assertTrue(self.state.panelOpen)
         self.assertEqual(self.state.contextTab, "review")
-        # The message, then one closed box per file (alias and real name).
+        # The message, then one closed box per file (real name, then alias).
         self.assertEqual([seg["key"] for seg in self.bridge.preview["segments"]],
                          ["header", "new", "file:Cls1.kt", "file:Cls2.kt"])
         files = self.bridge.preview["segments"][2:]
         self.assertEqual([seg["name"] for seg in files],
-                         ["Cls1.kt \u2190 BookRepository.kt", "Cls2.kt \u2190 BookApi.kt"])
+                         ["BookRepository.kt \u2192 Cls1.kt", "BookApi.kt \u2192 Cls2.kt"])
+        self.assertEqual([(seg["real"], seg["alias"]) for seg in files],
+                         [("BookRepository.kt", "Cls1.kt"), ("BookApi.kt", "Cls2.kt")])
+        self.assertEqual([seg["sideKey"] for seg in files], ["", ""])
         self.assertEqual([seg["open"] for seg in files], [False, False])
         self.assertNotIn("File: Cls1.kt", self.bridge.preview["segments"][1]["text"])
         self.assertTrue(self.bridge.lastReview)  # the preview report is the review in memory
@@ -245,3 +248,20 @@ class TestQml(PanelCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSideKeys(unittest.TestCase):
+    """A pull request file box says Before/After, or New/Removed when the
+    file has a single side."""
+
+    def test_side_keys(self):
+        from codeveil.desktop.bridge.review import _set_side_keys
+
+        def box(real, side, folder="app"):
+            return {"real": real, "side": side, "folder": folder, "sideKey": ""}
+        items = [box("A.kt", "base"), box("A.kt", "head"), box("New.kt", "head"),
+                 box("Old.kt", "base"), box("A.kt", "head", "other"), box("x", "")]
+        _set_side_keys(items)
+        self.assertEqual([item["sideKey"] for item in items], [
+            "context.sideBase", "context.sideHead", "context.sideAdded",
+            "context.sideRemoved", "context.sideAdded", ""])

@@ -8,8 +8,9 @@ import "../components"
 // pull request request, then one box per file): used by the send preview
 // and by the last send in the Review tab, so both look the same.
 // `segments` are {key, titleKey, text, open, chars, parts, leaks, name,
-// side, folder}; a file box (key "file:<alias>") is titled with its name
-// (alias and real name) and turns red with a badge when it holds leaks.
+// alias, real, side, sideKey, folder}; a file box (key "file:<alias>") is
+// titled with its real name, with "-> alias, side, size" under it, and
+// turns red with a badge when it holds leaks.
 // Only the boxes in `changedKeys` follow `fade` (the card fades them while
 // it swaps between the preview and the last send).
 ColumnLayout {
@@ -104,8 +105,12 @@ ColumnLayout {
             boxed: true
             labelOpacity: seg.fade
             open: part ? part.open : false
-            title: !part ? "" : slot.isFile ? part.name : "<" + I18n.tr(part.titleKey) + ">"
-            meta: !part ? "" : (slot.isFile && part.side !== "" ? part.side + " \u00b7 " : "") + root.charsText(part)
+            title: !part ? "" : slot.isFile ? (part.real || part.alias) : "<" + I18n.tr(part.titleKey) + ">"
+            meta: !part || slot.isFile ? "" : root.charsText(part)
+            subtitle: !part || !slot.isFile ? "" : [
+                part.real && part.real !== part.alias ? "\u2192 " + part.alias : "",
+                part.sideKey ? I18n.tr(part.sideKey) : "",
+                root.charsText(part)].filter(t => t !== "").join(" \u00b7 ")
             badge: part && part.leaks > 0 ? I18n.tr("preview.leakBadge", { count: part.leaks }) : ""
             Rectangle {
                 Layout.fillWidth: true

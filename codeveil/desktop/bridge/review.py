@@ -62,7 +62,9 @@ def shape_segments(data, spots=None, title_key: str = "preview.segmentNew",
     spots (from compose.leak_spots) gives each segment with leaks its text
     cut at the leaks, so QML can highlight them ([] means plain text), and
     how many leaks it holds: a box with leaks opens by itself. A file box
-    also carries its name (alias and real name), side and folder. focus:
+    also carries its name (real name and alias), alias, real name, side,
+    folder and sideKey: the i18n key of its side for people ("Before" /
+    "After", or "New" / "Removed" when the file has only one side). focus:
     [(real name, label)] of the files whose boxes open (asked from the
     Files tab)."""
     out = []
@@ -75,15 +77,35 @@ def shape_segments(data, spots=None, title_key: str = "preview.segmentNew",
         item = {"key": key, "titleKey": segment["title"].key, "text": text,
                 "open": segment["open"] or key in parts, "chars": len(text),
                 "parts": parts.get(key, []), "leaks": counts.get(key, 0),
-                "name": "", "side": "", "folder": ""}
+                "name": "", "alias": "", "real": "", "side": "", "folder": "",
+                "sideKey": ""}
         info = segment.get("file")
         if info:
-            item.update(name=info["name"], side=info["side"], folder=info["folder"])
+            item.update(name=info["name"], alias=info["alias"], real=info["real"],
+                        side=info["side"], folder=info["folder"])
             label = (info["side"] + "/" if info["side"] else "") + info["folder"]
             if [info["real"], label] in [list(f) for f in focus or []]:
                 item["open"] = True
         out.append(item)
+    _set_side_keys(out)
     return out
+
+
+_SIDE_KEYS = {("base", True): "context.sideBase", ("head", True): "context.sideHead",
+              ("base", False): "context.sideRemoved", ("head", False): "context.sideAdded"}
+
+
+def _set_side_keys(items) -> None:
+    """sideKey of each pull request file box: before/after when the same
+    file (real name and folder) has both sides, else new/removed."""
+    sides = {}
+    for item in items:
+        if item["side"]:
+            sides.setdefault((item["real"], item["folder"]), set()).add(item["side"])
+    for item in items:
+        if item["side"]:
+            both = len(sides[(item["real"], item["folder"])]) == 2
+            item["sideKey"] = _SIDE_KEYS.get((item["side"], both), "")
 
 
 def shape_sent_segments(last) -> list:
