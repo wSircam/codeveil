@@ -1200,11 +1200,20 @@ class ComposerBridge(QObject):
 
     def _pr_link(self):
         """(link, the rest of the message) when the message holds a GitHub
-        pull request or compare link and nothing else is attached; None
-        otherwise (pr_review.find_link)."""
-        if self._fragments or self._images:
+        pull request or compare link to read: nothing else is attached, or
+        only the pieces of another pull request (the user pasted a new link
+        over the old one: its pieces are replaced). None otherwise
+        (pr_review.find_link)."""
+        if self._images:
             return None
-        return pr_review.find_link(self._text or "")
+        found = pr_review.find_link(self._text or "")
+        if found is None or not self._fragments:
+            return found
+        loaded = {str(f.get("pr_link") or "") for f in self._fragments}
+        if not all(att.attachment_group(f.get("label"), f.get("source")) == "pr"
+                   for f in self._fragments) or "" in loaded:
+            return None
+        return found if found[0] not in loaded else None
 
     def _fetch_pr(self, found, then) -> None:
         """Reads the pull request with gh on a worker, then replaces the
@@ -1231,8 +1240,12 @@ class ComposerBridge(QObject):
                 self.stateChanged.emit()
                 return
             # The box keeps the user's text and the link: the review request
-            # is added to what is sent only (_pr_message).
-            self._fragments.extend(pr_fragments(result.get("fragments") or []))
+            # is added to what is sent only (_pr_message). The pieces of a
+            # pull request read before (another link) give way to these.
+            self._fragments = [f for f in self._fragments
+                               if att.attachment_group(f.get("label"), f.get("source")) != "pr"]
+            self._fragments.extend(dict(f, pr_link=link)
+                                   for f in pr_fragments(result.get("fragments") or []))
             self._refresh_chips()
             skipped = result.get("skipped") or []
             self._pr_skipped = [dict(item, why=msg_dict(item["why"]))
