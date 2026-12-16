@@ -165,21 +165,28 @@ Popup {
             onPicked: (v) => { if (v !== "changes" || dlg.hasChanges) dlg.view = v }
         }
 
-        Text {
+        // The note and the loading line share one slot, as tall as the
+        // tallest note: switching views does not move the code below.
+        Item {
             Layout.fillWidth: true
             Layout.leftMargin: 16
             Layout.rightMargin: 16
-            visible: !dlg.loading && dlg.note !== ""
-            text: dlg.note
-            wrapMode: Text.WordWrap
-            font.family: Theme.sans
-            font.pixelSize: Theme.fontSmall
-            color: Theme.subtle
-        }
-        LoadingLabel {
-            Layout.leftMargin: 16
-            visible: dlg.loading
-            text: I18n.tr("common.loading")
+            visible: dlg.current !== null || dlg.loading || dlg.note !== ""
+            implicitHeight: Math.max(noteLine.implicitHeight, loadingLine.visible ? loadingLine.implicitHeight : 0)
+            SteadyNote {
+                id: noteLine
+                objectName: "blockNote"
+                width: parent.width
+                visible: !dlg.loading
+                text: dlg.note
+                notes: dlg.current === null ? [] : ["block.sentNote", "block.changesNote",
+                                                   "block.firstVersionNote"].map(key => I18n.tr(key))
+            }
+            LoadingLabel {
+                id: loadingLine
+                visible: dlg.loading
+                text: I18n.tr("common.loading")
+            }
         }
         ErrorText {
             Layout.fillWidth: true
