@@ -88,6 +88,8 @@ Rectangle {
             ReviewCard {
                 Layout.fillWidth: true
                 onPromptRequested: promptDialog.open()
+                onPendingFileOpened: (index) => pairDialog.show(index, "sent")
+                onSentFileOpened: (blockId, name) => blockDialog.showView(blockId, name, "sent")
             }
         }
     }

@@ -565,6 +565,52 @@ class TestBlockDialogQml(FakeProviderService):
                                  Q_ARG("QVariant", block["name"]))
         return shell, dialog
 
+    def test_a_sent_file_row_finds_its_block(self):
+        # The Review tab's last send lists files; a row opens its block.
+        shell, _dialog = self._open_dialog()
+        chats = shell.bridges["chats"]
+        raw = chats._view["blocks"][0]
+        found = chats.blockFor(raw["filename_real"], raw.get("label") or "")
+        self.assertEqual(found["blockId"], raw["block_id"])
+        self.assertEqual(chats.blockFor("Missing.kt", ""), {})
+
+    def test_review_tab_file_row_opens_how_it_was_sent(self):
+        # Review tab, last send: files are rows; a click opens the file's
+        # window on How it was sent.
+        from PySide6.QtCore import QPointF, Qt
+        from PySide6.QtTest import QTest
+        shell, dialog = self._open_dialog()
+        dialog.setProperty("visible", False)
+        self.assertTrue(spin_until(lambda: not dialog.property("opened"), 3000))
+        shell.app_state.setPanelOpen(True)
+        shell.app_state.setContextTab("review")
+        review = shell.bridges["review"]
+        self.assertTrue(spin_until(lambda: len(review.lastSegments) > 0, 5000))
+        key = next(s["key"] for s in review.lastSegments if s["key"].startswith("file:"))
+        row = None
+
+        def find_row():
+            nonlocal row
+            stack = [self.window.contentItem()]
+            while stack:
+                item = stack.pop()
+                if item.objectName() == "fileRow_" + key and item.isVisible():
+                    row = item
+                    return True
+                stack.extend(item.childItems())
+            return False
+        self.assertTrue(spin_until(find_row, 3000))
+
+        def center():
+            return row.mapToScene(QPointF(row.width() / 2, row.height() / 2)).toPoint()
+        # The panel slides in: click once it is in place.
+        self.assertTrue(spin_until(lambda: center().x() < row.window().width(), 3000))
+        spin_until(lambda: False, 400)
+        QTest.mouseClick(row.window(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         center())
+        self.assertTrue(spin_until(lambda: dialog.property("opened"), 3000))
+        self.assertEqual(dialog.property("view"), "sent")
+
     def test_dialog_shows_the_versions_of_the_fragment(self):
         _shell, dialog = self._open_dialog()
         self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000),

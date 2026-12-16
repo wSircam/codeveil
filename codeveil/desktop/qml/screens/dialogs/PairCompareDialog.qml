@@ -59,6 +59,19 @@ Popup {
         }
         return marks
     }
+    // The leak marks that fall in one side of a changed file's box, moved
+    // to start where that side starts (all of them without a side).
+    function sideMarks(marks, side) {
+        if (!side) return marks
+        const end = side.start + side.text.length
+        const moved = []
+        for (let i = 0; i < marks.length; i++) {
+            const a = Math.max(marks[i][0], side.start)
+            const b = Math.min(marks[i][0] + marks[i][1], end)
+            if (b > a) moved.push([a - side.start, b - a])
+        }
+        return moved
+    }
     readonly property bool both: !!data.base && !!data.head
     readonly property string onlySide: data.base ? "base" : "head"
     readonly property var lines: {
@@ -339,8 +352,21 @@ Popup {
                         Column {
                             id: sentBox
                             required property var modelData
+                            // A changed file travels with both versions in one
+                            // box: Before, After or both side by side. Until
+                            // picked, the side with leaks (else After).
+                            readonly property bool both: (modelData.sideTexts || []).length === 2
+                            readonly property var allMarks: dlg.leakMarks(modelData.parts)
+                            property string pickedView: ""
+                            readonly property string view: pickedView !== "" ? pickedView
+                                : both && dlg.sideMarks(allMarks, modelData.sideTexts[1]).length === 0
+                                       && dlg.sideMarks(allMarks, modelData.sideTexts[0]).length > 0
+                                  ? "base" : "head"
+                            readonly property var shownSide: !both ? null
+                                : view === "base" ? modelData.sideTexts[0]
+                                : view === "head" ? modelData.sideTexts[1] : null
                             width: sentColumn.width
-                            spacing: 4
+                            spacing: 6
                             Text {
                                 text: [sentBox.modelData.alias,
                                        sentBox.modelData.sideKey ? I18n.tr(sentBox.modelData.sideKey) : "",
@@ -352,27 +378,60 @@ Popup {
                                 font.weight: Font.DemiBold
                                 color: sentBox.modelData.leaks > 0 ? Theme.error : Theme.subtle
                             }
+                            Segmented {
+                                objectName: "sentSides"
+                                visible: sentBox.both
+                                options: [
+                                    { value: "base", label: I18n.tr("context.sideBase") },
+                                    { value: "head", label: I18n.tr("context.sideHead") },
+                                    { value: "split", label: I18n.tr("compare.split") }
+                                ]
+                                current: sentBox.view
+                                onPicked: (v) => sentBox.pickedView = v
+                            }
+                            // Side by side, obfuscated, as the AI gets both.
+                            Column {
+                                objectName: "sentSplit"
+                                visible: sentBox.both && sentBox.view === "split"
+                                width: parent.width
+                                Repeater {
+                                    model: sentBox.both && sentBox.view === "split" ? composer.textSplit(
+                                        sentBox.modelData.sideTexts[0].text, sentBox.modelData.sideTexts[1].text) : []
+                                    Row {
+                                        id: sentSplitRow
+                                        required property var modelData
+                                        readonly property real half: (sentBox.width - 1) / 2
+                                        readonly property real cellHeight: Math.max(sentLeft.textHeight, sentRight.textHeight)
+                                        spacing: 1
+                                        SplitCell { id: sentLeft; cell: sentSplitRow.modelData.left
+                                                    width: sentSplitRow.half; height: sentSplitRow.cellHeight }
+                                        SplitCell { id: sentRight; cell: sentSplitRow.modelData.right
+                                                    width: sentSplitRow.half; height: sentSplitRow.cellHeight }
+                                    }
+                                }
+                            }
                             TextEdit {
                                 id: sentText
+                                visible: !(sentBox.both && sentBox.view === "split")
                                 width: parent.width
                                 readOnly: true
                                 selectByMouse: true
                                 textFormat: TextEdit.PlainText
-                                text: sentBox.modelData.text
+                                text: sentBox.shownSide ? sentBox.shownSide.text : sentBox.modelData.text
                                 wrapMode: TextEdit.Wrap
                                 font.family: Theme.mono
                                 font.pixelSize: Theme.fontSmall
                                 color: Theme.text
                                 selectionColor: Theme.accent
                                 selectedTextColor: Theme.textOnAccent
+                                readonly property var marks: dlg.sideMarks(sentBox.allMarks, sentBox.shownSide)
                                 readonly property string paintKey: sentBox.modelData.language + "|" + Theme.dark
-                                                                   + "|" + text
+                                                                   + "|" + JSON.stringify(marks) + "|" + text
                                 onPaintKeyChanged: Qt.callLater(paint)
                                 Component.onCompleted: Qt.callLater(paint)
                                 function paint() {
                                     timeline.highlightMarked(sentText.textDocument, sentBox.modelData.language,
-                                                             Theme.codeColors(),
-                                                             dlg.leakMarks(sentBox.modelData.parts))
+                                                             Theme.codeColors(), marks)
                                 }
                             }
                         }

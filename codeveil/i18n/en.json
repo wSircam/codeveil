@@ -73,6 +73,7 @@
     "compare.split": "Side by side",
     "compare.splitNote": "Before on the left, after on the right, line by line: red removed, green added.",
     "compare.code": "Code",
+    "preview.openFile": "Open its window: real code and how it travels",
     "window.maximize": "Maximize",
     "window.restore": "Restore size",
     "compare.codeNote": "The code as you added it, with its real names: it stays on your computer.",
