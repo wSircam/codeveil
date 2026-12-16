@@ -152,9 +152,11 @@ ColumnLayout {
             readonly property string modelData: slot.modelData
             readonly property var part: root.find(modelData)
             readonly property real fade: root.changedKeys.indexOf(modelData) >= 0 ? root.fade : 1
-            // A file box's language as the user picked it ("" = detected).
+            // A file box's language as the user picked it: false until
+            // picked (the detected one), then its id ("" is Plain text).
+            property bool languagePicked: false
             property string pickedLanguage: ""
-            readonly property string language: pickedLanguage !== "" ? pickedLanguage
+            readonly property string language: languagePicked ? pickedLanguage
                                                 : (part ? part.language || "" : "")
             // A changed file: which version shows ("base", "head" or
             // "split"). Until the user picks, the side with leaks (else After).
@@ -199,7 +201,9 @@ ColumnLayout {
                     Accessible.name: I18n.tr("timeline.blockLanguage")
                     onActivated: (i) => {
                         const item = root.languageItems[i]
-                        if (item) seg.pickedLanguage = item.language
+                        if (!item) return
+                        seg.pickedLanguage = item.language
+                        seg.languagePicked = true
                     }
                 }
             ]

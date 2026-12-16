@@ -156,11 +156,13 @@ Popup {
         Segmented {
             Layout.leftMargin: 16
             visible: dlg.current !== null
+            objectName: "blockViews"
+            // Changes (against the previous version) last, and only when
+            // there is a previous version to compare with.
             options: [
                 { value: "code", label: I18n.tr("block.viewCode") },
-                { value: "changes", label: I18n.tr("block.viewChanges"), enabled: dlg.hasChanges },
                 { value: "sent", label: I18n.tr("block.viewSent") }
-            ]
+            ].concat(dlg.hasChanges ? [{ value: "changes", label: I18n.tr("block.viewChanges") }] : [])
             current: dlg.effectiveView
             onPicked: (v) => { if (v !== "changes" || dlg.hasChanges) dlg.view = v }
         }

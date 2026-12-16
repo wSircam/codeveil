@@ -444,6 +444,21 @@ class ComposerBridge(QObject):
             self._text = value
             self.textChanged.emit()
             self._drop_nothing_error()
+            self._drop_pr_without_link()
+
+    def _drop_pr_without_link(self) -> None:
+        """The pieces of a pull request go with its link: once the user
+        deletes the link from the box, they leave too (pasting it again
+        reads them again). Pieces with no link known (an older draft) stay."""
+        text = self._text or ""
+        kept = [f for f in self._fragments
+                if not f.get("pr_link") or str(f["pr_link"]) in text]
+        if len(kept) == len(self._fragments):
+            return
+        self._fragments = kept
+        self._pr_skipped = []
+        self._refresh_chips()
+        self.stateChanged.emit()
 
     def _drop_nothing_error(self) -> None:
         """"Write a message or add a snippet" goes away once there is something."""

@@ -340,9 +340,15 @@ class ReviewBridge(QObject):
         if clipboard is not None:
             clipboard.setText(self._preview.get("text", ""))
 
+    @Slot(float, float, float, result=int)
+    def clampPanelWidth(self, width: float, window_width: float, side_width: float = 0) -> int:
+        """The right panel width the handle may set: up to the window less
+        the side menu and a tenth for the chat (menu.clamp_panel_width)."""
+        return menu.clamp_panel_width(width, window_width, side_width)
+
     @Slot(float, float, result=int)
-    def clampPanelWidth(self, width: float, window_width: float) -> int:
-        return menu.clamp_panel_width(width, window_width)
+    def panelWidthMax(self, window_width: float, side_width: float) -> int:
+        return menu.panel_width_max(window_width, side_width)
 
     # -- internals --------------------------------------------------------------------
     def _open_chat_id(self) -> str:
