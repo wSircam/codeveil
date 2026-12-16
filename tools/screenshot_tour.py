@@ -776,10 +776,20 @@ class Tour:
                   '        app:title="@string/search" />\n</LinearLayout>\n')
         old = ("//@ai base, lines 1-4\npackage com.books.app.ui;\n\n"
                "public class LegacySearch {\n}\n")
+        patch = ("@@ -8,5 +8,6 @@ public class SearchActivity extends BaseActivity {\n"
+                 "     private TextView title;\n"
+                 "     protected void onCreate(Bundle state) {\n"
+                 "         super.onCreate(state);\n"
+                 "-        title.setText(\"Search\");\n"
+                 "+        title.setText(\"Search books\");\n"
+                 "+        title.setMaxLines(2);\n"
+                 "     }\n")
         composer = self.bridges["composer"]
         composer._fragments.extend(pr_fragments([
-            {"filename": "SearchActivity.java", "label": "base/app/src/main/java/ui", "code": base},
-            {"filename": "SearchActivity.java", "label": "head/app/src/main/java/ui", "code": head},
+            {"filename": "SearchActivity.java", "label": "base/app/src/main/java/ui", "code": base,
+             "patch": patch},
+            {"filename": "SearchActivity.java", "label": "head/app/src/main/java/ui", "code": head,
+             "patch": patch},
             {"filename": "activity_search.xml", "label": "head/app/src/main/res/layout",
              "code": layout},
             {"filename": "LegacySearch.java", "label": "base/app/src/main/java/ui", "code": old}]))
@@ -810,6 +820,13 @@ class Tour:
         dialog = self.find_objects("PairCompareDialog")[0]
         self.call(dialog, "show", 0)
         self.settle(700)
+
+    def scene_pr_compare_split(self):
+        """The same file side by side: before left, after right."""
+        self.scene_pr_compare()
+        dialog = self.find_objects("PairCompareDialog")[0]
+        dialog.setProperty("view", "split")
+        self.settle(500)
 
     def scene_pr_preview_files(self):
         """Review tab: the user's words, the review request and one closed
@@ -1022,6 +1039,7 @@ class Tour:
             "pr_composer_box": self.scene_pr_composer_box,
             "pr_files_pairs": self.scene_pr_files_pairs,
             "pr_compare": self.scene_pr_compare,
+            "pr_compare_split": self.scene_pr_compare_split,
             "pr_preview_files": self.scene_pr_preview_files,
             "pr_preview_focus": self.scene_pr_preview_focus,
             "pr_preview_leak": self.scene_pr_preview_leak,
