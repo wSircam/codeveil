@@ -457,11 +457,11 @@ class CodeveilService:
         [{path, reason}], files}. Nothing is sent: the composer puts the
         snippets in the box and sends them like any other code."""
         from . import pr_review
-        from .chat.template import _catalog
+        from .chat.template import pr_review_request
 
         review = pr_review.fetch_review(link)
         return {
-            "message": _catalog(language or None).t("prReview.request"),
+            "message": pr_review_request(language or None),
             "fragments": review.fragments,
             "skipped": review.skipped,
             "files": review.files,
