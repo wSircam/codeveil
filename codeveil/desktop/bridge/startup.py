@@ -187,6 +187,8 @@ def save_state(settings, window, app_state, chats=None) -> None:
     settings.setValue("ui/theme", app_state.theme)
     settings.setValue("ui/language", app_state.language)
     settings.setValue("ui/settingsTab", app_state.lastSettingsTab)
+    settings.setValue("ui/fileWindowSize", app_state.fileWindowSize)
+    settings.setValue("ui/fileWindowMaximized", app_state.fileWindowMaximized)
     if chats is not None:
         state = chats.ui_state()
         settings.setValue("ui/archivedExpanded", state["archivedExpanded"])
@@ -235,6 +237,10 @@ def restore_app_state(settings, app_state, chats=None) -> None:
         app_state.lastSettingsTab = int(settings.value("ui/settingsTab", 0))
     except (TypeError, ValueError):
         pass
+    size = settings.value("ui/fileWindowSize")
+    if isinstance(size, (list, tuple)) and len(size) == 2:
+        app_state.fileWindowSize = list(size)
+    app_state.fileWindowMaximized = _as_bool(settings.value("ui/fileWindowMaximized"), False)
     if chats is not None:
         settings.beginGroup("ui/sectionFlags")
         try:

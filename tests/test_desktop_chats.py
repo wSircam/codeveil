@@ -607,6 +607,44 @@ class TestBlockDialogQml(FakeProviderService):
         options = views.property("options").toVariant()
         self.assertEqual([option["value"] for option in options], ["code", "sent"])
 
+    def test_the_window_can_be_resized_and_maximized(self):
+        # Owner: the file window can be made bigger (edges, maximize) and
+        # keeps that size for the next file.
+        from PySide6.QtCore import QPoint, QPointF, Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+        _shell, dialog = self._open_dialog()
+        self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000))
+        self.assertTrue(spin_until(lambda: dialog.property("opened"), 3000))
+        background = dialog.property("background")
+        stack, grip = [background], None
+        while stack and grip is None:
+            item = stack.pop()
+            grip = item if item.objectName() == "gripRight" else None
+            stack.extend(item.childItems())
+        self.assertIsNotNone(grip)
+        before = dialog.property("width")
+        quick = grip.window()
+        center = grip.mapToScene(QPointF(grip.width() / 2, grip.height() / 2)).toPoint()
+        QTest.mousePress(quick, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, center)
+        for step in range(1, 6):
+            QTest.mouseMove(quick, center - QPoint(10 * step, 0))
+            QApplication.processEvents()
+        QTest.mouseRelease(quick, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                           center - QPoint(50, 0))
+        QApplication.processEvents()
+        self.assertLess(dialog.property("width"), before)
+        stack, button = [dialog.property("contentItem")], None
+        while stack and button is None:
+            item = stack.pop()
+            button = item if item.objectName() == "fileWindowMaximize" else None
+            stack.extend(item.childItems())
+        self.assertIsNotNone(button)
+        QTest.mouseClick(quick, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier,
+                         button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint())
+        QApplication.processEvents()
+        self.assertEqual(dialog.property("width"), dialog.property("parent").property("width") - 48)
+
     def test_dialog_shows_an_error_when_the_fragment_cannot_be_loaded(self):
         _shell, dialog = self._open_dialog(block_id="missing")
         self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000),
