@@ -1,7 +1,9 @@
 # Test suite: runs on pushes to main, on pull requests and on demand.
 # Pull requests into any branch other than main (the small PRs into a
 # feature branch) run Linux with Python 3.13 only; pull requests into main,
-# pushes to main and manual runs use the full matrix.
+# pushes to main and manual runs use the full matrix. A draft pull request
+# runs nothing: the batch PR into main stays a draft while its feature
+# branch still changes, and runs once when it is marked ready for review.
 # The desktop UI runs headless through Qt's offscreen platform plugin.
 
 name: CI
@@ -10,6 +12,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +27,7 @@ concurrency:
 
 jobs:
   test:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
