@@ -41,7 +41,7 @@ No shared-code edit is needed: languages are discovered.
 2. Add its base lists under `codeveil/data/base/<data_dir>/` (one name per line), and the package
    prefixes file if the language uses one. `data/base/common.txt` applies to every language.
 3. Add `language.<id>` (the display name) and every `prompt.extra.*` key the language declares to
-   **every** file in `codeveil/i18n/`, with the same placeholders. `tests/test_i18n.py` checks it.
+   **every** file in `codeveil/i18n/`, with the same placeholders. `tests/repo_checks/test_i18n.py` checks it.
 4. Add tests and fixtures: lexer round trip, allowlist lists (`check_allowlist`), header fill and
    `parses_cleanly`.
 

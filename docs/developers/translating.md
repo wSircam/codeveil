@@ -25,7 +25,7 @@ To add a language:
 
 The app picks the new file up by itself: no other file needs to change.
 
-`python -m pytest tests/test_i18n.py` checks that every dictionary has the same keys and
+`python -m pytest tests/repo_checks/test_i18n.py` checks that every dictionary has the same keys and
 placeholders as English and a message for every error code (`errors.<code>`, see
 `codeveil/errors.py`). Errors from the AI provider are always shown verbatim after a translated
 label.
