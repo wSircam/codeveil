@@ -409,6 +409,66 @@ def attachment_group(label, source) -> str:
     return "snippet"
 
 
+def pr_pairs(fragments) -> list:
+    """How the pull request pieces pair up in the Files tab: one entry per
+    snippet, {"pair": key, "side": "base"/"head", "lead": bool, "sides":
+    [...]} for a pull request piece (the base and head of one changed file
+    share the key folder/name; the first of them leads and shows the pair,
+    the other is folded into it) and {"pair": "", "side": "", "lead": True,
+    "sides": []} for any other snippet. A renamed file has two names, so
+    each side stays on its own."""
+    keys = []
+    for fragment in fragments:
+        label = str(fragment.get("label") or "")
+        if attachment_group(label, fragment.get("source")) != "pr":
+            keys.append(None)
+            continue
+        side, _, folder = label.partition("/")
+        keys.append((side, folder + "/" + str(fragment.get("filename") or "")))
+    sides = {}
+    for key in keys:
+        if key is not None:
+            sides.setdefault(key[1], [])
+            if key[0] not in sides[key[1]]:
+                sides[key[1]].append(key[0])
+    out = []
+    seen = set()
+    for key in keys:
+        if key is None:
+            out.append({"pair": "", "side": "", "lead": True, "sides": []})
+            continue
+        out.append({"pair": key[1], "side": key[0], "lead": key[1] not in seen,
+                    "sides": sorted(sides[key[1]], key=("base", "head").index)})
+        seen.add(key[1])
+    return out
+
+
+_MARKER_RE = re.compile(r"^\s*(?://|#|<!--)@ai (?:base|head), lines \d+-\d+")
+
+
+def pair_diff(base: str, head: str) -> list:
+    """Unified view of the two sides of a pull request file, GitHub style:
+    [{kind, text}] with kind "same", "removed" (only in base), "added"
+    (only in head) or "marker" (the //@ai line that says which lines a
+    piece is). A file with one side shows all of it as removed or added."""
+    import difflib
+
+    def kind_of(line: str, changed: str) -> str:
+        return "marker" if _MARKER_RE.match(line) else changed
+
+    old = (base or "").splitlines()
+    new = (head or "").splitlines()
+    out = []
+    matcher = difflib.SequenceMatcher(a=old, b=new, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            out.extend({"kind": kind_of(line, "same"), "text": "  " + line} for line in old[i1:i2])
+            continue
+        out.extend({"kind": kind_of(line, "removed"), "text": "- " + line} for line in old[i1:i2])
+        out.extend({"kind": kind_of(line, "added"), "text": "+ " + line} for line in new[j1:j2])
+    return out
+
+
 def is_attachment(fragment) -> bool:
     """True if the snippet came from a file and keeps its whole text."""
     return isinstance(fragment.get("full"), str)
