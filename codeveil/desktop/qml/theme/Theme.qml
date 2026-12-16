@@ -12,6 +12,9 @@ QtObject {
     // Cards that sit on the page (Settings, Context panel): one step above
     // `panel` so they read as separate surfaces.
     property color raised: dark ? "#312f2a" : "#ffffff"
+    // Hover of a row on a raised card (Files and Review lists): sunken is
+    // nearly the card's own color in dark mode, so it would not show.
+    property color cardHover: dark ? "#403d36" : "#ebe6de"
     property color text: dark ? "#eeebe4" : "#211f1a"
     property color subtle: dark ? "#c0bbaf" : "#55504a"
     // Hint text of empty fields: clearly dimmer than typed text and than `subtle`.
@@ -74,6 +77,7 @@ QtObject {
     Behavior on panel { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on sunken { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on raised { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
+    Behavior on cardHover { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on text { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on subtle { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on placeholder { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }

@@ -43,7 +43,7 @@ ColumnLayout {
         objectName: "contextSentRow"
         implicitHeight: 30
         radius: Theme.radius
-        color: sentHover.hovered ? Theme.sunken : "transparent"
+        color: sentHover.hovered ? Theme.cardHover : "transparent"
         border.width: activeFocus ? 2 : 0
         border.color: Theme.focusRing
         activeFocusOnTab: true
@@ -193,7 +193,7 @@ ColumnLayout {
                         visible: row.group === section.modelData && row.lead
                         implicitHeight: 32
                         radius: Theme.radius
-                        color: rowHover.hovered && row.openable ? Theme.sunken : "transparent"
+                        color: rowHover.hovered && row.openable ? Theme.cardHover : "transparent"
                         border.width: activeFocus ? 2 : 0
                         border.color: Theme.focusRing
                         Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
