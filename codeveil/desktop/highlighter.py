@@ -17,11 +17,17 @@ from ..rendering.highlight import highlight
 class CodeHighlighter(QSyntaxHighlighter):
     """Paints the precomputed ranges of a read-only code document."""
 
-    def __init__(self, document, language: str, colors: dict):
+    def __init__(self, document, language: str, colors: dict, marks=None):
         super().__init__(document)
         self._formats = {}
         for kind, color in (colors or {}).items():
             fmt = QTextCharFormat()
+            if kind == "leak":
+                # A leak keeps its syntax color, on a red background, bold.
+                fmt.setBackground(QColor(str(color)))
+                fmt.setFontWeight(QFont.Weight.Bold)
+                self._formats[str(kind)] = fmt
+                continue
             fmt.setForeground(QColor(str(color)))
             if kind == "comment":
                 fmt.setFontItalic(True)
@@ -29,11 +35,12 @@ class CodeHighlighter(QSyntaxHighlighter):
                 fmt.setFontWeight(QFont.Weight.DemiBold)
             self._formats[str(kind)] = fmt
         self._ranges = highlight(document.toPlainText(), language)
+        # Extra spans [(start, length)] painted over the syntax colors with
+        # the "leak" format (the leaks of the send preview).
+        self._marks = sorted((int(m[0]), int(m[1])) for m in (marks or []) if len(m) >= 2)
         self.rehighlight()
 
     def highlightBlock(self, text: str) -> None:  # noqa: N802 (Qt name)
-        if not self._ranges:
-            return
         start = self.currentBlock().position()
         end = start + len(text)
         for position, length, kind in self._ranges:
@@ -47,3 +54,17 @@ class CodeHighlighter(QSyntaxHighlighter):
             first = max(position, start)
             last = min(position + length, end)
             self.setFormat(first - start, last - first, fmt)
+        mark = self._formats.get("leak")
+        if mark is None:
+            return
+        for position, length in self._marks:
+            if position >= end:
+                break
+            if position + length <= start:
+                continue
+            first = max(position, start)
+            last = min(position + length, end)
+            for offset in range(first - start, last - start):
+                merged = QTextCharFormat(self.format(offset))
+                merged.merge(mark)
+                self.setFormat(offset, 1, merged)

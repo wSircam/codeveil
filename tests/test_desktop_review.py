@@ -106,6 +106,8 @@ class TestBridge(PanelCase):
         self.assertEqual([(seg["real"], seg["alias"]) for seg in files],
                          [("BookRepository.kt", "Cls1.kt"), ("BookApi.kt", "Cls2.kt")])
         self.assertEqual([seg["sideKey"] for seg in files], ["", ""])
+        # File boxes carry their language, for syntax colors in the panel.
+        self.assertEqual([seg["language"] for seg in files], ["kotlin", "kotlin"])
         self.assertEqual([seg["open"] for seg in files], [False, False])
         self.assertNotIn("File: Cls1.kt", self.bridge.preview["segments"][1]["text"])
         self.assertTrue(self.bridge.lastReview)  # the preview report is the review in memory
@@ -265,3 +267,24 @@ class TestSideKeys(unittest.TestCase):
         self.assertEqual([item["sideKey"] for item in items], [
             "context.sideBase", "context.sideHead", "context.sideAdded",
             "context.sideRemoved", "context.sideAdded", ""])
+
+
+class TestHighlighterMarks(unittest.TestCase):
+    """The review's code boxes paint leaks over the syntax colors."""
+
+    def test_leak_marks_keep_syntax_and_add_background(self):
+        from PySide6.QtGui import QGuiApplication, QTextDocument
+        from codeveil.desktop.highlighter import CodeHighlighter
+        _app = QGuiApplication.instance() or QGuiApplication([])
+        document = QTextDocument("class A {\n    val x = BookVault\n}\n")
+        start = document.toPlainText().index("BookVault")
+        highlighter = CodeHighlighter(document, "kotlin", {"keyword": "#112233", "leak": "#ff0000"},
+                                      [[start, len("BookVault")]])
+        def colors(block):
+            return [(r.start, r.format.background().color().name(),
+                     r.format.foreground().color().name()) for r in block.layout().formats()]
+        line = document.findBlockByNumber(1)
+        self.assertIn((start - line.position(), "#ff0000"),
+                      [(s, bg) for s, bg, _fg in colors(line)])
+        self.assertEqual(colors(document.findBlockByNumber(0))[0][2], "#112233")
+        self.assertTrue(highlighter)

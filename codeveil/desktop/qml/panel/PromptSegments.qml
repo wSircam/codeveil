@@ -68,6 +68,27 @@ ColumnLayout {
         return "<div style=\"white-space:pre-wrap;\">" + html + "</div>"
     }
 
+    // [[start, length]] of the leaks in a segment's text, from its parts.
+    function leakMarks(parts) {
+        const marks = []
+        let position = 0
+        for (let i = 0; i < (parts || []).length; i++) {
+            const length = parts[i].text.length
+            if (parts[i].leak) marks.push([position, length])
+            position += length
+        }
+        return marks
+    }
+
+    // Options of the language selector of a file box (the same list as the
+    // chat's code blocks); choosing one only changes the colors here.
+    readonly property var languageItems: (timeline.blockLanguages || {}).items || []
+    function languageIndex(language) {
+        for (let i = 0; i < root.languageItems.length; i++)
+            if (root.languageItems[i].language === language) return i
+        return -1
+    }
+
     function charsText(part) {
         return I18n.tr("preview.chars", { chars: Number(part.chars).toLocaleString(Qt.locale("en_US"), "f", 0) })
     }
@@ -98,6 +119,10 @@ ColumnLayout {
             readonly property string modelData: slot.modelData
             readonly property var part: root.find(modelData)
             readonly property real fade: root.changedKeys.indexOf(modelData) >= 0 ? root.fade : 1
+            // A file box's language as the user picked it ("" = detected).
+            property string pickedLanguage: ""
+            readonly property string language: pickedLanguage !== "" ? pickedLanguage
+                                                : (part ? part.language || "" : "")
             objectName: "segment_" + modelData
             Layout.fillWidth: true
             visible: part !== null
@@ -112,6 +137,26 @@ ColumnLayout {
                 part.sideKey ? I18n.tr(part.sideKey) : "",
                 root.charsText(part)].filter(t => t !== "").join(" \u00b7 ")
             badge: part && part.leaks > 0 ? I18n.tr("preview.leakBadge", { count: part.leaks }) : ""
+            // Language of the code (syntax colors only; what is sent does
+            // not change). No copy button: the sent text is not for copying.
+            AppCombo {
+                id: languageCombo
+                objectName: "segmentLanguage"
+                visible: slot.isFile && root.languageItems.length > 0
+                Layout.alignment: Qt.AlignRight
+                compact: true
+                pill: true
+                implicitWidth: 150
+                implicitHeight: 26
+                model: root.languageItems.map(item => Msg.tr(item.label))
+                dividers: (timeline.blockLanguages || {}).dividers || []
+                currentIndex: root.languageIndex(seg.language)
+                Accessible.name: I18n.tr("timeline.blockLanguage")
+                onActivated: (i) => {
+                    const item = root.languageItems[i]
+                    if (item) seg.pickedLanguage = item.language
+                }
+            }
             Rectangle {
                 Layout.fillWidth: true
                 opacity: seg.fade
@@ -141,9 +186,27 @@ ColumnLayout {
                         readOnly: true
                         selectByMouse: true
                         readonly property var leakParts: seg.part ? seg.part.parts : []
-                        textFormat: leakParts.length > 0 ? TextEdit.RichText : TextEdit.PlainText
-                        text: leakParts.length > 0
+                        // Code (a file box) is plain text with syntax colors,
+                        // its leaks painted by the same highlighter; the
+                        // other boxes mark their leaks in rich text.
+                        readonly property bool code: slot.isFile
+                        textFormat: !code && leakParts.length > 0 ? TextEdit.RichText : TextEdit.PlainText
+                        text: !code && leakParts.length > 0
                             ? root.highlighted(leakParts) : (seg.part ? seg.part.text : "")
+                        // Repaint when the code, its language, its leaks or the
+                        // theme change (not on textChanged: painting itself
+                        // touches the document and would loop).
+                        readonly property string paintKey: code
+                            ? seg.language + "|" + Theme.dark + "|" + JSON.stringify(root.leakMarks(leakParts))
+                              + "|" + (seg.part ? seg.part.text : "")
+                            : ""
+                        onPaintKeyChanged: Qt.callLater(paint)
+                        Component.onCompleted: Qt.callLater(paint)
+                        function paint() {
+                            if (!code) return
+                            timeline.highlightMarked(segText.textDocument, seg.language,
+                                                     Theme.codeColors(), root.leakMarks(leakParts))
+                        }
                         wrapMode: TextEdit.Wrap
                         font.family: Theme.mono
                         font.pixelSize: Theme.fontSmall

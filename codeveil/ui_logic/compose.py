@@ -11,6 +11,7 @@ import bisect
 import json
 import re
 
+from .. import languages as _languages
 from .messages import Msg, msg
 
 REASONING_LEVELS = ("default", "low", "medium", "high")
@@ -217,11 +218,15 @@ def _file_segment(part: dict) -> dict:
     if side not in SIDES:
         side, folder = "", label
     alias = str(part.get("alias") or "")
+    real = str(part.get("real") or "")
+    # Language of the code, for its syntax colors: from the real name, else
+    # the alias (both keep the extension).
+    language = _languages.by_filename(real) or _languages.by_filename(alias.split(" ")[0])
     return {"key": "file:" + alias, "title": msg("preview.segmentFile"),
             "text": str(part.get("code") or ""), "open": False,
-            "file": {"alias": alias, "real": str(part.get("real") or ""),
-                     "name": file_title(alias, str(part.get("real") or "")),
-                     "side": side, "folder": folder, "labels": [label]}}
+            "file": {"alias": alias, "real": real, "name": file_title(alias, real),
+                     "side": side, "folder": folder, "labels": [label],
+                     "language": language.id if language else ""}}
 
 
 def _file_segments(parts) -> list:
