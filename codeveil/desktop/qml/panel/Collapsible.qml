@@ -9,6 +9,9 @@ Rectangle {
     id: root
     property string title: ""
     property string meta: ""
+    // A second, smaller line under the title (a file box: the alias the AI
+    // sees, its side and size), so the title line stays short.
+    property string subtitle: ""
     property bool mono: false
     property bool open: false
     property bool boxed: false
@@ -37,16 +40,17 @@ Rectangle {
     Item {
         Layout.fillWidth: true
         implicitHeight: headerRow.implicitHeight + 6
+                        + (subtitleText.visible ? subtitleText.implicitHeight + 2 : 0)
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
-        Accessible.name: root.badge !== "" ? root.title + ", " + root.badge : root.title
+        Accessible.name: [root.title, root.subtitle, root.badge].filter(t => t !== "").join(", ")
         Keys.onSpacePressed: root.open = !root.open
         Keys.onReturnPressed: root.open = !root.open
         Keys.onEnterPressed: root.open = !root.open
 
         Rectangle {
             anchors.fill: parent
-            anchors.rightMargin: parent.width - headerRow.width - 4
+            anchors.rightMargin: parent.width - Math.max(headerRow.width, subtitleText.visible ? subtitleText.x + subtitleText.implicitWidth : 0) - 4
             anchors.leftMargin: -2
             radius: Theme.radius
             color: "transparent"
@@ -56,9 +60,10 @@ Rectangle {
         }
         Row {
             id: headerRow
-            anchors.verticalCenter: parent.verticalCenter
+            y: 3
             spacing: 6
             Text {
+                id: arrow
                 text: root.open ? "\u25BE" : "\u25B8"
                 color: Theme.subtle
                 font.pixelSize: Theme.fontBody
@@ -106,6 +111,19 @@ Rectangle {
                     color: Theme.textOnAccent
                 }
             }
+        }
+        Text {
+            id: subtitleText
+            visible: root.subtitle !== ""
+            x: arrow.width + headerRow.spacing
+            y: headerRow.y + headerRow.implicitHeight + 2
+            width: Math.min(implicitWidth, inner.width - x)
+            elide: Text.ElideMiddle
+            text: root.subtitle
+            opacity: root.labelOpacity
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontSmall
+            color: Theme.subtle
         }
         MouseArea {
             anchors.fill: parent
