@@ -1303,6 +1303,18 @@ class ComposerBridge(QObject):
             return [index]
         return [i for i, pair in enumerate(pairs) if pair["pair"] == key]
 
+    @Slot(str, str, result=int)
+    def fileIndex(self, real: str, labels: str) -> int:
+        """Index of the pending snippet that a file box of the preview
+        stands for (its real name and one of its labels, one per line), so
+        the Review tab can open that file's window; -1 when none is."""
+        wanted = labels.split("\n") if labels else [""]
+        for i, fragment in enumerate(self._fragments):
+            if (str(fragment.get("filename") or "") == real
+                    and str(fragment.get("label") or "") in wanted):
+                return i
+        return -1
+
     @Slot(int, result="QVariantMap")
     def pairData(self, index: int) -> dict:
         """Both sides of the pull request file of attachment `index`, for

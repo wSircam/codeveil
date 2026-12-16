@@ -116,6 +116,20 @@ Card {
     }
 
     signal promptRequested()
+    // A file row of the preview (a pending snippet: its index) or of the
+    // last send (a sent block) asks for its window.
+    signal pendingFileOpened(int index)
+    signal sentFileOpened(string blockId, string name)
+    function openFile(part) {
+        const labels = (part.labels || []).join("\n")
+        if (root.showPreview) {
+            const index = composer.fileIndex(part.real || "", labels)
+            if (index >= 0) root.pendingFileOpened(index)
+        } else {
+            const block = chats.blockFor(part.real || "", labels)
+            if (block.blockId) root.sentFileOpened(block.blockId, block.name)
+        }
+    }
 
     function placeText(place) {
         const key = place.count === 1 ? "preview.leakLine" : "preview.leakLines"
@@ -271,6 +285,7 @@ Card {
         segments: root.shownSegments
         changedKeys: root.changedKeys
         fade: root.fade
+        onFileOpened: (part) => root.openFile(part)
     }
 
     Text {

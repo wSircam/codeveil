@@ -78,13 +78,14 @@ def shape_segments(data, spots=None, title_key: str = "preview.segmentNew",
                 "open": segment["open"] or key in parts, "chars": len(text),
                 "parts": parts.get(key, []), "leaks": counts.get(key, 0),
                 "name": "", "alias": "", "real": "", "side": "", "folder": "",
-                "sideKey": "", "language": "", "sideTexts": []}
+                "sideKey": "", "language": "", "sideTexts": [], "labels": []}
         info = segment.get("file")
         if info:
             item.update(name=info["name"], alias=info["alias"], real=info["real"],
                         side=info["side"], folder=info["folder"],
                         language=info.get("language", ""),
-                        sideTexts=[dict(s) for s in info.get("sides") or []])
+                        sideTexts=[dict(s) for s in info.get("sides") or []],
+                        labels=[str(label) for label in info.get("labels") or []])
             wanted = [list(f) for f in focus or []]
             if any([info["real"], label] in wanted for label in info.get("labels") or []):
                 item["open"] = True

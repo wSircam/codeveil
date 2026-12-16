@@ -425,6 +425,9 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         self.assertEqual(box["side"], "both")
         self.assertIn("@ai base", box["text"])
         self.assertNotIn("TransferService", box["text"])
+        # The Review tab's file row finds the same file again (its window).
+        self.assertEqual(bridge.fileIndex(box["real"], "\n".join(box["labels"])), both)
+        self.assertEqual(bridge.fileIndex("Missing.kt", "head/x"), -1)
 
     def test_deleting_the_link_removes_its_pieces(self):
         # Owner bug: after the files of a pull request were read, deleting

@@ -715,6 +715,21 @@ class ChatsBridge(QObject):
                   self._after_edit("resolveNew", chat_id), failed)
 
     # -- fragments ----------------------------------------------------------------------------
+    @Slot(str, str, result="QVariantMap")
+    def blockFor(self, real: str, labels: str) -> dict:
+        """The sent block of the open chat that a file box of the last send
+        stands for (real name and one of its labels, one per line; a box
+        with both sides of a pull request file gives the After one):
+        {blockId, name}, or {} when none is."""
+        wanted = labels.split("\n") if labels else [""]
+        found = {}
+        for label in wanted:
+            for block in menu_rules.context_blocks(dict(self._view) if self._view else {}):
+                if (str(block.get("filename_real") or "") == real
+                        and str(block.get("label") or "") == label):
+                    found = {"blockId": block["block_id"], "name": menu_rules.fragment_label(block)}
+        return found
+
     @Slot(str)
     def loadBlock(self, block_id: str) -> None:
         """Loads the versions of a fragment of the open chat (BlockVersionsDialog).
