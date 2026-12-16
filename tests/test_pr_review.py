@@ -72,7 +72,7 @@ class FakeGh:
         self.calls.append(path)
         if self.fail is not None:
             raise self.fail
-        if path == "repos/acme-bank/payments-app/pulls/42":
+        if path in ("repos/acme-bank/payments-app/pulls/42", "repos/acme-bank/payments-app/pulls/43"):
             return json.dumps({"base": {"sha": BASE_SHA}, "head": {"sha": HEAD_SHA}})
         if path.startswith("repos/acme-bank/payments-app/compare/"):
             return json.dumps({"merge_base_commit": {"sha": MERGE_BASE}, "files": self.files})
@@ -358,6 +358,26 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         # Without the pull request pieces the box is a plain message again.
         bridge.clearAttachments()
         self.assertIsNone(bridge._snapshot()["pr_review"])
+
+    def test_a_new_link_replaces_the_pieces_of_the_old_one(self):
+        # Owner bug: after a pull request was read, pasting another link in
+        # its place kept the old files. The new link is read and its
+        # pieces replace the old ones; the same link is not read again.
+        bridge = self.make_bridge()
+        gh = FakeGh()
+        with mock.patch.object(pr_review, "run_gh", gh):
+            self.read_link(bridge, LINK)
+            before = len(bridge._fragments)
+            self.assertTrue(before)
+            self.assertIsNone(bridge._pr_link())   # same link: nothing to read
+            other = LINK.replace("/pull/42", "/pull/43")
+            bridge.text = "Now this one " + other
+            self.assertEqual(bridge._pr_link()[0], other)
+            bridge.review()
+            self.assertTrue(spin_until(lambda: not bridge.fetchingPr))
+        self.assertTrue(any("/pulls/43" in call for call in gh.calls), gh.calls)
+        self.assertEqual(len(bridge._fragments), before)
+        self.assertEqual({f["pr_link"] for f in bridge._fragments}, {other})
 
     def test_files_tab_shows_one_row_per_changed_file(self):
         bridge = self.make_bridge()
