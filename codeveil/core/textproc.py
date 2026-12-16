@@ -175,6 +175,12 @@ def _decide_word(
             return alias
         _add_once(report.plain_words_matching, word)
         return word
+    start = end - len(word)
+    if (word in _FIRST_SEGMENTS and segment[end:end + 1] == "."
+            and segment[start - 1:start] != "."):
+        # The first segment of a dotted route (`com.shop.Cart`) stays, as
+        # in code blocks: aliasing it here made it a "leak" in the code.
+        return word
     if _has_ident_shape(word) or (in_backticks and len(word) >= 3):
         new_alias = mapping.ensure_symbol(word, _shape_kind(word))
         _add_once(report.new_in_prompt, word)
