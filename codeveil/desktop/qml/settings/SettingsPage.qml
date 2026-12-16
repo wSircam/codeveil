@@ -13,7 +13,7 @@ ScrollView {
     clip: true
     contentWidth: availableWidth
     contentHeight: column.implicitHeight + 44
-    ScrollBar.vertical: AppScrollBar {}
+    ScrollBar.vertical: AppScrollBar { view: root }
 
     // Scrolls the page so `item` is fully shown (or its top, when it is taller).
     // Waits a tick: a card that just opened has not been laid out yet.
