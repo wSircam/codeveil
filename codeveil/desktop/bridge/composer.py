@@ -130,7 +130,8 @@ def pr_fragments(items) -> list:
         variant = _languages.detect_variant(language.id, code) if language else ""
         fragments.append({"filename": name, "label": str(item.get("label") or ""),
                           "code": code, "mode": "auto", "full": code, "from": None,
-                          "to": None, "variant": variant, "variant_auto": True, "source": ""})
+                          "to": None, "variant": variant, "variant_auto": True, "source": "",
+                          "patch": str(item.get("patch") or "")})
     return fragments
 
 def _box_text(snapshot: dict) -> str:
@@ -1272,10 +1273,10 @@ class ComposerBridge(QObject):
     @Slot(int, result="QVariantMap")
     def pairData(self, index: int) -> dict:
         """Both sides of the pull request file of attachment `index`, for
-        the compare dialog: {name, base: {code, start} or None, head: ...}
-        with the real code (the //@ai markers say which lines each piece
-        is)."""
-        out = {"name": "", "base": None, "head": None}
+        the compare dialog: {name, base: {code, filename} or None, head:
+        ..., patch} with the real code (the //@ai markers say which lines
+        each piece is) and the patch GitHub gave ("" for older drafts)."""
+        out = {"name": "", "base": None, "head": None, "patch": ""}
         for i in self._pair_indexes(index):
             fragment = self._fragments[i]
             side, _, folder = str(fragment.get("label") or "").partition("/")
@@ -1284,15 +1285,34 @@ class ComposerBridge(QObject):
             out["name"] = (folder + "/" if folder else "") + str(fragment.get("filename") or "")
             out[side] = {"code": str(fragment.get("code") or ""),
                          "filename": str(fragment.get("filename") or "")}
+            out["patch"] = out["patch"] or str(fragment.get("patch") or "")
         return out
 
-    @Slot("QVariant", "QVariant", result="QVariantList")
-    def pairLines(self, base, head) -> list:
-        """Unified view of a pull request file (pairData sides):
-        [{kind, text}] (ui_logic.attachments.pair_diff)."""
+    @staticmethod
+    def _pair_codes(data) -> tuple:
+        """(base code, head code, patch) of a pairData dict."""
+        data = data if isinstance(data, dict) else {}
+
         def code(side):
-            return str((side or {}).get("code") or "") if isinstance(side, dict) else ""
-        return att.pair_diff(code(base), code(head))
+            return str(side.get("code") or "") if isinstance(side, dict) else ""
+        return code(data.get("base")), code(data.get("head")), str(data.get("patch") or "")
+
+    @Slot("QVariant", result="QVariantList")
+    def pairLines(self, data) -> list:
+        """Unified view of a pull request file (pairData): the GitHub patch
+        as GitHub shows it, [{kind, text, old, new}]; without a patch (an
+        older draft) a diff of the two sent sides."""
+        base, head, patch = self._pair_codes(data)
+        if patch:
+            return att.patch_lines(patch)
+        return [dict(line, old=0, new=0) for line in att.pair_diff(base, head)]
+
+    @Slot("QVariant", result="QVariantList")
+    def pairSplit(self, data) -> list:
+        """Side by side view of a pull request file (pairData): rows
+        [{left, right}] from the GitHub patch, or from the two sent sides."""
+        base, head, patch = self._pair_codes(data)
+        return att.patch_split(patch) if patch else att.pair_split(base, head)
 
     @Slot(int)
     def removePair(self, index: int) -> None:
