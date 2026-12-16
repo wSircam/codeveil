@@ -220,3 +220,30 @@ class TestNameAndRemoval(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TidyIndent(unittest.TestCase):
+    """Owner test (2026-12-16): code copied from the middle of a method kept
+    the method's indent, and the first line (where the selection began) had
+    none. Only shared leading whitespace goes; nothing is re-indented."""
+
+    def test_selection_started_mid_line(self):
+        from codeveil.ui_logic.pasted_code import tidy_indent
+        code = ("boolean done = false;\n            Order order = (Order) item;\n\n"
+                "            if (order.ready) {\n                done = true;\n            }\n")
+        self.assertEqual(tidy_indent(code), "boolean done = false;\nOrder order = (Order) item;\n\n"
+                                            "if (order.ready) {\n    done = true;\n}\n")
+
+    def test_shared_indent_and_blank_edges(self):
+        from codeveil.ui_logic.pasted_code import tidy_indent
+        self.assertEqual(tidy_indent("\n    a();\n    if (b) {\n        c();\n    }\n\n"),
+                         "a();\nif (b) {\n    c();\n}\n")
+
+    def test_partial_code_and_block_openers_keep_their_shape(self):
+        from codeveil.ui_logic.pasted_code import tidy_indent
+        # From the middle of a function to its end: braces close at the left.
+        tail = "        save(x)\n    }\n}\n"
+        self.assertEqual(tidy_indent(tail), tail)
+        # A first line that opens a block keeps its body indented.
+        opened = "class Shelf {\n    val size = 1\n"
+        self.assertEqual(tidy_indent(opened), opened)

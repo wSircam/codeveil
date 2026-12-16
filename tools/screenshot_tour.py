@@ -871,6 +871,21 @@ class Tour:
         dialog.setProperty("view", "split")
         self.settle(500)
 
+    def scene_block_versions(self, view="code"):
+        """A sent snippet's window (Files tab, Already sent): its code with
+        syntax colors, or how it was sent."""
+        self.open_chat("main")
+        self.state.setContextTab("files")
+        self.state.setPanelOpen(True)
+        self.settle(400)
+        chats = self.bridges["chats"]
+        self.wait(lambda: chats.current.get("blocks"), 5000)
+        block = chats.current["blocks"][0]
+        dialog = self.find_objects("BlockVersionsDialog")[0]
+        self.call(dialog, "showView", block["blockId"], block["name"], view)
+        self.wait(lambda: not dialog.property("loading"), 5000)
+        self.settle(700)
+
     def scene_pr_compare_obf(self, view="changes"):
         """The eye's window switched to Changes (or Side by side): the diff
         of the two obfuscated sides."""
@@ -1148,6 +1163,8 @@ class Tour:
             "pr_files_pairs": self.scene_pr_files_pairs,
             "pr_sent_files": self.scene_pr_sent_files,
             "pr_sent_compare": self.scene_pr_sent_compare,
+            "block_versions": lambda: self.scene_block_versions("code"),
+            "block_versions_sent": lambda: self.scene_block_versions("sent"),
             "pr_compare_obf": lambda: self.scene_pr_compare_obf("changes"),
             "pr_compare_obf_split": lambda: self.scene_pr_compare_obf("split"),
             "pr_sent_compare_sent": lambda: self.scene_pr_sent_compare("sent"),
