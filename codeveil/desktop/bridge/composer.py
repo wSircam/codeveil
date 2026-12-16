@@ -1121,7 +1121,8 @@ class ComposerBridge(QObject):
         return True
 
     def _pr_message(self):
-        """(message to send, note) while the box holds pull request pieces:
+        """(message to send, note, link) while the box holds pull request
+        pieces (link: the first pull request link of the box, "" if none):
         the note is the user's own words without any pull request link (the
         link never travels) and the message adds the review request after
         them. None without pull request pieces. The box keeps what the user
@@ -1132,12 +1133,13 @@ class ComposerBridge(QObject):
             return None
         note = self._text or ""
         found = pr_review.find_link(note)
+        link = found[0] if found else ""
         while found is not None:
             note = found[1]
             found = pr_review.find_link(note)
         note = note.strip()
         request = pr_review_request(self._ui_language() or None)
-        return (note + "\n\n" + request if note else request), note
+        return (note + "\n\n" + request if note else request), note, link
 
     def _snapshot(self) -> dict:
         """What a send carries: the message and the snippet payload (base
@@ -1153,7 +1155,7 @@ class ComposerBridge(QObject):
             "draft": compose.draft_data(chat),
             "message": pr[0] if pr else self._text,
             "box_text": self._text,
-            "pr_review": {"note": pr[1]} if pr else None,
+            "pr_review": {"note": pr[1], "link": pr[2]} if pr else None,
             "fragments": att.fragments_payload(self._fragments),
             "provider": chosen["provider"],
             "model": chosen["model"],
@@ -1532,6 +1534,7 @@ class ComposerBridge(QObject):
                                  for f in snapshot["fragments"]]}
         if pr:
             started["prReview"] = True
+            started["prLink"] = str(pr.get("link") or "")
         if snapshot.get("edit_from"):
             started["editFrom"] = int(snapshot["edit_from"])
         events.sendStartedWithText.emit(

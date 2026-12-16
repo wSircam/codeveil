@@ -329,6 +329,32 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         turn = self.service.load_chat(result["chat_id"])["turns"][0]
         self.assertTrue(turn["pr_review"])
         self.assertEqual(turn["text"], "Focus on null handling")
+        # The chat keeps the link to show it (it never went to the AI).
+        self.assertEqual(turn["pr_link"], LINK)
+
+    def test_sent_bubble_shows_one_row_per_file_and_counts_files(self):
+        from codeveil.desktop.bridge.timeline import build_entries, load_view
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh()):
+            self.read_link(bridge, "Focus " + LINK)
+            bridge.send()
+            chat_id, result = self.wait_finished()
+        self.assertTrue(result["ok"], result)
+        view = load_view(self.service, result["chat_id"])
+        row = build_entries(view["chat"], view["fragments"])[0]
+        self.assertEqual(row["prLink"], LINK)
+        names = [f["name"] for f in row["files"]]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertLess(len(row["files"]), len(row["fragments"]))
+        self.assertIn(["context.sideBase", "context.sideHead"], [f["sideKeys"] for f in row["files"]])
+        self.assertEqual(row["summary"], {"key": "timeline.prFiles",
+                                          "params": {"count": len(row["files"])}})
+
+    def test_a_link_that_is_not_a_pull_request_is_not_kept(self):
+        from codeveil.chat.api import _pr_link
+        self.assertEqual(_pr_link(LINK), LINK)
+        self.assertEqual(_pr_link("https://example.com/x"), "")
+        self.assertEqual(_pr_link(None), "")
 
     def test_note_and_link_sent_at_once_clear_the_box(self):
         bridge = self.make_bridge()
@@ -352,7 +378,7 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         bridge.text = "Check errors " + LINK + " please"
         snapshot = bridge._snapshot()
         self.assertEqual(snapshot["box_text"], "Check errors " + LINK + " please")
-        self.assertEqual(snapshot["pr_review"], {"note": "Check errors please"})
+        self.assertEqual(snapshot["pr_review"], {"note": "Check errors please", "link": LINK})
         self.assertTrue(snapshot["message"].startswith("Check errors please\n\nReview this pull request."))
         self.assertNotIn("github.com", snapshot["message"])
         # Without the pull request pieces the box is a plain message again.
