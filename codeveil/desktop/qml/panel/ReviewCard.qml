@@ -39,7 +39,11 @@ Card {
     // Part keys whose box changes between two segment lists.
     function diffKeys(before, after) {
         const out = []
-        const keys = ["header", "previous", "new"]
+        const keys = []
+        const lists = [before || [], after || []]
+        for (let l = 0; l < lists.length; l++)
+            for (let j = 0; j < lists[l].length; j++)
+                if (keys.indexOf(lists[l][j].key) < 0) keys.push(lists[l][j].key)
         for (let i = 0; i < keys.length; i++) {
             const a = root.partOf(before || [], keys[i])
             const b = root.partOf(after || [], keys[i])
@@ -63,7 +67,7 @@ Card {
             root.changedKeys = root.diffKeys(root.shownSegments, next)
             root.modeSwap = preview !== root.showPreview
         } else {
-            root.changedKeys = ["header", "previous", "new"]
+            root.changedKeys = root.diffKeys([], root.shownSegments.concat(next))
             root.modeSwap = root.modeSwap || preview !== root.showPreview
         }
         root.pending = preview
@@ -118,7 +122,7 @@ Card {
         const lines = place.more > 0
             ? I18n.tr("preview.leakMoreLines", { lines: place.lines, more: place.more })
             : place.lines
-        return I18n.tr(key, { segment: I18n.tr(place.titleKey), lines: lines })
+        return I18n.tr(key, { segment: place.name !== "" ? place.name : I18n.tr(place.titleKey), lines: lines })
     }
 
     function leakText(leak) {

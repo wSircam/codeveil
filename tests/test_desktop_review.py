@@ -97,7 +97,14 @@ class TestBridge(PanelCase):
         self.assertTrue(self.bridge.previewVisible)
         self.assertTrue(self.state.panelOpen)
         self.assertEqual(self.state.contextTab, "review")
-        self.assertEqual(self.bridge.preview["segments"][-1]["key"], "new")
+        # The message, then one closed box per file (alias and real name).
+        self.assertEqual([seg["key"] for seg in self.bridge.preview["segments"]],
+                         ["header", "new", "file:Cls1.kt", "file:Cls2.kt"])
+        files = self.bridge.preview["segments"][2:]
+        self.assertEqual([seg["name"] for seg in files],
+                         ["Cls1.kt \u2190 BookRepository.kt", "Cls2.kt \u2190 BookApi.kt"])
+        self.assertEqual([seg["open"] for seg in files], [False, False])
+        self.assertNotIn("File: Cls1.kt", self.bridge.preview["segments"][1]["text"])
         self.assertTrue(self.bridge.lastReview)  # the preview report is the review in memory
         self.assertEqual(self.bridge.canSend, not self.bridge.preview["hasErrors"])
         self.bridge.hidePreview()

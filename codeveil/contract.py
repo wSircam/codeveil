@@ -620,6 +620,20 @@ class LeakItem(TypedDict):
     value: str
 
 
+class MessagePart(TypedDict, total=False):
+    """One part of a message as it travels (api.message_layout): kind is
+    goal, text, pr (the pull request review request), file or unchanged.
+    A file part also has alias, code (as sent) and the real name and
+    label of the file (local only, never sent)."""
+
+    kind: str
+    text: str
+    alias: str
+    code: str
+    real: str
+    label: str
+
+
 class LastSent(TypedDict):
     """The last message of a chat as it was sent (obfuscated)."""
 
@@ -630,6 +644,8 @@ class LastSent(TypedDict):
     # The same request in parts: the header and the {role, content} messages.
     system: str
     messages: List[Dict[str, str]]
+    # The last message in parts.
+    layout: List[MessagePart]
 
 
 class PreviewResult(TypedDict):
@@ -649,6 +665,8 @@ class PreviewResult(TypedDict):
     leaks: List[LeakItem]
     error: Optional[ErrorPayload]
     blocking: bool
+    # The new message in parts.
+    layout: List[MessagePart]
 
 
 class RestoredResponse(TypedDict):

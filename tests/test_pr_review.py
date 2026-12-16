@@ -631,3 +631,46 @@ class TestPullRequestEdgeCases(FakeProviderService):
 if __name__ == "__main__":
     unittest.main()
 
+
+
+class TestPreviewLayout(FakeProviderService):
+    """The preview splits the message: the user's words, the review
+    request and one part per file, joined exactly as they travel."""
+
+    def test_pull_request_parts(self):
+        review = pr_review.fetch_review(LINK, gh=FakeGh())
+        chat = self.create_chat()
+        request = "Review this pull request. Point out basic problems."
+        result = self.call(self.service.preview, chat["id"], {
+            "message": "Focus on nulls\n\n" + request, "fragments": review.fragments,
+            "pr_review": {"note": "Focus on nulls"}})
+        layout = result["layout"]
+        kinds = [part["kind"] for part in layout]
+        self.assertEqual(kinds[:3], ["goal", "text", "pr"])
+        self.assertEqual(layout[1]["text"], "Focus on nulls")
+        self.assertEqual(layout[2]["text"], request)
+        files = [part for part in layout if part["kind"] == "file"]
+        self.assertEqual(len(files), len(review.fragments))
+        self.assertEqual([(f["real"], f["label"]) for f in files],
+                         [(f["filename"], f["label"]) for f in review.fragments])
+        self.assertTrue(all(f["alias"] != f["real"] for f in files))
+        # Joined, the parts are exactly the message that travels.
+        self.assertEqual("\n\n".join(part["text"] for part in layout),
+                         result["messages"][-1]["content"])
+
+    def test_plain_message_has_no_request_part(self):
+        chat = self.create_chat()
+        result = self.call(self.service.preview, chat["id"], {"message": "a\n\nb"})
+        self.assertEqual([part["kind"] for part in result["layout"]], ["goal", "text"])
+
+    def test_last_sent_keeps_the_parts(self):
+        review = pr_review.fetch_review(LINK, gh=FakeGh())
+        chat = self.create_chat()
+        sent = self.call(self.service.send, chat["id"], {
+            "message": "Note\n\nReview this pull request.", "fragments": review.fragments,
+            "pr_review": {"note": "Note"}})
+        self.assertTrue(sent["ok"], sent)
+        last = self.service.last_sent(chat["id"])
+        kinds = [part["kind"] for part in last["layout"]]
+        self.assertEqual(kinds[:3], ["goal", "text", "pr"])
+        self.assertEqual("\n\n".join(part["text"] for part in last["layout"]), last["text"])
