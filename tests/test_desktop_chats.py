@@ -550,6 +550,27 @@ class TestBlockDialogQml(FakeProviderService):
         self.assertIsNone(dialog.property("error"))
         self.assertIsNotNone(dialog.property("current"))
 
+    def test_switching_views_keeps_the_note_height(self):
+        # The note under the view switch ("how it was sent" adds a line)
+        # keeps one height, so the code below does not jump.
+        from PySide6.QtWidgets import QApplication
+        _shell, dialog = self._open_dialog()
+        self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000))
+        stack, note = [dialog.property("contentItem")], None
+        while stack and note is None:
+            item = stack.pop()
+            note = item if item.objectName() == "blockNote" else None
+            stack.extend(item.childItems())
+        self.assertIsNotNone(note)
+        heights = []
+        for view in ("code", "sent", "code"):
+            dialog.setProperty("view", view)
+            for _ in range(5):
+                QApplication.processEvents()
+            heights.append(note.property("implicitHeight"))
+        self.assertEqual(len(set(heights)), 1, heights)
+        self.assertGreater(heights[0], 0)
+
     def test_dialog_shows_an_error_when_the_fragment_cannot_be_loaded(self):
         _shell, dialog = self._open_dialog(block_id="missing")
         self.assertTrue(spin_until(lambda: not dialog.property("loading"), 3000),
