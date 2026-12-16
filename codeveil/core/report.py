@@ -35,7 +35,9 @@ EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 # IPv4: four groups of 1 to 3 digits separated by dots.
 IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 # Host with one of the TLDs looked for.
-HOST_RE = re.compile(r"\b(?:[A-Za-z0-9-]+\.)+(?:com|mx|net|org)\b")
+# A host does not continue with ".Name": java.net.URI and android.net.Uri
+# are package routes, not hosts.
+HOST_RE = re.compile(r"\b(?:[A-Za-z0-9-]+\.)+(?:com|mx|net|org)\b(?!\.[A-Za-z_])")
 # Android namespace URLs exempt from the network scan: only these
 # three, complete and followed by a delimiter.
 NS_URL_RE = re.compile(

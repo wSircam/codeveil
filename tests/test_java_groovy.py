@@ -123,3 +123,21 @@ class JdkNamesAreKept(unittest.TestCase):
         for secret in ("quillmark", "ledger", "TallyBook", "settle"):
             self.assertNotIn(secret, code)
         self.assertEqual(restore_code(code, result.mapping).text, self.CODE)
+
+
+class PackageRoutesAreNotHosts(unittest.TestCase):
+    """Found on a public Java PR (retrofit): `import java.net.URI;` made the
+    leak scan report "host name in the output" (java.net), which blocks the
+    send. A route that continues with ".Name" is not a host."""
+
+    def test_java_net_import_is_not_a_leak(self):
+        code = ("import java.net.URI;\nimport android.net.Uri;\n\n"
+                "class Linker {\n    URI target(Uri from) { return URI.create(from.toString()); }\n}\n")
+        result = obfuscate(InputDoc(prompt="", blocks=[Block("Linker.java", code)]), Options())
+        self.assertEqual(result.report.leaks, [])
+        self.assertIn("import java.net.URI;", result.doc.blocks[0].code)
+
+    def test_real_hosts_are_still_found(self):
+        from codeveil.core.report import HOST_RE
+        self.assertEqual(HOST_RE.findall("call api.example.com. then shop.mx/x"),
+                         ["api.example.com", "shop.mx"])
