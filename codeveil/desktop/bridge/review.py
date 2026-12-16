@@ -143,6 +143,9 @@ class ReviewBridge(QObject):
         # Reviews kept in memory per chat id (a preview or a send that did not
         # go out); they win over the saved one of the last send.
         self._memory: dict = {}
+        # Chat ids whose review in memory comes from a preview: it describes
+        # the box as it was then, so it goes when the box changes.
+        self._from_preview: set = set()
         self._chat_token = 0
         # The last message of the open chat as it was sent (obfuscated).
         self._last_sent = ""
@@ -242,11 +245,13 @@ class ReviewBridge(QObject):
         if chat_id != open_id:
             if report and chat_id:
                 self._memory[chat_id] = report
+                self._from_preview.add(chat_id)
             return
         self._preview = shape_preview(result)
         self._risk = False
         if report:
             self._memory[chat_id] = report
+            self._from_preview.add(chat_id)
             self._set_last_review(shape_review(report))
         self._visible = True
         if self.ctx is not None:
@@ -254,6 +259,18 @@ class ReviewBridge(QObject):
         self.previewChanged.emit()
         self.riskAcceptedChanged.emit()
         self.previewVisibleChanged.emit()
+
+    @Slot()
+    def contentChanged(self) -> None:
+        """The message or its snippets changed: the preview no longer shows
+        what would be sent, so it closes, and the review it left (its leaks)
+        goes too; the review of the last real send comes back."""
+        self.hidePreview()
+        open_id = self._open_chat_id()
+        if open_id in self._from_preview:
+            self._from_preview.discard(open_id)
+            self._memory.pop(open_id, None)
+            self._load_review(open_id)
 
     @Slot()
     def hidePreview(self) -> None:
@@ -286,6 +303,11 @@ class ReviewBridge(QObject):
 
     def _on_chat_opened(self, chat_id: str) -> None:
         self.hidePreview()
+        if not chat_id:
+            # A new chat starts empty: nothing of the draft left behind
+            # (its preview or a failed send of it) is its review.
+            self._memory.pop("", None)
+            self._from_preview.discard("")
         self._load_review(chat_id)
         self._load_last_sent(chat_id)
 
@@ -343,6 +365,7 @@ class ReviewBridge(QObject):
     def _on_send_finished(self, chat_id: str, result) -> None:
         result = dict(result or {})
         key = chat_id or self._open_chat_id()
+        self._from_preview.discard(key)
         if result.get("ok"):
             self._memory.pop(key, None)
             self._memory.pop("", None)
