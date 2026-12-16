@@ -32,6 +32,7 @@ class AppState(QObject):
     settingsOpenChanged = Signal()
     settingsTabChanged = Signal()
     lastSettingsTabChanged = Signal()
+    fileWindowChanged = Signal()
 
     DEFAULT_PANEL_WIDTH = 420
 
@@ -48,6 +49,8 @@ class AppState(QObject):
         self._settings_tab = -1
         self._settings_target: dict = {}
         self._last_settings_tab = 0
+        self._file_window = [0, 0]
+        self._file_window_maximized = False
         self._dark = self._compute_dark()
         translator.languageChanged.connect(self.languageChanged)
         hints = QGuiApplication.styleHints()
@@ -154,6 +157,35 @@ class AppState(QObject):
         return self.DEFAULT_PANEL_WIDTH
 
     panelWidth = Property(int, _get_panel_width, _set_panel_width, notify=panelWidthChanged)
+
+    # -- file window size (the code / how it is sent window) ------------------------
+    # [width, height] as the user dragged it ([0, 0]: the default size), and
+    # whether it fills the main window. The window still fits the screen.
+    def _get_file_window(self) -> list:
+        return list(self._file_window)
+
+    def _set_file_window(self, value) -> None:
+        try:
+            size = [max(0, int(value[0])), max(0, int(value[1]))]
+        except (TypeError, ValueError, IndexError):
+            return
+        if size != self._file_window:
+            self._file_window = size
+            self.fileWindowChanged.emit()
+
+    fileWindowSize = Property("QVariantList", _get_file_window, _set_file_window,
+                              notify=fileWindowChanged)
+
+    def _get_file_window_maximized(self) -> bool:
+        return self._file_window_maximized
+
+    def _set_file_window_maximized(self, value: bool) -> None:
+        if bool(value) != self._file_window_maximized:
+            self._file_window_maximized = bool(value)
+            self.fileWindowChanged.emit()
+
+    fileWindowMaximized = Property(bool, _get_file_window_maximized, _set_file_window_maximized,
+                                   notify=fileWindowChanged)
 
     # -- settings dialog: open flag and requested tab (-1 = last used) --------------
     def _get_settings_open(self) -> bool:

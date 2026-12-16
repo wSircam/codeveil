@@ -347,6 +347,8 @@ class Tour:
         self.state.setPanelOpen(False)
         self.state.setContextTab("files")
         self.state.setSideMenuOpen(False)
+        self.state.fileWindowSize = [0, 0]
+        self.state.fileWindowMaximized = False
         self.set_providers(True)
         self.bridges["composer"].text = ""
         self.bridges["composer"].clearAttachments()
@@ -861,6 +863,11 @@ class Tour:
             self.wait(lambda: dialog.property("sentSegments") is not None, 5000)
         self.settle(700)
 
+    def scene_file_window_wide(self):
+        """The file window dragged wider than its default (size kept)."""
+        self.state.fileWindowSize = [1240, 820]
+        self.scene_pr_compare_split()
+
     def scene_pr_preview_files(self):
         """Review tab: the user's words, the review request and one closed
         box per file (alias and real name), from a real preview."""
@@ -1097,6 +1104,7 @@ class Tour:
             "pr_compare_split": self.scene_pr_compare_split,
             "pr_compare_sent": self.scene_pr_compare_sent,
             "snippet_compare": self.scene_snippet_compare,
+            "file_window_wide": self.scene_file_window_wide,
             "snippet_compare_sent": lambda: self.scene_snippet_compare("sent"),
             "pr_preview_files": self.scene_pr_preview_files,
             "pr_preview_focus": self.scene_pr_preview_focus,

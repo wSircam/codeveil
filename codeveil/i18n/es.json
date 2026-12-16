@@ -73,6 +73,8 @@
     "compare.split": "Lado a lado",
     "compare.splitNote": "Antes a la izquierda y despu\u00e9s a la derecha, l\u00ednea por l\u00ednea: en rojo lo quitado y en verde lo agregado.",
     "compare.code": "C\u00f3digo",
+    "window.maximize": "Maximizar",
+    "window.restore": "Restaurar tama\u00f1o",
     "compare.codeNote": "El c\u00f3digo tal como lo agregaste, con sus nombres reales: se queda en tu computadora.",
     "compare.sent": "C\u00f3mo se enviar\u00e1",
     "compare.sentNote": "Ofuscado, tal como lo recibir\u00e1 la IA: cada parte con su alias y las fugas marcadas en rojo.",
