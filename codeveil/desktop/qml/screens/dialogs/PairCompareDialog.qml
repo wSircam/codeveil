@@ -140,7 +140,7 @@ Popup {
             onPicked: (v) => dlg.view = v
         }
 
-        Text {
+        SteadyNote {
             Layout.fillWidth: true
             Layout.leftMargin: 16
             Layout.rightMargin: 16
@@ -148,10 +148,8 @@ Popup {
                 : dlg.view === "changes" ? I18n.tr("compare.changesNote")
                 : dlg.view === "split" ? I18n.tr("compare.splitNote")
                 : I18n.tr(dlg.view === "base" ? "compare.baseNote" : "compare.headNote")
-            wrapMode: Text.WordWrap
-            font.family: Theme.sans
-            font.pixelSize: Theme.fontSmall
-            color: Theme.subtle
+            notes: dlg.both ? ["compare.changesNote", "compare.splitNote", "compare.baseNote",
+                               "compare.headNote"].map(key => I18n.tr(key)) : []
         }
 
         Rectangle {
