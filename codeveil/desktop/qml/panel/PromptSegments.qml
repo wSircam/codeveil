@@ -4,18 +4,23 @@ import QtQuick.Layouts
 import "../theme"
 import "../components"
 
-// The parts of a request as boxes (header, previous messages, message):
-// used by the send preview and by the last send in the Review tab, so both
-// look the same. `segments` are {key, titleKey, text, open, chars, parts}.
-// One box per part key, kept while the segments change: a box that stays
-// keeps its place, and only the boxes in `changedKeys` follow `fade` (the
-// card fades them while it swaps between the preview and the last send).
+// The parts of a request as boxes (header, previous messages, message, the
+// pull request request, then one box per file): used by the send preview
+// and by the last send in the Review tab, so both look the same.
+// `segments` are {key, titleKey, text, open, chars, parts, leaks, name,
+// side, folder}; a file box (key "file:<alias>") is titled with its name
+// (alias and real name) and turns red with a badge when it holds leaks.
+// Only the boxes in `changedKeys` follow `fade` (the card fades them while
+// it swaps between the preview and the last send).
 ColumnLayout {
     id: root
     spacing: 8
     property var segments: []
     property var changedKeys: []
     property real fade: 1
+
+    readonly property var keys: (root.segments || []).map(s => s.key)
+    readonly property int fileCount: root.keys.filter(k => k.indexOf("file:") === 0).length
 
     function find(key) {
         const list = root.segments || []
@@ -62,21 +67,46 @@ ColumnLayout {
         return "<div style=\"white-space:pre-wrap;\">" + html + "</div>"
     }
 
+    function charsText(part) {
+        return I18n.tr("preview.chars", { chars: Number(part.chars).toLocaleString(Qt.locale("en_US"), "f", 0) })
+    }
+
     Repeater {
-        model: ["header", "previous", "new"]
+        model: root.keys
+        ColumnLayout {
+            id: slot
+            required property string modelData
+            required property int index
+            readonly property bool isFile: modelData.indexOf("file:") === 0
+            Layout.fillWidth: true
+            spacing: 4
+        // "Files (n)" over the first file box: the list of files of the message.
+        Text {
+            visible: slot.isFile && (slot.index === 0 || root.keys[slot.index - 1].indexOf("file:") !== 0)
+            Layout.topMargin: 4
+            text: I18n.tr("preview.filesTitle", { count: root.fileCount })
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontSmall
+            font.weight: Font.DemiBold
+            color: Theme.subtle
+            Accessible.role: Accessible.Heading
+            Accessible.name: text
+        }
         Collapsible {
             id: seg
-            required property string modelData
+            readonly property string modelData: slot.modelData
             readonly property var part: root.find(modelData)
             readonly property real fade: root.changedKeys.indexOf(modelData) >= 0 ? root.fade : 1
+            objectName: "segment_" + modelData
             Layout.fillWidth: true
             visible: part !== null
             mono: true
             boxed: true
             labelOpacity: seg.fade
             open: part ? part.open : false
-            title: part ? "<" + I18n.tr(part.titleKey) + ">" : ""
-            meta: part ? I18n.tr("preview.chars", { chars: Number(part.chars).toLocaleString(Qt.locale("en_US"), "f", 0) }) : ""
+            title: !part ? "" : slot.isFile ? part.name : "<" + I18n.tr(part.titleKey) + ">"
+            meta: !part ? "" : (slot.isFile && part.side !== "" ? part.side + " \u00b7 " : "") + root.charsText(part)
+            badge: part && part.leaks > 0 ? I18n.tr("preview.leakBadge", { count: part.leaks }) : ""
             Rectangle {
                 Layout.fillWidth: true
                 opacity: seg.fade
@@ -118,6 +148,7 @@ ColumnLayout {
                     }
                 }
             }
+        }
         }
     }
 }

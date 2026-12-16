@@ -467,6 +467,9 @@ def api_preview_view(result) -> dict:
         "leaks": [dict(item) for item in getattr(result.report, "leaks", None) or []],
         "error": result.error,
         "blocking": bool(result.blocking),
+        # The new message in parts (api.message_layout): the preview shows
+        # the user's text, the pull request request and each file apart.
+        "layout": [dict(part) for part in result.layout or []],
     }
 
 

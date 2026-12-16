@@ -140,7 +140,8 @@ class TestPreviewShape(unittest.TestCase):
         shaped = shape_preview(data)
         self.assertEqual(shaped["leaks"], [{
             "kindKey": "preview.leakKind.name", "value": "OrderRepo",
-            "places": [{"titleKey": "preview.segmentNew", "lines": "2", "count": 1, "more": 0}]}])
+            "places": [{"titleKey": "preview.segmentNew", "name": "", "lines": "2", "count": 1,
+                        "more": 0}]}])
         new = [segment for segment in shaped["segments"] if segment["key"] == "new"][0]
         self.assertTrue(new["open"])
         self.assertEqual([part["leak"] for part in new["parts"]], [False, True])

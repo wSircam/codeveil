@@ -590,6 +590,7 @@ class CodeveilService:
             Options(),
             language=str(data.get("language") or "") or None,
             home=self.home,
+            pr_review=data.get("pr_review") if isinstance(data.get("pr_review"), dict) else None,
         )
         return api_preview_view(result)
 
