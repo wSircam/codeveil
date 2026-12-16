@@ -798,3 +798,47 @@ class TestPatchViews(unittest.TestCase):
             (("removed", 4), ("added", 4)), (("removed", 5), ("empty", 0)),
             (("same", 6), ("same", 5))])
         self.assertEqual(rows[2]["left"]["text"], "old one")
+
+
+class TestHeaderWordingIsNotALeak(FakeProviderService):
+    """A word of the user's message that is also a project name (here the
+    package segment "example") and shows up only in the header's own
+    wording ("for example") is not a leak; in the message it still is."""
+
+    CODE = "package com.example.books\nclass Shelf {\n    val host = \"build.internal.example.net\"\n}\n"
+
+    def preview(self, message):
+        chat = self.create_chat()
+        return self.call(self.service.preview, chat["id"], {
+            "message": message, "fragments": [{"filename": "Shelf.kt", "label": "", "code": self.CODE}]})
+
+    def test_replaced_host_and_email_are_not_leaks(self):
+        for message in ("The server is build.internal.example.net", "Tell ana@example.org"):
+            with self.subTest(message=message):
+                result = self.preview(message)
+                self.assertTrue(result["ok"], result)
+                self.assertNotIn("example", result["messages"][-1]["content"].split("\n\n", 1)[-1])
+
+    def test_the_word_kept_in_the_message_is_still_a_leak(self):
+        from codeveil.core.report import MSG_NAME
+        from codeveil.chat.turns import _scan_written_text
+        from codeveil.core.textproc import Report
+
+        class Work:
+            goal = ""
+            turns = []
+            terms = []
+
+            class mapping:
+                @staticmethod
+                def alias_of(word):
+                    return "pkg1" if word == "example" else None
+        report = Report()
+        header = "Every new name starts with NEW_ (for example NEW_x)."
+        _scan_written_text(header + "\n\nsee example", Work, "see example", report, Report(),
+                           header=header, header_template=header)
+        self.assertIn(MSG_NAME, report.errors)
+        report = Report()
+        _scan_written_text(header + "\n\nsee pkg1", Work, "see example", report, Report(),
+                           header=header, header_template=header)
+        self.assertNotIn(MSG_NAME, report.errors)

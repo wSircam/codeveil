@@ -233,13 +233,20 @@ def _validate_send(chat, message: str, fragments: list) -> str:
     return message
 
 
-def _scan_written_text(text: str, work, message_text: str, report, prose_report) -> None:
+def _scan_written_text(text: str, work, message_text: str, report, prose_report,
+                       header: str = "", header_template: str = "") -> None:
     """Leak scan over the outgoing text.
 
     Removes the NEW_ names and looks for sensitive terms, network data
     and real words with aliases that survived in the text. Plain prose
     words already listed in plain_words_matching are not flagged as a
     leak (they are only a warning).
+
+    header: the system message that `text` starts with, and
+    header_template: its wording before the gaps were filled. A real word
+    found only in the header, where the template itself has it (an
+    English word such as "example" that is also a package name), is the
+    app's wording, not a leak.
     """
     cleaned = NEW_WORD_RE.sub(" ", normalize_text(text))
     lowered = cleaned.lower()
@@ -269,12 +276,18 @@ def _scan_written_text(text: str, work, message_text: str, report, prose_report)
     # regex exactly when they are a maximal run of word characters of the
     # text.
     present = set(WORDS_RUN_RE.findall(cleaned))
+    wording = set()
+    if header and header_template and text.startswith(header):
+        body = NEW_WORD_RE.sub(" ", normalize_text(text[len(header):]))
+        body_words = set(WORDS_RUN_RE.findall(body))
+        template_words = set(WORDS_RUN_RE.findall(normalize_text(header_template)))
+        wording = (present - body_words) & template_words
     for word in sorted(set(WORD_RE.findall(real_text))):
         if len(word) < 3 or word.startswith("NEW_") or word in plain:
             continue
         if work.mapping.alias_of(word) is None:
             continue
-        if word in present:
+        if word in present and word not in wording:
             _add_once(report.errors, MSG_NAME)
             add_finding(report, "name", word)
 
