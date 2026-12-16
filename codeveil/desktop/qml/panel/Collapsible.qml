@@ -12,6 +12,9 @@ Rectangle {
     // A second, smaller line under the title (a file box: the alias the AI
     // sees, its side and size), so the title line stays short.
     property string subtitle: ""
+    // Controls at the right end of the subtitle line (a file box's
+    // language selector); they take clicks, the rest of the header folds.
+    property alias trailing: trailingRow.data
     property bool mono: false
     property bool open: false
     property bool boxed: false
@@ -40,7 +43,8 @@ Rectangle {
     Item {
         Layout.fillWidth: true
         implicitHeight: headerRow.implicitHeight + 6
-                        + (subtitleText.visible ? subtitleText.implicitHeight + 2 : 0)
+                        + (subtitleText.visible ? Math.max(subtitleText.implicitHeight,
+                                                           trailingRow.implicitHeight) + 2 : 0)
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
         Accessible.name: [root.title, root.subtitle, root.badge].filter(t => t !== "").join(", ")
@@ -119,7 +123,8 @@ Rectangle {
             visible: root.subtitle !== ""
             x: arrow.width + headerRow.spacing
             y: headerRow.y + headerRow.implicitHeight + 2
-            width: Math.min(implicitWidth, inner.width - x)
+            width: Math.min(implicitWidth, inner.width - x
+                            - (trailingRow.implicitWidth > 0 ? trailingRow.implicitWidth + 8 : 0))
             elide: Text.ElideMiddle
             text: root.subtitle
             opacity: root.labelOpacity
@@ -131,6 +136,13 @@ Rectangle {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
             onClicked: root.open = !root.open
+        }
+        Row {
+            id: trailingRow
+            anchors.right: parent.right
+            y: subtitleText.visible
+               ? subtitleText.y + Math.round((subtitleText.height - height) / 2) : headerRow.y
+            spacing: 6
         }
     }
 
