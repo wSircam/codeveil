@@ -47,7 +47,7 @@ from ..providers.stream import call_live
 from ..core.report import check_roundtrip
 from ..core.restore import DUP_MARKER_RE
 from .response import BlockContext, restore_response
-from .template import load_api_system
+from .template import custom_system_text, default_system_text, load_api_system
 from .views import _turn_tokens, report_view
 from ..core.textproc import Options, Report, transform_prose
 
@@ -287,7 +287,15 @@ def _compose(work, message, fragments, options, allowlist,
                              _has_same_names(work))
     output = "\n\n".join([system] + [m["content"] for m in messages if m["role"] == "user"])
     report = result.report
-    _scan_written_text(output, work, message, report, prose_report)
+    # The header's own wording (default or the user's override, before its
+    # gaps are filled with aliases) is not the user's text: a word of the
+    # message that only shows up there (e.g. "example" in "for example") is
+    # not a leak.
+    template = custom_system_text(home, language)
+    if template is None:
+        template = default_system_text(language)
+    _scan_written_text(output, work, message, report, prose_report,
+                       header=system, header_template=template)
     layout = message_layout(goal_obf if first else None, result.doc.prompt, plan["sent"],
                             plan["unchanged"], NO_MESSAGE, work.blocks, pr)
     return {"report": report, "system": system, "messages": messages, "plan": plan,
