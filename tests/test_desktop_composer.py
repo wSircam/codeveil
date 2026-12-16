@@ -184,6 +184,29 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         self.assertEqual(bridge.attachments.count, 0)
         self.assertEqual(bridge.prSkipped, [])
 
+    def test_a_snippet_window_shows_its_code_and_how_it_will_be_sent(self):
+        # Owner: the eye of any pending row opens the same window as a
+        # pull request file: real code, and the snippet obfuscated.
+        bridge = self.make_bridge()
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
+        bridge.text = MESSAGE
+        data = bridge.pairData(0)
+        self.assertTrue(data["plain"])
+        self.assertIsNone(data["base"])
+        self.assertEqual(data["head"]["code"], CODE)
+        self.assertIn("PetRepository", data["name"])
+        got = []
+        bridge.pairPreviewReady.connect(lambda index, result: got.append((index, result)))
+        bridge.pairPreview(0)
+        self.assertTrue(spin_until(lambda: got, 5000))
+        index, result = got[0]
+        self.assertEqual(index, 0)
+        self.assertIsNone(result["error"])
+        self.assertEqual(len(result["segments"]), 1)
+        text = result["segments"][0]["text"]
+        for name in REAL_NAMES:
+            self.assertNotIn(name, text)
+
     def test_nothing_to_send_shows_a_notice(self):
         bridge = self.make_bridge()
         bridge.send()

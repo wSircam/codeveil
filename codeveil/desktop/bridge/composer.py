@@ -1308,12 +1308,19 @@ class ComposerBridge(QObject):
         """Both sides of the pull request file of attachment `index`, for
         the compare dialog: {name, base: {code, filename} or None, head:
         ..., patch} with the real code (the //@ai markers say which lines
-        each piece is) and the patch GitHub gave ("" for older drafts)."""
-        out = {"name": "", "base": None, "head": None, "patch": ""}
+        each piece is) and the patch GitHub gave ("" for older drafts).
+        Any other snippet (typed, a file, a folder piece) comes as its only
+        side, head, with plain=True: the dialog then shows its code and how
+        it will be sent."""
+        out = {"name": "", "base": None, "head": None, "patch": "", "plain": False}
         for i in self._pair_indexes(index):
             fragment = self._fragments[i]
             side, _, folder = str(fragment.get("label") or "").partition("/")
             if side not in ("base", "head"):
+                out["name"] = att.display_name(fragment.get("filename"), fragment.get("label"))
+                out["head"] = {"code": str(fragment.get("code") or ""),
+                               "filename": str(fragment.get("filename") or "")}
+                out["plain"] = True
                 continue
             out["name"] = (folder + "/" if folder else "") + str(fragment.get("filename") or "")
             out[side] = {"code": str(fragment.get("code") or ""),
@@ -1365,7 +1372,8 @@ class ComposerBridge(QObject):
 
     @Slot(int)
     def pairPreview(self, index: int) -> None:
-        """How the pull request file of attachment `index` will travel:
+        """How attachment `index` will travel (both sides of a pull request
+        file, or one snippet):
         the preview of the next send, quietly (the panel stays as it is),
         reduced to that file's boxes; the answer is pairPreviewReady."""
         indexes = self._pair_indexes(index)
