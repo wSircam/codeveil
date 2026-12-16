@@ -466,6 +466,15 @@ def _call(target, key, composed, mapping, on_progress):
 MAX_PR_NOTE = 4000
 
 
+def _pr_link(link) -> str:
+    """The pull request link of a review request, kept with the turn for
+    the chat only (it is never sent): "" unless it is a GitHub pull request
+    or compare link."""
+    from ..pr_review import parse_link
+    link = str(link or "").strip()
+    return link if len(link) <= 500 and parse_link(link) is not None else ""
+
+
 def send_turn_api(chat, message, fragments, options, config, home,
                   provider=None, model=None, force=False,
                   store=None, on_progress=None, title=None, language=None,
@@ -535,6 +544,9 @@ def send_turn_api(chat, message, fragments, options, config, home,
     }
     if isinstance(pr_review, dict):
         meta["pr_review"] = {"note": str(pr_review.get("note") or "")[:MAX_PR_NOTE]}
+        link = _pr_link(pr_review.get("link"))
+        if link:
+            meta["pr_review"]["link"] = link
     work.turns.append(Turn(n=len(work.turns) + 1, role="message", text=message,
                            at=now_iso(), meta=meta))
     response_meta = {"provider": target.name, "model": target.model}

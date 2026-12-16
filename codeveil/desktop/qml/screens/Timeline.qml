@@ -140,6 +140,8 @@ Item {
                         required property var summary
                         required property var fragments
                         required property bool prReview
+                        required property var files
+                        required property string prLink
                         required property string status
                         required property var error
 
@@ -164,7 +166,9 @@ Item {
                                 width: row.width
                                 text: row.text
                                 prReview: row.prReview
+                                prLink: row.prLink
                                 fragments: row.fragments
+                                files: row.files
                                 summary: row.summary
                                 status: row.status
                                 error: row.error

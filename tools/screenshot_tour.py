@@ -737,8 +737,8 @@ class Tour:
         self.settle(900)
 
     def scene_pr_bubble(self):
-        """A pull request review being sent: tag, the user's note and long
-        path labels cut in the middle."""
+        """A pull request review being sent: tag, its link, the user's note
+        and one row per file (long paths cut in the middle, sides tagged)."""
         self.open_chat("main")
         labels = ["base/projects/core/books-core-coroutines/src/commonMain/kotlin/org/books/"
                   "core/coroutine/BooksCoroutineScope.kt",
@@ -747,7 +747,8 @@ class Tour:
                   "head/projects/core/books-core-coroutines/src/commonTest/kotlin/StartJobsTest.kt"]
         self.events.sendStartedWithText.emit(
             self.ids["main"], "Focus on null handling, please",
-            {"fragments": labels, "prReview": True})
+            {"fragments": labels, "prReview": True,
+             "prLink": "https://github.com/example/books-app/pull/42"})
         self.settle(500)
 
     # -- pull request review: per-file preview, files tab pairs ----------------

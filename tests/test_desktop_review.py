@@ -288,3 +288,18 @@ class TestHighlighterMarks(unittest.TestCase):
                       [(s, bg) for s, bg, _fg in colors(line)])
         self.assertEqual(colors(document.findBlockByNumber(0))[0][2], "#112233")
         self.assertTrue(highlighter)
+
+
+class TestSentFiles(unittest.TestCase):
+    """The files under a sent message: one per file, pull request sides
+    tagged like the Files tab."""
+
+    def test_sides_of_one_file_share_an_entry(self):
+        from codeveil.desktop.bridge.timeline import sent_files
+        files = sent_files(["base/app/src/A.kt", "head/app/src/A.kt", "head/app/B.kt",
+                            "base/app/C.kt", "notes.txt"])
+        self.assertEqual(files, [
+            {"name": "app/src/A.kt", "sideKeys": ["context.sideBase", "context.sideHead"]},
+            {"name": "app/B.kt", "sideKeys": ["context.sideAdded"]},
+            {"name": "app/C.kt", "sideKeys": ["context.sideRemoved"]},
+            {"name": "notes.txt", "sideKeys": []}])

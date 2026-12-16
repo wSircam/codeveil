@@ -12,6 +12,11 @@ Item {
     property var fragments: []
     // A pull request review: a tag on top; the text is the user's own note.
     property bool prReview: false
+    // Its link (shown and opened here only: it never travels), "" unknown.
+    property string prLink: ""
+    // The files sent, one per file: [{name, sideKeys}] (a pull request file
+    // shows its sides like the Files tab: Before + After, New, Removed).
+    property var files: []
     property var summary: ({})
     // "" for a saved message; "sending" | "answering" | "failed" while sending.
     property string status: ""
@@ -45,6 +50,16 @@ Item {
 
     // Natural width of the chips on one line (bubble sizing).
     readonly property real chipsWidth: {
+        if (root.prReview) {
+            // Natural widths (names not cut), so the bubble grows to fit them.
+            let widest = prLinkText.visible ? prLinkText.implicitWidth : 0
+            for (let i = 0; i < prFileRows.count; i++) {
+                const row = prFileRows.itemAt(i)
+                if (row)
+                    widest = Math.max(widest, row.naturalWidth)
+            }
+            return widest
+        }
         let total = 0
         for (let i = 0; i < chips.count; i++) {
             const chip = chips.itemAt(i)
@@ -80,7 +95,7 @@ Item {
         Rectangle {
             id: bubble
             Layout.alignment: Qt.AlignRight
-            visible: root.text !== "" || chips.count > 0 || root.prReview
+            visible: root.text !== "" || chips.count > 0 || root.prReview || root.files.length > 0
             Layout.preferredWidth: Math.min(root.width * 0.78,
                                             Math.max(natural.implicitWidth, root.chipsWidth,
                                                      root.prReview ? prTag.implicitWidth : 0) + 28)
@@ -155,6 +170,29 @@ Item {
                     }
                 }
 
+                // The pull request link: opens in the browser.
+                Text {
+                    id: prLinkText
+                    objectName: "prReviewLink"
+                    width: Math.min(implicitWidth, inner.width)
+                    visible: root.prReview && root.prLink !== ""
+                    text: root.prLink
+                    textFormat: Text.PlainText
+                    elide: Text.ElideMiddle
+                    font.family: Theme.mono
+                    font.pixelSize: 12
+                    font.underline: linkHover.hovered
+                    color: Theme.accent
+                    Accessible.role: Accessible.Link
+                    Accessible.name: I18n.tr("timeline.openPrLink")
+                    Accessible.onPressAction: Qt.openUrlExternally(root.prLink)
+                    HoverHandler { id: linkHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: Qt.openUrlExternally(root.prLink) }
+                    ToolTip.visible: linkHover.hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: I18n.tr("timeline.openPrLink")
+                }
+
                 TextEdit {
                     id: msg
                     width: inner.width
@@ -175,10 +213,56 @@ Item {
                     selectedTextColor: Theme.textOnAccent
                 }
 
+                // A pull request's files: one per row, its sides tagged.
+                Column {
+                    id: prFiles
+                    objectName: "prReviewFiles"
+                    visible: root.prReview && root.files.length > 0
+                    spacing: 4
+                    Repeater {
+                        id: prFileRows
+                        model: root.prReview ? root.files : []
+                        Row {
+                            id: fileRow
+                            required property var modelData
+                            readonly property real naturalWidth: 11 + fileName.implicitWidth
+                                                                 + sideBadges.implicitWidth + 2 * spacing
+                            spacing: 6
+                            Icon {
+                                anchors.verticalCenter: parent.verticalCenter
+                                name: "file"
+                                size: 11
+                                color: Theme.subtle
+                            }
+                            Text {
+                                id: fileName
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.min(implicitWidth, Math.max(40, inner.width - 11
+                                                - sideBadges.implicitWidth - 2 * fileRow.spacing))
+                                elide: Text.ElideMiddle
+                                text: fileRow.modelData.name
+                                textFormat: Text.PlainText
+                                font.family: Theme.mono
+                                font.pixelSize: 11
+                                color: Theme.text
+                            }
+                            Row {
+                                id: sideBadges
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 4
+                                Repeater {
+                                    model: fileRow.modelData.sideKeys || []
+                                    Badge { required property string modelData; text: I18n.tr(modelData) }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Flow {
                     id: chipFlow
                     width: inner.width
-                    visible: chips.count > 0
+                    visible: chips.count > 0 && !root.prReview
                     spacing: 6
                     Repeater {
                         id: chips

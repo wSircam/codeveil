@@ -154,6 +154,8 @@ def _turn_view(chat, turn, config=None) -> dict:
             # The chat shows what the user wrote, not the review request.
             view["text"] = str(pr_review.get("note") or "")
             view["pr_review"] = True
+            if pr_review.get("link"):
+                view["pr_link"] = str(pr_review["link"])
     else:
         restored = restore_response(turn.text or "", chat.mapping,
                                     BlockContext.for_chat(chat, turn))
