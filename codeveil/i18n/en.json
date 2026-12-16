@@ -67,7 +67,7 @@
     "context.sideHead": "After",
     "context.sideAdded": "New",
     "context.sideRemoved": "Removed",
-    "context.sideBoth": "Before and after",
+    "context.sideChanged": "Modified",
     "context.comparePair": "See {name}: before and after",
     "compare.changes": "Changes",
     "compare.split": "Side by side",

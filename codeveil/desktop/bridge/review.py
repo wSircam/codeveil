@@ -78,12 +78,13 @@ def shape_segments(data, spots=None, title_key: str = "preview.segmentNew",
                 "open": segment["open"] or key in parts, "chars": len(text),
                 "parts": parts.get(key, []), "leaks": counts.get(key, 0),
                 "name": "", "alias": "", "real": "", "side": "", "folder": "",
-                "sideKey": "", "language": ""}
+                "sideKey": "", "language": "", "sideTexts": []}
         info = segment.get("file")
         if info:
             item.update(name=info["name"], alias=info["alias"], real=info["real"],
                         side=info["side"], folder=info["folder"],
-                        language=info.get("language", ""))
+                        language=info.get("language", ""),
+                        sideTexts=[dict(s) for s in info.get("sides") or []])
             wanted = [list(f) for f in focus or []]
             if any([info["real"], label] in wanted for label in info.get("labels") or []):
                 item["open"] = True
@@ -94,11 +95,11 @@ def shape_segments(data, spots=None, title_key: str = "preview.segmentNew",
 
 _SIDE_KEYS = {("base", True): "context.sideBase", ("head", True): "context.sideHead",
               ("base", False): "context.sideRemoved", ("head", False): "context.sideAdded",
-              ("both", False): "context.sideBoth"}
+              ("both", False): "context.sideChanged"}
 
 
 def _set_side_keys(items) -> None:
-    """sideKey of each pull request file box: "before and after" for a box
+    """sideKey of each pull request file box: "modified" for a box
     that holds both sides, before/after when the same file (real name and
     folder) has its sides in two boxes, else new/removed."""
     sides = {}
