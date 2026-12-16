@@ -750,6 +750,122 @@ class Tour:
             {"fragments": labels, "prReview": True})
         self.settle(500)
 
+    # -- pull request review: per-file preview, files tab pairs ----------------
+
+    PR_LINK = "https://github.com/example/books-app/pull/42"
+
+    def pr_box(self):
+        """The box after a pull request was read: the user's words with the
+        link, and the base/head pieces of three changed files."""
+        from codeveil.desktop.bridge.composer import pr_fragments
+
+        base = ("//@ai base, lines 1-12\npackage com.books.app.ui;\n\n"
+                "import android.os.Bundle;\nimport android.widget.TextView;\n\n"
+                "public class SearchActivity extends BaseActivity {\n"
+                "    private TextView title;\n"
+                "    protected void onCreate(Bundle state) {\n"
+                "        super.onCreate(state);\n"
+                "        title.setText(\"Search\");\n    }\n}\n")
+        head = base.replace("//@ai base, lines 1-12", "//@ai head, lines 1-13").replace(
+            "        title.setText(\"Search\");\n",
+            "        title.setText(\"Search books\");\n        title.setMaxLines(2);\n")
+        layout = ('<!--@ai head, lines 1-6 -->\n<LinearLayout '
+                  'xmlns:android="http://schemas.android.com/apk/res/android"\n'
+                  '    xmlns:app="http://schemas.android.com/apk/res-auto">\n'
+                  '    <androidx.appcompat.widget.Toolbar android:id="@+id/toolbar"\n'
+                  '        app:title="@string/search" />\n</LinearLayout>\n')
+        old = ("//@ai base, lines 1-4\npackage com.books.app.ui;\n\n"
+               "public class LegacySearch {\n}\n")
+        composer = self.bridges["composer"]
+        composer._fragments.extend(pr_fragments([
+            {"filename": "SearchActivity.java", "label": "base/app/src/main/java/ui", "code": base},
+            {"filename": "SearchActivity.java", "label": "head/app/src/main/java/ui", "code": head},
+            {"filename": "activity_search.xml", "label": "head/app/src/main/res/layout",
+             "code": layout},
+            {"filename": "LegacySearch.java", "label": "base/app/src/main/java/ui", "code": old}]))
+        composer._replace_text("Help me review this PR " + self.PR_LINK)
+        composer._refresh_chips()
+
+    def scene_pr_composer_box(self):
+        """The box keeps the user's words and the link after reading it."""
+        self.open_chat("main")
+        self.pr_box()
+        self.settle(500)
+
+    def scene_pr_files_pairs(self):
+        """Files tab: one row per changed file, with before/after."""
+        self.open_chat("main")
+        self.pr_box()
+        self.state.setContextTab("files")
+        self.state.setPanelOpen(True)
+        self.settle(600)
+
+    def scene_pr_compare(self):
+        """A changed file of the pull request, before and after."""
+        self.open_chat("main")
+        self.pr_box()
+        self.state.setContextTab("files")
+        self.state.setPanelOpen(True)
+        self.settle(400)
+        dialog = self.find_objects("PairCompareDialog")[0]
+        self.call(dialog, "show", 0)
+        self.settle(700)
+
+    def scene_pr_preview_files(self):
+        """Review tab: the user's words, the review request and one closed
+        box per file (alias and real name), from a real preview."""
+        self.open_chat("main")
+        self.pr_box()
+        self.bridges["composer"].review()
+        self.wait(lambda: self.bridges["review"].previewVisible, 5000)
+        self.state.setPanelOpen(True)
+        self.settle(700)
+
+    def scene_pr_preview_focus(self):
+        """The eye of a Files tab row: the preview with that file open."""
+        self.open_chat("main")
+        self.pr_box()
+        self.bridges["composer"].reviewFile(2)
+        self.wait(lambda: self.bridges["review"].previewVisible, 5000)
+        self.state.setPanelOpen(True)
+        self.settle(700)
+
+    def scene_pr_preview_leak(self):
+        """A leak in one file: that box turns red, counts it and opens."""
+        from codeveil.errors import LEAKS_ERROR
+        self.open_chat("main")
+        code1 = "//@ai head, lines 1-3\nclass Cls1 {\n    fun fn1() = 1\n}"
+        code2 = ("//@ai head, lines 10-14\nclass Cls2 {\n    fun fn2() = BookVault.open()\n"
+                 "    // ask BookVault support\n}")
+        request = "Review this pull request. Point out only basic problems."
+        layout = [{"kind": "text", "text": "Help me review this PR"},
+                  {"kind": "pr", "text": request},
+                  {"kind": "file", "alias": "Cls1.kt", "real": "SearchScreen.kt",
+                   "label": "head/app/ui", "code": code1, "text": "x"},
+                  {"kind": "file", "alias": "Cls2.kt", "real": "BookStore.kt",
+                   "label": "head/app/data", "code": code2, "text": "x"}]
+        content = "\n\n".join(["Help me review this PR", request, code1, code2])
+        self.bridges["review"].showPreview({
+            "chat_id": self.ids["main"], "ok": False, "markdown": content,
+            "system": "You are reviewing obfuscated code.",
+            "messages": [{"role": "user", "content": content}], "layout": layout,
+            "report": {"errors": ["leak: original name in the output"], "counts": {"Cls": 2}},
+            "leaks": [{"kind": "name", "value": "BookVault"}],
+            "error": LEAKS_ERROR, "blocking": False,
+        })
+        self.state.setPanelOpen(True)
+        self.settle(600)
+
+    def scene_snippet_scrollbar(self):
+        """A long snippet in its dialog: the scroll bar shows how far it goes."""
+        self.open_chat("main")
+        code = "\n".join("    val step%d = %d" % (n, n) for n in range(1, 120))
+        composer = self.bridges["composer"]
+        composer.saveSnippet(-1, "LongSteps", "kotlin", "", True,
+                             "class LongSteps {\n" + code + "\n}", "", "")
+        composer.openAttachment(0)
+        self.settle(700)
+
     def settings_scene(self, tab: int):
         def scene():
             self.open_chat("main")
@@ -903,6 +1019,13 @@ class Tour:
             "pr_loading": self.scene_pr_loading,
             "pr_skipped_notice": self.scene_pr_skipped_notice,
             "pr_bubble": self.scene_pr_bubble,
+            "pr_composer_box": self.scene_pr_composer_box,
+            "pr_files_pairs": self.scene_pr_files_pairs,
+            "pr_compare": self.scene_pr_compare,
+            "pr_preview_files": self.scene_pr_preview_files,
+            "pr_preview_focus": self.scene_pr_preview_focus,
+            "pr_preview_leak": self.scene_pr_preview_leak,
+            "snippet_scrollbar": self.scene_snippet_scrollbar,
         }
         count = len(self.bridges["settings"].sections) or SETTINGS_TABS
         for tab in range(count):

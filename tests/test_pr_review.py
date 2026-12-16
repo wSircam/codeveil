@@ -356,6 +356,26 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         bridge.clearAttachments()
         self.assertIsNone(bridge._snapshot()["pr_review"])
 
+    def test_files_tab_shows_one_row_per_changed_file(self):
+        bridge = self.make_bridge()
+        with mock.patch.object(pr_review, "run_gh", FakeGh()):
+            self.read_link(bridge, LINK)
+        items = bridge.attachments.items()
+        pairs = {item["pair"] for item in items}
+        self.assertEqual(bridge.attachments.shownCount, len(pairs))
+        self.assertLess(bridge.attachments.shownCount, bridge.attachments.count)
+        self.assertEqual(bridge.attachments.groupCounts["pr"], len(pairs))
+        both = next(i for i, item in enumerate(items) if item["sides"] == ["base", "head"])
+        data = bridge.pairData(both)
+        self.assertTrue(data["base"] and data["head"])
+        lines = bridge.pairLines(data["base"], data["head"])
+        self.assertTrue(any(line["kind"] == "removed" for line in lines))
+        self.assertTrue(any(line["kind"] == "added" for line in lines))
+        self.assertTrue(any(line["kind"] == "marker" for line in lines))
+        before = bridge.attachments.count
+        bridge.removePair(both)
+        self.assertEqual(bridge.attachments.count, before - 2)
+
     def test_link_only_shows_an_empty_note(self):
         bridge = self.make_bridge()
         with mock.patch.object(pr_review, "run_gh", FakeGh()):

@@ -195,6 +195,9 @@ class ComposerBridge(QObject):
         self._reviewing = False
         self._reviewed = None
         self._last_send = None
+        # (filename, label) of the attachment whose box the next preview
+        # opens (reviewFile).
+        self._review_focus = None
         # chat key -> what Retry / Edit need from the last failed send.
         self._failed = {}
         self._rows = []
@@ -1240,6 +1243,67 @@ class ComposerBridge(QObject):
 
         self.ctx.tasks.run(lambda: service.pull_request(link, language), done, failed)
 
+    def _pair_indexes(self, index: int) -> list:
+        """Indexes of the snippets shown by the Files tab row of `index`:
+        both sides of a pull request file (ui_logic.attachments.pr_pairs),
+        else just that one."""
+        if not 0 <= index < len(self._fragments):
+            return []
+        pairs = att.pr_pairs(self._fragments)
+        key = pairs[index]["pair"]
+        if not key:
+            return [index]
+        return [i for i, pair in enumerate(pairs) if pair["pair"] == key]
+
+    @Slot(int, result="QVariantMap")
+    def pairData(self, index: int) -> dict:
+        """Both sides of the pull request file of attachment `index`, for
+        the compare dialog: {name, base: {code, start} or None, head: ...}
+        with the real code (the //@ai markers say which lines each piece
+        is)."""
+        out = {"name": "", "base": None, "head": None}
+        for i in self._pair_indexes(index):
+            fragment = self._fragments[i]
+            side, _, folder = str(fragment.get("label") or "").partition("/")
+            if side not in ("base", "head"):
+                continue
+            out["name"] = (folder + "/" if folder else "") + str(fragment.get("filename") or "")
+            out[side] = {"code": str(fragment.get("code") or ""),
+                         "filename": str(fragment.get("filename") or "")}
+        return out
+
+    @Slot("QVariant", "QVariant", result="QVariantList")
+    def pairLines(self, base, head) -> list:
+        """Unified view of a pull request file (pairData sides):
+        [{kind, text}] (ui_logic.attachments.pair_diff)."""
+        def code(side):
+            return str((side or {}).get("code") or "") if isinstance(side, dict) else ""
+        return att.pair_diff(code(base), code(head))
+
+    @Slot(int)
+    def removePair(self, index: int) -> None:
+        """Removes every snippet of the Files tab row of `index` (both sides
+        of a pull request file)."""
+        indexes = self._pair_indexes(index)
+        if not indexes:
+            return
+        self._fragments = [f for i, f in enumerate(self._fragments) if i not in indexes]
+        self._refresh_chips()
+
+    @Slot(int)
+    def reviewFile(self, index: int) -> None:
+        """Preview of the next send with the boxes of attachment `index` open
+        (both sides of a pull request file): see it obfuscated, as it will
+        travel (Files tab)."""
+        self._review_focus = [[str(self._fragments[i].get("filename") or ""),
+                               str(self._fragments[i].get("label") or "")]
+                              for i in self._pair_indexes(index)] or None
+        self.review()
+        if not self._reviewing:
+            # Nothing started (or a pull request is being read first): the
+            # next preview opens no box by itself.
+            self._review_focus = None
+
     @Slot()
     def review(self) -> None:
         """Preview of what would be sent (Ctrl+Enter, eye button). The
@@ -1267,6 +1331,7 @@ class ComposerBridge(QObject):
         self._reviewed = None
         self.stateChanged.emit()
         request = self._load_request
+        focus, self._review_focus = self._review_focus, None
 
         def done(result):
             self._reviewing = False
@@ -1282,6 +1347,8 @@ class ComposerBridge(QObject):
             self._reviewed = snapshot
             self.stateChanged.emit()
             result["chat_id"] = chat_id
+            if focus:
+                result["focus"] = focus
             self.ctx.events.previewReady.emit(result)
             self.ctx.app_state.showContext("review")
 

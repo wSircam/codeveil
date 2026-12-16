@@ -12,7 +12,19 @@ import "../components"
 ColumnLayout {
     id: root
     spacing: 12
-    signal sentClicked(string blockId, string name)
+    // view: the block dialog's first view ("code", or "sent" for the
+    // obfuscated text as it travelled).
+    signal sentClicked(string blockId, string name, string view)
+    // A pull request file (both sides) asks for the compare dialog.
+    signal pairClicked(int index)
+
+    // Side badges of a pull request file: before/after, or new/removed
+    // when the file only has one side.
+    function sideTexts(sides) {
+        if (sides.length === 2) return [I18n.tr("context.sideBase"), I18n.tr("context.sideHead")]
+        if (sides.length === 1) return [I18n.tr(sides[0] === "head" ? "context.sideAdded" : "context.sideRemoved")]
+        return []
+    }
 
     readonly property var blocks: chats.current.blocks || []
 
@@ -90,15 +102,28 @@ ColumnLayout {
                         required property var pill
                         required property bool auto
                         required property string group
+                        required property string pair
+                        required property bool lead
+                        required property var sides
+                        required property string pairName
+                        // One row per changed file of a pull request: it
+                        // stands for its base and head pieces.
+                        readonly property bool isPair: row.pair !== ""
                         readonly property bool openable: kind !== "image" && composer.inputEnabled
-                        readonly property string label: kind === "image" ? name : Msg.tr(pill)
+                        readonly property string label: row.isPair ? row.pairName
+                            : kind === "image" ? name : Msg.tr(pill)
+                        function activate() {
+                            if (!row.openable) return
+                            if (row.isPair) root.pairClicked(row.index)
+                            else composer.openAttachment(row.index)
+                        }
                         readonly property string detailText: {
                             const lines = Msg.tr(row.detail)
                             return row.range !== "" ? row.range + " (" + lines + ")" : lines
                         }
 
                         Layout.fillWidth: true
-                        visible: row.group === section.modelData
+                        visible: row.group === section.modelData && row.lead
                         implicitHeight: 32
                         radius: Theme.radius
                         color: rowHover.hovered && row.openable ? Theme.sunken : "transparent"
@@ -107,14 +132,16 @@ ColumnLayout {
                         Behavior on color { ColorAnimation { easing.type: Theme.ease; duration: Theme.hoverMs } }
 
                         activeFocusOnTab: row.openable
-                        Keys.onReturnPressed: if (row.openable) composer.openAttachment(row.index)
-                        Keys.onEnterPressed: if (row.openable) composer.openAttachment(row.index)
-                        Keys.onSpacePressed: if (row.openable) composer.openAttachment(row.index)
+                        Keys.onReturnPressed: row.activate()
+                        Keys.onEnterPressed: row.activate()
+                        Keys.onSpacePressed: row.activate()
                         Accessible.role: Accessible.Button
                         Accessible.name: row.label + " " + row.detailText
                                          + (row.auto ? " " + I18n.tr("language.auto") : "")
-                        Accessible.description: row.openable ? I18n.tr("context.openAttachment", { name: row.name }) : ""
-                        Accessible.onPressAction: if (row.openable) composer.openAttachment(row.index)
+                        Accessible.description: !row.openable ? ""
+                            : row.isPair ? I18n.tr("context.comparePair", { name: row.label })
+                            : I18n.tr("context.openAttachment", { name: row.name })
+                        Accessible.onPressAction: row.activate()
 
                         HoverHandler {
                             id: rowHover
@@ -122,10 +149,11 @@ ColumnLayout {
                         }
                         TapHandler {
                             enabled: row.openable
-                            onTapped: composer.openAttachment(row.index)
+                            onTapped: row.activate()
                         }
                         ToolTip.visible: rowHover.hovered && row.openable
-                        ToolTip.text: I18n.tr("context.openAttachment", { name: row.name })
+                        ToolTip.text: row.isPair ? I18n.tr("context.comparePair", { name: row.pair.replace(/^\//, "") })
+                                                 : I18n.tr("context.openAttachment", { name: row.name })
                         ToolTip.delay: 600
 
                         RowLayout {
@@ -142,9 +170,10 @@ ColumnLayout {
                                 opacity: enabled ? 1 : 0.5
                                 tip: row.kind === "image"
                                      ? I18n.tr("images.removeLabel", { name: row.name })
-                                     : I18n.tr("snippet.removeLabel", { name: row.name })
+                                     : I18n.tr("snippet.removeLabel", { name: row.isPair ? row.label : row.name })
                                 Accessible.name: tip
-                                onClicked: composer.removeAttachment(row.index)
+                                onClicked: row.isPair ? composer.removePair(row.index)
+                                                      : composer.removeAttachment(row.index)
                             }
                             Icon {
                                 name: row.kind === "image" ? "image" : "file"
@@ -162,10 +191,30 @@ ColumnLayout {
                                 color: Theme.text
                             }
                             Badge {
-                                visible: row.auto
+                                visible: row.auto && !row.isPair
                                 text: I18n.tr("language.auto")
                             }
+                            Repeater {
+                                model: row.isPair ? root.sideTexts(row.sides) : []
+                                Badge { required property string modelData; text: modelData }
+                            }
+                            // How this snippet will travel: the preview with
+                            // its box open (obfuscated, as the AI gets it).
+                            IconButton {
+                                objectName: "contextPreviewAttachment"
+                                visible: row.kind !== "image"
+                                implicitWidth: 24
+                                implicitHeight: 24
+                                iconSize: 13
+                                iconName: "eye"
+                                enabled: composer.inputEnabled && composer.canSend
+                                opacity: enabled ? 1 : 0.5
+                                tip: I18n.tr("context.previewAttachment", { name: row.name })
+                                Accessible.name: tip
+                                onClicked: composer.reviewFile(row.index)
+                            }
                             Text {
+                                visible: !row.isPair
                                 text: row.detailText
                                 font.family: Theme.sans
                                 font.pixelSize: 11
@@ -341,12 +390,12 @@ ColumnLayout {
                         Accessible.role: Accessible.Button
                         Accessible.name: sent.modelData.name + " " + I18n.tr("block.versionShort", { n: sent.modelData.version })
                         Accessible.description: I18n.tr("context.fragmentTitle")
-                        Accessible.onPressAction: root.sentClicked(sent.modelData.blockId, sent.modelData.name)
-                        Keys.onReturnPressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name)
-                        Keys.onEnterPressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name)
-                        Keys.onSpacePressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name)
+                        Accessible.onPressAction: root.sentClicked(sent.modelData.blockId, sent.modelData.name, "code")
+                        Keys.onReturnPressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name, "code")
+                        Keys.onEnterPressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name, "code")
+                        Keys.onSpacePressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name, "code")
                         HoverHandler { id: sentHover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: root.sentClicked(sent.modelData.blockId, sent.modelData.name) }
+                        TapHandler { onTapped: root.sentClicked(sent.modelData.blockId, sent.modelData.name, "code") }
                         ToolTip.visible: sentHover.hovered
                         ToolTip.text: I18n.tr("context.fragmentTitle")
                         ToolTip.delay: 600
@@ -370,6 +419,17 @@ ColumnLayout {
                                 font.family: Theme.sans
                                 font.pixelSize: 11
                                 color: Theme.subtle
+                            }
+                            // Straight to the obfuscated text as it was sent.
+                            IconButton {
+                                objectName: "contextSentObfuscated"
+                                implicitWidth: 24
+                                implicitHeight: 24
+                                iconSize: 13
+                                iconName: "eye"
+                                tip: I18n.tr("context.sentObfuscated", { name: sent.modelData.name })
+                                Accessible.name: tip
+                                onClicked: root.sentClicked(sent.modelData.blockId, sent.modelData.name, "sent")
                             }
                         }
                     }

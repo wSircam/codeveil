@@ -36,14 +36,16 @@ Popup {
         : effectiveView === "changes" ? I18n.tr("block.changesNote")
         : (!hasChanges && versions.length > 1 ? I18n.tr("block.firstVersionNote") : "")
 
-    function show(id, name) {
+    function show(id, name) { showView(id, name, "code") }
+    // firstView: "code", "changes" or "sent" (the obfuscated text).
+    function showView(id, name, firstView) {
         blockId = id
         blockName = name
         data = null
         error = null
         loading = true
         index = 0
-        view = "code"
+        view = firstView || "code"
         copied = false
         open()
         chats.loadBlock(id)
