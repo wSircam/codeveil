@@ -169,12 +169,15 @@ class TestFetch(unittest.TestCase):
         self.assertIn("repos/acme-bank/payments-app/compare/%s...%s" % (BASE_SHA, HEAD_SHA),
                       gh.calls)
 
-    def test_removed_file_has_only_a_base(self):
+    def test_removed_file_is_skipped_and_not_downloaded(self):
         gh = FakeGh(files=[{"filename": "A.kt", "status": "removed",
-                            "patch": "@@ -1,3 +0,0 @@\n"}],
-                    contents={("A.kt", MERGE_BASE): NEW_FILE})
+                            "patch": "@@ -1,3 +0,0 @@\n"},
+                           {"filename": "B.kt", "status": "added", "patch": "@@ -0,0 +1,1 @@\n"}],
+                    contents={("A.kt", MERGE_BASE): NEW_FILE, ("B.kt", HEAD_SHA): NEW_FILE})
         review = pr_review.fetch_review(LINK, gh=gh)
-        self.assertEqual([f["label"] for f in review.fragments], ["base"])
+        self.assertEqual([f["filename"] for f in review.fragments], ["B.kt"])
+        self.assertEqual(review.skipped, [{"path": "A.kt", "reason": pr_review.SKIP_REMOVED}])
+        self.assertFalse([c for c in gh.calls if "/contents/A.kt" in c])
 
     def test_renamed_file_reads_its_old_path(self):
         gh = FakeGh(files=[{"filename": "B.kt", "previous_filename": "A.kt",
@@ -553,15 +556,17 @@ class TestPullRequestEdgeCases(FakeProviderService):
         self.assertNotIn("pin", text)
         self.assertNothingSensitive(text)
 
-    def test_deleted_file_sends_only_its_obfuscated_base(self):
+    def test_deleted_file_is_never_sent(self):
         files = [{"filename": "src/acmebank/SalaryExport.kt", "status": "removed",
-                  "patch": "@@ -1,5 +0,0 @@\n"}]
+                  "patch": "@@ -1,5 +0,0 @@\n"},
+                 {"filename": "Other.kt", "status": "added", "patch": "@@ -0,0 +1,1 @@\n"}]
         contents = {("src/acmebank/SalaryExport.kt", MERGE_BASE):
-                    _kotlin("SalaryExport", '    val url = "%s"\n' % SECRET_HOST)}
+                    _kotlin("SalaryExport", '    val url = "%s"\n' % SECRET_HOST),
+                    ("Other.kt", HEAD_SHA): "class Other\n"}
         review, text = self.sent(files, contents)
-        self.assertEqual([f["label"] for f in review.fragments], ["base/src/acmebank"])
-        self.assertIn("@ai base, lines 1-5", text)
-        self.assertNotIn("@ai head", text)
+        self.assertEqual(review.skipped, [{"path": "src/acmebank/SalaryExport.kt",
+                                           "reason": pr_review.SKIP_REMOVED}])
+        self.assertNotIn("@ai base", text)
         self.assertNothingSensitive(text, SECRET_HOST)
 
     def test_binary_files_are_never_sent(self):
@@ -708,6 +713,27 @@ class TestPreviewLayout(FakeProviderService):
         # Joined, the parts are exactly the message that travels.
         self.assertEqual("\n\n".join(part["text"] for part in layout),
                          result["messages"][-1]["content"])
+
+    def test_one_box_per_changed_file(self):
+        # The before and after parts of a modified file share one box, its
+        # text both parts as they travel; a new file has its own box.
+        from codeveil.desktop.bridge.review import shape_segments
+        review = pr_review.fetch_review(LINK, gh=FakeGh())
+        chat = self.create_chat()
+        result = self.call(self.service.preview, chat["id"], {
+            "message": "n\n\nReview this.", "fragments": review.fragments,
+            "pr_review": {"note": "n"}})
+        files = [s for s in shape_segments(result) if s["key"].startswith("file:")]
+        self.assertEqual([(f["real"], f["sideKey"]) for f in files], [
+            ("TransferService.kt", "context.sideBoth"), ("LimitChecker.kt", "context.sideAdded")])
+        parts = [p["text"] for p in result["layout"] if p["kind"] == "file"]
+        self.assertIn("@ai base", files[0]["text"])
+        self.assertIn("@ai head", files[0]["text"])
+        self.assertEqual(len(parts), 3)
+        # The Files tab eye on either side opens the shared box.
+        label = review.fragments[1]["label"]
+        focused = shape_segments(result, focus=[["TransferService.kt", label]])
+        self.assertTrue(next(s for s in focused if s["key"] == files[0]["key"])["open"])
 
     def test_plain_message_has_no_request_part(self):
         chat = self.create_chat()

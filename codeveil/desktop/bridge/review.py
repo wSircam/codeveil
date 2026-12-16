@@ -83,8 +83,8 @@ def shape_segments(data, spots=None, title_key: str = "preview.segmentNew",
         if info:
             item.update(name=info["name"], alias=info["alias"], real=info["real"],
                         side=info["side"], folder=info["folder"])
-            label = (info["side"] + "/" if info["side"] else "") + info["folder"]
-            if [info["real"], label] in [list(f) for f in focus or []]:
+            wanted = [list(f) for f in focus or []]
+            if any([info["real"], label] in wanted for label in info.get("labels") or []):
                 item["open"] = True
         out.append(item)
     _set_side_keys(out)
@@ -92,19 +92,21 @@ def shape_segments(data, spots=None, title_key: str = "preview.segmentNew",
 
 
 _SIDE_KEYS = {("base", True): "context.sideBase", ("head", True): "context.sideHead",
-              ("base", False): "context.sideRemoved", ("head", False): "context.sideAdded"}
+              ("base", False): "context.sideRemoved", ("head", False): "context.sideAdded",
+              ("both", False): "context.sideBoth"}
 
 
 def _set_side_keys(items) -> None:
-    """sideKey of each pull request file box: before/after when the same
-    file (real name and folder) has both sides, else new/removed."""
+    """sideKey of each pull request file box: "before and after" for a box
+    that holds both sides, before/after when the same file (real name and
+    folder) has its sides in two boxes, else new/removed."""
     sides = {}
     for item in items:
         if item["side"]:
             sides.setdefault((item["real"], item["folder"]), set()).add(item["side"])
     for item in items:
         if item["side"]:
-            both = len(sides[(item["real"], item["folder"])]) == 2
+            both = len(sides[(item["real"], item["folder"])] - {"both"}) == 2
             item["sideKey"] = _SIDE_KEYS.get((item["side"], both), "")
 
 
