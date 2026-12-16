@@ -784,6 +784,13 @@ class Tour:
                  "-        title.setText(\"Search\");\n"
                  "+        title.setText(\"Search books\");\n"
                  "+        title.setMaxLines(2);\n"
+                 "     }\n"
+                 "@@ -40,3 +41,6 @@ public class SearchActivity extends BaseActivity {\n"
+                 "     protected void onStop() {\n"
+                 "         super.onStop();\n"
+                 "+        title.setText(null);\n"
+                 "+        title.setMaxLines(1);\n"
+                 "+        title.clearFocus();\n"
                  "     }\n")
         composer = self.bridges["composer"]
         composer._fragments.extend(pr_fragments([

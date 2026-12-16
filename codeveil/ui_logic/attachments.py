@@ -475,14 +475,20 @@ _HUNK_RE = re.compile(r"^@@ -([0-9]+)(?:,[0-9]+)? \+([0-9]+)(?:,[0-9]+)? @@")
 def patch_lines(patch: str) -> list:
     """Unified view of a GitHub patch, as GitHub shows it: [{kind, text,
     old, new}] with kind "marker" (an @@ hunk header), "same", "removed" or
-    "added", and the line numbers of each side (0 where it has none)."""
+    "added", and the line numbers of each side (0 where it has none).
+    A marker also says how many unchanged lines of the new file come before
+    its hunk and are not shown ("skipped") and the code GitHub names after
+    the @@ ("context"), so the window can show it as a divider."""
     out = []
     old = new = 0
     for line in (patch or "").splitlines():
         match = _HUNK_RE.match(line)
         if match:
-            old, new = int(match.group(1)), int(match.group(2))
-            out.append({"kind": "marker", "text": line, "old": 0, "new": 0})
+            start_old, start_new = int(match.group(1)), int(match.group(2))
+            skipped = max(0, start_new - new) if new else max(0, start_new - 1)
+            old, new = start_old, start_new
+            out.append({"kind": "marker", "text": line, "old": 0, "new": 0,
+                        "skipped": skipped, "context": line[match.end():].lstrip(" @").strip()})
         elif line.startswith("\\"):
             continue  # "\ No newline at end of file"
         elif line.startswith("-"):
@@ -523,7 +529,8 @@ def patch_split(patch: str) -> list:
         else:
             flush()
             if kind == "marker":
-                cell = {"kind": kind, "text": text, "num": 0}
+                cell = {"kind": kind, "text": text, "num": 0,
+                        "skipped": line["skipped"], "context": line["context"]}
                 rows.append({"left": cell, "right": dict(cell)})
             else:
                 rows.append({"left": {"kind": kind, "text": text[2:], "num": line["old"]},
