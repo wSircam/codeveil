@@ -381,7 +381,10 @@ def fetch_review(link: str, gh=None) -> Review:
         for side, filename, folder, code in sides:
             if code:
                 label = side + ("/" + folder if folder else "")
-                review.fragments.append({"filename": filename, "label": label, "code": code})
+                # The patch GitHub gave stays with both sides: the compare
+                # dialog shows it as is (local only, never sent).
+                review.fragments.append({"filename": filename, "label": label, "code": code,
+                                         "patch": patch})
     if not review.fragments:
         raise PullRequestError(ErrorCode.PR_NO_SUPPORTED_FILES,
                                "no changed file can be reviewed", status=409)

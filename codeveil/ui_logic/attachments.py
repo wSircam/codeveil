@@ -469,6 +469,101 @@ def pair_diff(base: str, head: str) -> list:
     return out
 
 
+_HUNK_RE = re.compile(r"^@@ -([0-9]+)(?:,[0-9]+)? \+([0-9]+)(?:,[0-9]+)? @@")
+
+
+def patch_lines(patch: str) -> list:
+    """Unified view of a GitHub patch, as GitHub shows it: [{kind, text,
+    old, new}] with kind "marker" (an @@ hunk header), "same", "removed" or
+    "added", and the line numbers of each side (0 where it has none)."""
+    out = []
+    old = new = 0
+    for line in (patch or "").splitlines():
+        match = _HUNK_RE.match(line)
+        if match:
+            old, new = int(match.group(1)), int(match.group(2))
+            out.append({"kind": "marker", "text": line, "old": 0, "new": 0})
+        elif line.startswith("\\"):
+            continue  # "\ No newline at end of file"
+        elif line.startswith("-"):
+            out.append({"kind": "removed", "text": "- " + line[1:], "old": old, "new": 0})
+            old += 1
+        elif line.startswith("+"):
+            out.append({"kind": "added", "text": "+ " + line[1:], "old": 0, "new": new})
+            new += 1
+        else:
+            out.append({"kind": "same", "text": "  " + line[1:], "old": old, "new": new})
+            old += 1
+            new += 1
+    return out
+
+
+def patch_split(patch: str) -> list:
+    """Side by side view of a GitHub patch: rows [{left, right}], each cell
+    {kind, text, num} (kind as in pair_split). A run of removed lines faces
+    the run of added lines that follows it."""
+    rows = []
+    removed, added = [], []
+
+    def flush():
+        for k in range(max(len(removed), len(added))):
+            rows.append({"left": removed[k] if k < len(removed) else _EMPTY_CELL,
+                         "right": added[k] if k < len(added) else _EMPTY_CELL})
+        removed.clear()
+        added.clear()
+
+    for line in patch_lines(patch):
+        kind, text = line["kind"], line["text"]
+        if kind == "removed":
+            if added:
+                flush()
+            removed.append({"kind": kind, "text": text[2:], "num": line["old"]})
+        elif kind == "added":
+            added.append({"kind": kind, "text": text[2:], "num": line["new"]})
+        else:
+            flush()
+            if kind == "marker":
+                cell = {"kind": kind, "text": text, "num": 0}
+                rows.append({"left": cell, "right": dict(cell)})
+            else:
+                rows.append({"left": {"kind": kind, "text": text[2:], "num": line["old"]},
+                             "right": {"kind": kind, "text": text[2:], "num": line["new"]}})
+    flush()
+    return rows
+
+
+_EMPTY_CELL = {"kind": "empty", "text": "", "num": 0}
+
+
+def pair_split(base: str, head: str) -> list:
+    """Side by side view of the two sides of a pull request file: rows
+    [{left, right}], each cell {kind, text} with kind "same", "removed"
+    (left), "added" (right), "marker" or "empty" (no line on that side).
+    Changed lines face each other; the longer side gets empty cells."""
+    import difflib
+
+    def cell(line, changed: str) -> dict:
+        if line is None:
+            return dict(_EMPTY_CELL)
+        return {"kind": "marker" if _MARKER_RE.match(line) else changed, "text": line,
+                "num": 0}
+
+    old = (base or "").splitlines()
+    new = (head or "").splitlines()
+    rows = []
+    matcher = difflib.SequenceMatcher(a=old, b=new, autojunk=False)
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        left, right = old[i1:i2], new[j1:j2]
+        if tag == "equal":
+            rows.extend({"left": cell(a, "same"), "right": cell(b, "same")}
+                        for a, b in zip(left, right))
+            continue
+        for k in range(max(len(left), len(right))):
+            rows.append({"left": cell(left[k] if k < len(left) else None, "removed"),
+                         "right": cell(right[k] if k < len(right) else None, "added")})
+    return rows
+
+
 def is_attachment(fragment) -> bool:
     """True if the snippet came from a file and keeps its whole text."""
     return isinstance(fragment.get("full"), str)

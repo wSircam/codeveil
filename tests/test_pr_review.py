@@ -371,10 +371,16 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         both = next(i for i, item in enumerate(items) if item["sides"] == ["base", "head"])
         data = bridge.pairData(both)
         self.assertTrue(data["base"] and data["head"])
-        lines = bridge.pairLines(data["base"], data["head"])
-        self.assertTrue(any(line["kind"] == "removed" for line in lines))
-        self.assertTrue(any(line["kind"] == "added" for line in lines))
-        self.assertTrue(any(line["kind"] == "marker" for line in lines))
+        # Changes and side by side come from the patch GitHub gave.
+        self.assertTrue(data["patch"].startswith("@@"))
+        lines = bridge.pairLines(data)
+        self.assertTrue(any(line["kind"] == "removed" and line["old"] for line in lines))
+        self.assertTrue(any(line["kind"] == "added" and line["new"] for line in lines))
+        self.assertEqual(lines[0]["kind"], "marker")
+        rows = bridge.pairSplit(data)
+        self.assertTrue(any(row["left"]["kind"] == "removed" and row["right"]["kind"] == "added"
+                            for row in rows))
+        self.assertTrue(all(set(row) == {"left", "right"} for row in rows))
         before = bridge.attachments.count
         bridge.removePair(both)
         self.assertEqual(bridge.attachments.count, before - 2)
@@ -714,6 +720,19 @@ class TestPreviewLayout(FakeProviderService):
         self.assertEqual("\n\n".join(part["text"] for part in layout),
                          result["messages"][-1]["content"])
 
+    def test_patch_never_travels(self):
+        # The GitHub patch stays on the fragments for the compare dialog
+        # only: the message that travels has the obfuscated pieces.
+        review = pr_review.fetch_review(LINK, gh=FakeGh())
+        self.assertTrue(all(f["patch"] for f in review.fragments))
+        chat = self.create_chat()
+        result = self.call(self.service.preview, chat["id"], {
+            "message": "n\n\nReview this.", "fragments": review.fragments,
+            "pr_review": {"note": "n"}})
+        sent = result["messages"][-1]["content"]
+        self.assertNotIn("@@ -44", sent)
+        self.assertNotIn("TransferService", sent)
+
     def test_one_box_per_changed_file(self):
         # The before and after parts of a modified file share one box, its
         # text both parts as they travel; a new file has its own box.
@@ -751,3 +770,31 @@ class TestPreviewLayout(FakeProviderService):
         kinds = [part["kind"] for part in last["layout"]]
         self.assertEqual(kinds[:3], ["goal", "text", "pr"])
         self.assertEqual("\n\n".join(part["text"] for part in last["layout"]), last["text"])
+
+
+class TestPatchViews(unittest.TestCase):
+    """The compare dialog shows the GitHub patch as is: unified with line
+    numbers, or side by side with a removed run facing the added run."""
+
+    PATCH = ("@@ -3,4 +3,4 @@ class A {\n"
+             " keep\n-old one\n-old two\n+new one\n context\n"
+             "\\ No newline at end of file\n")
+
+    def test_unified(self):
+        from codeveil.ui_logic.attachments import patch_lines
+        lines = patch_lines(self.PATCH)
+        self.assertEqual([(l["kind"], l["old"], l["new"]) for l in lines], [
+            ("marker", 0, 0), ("same", 3, 3), ("removed", 4, 0), ("removed", 5, 0),
+            ("added", 0, 4), ("same", 6, 5)])
+        self.assertEqual(lines[2]["text"], "- old one")
+
+    def test_side_by_side(self):
+        from codeveil.ui_logic.attachments import patch_split
+        rows = patch_split(self.PATCH)
+        cells = [((r["left"]["kind"], r["left"]["num"]), (r["right"]["kind"], r["right"]["num"]))
+                 for r in rows]
+        self.assertEqual(cells, [
+            (("marker", 0), ("marker", 0)), (("same", 3), ("same", 3)),
+            (("removed", 4), ("added", 4)), (("removed", 5), ("empty", 0)),
+            (("same", 6), ("same", 5))])
+        self.assertEqual(rows[2]["left"]["text"], "old one")
