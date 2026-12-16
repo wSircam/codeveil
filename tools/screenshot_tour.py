@@ -864,6 +864,14 @@ class Tour:
         dialog.setProperty("view", "split")
         self.settle(500)
 
+    def scene_pr_compare_obf(self, view="changes"):
+        """The eye's window switched to Changes (or Side by side): the diff
+        of the two obfuscated sides."""
+        self.scene_pr_compare_sent()
+        dialog = self.find_objects("PairCompareDialog")[0]
+        dialog.setProperty("view", view)
+        self.settle(500)
+
     def scene_pr_compare_sent(self):
         """The eye of a Files tab row: the file's window on How it will be
         sent (obfuscated, as the AI gets it)."""
@@ -1133,6 +1141,8 @@ class Tour:
             "pr_files_pairs": self.scene_pr_files_pairs,
             "pr_sent_files": self.scene_pr_sent_files,
             "pr_sent_compare": self.scene_pr_sent_compare,
+            "pr_compare_obf": lambda: self.scene_pr_compare_obf("changes"),
+            "pr_compare_obf_split": lambda: self.scene_pr_compare_obf("split"),
             "pr_sent_compare_sent": lambda: self.scene_pr_sent_compare("sent"),
             "pr_sent_review": self.scene_pr_sent_review,
             "pr_compare": self.scene_pr_compare,
