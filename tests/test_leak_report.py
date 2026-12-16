@@ -157,3 +157,81 @@ class TestPreviewShape(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+ANDROID_LAYOUT = """<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <androidx.appcompat.widget.Toolbar
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        app:layout_constraintTop_toTopOf="parent" />
+</androidx.constraintlayout.widget.ConstraintLayout>
+"""
+HOME_JAVA = """package com.shop.app.widget;
+
+import android.app.Application;
+import android.widget.Button;
+
+public class Home {
+    private Button widget;
+    void run(Application app) {
+        app.toString();
+        widget.setText("x");
+    }
+}
+"""
+
+
+class TestXmlKeptWords(FakeProviderService):
+    """A user name that is also a word Android keeps in a layout (the app:
+    namespace prefix, `widget` of androidx...widget.Toolbar) is not a leak:
+    the name is aliased in the code and the XML word is Android's."""
+
+    def preview(self, fragments, message="review"):
+        chat = self.create_chat()
+        return self.call(self.service.preview, chat["id"],
+                         {"message": message, "fragments": fragments})
+
+    def test_layout_words_are_not_leaks(self):
+        result = self.preview([
+            {"filename": "Home.java", "label": "", "code": HOME_JAVA, "mode": "auto"},
+            {"filename": "activity_main.xml", "label": "", "code": ANDROID_LAYOUT, "mode": "auto"},
+        ])
+        self.assertEqual(result["report"]["errors"], [], result["leaks"])
+        content = result["messages"][-1]["content"]
+        self.assertIn("app:layout_constraintTop_toTopOf", content)
+        self.assertIn("androidx.appcompat.widget.Toolbar", content)
+        self.assertNotIn("Application app", content)
+        self.assertNotIn("Button widget", content)
+
+    def test_a_real_name_in_the_code_is_still_a_leak(self):
+        # The same names written in the message as code words still count.
+        result = self.preview([
+            {"filename": "Home.java", "label": "", "code": HOME_JAVA, "mode": "auto"},
+            {"filename": "activity_main.xml", "label": "", "code": ANDROID_LAYOUT, "mode": "auto"},
+        ], message="Why is Home slow?")
+        self.assertNotIn("Home", result["messages"][-1]["content"].split("File:")[0][-40:])
+
+    def test_mask_only_blanks_what_android_keeps(self):
+        from codeveil.core.allowlist import Allowlist
+        from codeveil.languages.xml import XML
+
+        allowlist = Allowlist.load_default(active_units=("xml/android",))
+        code = ('<androidx.appcompat.widget.Toolbar app:title="x" xmlns:app="u"/>\n'
+                '<com.shop.widget.Banner acme:mode="on" xmlns:acme="u"'
+                ' class="com.shop.widget.Card"/>\n'
+                '<fragment android:name="androidx.navigation.fragment.NavHostFragment"/>')
+        masked = XML.mask_kept(code, allowlist)
+        self.assertEqual(len(masked), len(code))
+        for gone in ("androidx.appcompat.widget.Toolbar", "app:title", "xmlns:app",
+                     "androidx.navigation.fragment.NavHostFragment"):
+            self.assertNotIn(gone, masked)
+        # A custom prefix and the project's own class paths stay scanned.
+        for kept in ("com.shop.widget.Banner", "acme:mode", "xmlns:acme",
+                     'class="com.shop.widget.Card"'):
+            self.assertIn(kept, masked)

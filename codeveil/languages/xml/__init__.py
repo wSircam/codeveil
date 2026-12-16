@@ -87,6 +87,41 @@ def _leak_names(tokens, allowlist) -> list:
     return _scan(tokens, allowlist).names
 
 
+# Parts of an obfuscated Android XML that the rules keep on purpose and
+# that are not the user's names: the standard namespace prefixes
+# (xmlns:app, app:layout_...) and class paths the allowlist keeps
+# (<androidx.appcompat.widget.Toolbar>, class="android.widget.Button").
+_KEPT_PREFIX_RE = re.compile(r"(?<![\w.:-])(xmlns:)?(android|app|tools)(?=[:=\s])")
+_KEPT_TAG_RE = re.compile(r"(<\/?)([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)(?=[\s/>])")
+_KEPT_VALUE_RE = re.compile(r"(=\s*[\"'])([A-Za-z_]\w*(?:[.$][A-Za-z_]\w*)+)(?=[\"'])")
+
+
+def _mask_kept(code: str, allowlist) -> str:
+    """The final XML for the name scan, without the parts the rules keep on
+    purpose: a word like `app` of app:layout_constraintTop_toTopOf or
+    `widget` of <androidx.appcompat.widget.Toolbar> belongs to Android, not
+    to the user, even when the user also has a name `app` (aliased in the
+    code). A custom namespace prefix or a project class path is aliased by
+    the rules, so it is never masked and stays scanned."""
+    from .rules import KNOWN_NS
+
+    def blank(text: str) -> str:
+        return " " * len(text)
+
+    def prefix(match):
+        return blank(match.group(0)) if match.group(2) in KNOWN_NS else match.group(0)
+
+    def kept_path(match):
+        path = match.group(2)
+        if allowlist is not None and allowlist.keeps_package(path.replace("$", ".")):
+            return match.group(1) + blank(path)
+        return match.group(0)
+
+    code = _KEPT_PREFIX_RE.sub(prefix, code or "")
+    code = _KEPT_TAG_RE.sub(kept_path, code)
+    return _KEPT_VALUE_RE.sub(kept_path, code)
+
+
 def _resources(tokens, filename) -> list:
     """(type, name) of the resources of the block, including the file."""
     from .obfuscate import file_type
@@ -175,6 +210,7 @@ XML = Language(
     obfuscate_name=_obfuscate_name,
     restore_block=_restore_block,
     leak_names=_leak_names,
+    mask_kept=_mask_kept,
     resources=_resources,
     parses_cleanly=_parses_cleanly,
     prompt_new_example="@+id/NEW_tv_notice",
