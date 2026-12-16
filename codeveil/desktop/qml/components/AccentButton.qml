@@ -34,7 +34,7 @@ Button {
     background: Rectangle {
         radius: Theme.radius
         color: root.outlined
-               ? (root.down ? Theme.border : (root.hovered ? Theme.sunken : "transparent"))
+               ? (root.down ? Theme.border : (root.hovered ? Theme.cardHover : "transparent"))
                : (root.down || root.hovered ? Theme.accentHover : Theme.accent)
         border.width: root.visualFocus ? 2 : (root.outlined ? 1 : 0)
         border.color: root.visualFocus ? Theme.focusRing : Theme.border

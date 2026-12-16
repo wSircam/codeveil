@@ -161,7 +161,7 @@ ColumnLayout {
             implicitHeight: fileColumn.implicitHeight + 12
             opacity: root.changedKeys.indexOf(slot.modelData) >= 0 ? root.fade : 1
             radius: Theme.radius
-            color: fileHover.hovered ? Theme.sunken : Theme.raised
+            color: fileHover.hovered ? Theme.cardHover : Theme.raised
             border.width: activeFocus || leaky ? 2 : 1
             border.color: activeFocus ? Theme.focusRing : leaky ? Theme.error : Theme.border
             activeFocusOnTab: true
