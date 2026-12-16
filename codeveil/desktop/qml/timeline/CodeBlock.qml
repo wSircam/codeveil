@@ -258,16 +258,7 @@ Rectangle {
             onPaintKeyChanged: paint()
             Component.onCompleted: paint()
             function paint() {
-                timeline.highlightCode(codeText.textDocument, root.language, {
-                    keyword: Theme.dark ? "#d79be0" : "#8a3b9a",
-                    string: Theme.dark ? "#a8cf8e" : "#3d7a1f",
-                    comment: Theme.dark ? "#8f8a7f" : "#7a746a",
-                    number: Theme.dark ? "#e9a46b" : "#a2530c",
-                    type: Theme.dark ? "#e6c47a" : "#7c5800",
-                    function: Theme.dark ? "#86b8f0" : "#1f5fa8",
-                    annotation: Theme.dark ? "#d3a07c" : "#94512a",
-                    "new": Theme.dark ? "#f08f84" : "#a12e2e"
-                })
+                timeline.highlightCode(codeText.textDocument, root.language, Theme.codeColors())
             }
             width: codeWrap.width
             opacity: root.collapsed ? 0 : 1
