@@ -28,6 +28,72 @@ ColumnLayout {
     }
 
     readonly property var blocks: chats.current.blocks || []
+    readonly property var prFiles: chats.current.prFiles || []
+
+    // A sent block: its name (or Before / After under a pull request
+    // file), version and eye. A click opens its code, the eye how it was
+    // sent.
+    component SentRow: Rectangle {
+        id: sent
+        property var block: ({})
+        property bool indented: false
+        property string shownName: block.name || ""
+        property string badge: ""
+        function open(view) { root.sentClicked(sent.block.blockId, sent.block.name, view) }
+        objectName: "contextSentRow"
+        implicitHeight: 30
+        radius: Theme.radius
+        color: sentHover.hovered ? Theme.sunken : "transparent"
+        border.width: activeFocus ? 2 : 0
+        border.color: Theme.focusRing
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: sent.block.name + " " + I18n.tr("block.versionShort", { n: sent.block.version })
+        Accessible.description: I18n.tr("context.fragmentTitle")
+        Accessible.onPressAction: sent.open("code")
+        Keys.onReturnPressed: sent.open("code")
+        Keys.onEnterPressed: sent.open("code")
+        Keys.onSpacePressed: sent.open("code")
+        HoverHandler { id: sentHover; cursorShape: Qt.PointingHandCursor }
+        TapHandler { onTapped: sent.open("code") }
+        ToolTip.visible: sentHover.hovered
+        ToolTip.text: I18n.tr("context.fragmentTitle")
+        ToolTip.delay: 600
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: sent.indented ? 30 : 8
+            anchors.rightMargin: 6
+            spacing: 6
+            Icon { visible: !sent.indented; name: "file"; size: 13; color: Theme.subtle }
+            Text {
+                Layout.fillWidth: true
+                text: sent.shownName
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                font.family: sent.indented ? Theme.sans : Theme.mono
+                font.pixelSize: Theme.fontSmall
+                color: Theme.text
+            }
+            Badge { visible: sent.badge !== ""; text: sent.badge }
+            Text {
+                text: I18n.tr("block.versionShort", { n: sent.block.version })
+                font.family: Theme.sans
+                font.pixelSize: 11
+                color: Theme.subtle
+            }
+            // Straight to the obfuscated text as it was sent.
+            IconButton {
+                objectName: "contextSentObfuscated"
+                implicitWidth: 24
+                implicitHeight: 24
+                iconSize: 13
+                iconName: "eye"
+                tip: I18n.tr("context.sentObfuscated", { name: sent.block.name })
+                Accessible.name: tip
+                onClicked: sent.open("sent")
+            }
+        }
+    }
 
     Card {
         Layout.fillWidth: true
@@ -361,7 +427,8 @@ ColumnLayout {
             delegate: ColumnLayout {
                 id: sentSection
                 required property string modelData
-                readonly property int count: root.blocks.filter(b => b.group === sentSection.modelData).length
+                readonly property int count: sentSection.modelData === "pr" ? root.prFiles.length
+                    : root.blocks.filter(b => b.group === sentSection.modelData).length
                 Layout.fillWidth: true
                 spacing: 2
                 visible: count > 0
@@ -377,61 +444,59 @@ ColumnLayout {
                     Accessible.name: text
                 }
 
+                // Snippets, files and folder pieces: one row per block.
                 Repeater {
-                    model: root.blocks.filter(b => b.group === sentSection.modelData)
-                    delegate: Rectangle {
-                        id: sent
+                    model: sentSection.modelData === "pr" ? []
+                           : root.blocks.filter(b => b.group === sentSection.modelData)
+                    delegate: SentRow {
                         required property var modelData
                         Layout.fillWidth: true
-                        implicitHeight: 30
-                        radius: Theme.radius
-                        color: sentHover.hovered ? Theme.sunken : "transparent"
-                        border.width: activeFocus ? 2 : 0
-                        border.color: Theme.focusRing
-                        activeFocusOnTab: true
-                        Accessible.role: Accessible.Button
-                        Accessible.name: sent.modelData.name + " " + I18n.tr("block.versionShort", { n: sent.modelData.version })
-                        Accessible.description: I18n.tr("context.fragmentTitle")
-                        Accessible.onPressAction: root.sentClicked(sent.modelData.blockId, sent.modelData.name, "code")
-                        Keys.onReturnPressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name, "code")
-                        Keys.onEnterPressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name, "code")
-                        Keys.onSpacePressed: root.sentClicked(sent.modelData.blockId, sent.modelData.name, "code")
-                        HoverHandler { id: sentHover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: root.sentClicked(sent.modelData.blockId, sent.modelData.name, "code") }
-                        ToolTip.visible: sentHover.hovered
-                        ToolTip.text: I18n.tr("context.fragmentTitle")
-                        ToolTip.delay: 600
+                        block: modelData
+                    }
+                }
+                // A pull request: one row per file with its badge (Modified,
+                // New, Removed); a modified file lists Before and After under
+                // it, each with its version and eye.
+                Repeater {
+                    model: sentSection.modelData === "pr" ? root.prFiles : []
+                    delegate: ColumnLayout {
+                        id: prFile
+                        required property var modelData
+                        readonly property bool changed: modelData.items.length > 1
+                        objectName: "contextSentPrFile"
+                        Layout.fillWidth: true
+                        spacing: 0
                         RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 6
+                            visible: prFile.changed
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 6
+                            Layout.preferredHeight: 30
                             spacing: 6
                             Icon { name: "file"; size: 13; color: Theme.subtle }
                             Text {
                                 Layout.fillWidth: true
-                                text: sent.modelData.name
+                                text: prFile.modelData.name
                                 textFormat: Text.PlainText
                                 elide: Text.ElideMiddle
                                 font.family: Theme.mono
                                 font.pixelSize: Theme.fontSmall
                                 color: Theme.text
                             }
-                            Text {
-                                text: I18n.tr("block.versionShort", { n: sent.modelData.version })
-                                font.family: Theme.sans
-                                font.pixelSize: 11
-                                color: Theme.subtle
-                            }
-                            // Straight to the obfuscated text as it was sent.
-                            IconButton {
-                                objectName: "contextSentObfuscated"
-                                implicitWidth: 24
-                                implicitHeight: 24
-                                iconSize: 13
-                                iconName: "eye"
-                                tip: I18n.tr("context.sentObfuscated", { name: sent.modelData.name })
-                                Accessible.name: tip
-                                onClicked: root.sentClicked(sent.modelData.blockId, sent.modelData.name, "sent")
+                            Badge { text: I18n.tr("context.sideChanged") }
+                        }
+                        Repeater {
+                            model: prFile.modelData.items
+                            delegate: SentRow {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                block: modelData
+                                indented: prFile.changed
+                                shownName: prFile.changed
+                                    ? I18n.tr(modelData.side === "base" ? "context.sideBase" : "context.sideHead")
+                                    : prFile.modelData.name
+                                badge: prFile.changed ? ""
+                                    : I18n.tr(modelData.side === "head" ? "context.sideAdded" : "context.sideRemoved")
                             }
                         }
                     }
