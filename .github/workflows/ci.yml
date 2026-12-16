@@ -1,4 +1,7 @@
 # Test suite: runs on pushes to main, on pull requests and on demand.
+# Pull requests into any branch other than main (the small PRs into a
+# feature branch) run Linux with Python 3.13 only; pull requests into main,
+# pushes to main and manual runs use the full matrix.
 # The desktop UI runs headless through Qt's offscreen platform plugin.
 
 name: CI
@@ -26,8 +29,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest, macos-latest]
-        python-version: ["3.12", "3.13"]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref != 'main'
+          && '["ubuntu-latest"]' || '["windows-latest", "ubuntu-latest", "macos-latest"]') }}
+        python-version: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref != 'main'
+          && '["3.13"]' || '["3.12", "3.13"]') }}
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
