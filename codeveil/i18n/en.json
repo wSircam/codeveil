@@ -73,6 +73,7 @@
     "compare.split": "Side by side",
     "compare.splitNote": "Before on the left, after on the right, line by line: red removed, green added.",
     "compare.code": "Code",
+    "compare.codeNote": "The code as you added it, with its real names: it stays on your computer.",
     "compare.sent": "How it will be sent",
     "compare.sentNote": "Obfuscated, as the AI will get it: each piece under its alias, leaks marked in red.",
     "compare.changesNote": "The diff GitHub gives: - removed, + added, with the line numbers before and after. The @@ lines say where each piece is.",

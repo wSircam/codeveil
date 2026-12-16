@@ -15,7 +15,8 @@ ColumnLayout {
     // view: the block dialog's first view ("code", or "sent" for the
     // obfuscated text as it travelled).
     signal sentClicked(string blockId, string name, string view)
-    // A pull request file (both sides) asks for the compare dialog.
+    // A pending row asks for its window: a pull request file (both sides)
+    // or one snippet (its code and How it will be sent).
     signal pairClicked(int index, string view)
 
     // Side badges of a pull request file: before/after, or new/removed
@@ -198,8 +199,9 @@ ColumnLayout {
                                 model: row.isPair ? root.sideTexts(row.sides) : []
                                 Badge { required property string modelData; text: modelData }
                             }
-                            // How this snippet will travel: the preview with
-                            // its box open (obfuscated, as the AI gets it).
+                            // How this snippet will travel: its window on
+                            // How it will be sent (obfuscated, as the AI gets
+                            // it), like the eye of a sent file.
                             IconButton {
                                 objectName: "contextPreviewAttachment"
                                 visible: row.kind !== "image"
@@ -211,10 +213,7 @@ ColumnLayout {
                                 opacity: enabled ? 1 : 0.5
                                 tip: I18n.tr("context.previewAttachment", { name: row.name })
                                 Accessible.name: tip
-                                // A pull request file: its window, on How it
-                                // will be sent (like a sent file's eye).
-                                onClicked: row.isPair ? root.pairClicked(row.index, "sent")
-                                                      : composer.reviewFile(row.index)
+                                onClicked: root.pairClicked(row.index, "sent")
                             }
                             Text {
                                 visible: !row.isPair

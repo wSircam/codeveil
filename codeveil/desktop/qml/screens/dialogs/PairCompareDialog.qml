@@ -8,7 +8,8 @@ import "../../components"
 // GitHub patch in one column (Changes) or side by side, or each side as it
 // is sent (real code), and "How it will be sent": the file obfuscated, as
 // the AI will get it (the eye of the Files tab opens it there, like "How it
-// was sent" of a sent file). Data comes from composer.pairData /
+// was sent" of a sent file). Any other pending snippet (plain) shows its
+// real code and How it will be sent. Data comes from composer.pairData /
 // pairLines / pairSplit / pairPreview.
 Popup {
     id: dlg
@@ -21,7 +22,7 @@ Popup {
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     property int index: -1
-    property var data: ({ name: "", base: null, head: null })
+    property var data: ({ name: "", base: null, head: null, plain: false })
     // "changes", "split", "base", "head" or "sent" (obfuscated).
     property string view: "changes"
     // "How it will be sent": the file boxes of a quiet preview
@@ -181,12 +182,14 @@ Popup {
             Layout.leftMargin: 16
             Layout.rightMargin: 16
             text: dlg.view === "sent" ? I18n.tr("compare.sentNote")
+                : dlg.data.plain ? I18n.tr("compare.codeNote")
                 : !dlg.both ? I18n.tr(dlg.onlySide === "head" ? "compare.onlyAdded" : "compare.onlyRemoved")
                 : dlg.view === "changes" ? I18n.tr("compare.changesNote")
                 : dlg.view === "split" ? I18n.tr("compare.splitNote")
                 : I18n.tr(dlg.view === "base" ? "compare.baseNote" : "compare.headNote")
             notes: (dlg.both ? ["compare.changesNote", "compare.splitNote", "compare.baseNote",
                                 "compare.headNote"]
+                             : dlg.data.plain ? ["compare.codeNote"]
                              : ["compare.onlyAdded", "compare.onlyRemoved"])
                    .concat(["compare.sentNote"]).map(key => I18n.tr(key))
         }

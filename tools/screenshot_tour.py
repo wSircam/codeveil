@@ -844,6 +844,23 @@ class Tour:
         self.wait(lambda: dialog.property("sentSegments") is not None, 5000)
         self.settle(700)
 
+    def scene_snippet_compare(self, view=""):
+        """The eye of a typed snippet in the Files tab: its window, real
+        code or How it will be sent, like a pull request file."""
+        self.open_chat("main")
+        composer = self.bridges["composer"]
+        code = ("class BookRepository(private val api: BookApi) {\n"
+                "    fun shelf(owner: String) = api.booksOf(owner)\n}\n")
+        composer.saveSnippet(-1, "BookRepository", "kotlin", "", True, code, "", "")
+        self.state.setContextTab("files")
+        self.state.setPanelOpen(True)
+        self.settle(400)
+        dialog = self.find_objects("PairCompareDialog")[0]
+        self.call(dialog, "show", 0, view)
+        if view == "sent":
+            self.wait(lambda: dialog.property("sentSegments") is not None, 5000)
+        self.settle(700)
+
     def scene_pr_preview_files(self):
         """Review tab: the user's words, the review request and one closed
         box per file (alias and real name), from a real preview."""
@@ -1079,6 +1096,8 @@ class Tour:
             "pr_compare": self.scene_pr_compare,
             "pr_compare_split": self.scene_pr_compare_split,
             "pr_compare_sent": self.scene_pr_compare_sent,
+            "snippet_compare": self.scene_snippet_compare,
+            "snippet_compare_sent": lambda: self.scene_snippet_compare("sent"),
             "pr_preview_files": self.scene_pr_preview_files,
             "pr_preview_focus": self.scene_pr_preview_focus,
             "pr_preview_changed": self.scene_pr_preview_changed,
