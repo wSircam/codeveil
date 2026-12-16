@@ -15,6 +15,7 @@ attributes
 bool
 cachePolicy
 capitalized
+code
 components
 contentsOf
 convertFromSnakeCase
@@ -27,6 +28,7 @@ dateDecodingStrategy
 dateEncodingStrategy
 dateFormat
 decoder
+domain
 encoder
 encoding
 enumerateAttribute
@@ -53,6 +55,7 @@ range
 removeAttribute
 removeObserver
 replacingOccurrences
+response
 scheduledTimer
 scheme
 setAttributes
