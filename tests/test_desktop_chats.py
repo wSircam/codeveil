@@ -100,6 +100,28 @@ class TestPureViews(unittest.TestCase):
         self.assertFalse(archived["titleEditable"])
         self.assertEqual([i["id"] for i in archived["menuItems"]], ["edit", "unarchive", "delete"])
 
+    def test_sent_pull_request_files_are_grouped_per_file(self):
+        # Owner: "Ya enviados" lists one row per pull request file, with
+        # Before / After under a modified one.
+        def block(block_id, name, label, version=1):
+            return {"block_id": block_id, "filename_real": name, "label": label,
+                    "version": version, "version_count": version, "deleted": False}
+        view = {"id": "x", "title": "T", "title_auto": False, "status": "active", "blocks": [
+            block("b1", "Main.kt", "head/app"),
+            block("b2", "Main.kt", "base/app", 2),
+            block("b3", "New.kt", "head/app"),
+            block("b4", "Note.kt", ""),
+        ]}
+        context = chat_context(view)
+        files = context["prFiles"]
+        self.assertEqual([f["name"] for f in files], ["app/Main.kt", "app/New.kt"])
+        self.assertEqual(files[0]["sides"], ["base", "head"])
+        self.assertEqual([(i["blockId"], i["side"], i["version"]) for i in files[0]["items"]],
+                         [("b2", "base", 2), ("b1", "head", 1)])
+        self.assertEqual(files[1]["sides"], ["head"])
+        self.assertEqual([i["blockId"] for i in files[1]["items"]], ["b3"])
+        self.assertEqual(chat_context(None)["prFiles"], [])
+
     def test_usage_view_formats_the_rows(self):
         from codeveil.desktop.bridge.chats import usage_view
         view = usage_view({"models": [

@@ -131,6 +131,27 @@ def menu_items_view(chat) -> list:
     ]
 
 
+def sent_pr_files(shown, blocks) -> list:
+    """Sent pull request pieces of the Files tab, one entry per file:
+    {"name": folder/name, "sides": ["base", "head"] (or one side),
+    "items": [block view + "side"]} with the base before the head. The
+    blocks of one changed file share the folder/name key
+    (attachment_rules.pr_pairs)."""
+    pairs = attachment_rules.pr_pairs(
+        [{"label": b.get("label"), "filename": b.get("filename_real"), "source": b.get("source")}
+         for b in shown])
+    files = {}
+    for pair, view in zip(pairs, blocks):
+        if not pair["pair"]:
+            continue
+        entry = files.setdefault(pair["pair"], {"name": pair["pair"].lstrip("/"),
+                                                "sides": pair["sides"], "items": []})
+        entry["items"].append(dict(view, side=pair["side"]))
+    for entry in files.values():
+        entry["items"].sort(key=lambda item: ("base", "head").index(item["side"]))
+    return list(files.values())
+
+
 def chat_context(view) -> dict:
     """Plain map of the open chat for the top bar and the context view.
 
@@ -141,11 +162,18 @@ def chat_context(view) -> dict:
             "chatId": "", "isDraft": True, "isArchived": False, "title": "",
             "isNew": True, "goal": "",
             "titleEditable": False,
-            "menuItems": [], "blocks": [], "newPending": [], "newNamed": [],
+            "menuItems": [], "blocks": [], "prFiles": [], "newPending": [], "newNamed": [],
             "newGroups": [], "newCount": 0,
         }
     chat = dict(view)
     title = menu_rules.display_title(chat)
+    shown = menu_rules.context_blocks(chat)
+    blocks = [
+        {"blockId": block["block_id"], "name": menu_rules.fragment_label(block),
+         "version": block.get("version", 1),
+         "group": attachment_rules.attachment_group(block.get("label"), block.get("source"))}
+        for block in shown
+    ]
     return {
         "chatId": chat["id"],
         "isDraft": False,
@@ -155,12 +183,8 @@ def chat_context(view) -> dict:
         "goal": chat.get("goal") or "",
         "titleEditable": menu_rules.title_editable(chat),
         "menuItems": menu_items_view(chat),
-        "blocks": [
-            {"blockId": block["block_id"], "name": menu_rules.fragment_label(block),
-             "version": block.get("version", 1),
-             "group": attachment_rules.attachment_group(block.get("label"), block.get("source"))}
-            for block in menu_rules.context_blocks(chat)
-        ],
+        "blocks": blocks,
+        "prFiles": sent_pr_files(shown, blocks),
         "newPending": [
             {"name": name, "places": [place_view(p) for p in places]}
             for name, places in (chat.get("new_pending") or {}).items()
