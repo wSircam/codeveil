@@ -88,6 +88,7 @@ def shape_segments(data, spots=None, title_key: str = "preview.segmentNew",
             wanted = [list(f) for f in focus or []]
             if any([info["real"], label] in wanted for label in info.get("labels") or []):
                 item["open"] = True
+                item["focused"] = True
         out.append(item)
     _set_side_keys(out)
     return out
@@ -142,6 +143,14 @@ def shape_leaks(found) -> list:
                        for place in item["places"]],
         })
     return out
+
+
+def focused_segments(data, focus) -> list:
+    """The file boxes of a preview that hold the files of `focus`
+    [(real name, label)], leaks marked: how one pull request file of the
+    Files tab will travel (its compare dialog's "How it will be sent")."""
+    spots = compose.leak_spots(compose.preview_segments(data), data.get("leaks"))
+    return [item for item in shape_segments(data, spots, focus=focus) if item.get("focused")]
 
 
 def shape_preview(data, focus=None) -> dict:

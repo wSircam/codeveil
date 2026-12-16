@@ -821,7 +821,7 @@ class Tour:
         self.state.setPanelOpen(True)
         self.settle(400)
         dialog = self.find_objects("PairCompareDialog")[0]
-        self.call(dialog, "show", 0)
+        self.call(dialog, "show", 0, "")
         self.settle(700)
 
     def scene_pr_compare_split(self):
@@ -830,6 +830,19 @@ class Tour:
         dialog = self.find_objects("PairCompareDialog")[0]
         dialog.setProperty("view", "split")
         self.settle(500)
+
+    def scene_pr_compare_sent(self):
+        """The eye of a Files tab row: the file's window on How it will be
+        sent (obfuscated, as the AI gets it)."""
+        self.open_chat("main")
+        self.pr_box()
+        self.state.setContextTab("files")
+        self.state.setPanelOpen(True)
+        self.settle(400)
+        dialog = self.find_objects("PairCompareDialog")[0]
+        self.call(dialog, "show", 0, "sent")
+        self.wait(lambda: dialog.property("sentSegments") is not None, 5000)
+        self.settle(700)
 
     def scene_pr_preview_files(self):
         """Review tab: the user's words, the review request and one closed
@@ -1065,6 +1078,7 @@ class Tour:
             "pr_files_pairs": self.scene_pr_files_pairs,
             "pr_compare": self.scene_pr_compare,
             "pr_compare_split": self.scene_pr_compare_split,
+            "pr_compare_sent": self.scene_pr_compare_sent,
             "pr_preview_files": self.scene_pr_preview_files,
             "pr_preview_focus": self.scene_pr_preview_focus,
             "pr_preview_changed": self.scene_pr_preview_changed,
