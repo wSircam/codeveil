@@ -76,6 +76,7 @@ def body_from_confirmed(confirmed) -> dict:
             "models": [model_for_body(m) for m in p.get("models") or []],
             "max_tokens": empty_if_none(p.get("max_tokens")),
             "timeout": empty_if_none(p.get("timeout")),
+            "stream": p.get("stream") is not False,
         } for p in c.get("providers") or []],
         "default_model": {"provider": fallback["provider"], "model": fallback.get("model") or ""}
         if fallback and fallback.get("provider") else None,
@@ -107,7 +108,8 @@ def model_index(provider, model_id) -> int:
 def _change_provider(body, change):
     data = change["data"]
     new = {"name": data.get("name"), "type": data.get("type"), "baseURL": data.get("baseURL"),
-           "max_tokens": data.get("max_tokens"), "timeout": data.get("timeout")}
+           "max_tokens": data.get("max_tokens"), "timeout": data.get("timeout"),
+           "stream": data.get("stream") is not False}
     original = change.get("original")
     if not original:
         new["models"] = list(data.get("models") or [])

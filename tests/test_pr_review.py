@@ -256,6 +256,37 @@ class TestService(FakeProviderService):
         self.assertEqual(len(english["fragments"]), 3)
         self.assertEqual(english["files"], 4)
 
+    def test_fix_before_takes_the_sent_lines_the_fix_replaces(self):
+        from codeveil.ui_logic.attachments import fix_before, fix_range
+
+        head = ("//@ai head, lines 1-2\npackage a\n\n"
+                "//@ai head, lines 41-44\nfun stop() {\n    clear()\n    focus()\n}\n")
+        fix = "//@ai head, lines 42-45\n    clear()\n}"
+        self.assertEqual(fix_range(fix), (42, 45))
+        # Only the sent lines of the range, after a marker with the range found.
+        self.assertEqual(fix_before(head, fix), "//@ai head, lines 42-44\n    clear()\n    focus()\n}")
+        self.assertEqual(fix_before(head, "# @ai head, lines 1-2\nx"), "")
+        self.assertEqual(fix_before(head, "//@ai base, lines 41-44\nx"), "")
+        self.assertEqual(fix_before(head, "//@ai head, lines 90-95\nx"), "")
+        self.assertEqual(fix_before(head, "#@ai head, lines 1-1\nx"), "#@ai head, lines 1-1\npackage a")
+
+    def test_request_asks_for_fixes_as_marked_file_blocks(self):
+        """The AI answers each fix as a File: block whose first line is a
+        head marker, which the app reads back like the pieces it sent."""
+        from codeveil.chat.response import split_segments
+        from codeveil.i18n import load_language
+        from codeveil.ui_logic.attachments import _MARKER_RE
+
+        for language in ("en", "es"):
+            request = load_language(language).t("prReview.request")
+            self.assertIn("File:", request)
+            self.assertIn("//@ai head, lines 41-46", request)
+        answer = ("- Line 42: magic number.\n\nFile: File1.kt\n```kotlin\n"
+                  "//@ai head, lines 41-42\nval limit = MAX_ITEMS\n```\n")
+        block = [s for s in split_segments(answer) if s["type"] == "code"][0]
+        self.assertEqual(block["name"], "File1.kt")
+        self.assertEqual(_MARKER_RE.match(block["code"]).groups(), ("41", "42"))
+
 
 @unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
 class TestComposerFlow(BridgeMixin, FakeProviderService):
@@ -346,7 +377,7 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         names = [f["name"] for f in row["files"]]
         self.assertEqual(len(names), len(set(names)))
         self.assertLess(len(row["files"]), len(row["fragments"]))
-        self.assertIn(["context.sideBase", "context.sideHead"], [f["sideKeys"] for f in row["files"]])
+        self.assertIn("M", [f["status"] for f in row["files"]])
         self.assertEqual(row["summary"], {"key": "timeline.prFiles",
                                           "params": {"count": len(row["files"])}})
 
@@ -919,6 +950,44 @@ class TestPatchViews(unittest.TestCase):
             (("same", 6), ("same", 5))])
         self.assertEqual(rows[2]["left"]["text"], "old one")
 
+    def test_sent_markers_become_dividers_in_obfuscated_views(self):
+        # Owner: the obfuscated views showed "//@ai head, lines 70-93" as a
+        # line of code; it is now the same divider as GitHub's hunks, with
+        # the unchanged lines between two pieces.
+        from codeveil.ui_logic.attachments import pair_diff, pair_split
+        base = ("//@ai base, lines 1-2\nimport a;\nclass A {\n"
+                "//@ai base, lines 70-71\n  void f() {\n    old();\n")
+        head = ("//@ai head, lines 1-2\nimport a;\nclass A {\n"
+                "//@ai head, lines 71-73\n  void f() {\n    one();\n    two();\n")
+        markers = [l for l in pair_diff(base, head) if l["kind"] == "marker"]
+        self.assertEqual([(m["text"], m["skipped"]) for m in markers],
+                         [("lines 71-73", 68)])
+        self.assertFalse(any("@ai" in l["text"] for l in pair_diff(base, head)))
+        rows = [r for r in pair_split(base, head) if r["left"]["kind"] == "marker"]
+        self.assertEqual([r["left"]["skipped"] for r in rows], [68])
+        self.assertTrue(all(r["left"] is r["right"] for r in rows))
+
+    def test_views_carry_the_files_own_line_numbers(self):
+        # Owner: every view shows line numbers, the file's own ones (they
+        # jump after a divider), the same in Original and Obfuscated.
+        from codeveil.ui_logic.attachments import line_numbers, pair_diff, pair_split
+        head = "//@ai head, lines 1-2\na\nb\n//@ai head, lines 40-41\nc\nd\n"
+        base = "//@ai base, lines 1-2\na\nb\n//@ai base, lines 40-40\nc\n"
+        self.assertEqual(line_numbers(head), [0, 1, 2, 0, 40, 41, 0])
+        self.assertEqual(line_numbers("x\ny"), [1, 2])
+        rows = [(l["old"], l["new"]) for l in pair_diff(base, head) if l["kind"] != "marker"]
+        self.assertEqual(rows, [(1, 1), (2, 2), (40, 40), (0, 41)])
+        split = [(r["left"]["num"], r["right"]["num"]) for r in pair_split(base, head)
+                 if r["left"]["kind"] != "marker"]
+        self.assertEqual(split, [(1, 1), (2, 2), (40, 40), (0, 41)])
+
+    def test_a_marker_on_one_side_only_is_one_divider(self):
+        from codeveil.ui_logic.attachments import pair_split
+        rows = pair_split("a\nb\n", "a\n//@ai head, lines 9-9\nc\n")
+        kinds = [(r["left"]["kind"], r["right"]["kind"]) for r in rows]
+        self.assertIn(("marker", "marker"), kinds)
+        self.assertEqual(sum(1 for k in kinds if k == ("marker", "marker")), 1)
+
     def test_hunk_markers_say_how_many_lines_they_skip(self):
         # Owner: two hunks of one file (line 223, then 515) looked like one
         # piece; each marker says how many unchanged lines it hides and the
@@ -977,3 +1046,24 @@ class TestHeaderWordingIsNotALeak(FakeProviderService):
         _scan_written_text(header + "\n\nsee pkg1", Work, "see example", report, Report(),
                            header=header, header_template=header)
         self.assertNotIn(MSG_NAME, report.errors)
+
+
+class TestAnswerBlockNames(unittest.TestCase):
+    """An answer's block for a pull request file shows the file's folder,
+    without the base/ or head/ side in front."""
+
+    def test_pull_request_side_is_left_out_of_the_name(self):
+        from types import SimpleNamespace
+
+        from codeveil.chat.chats import BlockRecord
+        from codeveil.chat.response import block_display_names
+
+        chat = SimpleNamespace(blocks=[
+            BlockRecord("b1", "Search.java", label="head/app/ui", file_alias="Cls1.java"),
+            BlockRecord("b2", "Search.java", label="base/app/ui", file_alias="Cls1.java #2"),
+            BlockRecord("b3", "Notes.kt", label="head/docs", file_alias="Cls2.kt", source="/x/head/docs/Notes.kt"),
+        ])
+        self.assertEqual(block_display_names(chat), {
+            "Cls1.java": "app/ui/Search.java", "Cls1.java #2": "app/ui/Search.java",
+            # A folder of the user's own that happens to be called head stays.
+            "Cls2.kt": "head/docs/Notes.kt"})

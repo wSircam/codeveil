@@ -113,10 +113,6 @@ def scan_folder(root) -> list:
 
 
 
-# Languages whose snippets feed the name autocomplete (code, not markup).
-AUTOCOMPLETE_LANGUAGES = ("kotlin", "java", "groovy")
-
-
 
 def pr_fragments(items) -> list:
     """Composer snippets ({filename, label, code, ...}) of the base/head
@@ -308,10 +304,10 @@ class ComposerBridge(QObject):
                 if stem:
                     names.append(stem)
                 language = _languages.by_filename(filename)
-                if language is not None and language.id in AUTOCOMPLETE_LANGUAGES:
+                if language is not None and language.suggests_names:
                     code = fragment.get("full") if isinstance(fragment.get("full"), str) \
                         else fragment.get("code")
-                    names.extend(autocomplete.names_in_code(str(code or "")))
+                    names.extend(autocomplete.names_in_code(str(code or ""), language))
             self._draft_names = list(dict.fromkeys(names))
         return self._draft_names + list(self._chat.get("names") or [])
 
@@ -1371,7 +1367,7 @@ class ComposerBridge(QObject):
         base, head, patch = self._pair_codes(data)
         if patch:
             return att.patch_lines(patch)
-        return [dict(line, old=0, new=0) for line in att.pair_diff(base, head)]
+        return att.pair_diff(base, head)
 
     @Slot("QVariant", result="QVariantList")
     def pairSplit(self, data) -> list:
@@ -1383,8 +1379,21 @@ class ComposerBridge(QObject):
     @Slot(str, str, result="QVariantList")
     def textLines(self, base: str, head: str) -> list:
         """Unified view of two texts (both sides of a sent pull request
-        file, real code): [{kind, text, old, new}] as in pairLines."""
-        return [dict(line, old=0, new=0) for line in att.pair_diff(base, head)]
+        file, real code): [{kind, text, old, new}] as in pairLines, with
+        the file's own line numbers (from the //@ai markers)."""
+        return att.pair_diff(base, head)
+
+    @Slot(str, result="QVariantList")
+    def lineNumbers(self, text: str) -> list:
+        """The file's own number of each line of a text as shown (0 on a
+        //@ai marker line): the gutter of Before / After."""
+        return att.line_numbers(text)
+
+    @Slot(str, str, result=str)
+    def fixBefore(self, head: str, fix: str) -> str:
+        """The sent After lines a fix the AI suggests replaces (its
+        "//@ai head, lines A-B" comment), for the fix's compare window."""
+        return att.fix_before(head, fix)
 
     @Slot(str, str, result="QVariantList")
     def textSplit(self, base: str, head: str) -> list:

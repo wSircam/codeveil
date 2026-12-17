@@ -22,11 +22,14 @@ Row keys (missing keys read as empty values):
                "lang", "name", "code"}]; html is always to_rich_text output
     summary    send summary of a message: {"key", "params"} or {"text"}
     fragments  labels of the fragments attached to a message (list of str)
-    files      the same, one per file: [{"name", "sideKeys"}] (the two
+    files      the same, one per file: [{"name", "status"}] (the two
                sides of a pull request file share one entry)
     prLink     pull request review: the link the user pasted ("" unknown)
     status     pending row: "sending" | "answering" | "failed"
     error      pending row when failed: {"key", "params", "verbatim"?, "retryable"}
+    stage      pending row while sending: "waiting" | "thinking" | "writing"
+    startedMs  pending row: when the send started (ms since the epoch)
+    timing     response: its time note {"key", "params"} ({} when unknown)
 """
 
 from __future__ import annotations
@@ -50,13 +53,16 @@ ROLE_NAMES = (
     "prLink",
     "status",
     "error",
+    "stage",
+    "startedMs",
+    "timing",
 )
 _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 _DEFAULTS = {
     "kind": "", "text": "", "modelName": "", "reasoning": "", "notices": [],
     "turn": 0, "key": "", "number": 0, "parts": [], "summary": {},
     "fragments": [], "prReview": False, "files": [], "prLink": "", "status": "",
-    "error": {},
+    "error": {}, "stage": "", "startedMs": 0.0, "timing": {},
 }
 
 

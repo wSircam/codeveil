@@ -443,29 +443,138 @@ def pr_pairs(fragments) -> list:
     return out
 
 
-_MARKER_RE = re.compile(r"^\s*(?://|#|<!--)@ai (?:base|head), lines \d+-\d+")
+_MARKER_RE = re.compile(r"^\s*(?://|#|<!--)@ai (?:base|head), lines (\d+)-(\d+)")
+# A marker line stands for this in the diff, so the markers of the two
+# sides (different line ranges) match each other.
+_MARKER_KEY = "\x00@ai-marker"
+
+
+def _marked_lines(text: str):
+    """Lines of a side with each //@ai marker replaced by _MARKER_KEY, and
+    the line range (first, last) of each marker in order."""
+    lines, ranges = [], []
+    for line in (text or "").splitlines():
+        match = _MARKER_RE.match(line)
+        if match:
+            lines.append(_MARKER_KEY)
+            ranges.append((int(match.group(1)), int(match.group(2))))
+        else:
+            lines.append(line)
+    return lines, ranges
+
+
+def fix_range(fix: str):
+    """(first, last) head lines that a fix the AI suggests replaces, from
+    the //@ai head, lines A-B comment on its first line; None without it."""
+    first_line = (fix or "").lstrip("\n").split("\n", 1)[0]
+    match = _MARKER_RE.match(first_line)
+    if match is None or "@ai head," not in first_line:
+        return None
+    return int(match.group(1)), int(match.group(2))
+
+
+def fix_before(head: str, fix: str) -> str:
+    """The sent After lines that a suggested fix replaces, after a marker
+    like the fix's own (same comment style, the range actually found), so
+    Before and the fix line up with the file's numbers in the compare
+    window; "" when the fix names no range or none of its lines was sent."""
+    wanted = fix_range(fix)
+    if wanted is None:
+        return ""
+    lines = (head or "").split("\n")
+    found = [(number, line) for number, line in zip(line_numbers(head or ""), lines)
+             if number and wanted[0] <= number <= wanted[1]]
+    if not found:
+        return ""
+    marker = (fix or "").lstrip("\n").split("\n", 1)[0]
+    marker = re.sub(r"lines \d+-\d+", "lines %d-%d" % (found[0][0], found[-1][0]), marker, count=1)
+    return "\n".join([marker] + [line for _number, line in found])
+
+
+def line_numbers(text: str) -> list:
+    """The file's own number of each line of a piece of code as it is shown:
+    a //@ai marker line has 0 and makes the next line start at its range's
+    first line; without markers the lines count from 1."""
+    numbers, next_line = [], 1
+    for line in (text or "").split("\n"):
+        match = _MARKER_RE.match(line)
+        if match:
+            numbers.append(0)
+            next_line = int(match.group(1))
+        else:
+            numbers.append(next_line)
+            next_line += 1
+    if (text or "").endswith("\n"):
+        numbers[-1] = 0  # the empty line after a final line break
+    return numbers
+
+
+def _gaps(ranges) -> list:
+    """Unchanged lines hidden before each piece: the first line of a range
+    minus the end of the previous one."""
+    out, end = [], 0
+    for first, last in ranges:
+        out.append(max(0, first - end - 1))
+        end = last
+    return out
+
+
+def _marker_cell(text: str, skipped: int) -> dict:
+    """A //@ai marker as a divider between two pieces of the file."""
+    return {"kind": "marker", "text": text, "num": 0, "old": 0, "new": 0,
+            "skipped": skipped, "context": ""}
 
 
 def pair_diff(base: str, head: str) -> list:
     """Unified view of the two sides of a pull request file, GitHub style:
     [{kind, text}] with kind "same", "removed" (only in base), "added"
     (only in head) or "marker" (the //@ai line that says which lines a
-    piece is). A file with one side shows all of it as removed or added."""
+    piece is). A file with one side shows all of it as removed or added.
+    The markers of both sides match each other and become dividers that
+    say how many unchanged lines lie between two pieces ("skipped", from the
+    head side's ranges, or base's where head has none)."""
     import difflib
 
-    def kind_of(line: str, changed: str) -> str:
-        return "marker" if _MARKER_RE.match(line) else changed
+    old, old_ranges = _marked_lines(base)
+    new, new_ranges = _marked_lines(head)
+    old_nums = [n for n in line_numbers(base or "")]
+    new_nums = [n for n in line_numbers(head or "")]
+    old_gaps, new_gaps = _gaps(old_ranges), _gaps(new_ranges)
+    counts = {"old": 0, "new": 0}
 
-    old = (base or "").splitlines()
-    new = (head or "").splitlines()
+    def marker(side: str) -> dict:
+        index = counts[side]
+        counts[side] += 1
+        gaps, ranges = (new_gaps, new_ranges) if side == "new" else (old_gaps, old_ranges)
+        first, last = ranges[index]
+        return _marker_cell("lines %d-%d" % (first, last), gaps[index])
+
+    def num(nums, index):
+        return nums[index] if index < len(nums) else 0
+
+    def row(line: str, kind: str, prefix: str, side: str, index: int) -> dict:
+        if line == _MARKER_KEY:
+            return marker(side)
+        if side == "old":
+            return {"kind": kind, "text": prefix + line, "old": num(old_nums, index), "new": 0}
+        return {"kind": kind, "text": prefix + line, "old": 0, "new": num(new_nums, index)}
+
     out = []
     matcher = difflib.SequenceMatcher(a=old, b=new, autojunk=False)
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         if tag == "equal":
-            out.extend({"kind": kind_of(line, "same"), "text": "  " + line} for line in old[i1:i2])
+            for k, line in enumerate(old[i1:i2]):
+                if line == _MARKER_KEY:
+                    counts["old"] += 1
+                    out.append(marker("new"))
+                else:
+                    out.append({"kind": "same", "text": "  " + line,
+                                "old": num(old_nums, i1 + k), "new": num(new_nums, j1 + k)})
             continue
-        out.extend({"kind": kind_of(line, "removed"), "text": "- " + line} for line in old[i1:i2])
-        out.extend({"kind": kind_of(line, "added"), "text": "+ " + line} for line in new[j1:j2])
+        out.extend(row(line, "removed", "- ", "old", i1 + k) for k, line in enumerate(old[i1:i2]))
+        out.extend(row(line, "added", "+ ", "new", j1 + k) for k, line in enumerate(new[j1:j2]))
+    if out and out[0]["kind"] == "marker" and not out[0].get("skipped"):
+        out.pop(0)  # a piece that starts at line 1 needs no divider above it
     return out
 
 
@@ -549,25 +658,60 @@ def pair_split(base: str, head: str) -> list:
     Changed lines face each other; the longer side gets empty cells."""
     import difflib
 
-    def cell(line, changed: str) -> dict:
+    old, old_ranges = _marked_lines(base)
+    new, new_ranges = _marked_lines(head)
+    gaps = {"old": _gaps(old_ranges), "new": _gaps(new_ranges)}
+    ranges = {"old": old_ranges, "new": new_ranges}
+    counts = {"old": 0, "new": 0}
+
+    def marker(side: str) -> dict:
+        index = counts[side]
+        counts[side] += 1
+        first, last = ranges[side][index]
+        return _marker_cell("lines %d-%d" % (first, last), gaps[side][index])
+
+    nums = {"old": line_numbers(base or ""), "new": line_numbers(head or "")}
+
+    def cell(line, changed: str, side: str = "", index: int = 0) -> dict:
         if line is None:
             return dict(_EMPTY_CELL)
-        return {"kind": "marker" if _MARKER_RE.match(line) else changed, "text": line,
-                "num": 0}
+        number = nums[side][index] if side and index < len(nums[side]) else 0
+        return {"kind": changed, "text": line, "num": number}
 
-    old = (base or "").splitlines()
-    new = (head or "").splitlines()
     rows = []
     matcher = difflib.SequenceMatcher(a=old, b=new, autojunk=False)
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         left, right = old[i1:i2], new[j1:j2]
         if tag == "equal":
-            rows.extend({"left": cell(a, "same"), "right": cell(b, "same")}
-                        for a, b in zip(left, right))
+            for k, (a, b) in enumerate(zip(left, right)):
+                if a == _MARKER_KEY:
+                    counts["old"] += 1
+                    divider = marker("new")
+                    rows.append({"left": divider, "right": divider})
+                else:
+                    rows.append({"left": cell(a, "same", "old", i1 + k),
+                                 "right": cell(b, "same", "new", j1 + k)})
             continue
         for k in range(max(len(left), len(right))):
-            rows.append({"left": cell(left[k] if k < len(left) else None, "removed"),
-                         "right": cell(right[k] if k < len(right) else None, "added")})
+            a = left[k] if k < len(left) else None
+            b = right[k] if k < len(right) else None
+            ia, ib = i1 + k, j1 + k
+            if a == _MARKER_KEY or b == _MARKER_KEY:
+                # A marker on one side only: one divider across the row; the
+                # other side's line, if any, goes on a row of its own.
+                if a == _MARKER_KEY:
+                    divider = marker("old")
+                    rows.append({"left": divider, "right": divider})
+                    a = None
+                if b == _MARKER_KEY:
+                    divider = marker("new")
+                    rows.append({"left": divider, "right": divider})
+                    b = None
+                if a is None and b is None:
+                    continue
+            rows.append({"left": cell(a, "removed", "old", ia), "right": cell(b, "added", "new", ib)})
+    if rows and rows[0]["left"]["kind"] == "marker" and not rows[0]["left"].get("skipped"):
+        rows.pop(0)  # a piece that starts at line 1 needs no divider above it
     return rows
 
 

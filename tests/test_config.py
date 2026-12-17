@@ -83,7 +83,7 @@ class TestLoadConfig(_Home):
         config = self.load({})
         self.assertEqual(config["chat_archive_after_days"], 7)
         self.assertEqual(config["chat_delete_after_archived_days"], 30)
-        self.assertEqual(config["timeout"], 120)
+        self.assertEqual(config["timeout"], 300)
         self.assertEqual(config["providers"], [])
         for key in ("default_mode", "workspace_root", "cli_instructions_filename",
                     "ignore_files", "port"):

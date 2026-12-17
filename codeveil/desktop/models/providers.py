@@ -25,6 +25,7 @@ ROLE_NAMES = (
     "keyStatus",
     "modelCount",
     "keyStorage",
+    "stream",
 )
 _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 
@@ -73,6 +74,7 @@ def provider_item(provider: dict) -> dict:
         "host": url_host(provider.get("baseURL")),
         "maxTokens": _number_text(provider.get("max_tokens")),
         "timeout": _number_text(provider.get("timeout")),
+        "stream": provider.get("stream") is not False,
         "models": models,
         "modelCount": len(models),
         "rows": rows,

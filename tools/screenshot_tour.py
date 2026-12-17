@@ -156,7 +156,7 @@ def seed_home(home: Path, provider_url: str) -> None:
         "providers": [{
             "name": "fake", "type": "openai", "baseURL": provider_url,
             "models": [{"id": "model-one", "name": "Model one"},
-                       {"id": "model-two", "name": "Model two"}],
+                       {"id": "model-two", "name": "Model two", "reasoning_display": "live"}],
         }],
         "default_model": {"provider": "fake", "model": "model-one"},
         "auto_title": False,
@@ -456,6 +456,22 @@ class Tour:
         events.sendStarted.emit(self.ids["table"])
         events.sendFinished.emit(self.ids["table"], {"ok": True})
         self.settle(600)
+
+    def scene_send_stages(self):
+        """A send in progress: the stage and the seconds since Enter under
+        the message, the text arriving live; earlier answers note their time."""
+        self.state.setSideMenuOpen(False)
+        self.open_chat("main")
+        events = self.bridges["chats"].ctx.events
+        chat_id = self.ids["main"]
+        events.sendStarted.emit(chat_id)
+        events.sendStartedWithText.emit(chat_id, "Why is the list empty?", [])
+        model = self.bridges["timeline"].model
+        model.update("pending", startedMs=time.time() * 1000.0 - 23000)
+        events.liveEvent.emit(chat_id, "stage", {"stage": "thinking"})
+        events.liveEvent.emit(chat_id, "stage", {"stage": "writing"})
+        events.liveEvent.emit(chat_id, "text", {"full": "The filter drops every pet because"})
+        self.settle(1300)
 
     def scene_sticky_code(self):
         """A long code block scrolled half way: its header stays at the top."""
@@ -768,10 +784,16 @@ class Tour:
                 "    private TextView title;\n"
                 "    protected void onCreate(Bundle state) {\n"
                 "        super.onCreate(state);\n"
-                "        title.setText(\"Search\");\n    }\n}\n")
+                "        title.setText(\"Search\");\n    }\n"
+                "//@ai base, lines 40-42\n"
+                "    protected void onStop() {\n        super.onStop();\n    }\n")
         head = base.replace("//@ai base, lines 1-12", "//@ai head, lines 1-13").replace(
+            "//@ai base, lines 40-42", "//@ai head, lines 41-46").replace(
             "        title.setText(\"Search\");\n",
-            "        title.setText(\"Search books\");\n        title.setMaxLines(2);\n")
+            "        title.setText(\"Search books\");\n        title.setMaxLines(2);\n").replace(
+            "        super.onStop();\n",
+            "        super.onStop();\n        title.setText(null);\n"
+            "        title.setMaxLines(1);\n        title.clearFocus();\n")
         layout = ('<!--@ai head, lines 1-6 -->\n<LinearLayout '
                   'xmlns:android="http://schemas.android.com/apk/res/android"\n'
                   '    xmlns:app="http://schemas.android.com/apk/res-auto">\n'
@@ -844,6 +866,43 @@ class Tour:
         dialog = self.find_objects("PairCompareDialog")[0]
         self.call(dialog, "showSent", ids.get("base", ""), ids.get("head", ""), view)
         self.wait(lambda: not dialog.property("pairLoading"), 5000)
+        self.settle(700)
+
+    def scene_pr_fix_answer(self):
+        """After a pull request review: the answer suggests a fix as a code
+        block of the fixed After lines, with its Before / After button."""
+        self.scene_pr_sent_files()
+        chats = self.bridges["chats"]
+        files = chats.current.get("prFiles") or []
+        changed = next(f for f in files if len(f["items"]) > 1)
+        head_id = [i["blockId"] for i in changed["items"] if i["side"] == "head"][-1]
+        block = self.service.block(self.ids["main"], head_id)
+        sent = block["versions"][-1]["sent"]
+        alias = block["alias"]
+        piece = sent[sent.index("//@ai head, lines 41-46"):].rstrip("\n").split("\n")
+        # The fix: keep the first lines, drop the line that clears the focus.
+        fixed = [line for line in piece if "clearFocus" not in line.replace(" ", "")]
+        if len(fixed) == len(piece):
+            fixed = piece[:-2] + piece[-1:]
+        self.provider.queue[:] = [{"content": (
+            "**%s**\n\n- Line 44: the text is cleared and set again right away; one call is "
+            "enough.\n\nFile: %s\n```java\n%s\n```\n" % (alias, alias, "\n".join(fixed)))}]
+        composer = self.bridges["composer"]
+        composer.text = "Suggest the fixes as code, please"
+        before = self.bridges["timeline"].model.count
+        composer.send()
+        self.wait(lambda: self.bridges["timeline"].model.count >= before + 2, 10000)
+        self.state.setPanelOpen(False)
+        self.settle(900)
+
+    def scene_pr_fix_compare(self, view="changes"):
+        """The fix's window: the sent After lines next to the fix."""
+        self.scene_pr_fix_answer()
+        button = self.find_item("codeFixCompare")
+        self.call(button, "clicked")
+        dialog = self.find_objects("PairCompareDialog")[0]
+        self.wait(lambda: dialog.property("opened") and not dialog.property("pairLoading"), 5000)
+        dialog.setProperty("view", view)
         self.settle(700)
 
     def scene_pr_sent_review(self):
@@ -1006,6 +1065,23 @@ class Tour:
         composer.openAttachment(0)
         self.settle(700)
 
+    def scene_snippet_colors(self):
+        """The snippet dialog paints the code in its language's colors."""
+        self.open_chat("main")
+        code = ("/* Keeps the shelf in order. */\n"
+                "class ShelfSorter(private val limit: Int = 12) {\n"
+                "    // Longest titles first\n"
+                "    fun sort(books: List<Book>): List<Book> {\n"
+                "        val picked = books.filter { it.pages > 0 }\n"
+                "        println(\"sorting ${picked.size} books\")\n"
+                "        return picked.sortedByDescending { it.title.length }.take(limit)\n"
+                "    }\n"
+                "}\n")
+        composer = self.bridges["composer"]
+        composer.saveSnippet(-1, "ShelfSorter", "kotlin", "", True, code, "", "")
+        composer.openAttachment(0)
+        self.settle(900)
+
     def settings_scene(self, tab: int):
         def scene():
             self.open_chat("main")
@@ -1023,6 +1099,16 @@ class Tour:
             raise RuntimeError("ProvidersPage not found")
         pages[0].setProperty("openName", "fake")
         self.settle(700)
+
+    def scene_provider_models(self):
+        """The open provider scrolled down: its models and the connection test."""
+        self.scene_provider_open()
+        pages = self.find_objects("ProvidersPage")
+        if not pages:
+            raise RuntimeError("ProvidersPage not found")
+        flick = pages[0].property("contentItem")
+        flick.setProperty("contentY", max(0.0, flick.property("contentHeight") - flick.property("height")))
+        self.settle(500)
 
     def scene_provider_edit(self):
         """The Connection block of the open provider in edit mode."""
@@ -1136,6 +1222,7 @@ class Tour:
             "chat_goal": self.scene_chat_goal,
             "side_menu_archived": self.scene_side_menu_archived,
             "side_menu_status": self.scene_side_menu_status,
+            "send_stages": self.scene_send_stages,
             "usage_models": self.scene_usage_models,
             "sticky_code": self.scene_sticky_code,
             "usage_days": self.scene_usage_days,
@@ -1181,6 +1268,10 @@ class Tour:
             "pr_preview_split": self.scene_pr_preview_split,
             "pr_preview_leak": self.scene_pr_preview_leak,
             "snippet_scrollbar": self.scene_snippet_scrollbar,
+            "snippet_colors": self.scene_snippet_colors,
+            "pr_fix_answer": self.scene_pr_fix_answer,
+            "pr_fix_compare": self.scene_pr_fix_compare,
+            "pr_fix_split": lambda: self.scene_pr_fix_compare("split"),
         }
         count = len(self.bridges["settings"].sections) or SETTINGS_TABS
         for tab in range(count):
@@ -1195,6 +1286,7 @@ class Tour:
         scenes["chat_title_editing"] = self.scene_chat_title_editing
         scenes["edit_chat_dialog"] = self.scene_edit_chat_dialog
         scenes["provider_open"] = self.scene_provider_open
+        scenes["provider_models"] = self.scene_provider_models
         scenes["provider_edit"] = self.scene_provider_edit
         scenes["model_selector"] = self.scene_model_selector
         scenes["tokens_popover"] = self.scene_tokens_popover

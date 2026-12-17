@@ -6,14 +6,15 @@ import "../components"
 
 // One file in a list of the right panel (Files tab "Already sent", Review
 // tab): the real name on top with its version and eye in fixed columns,
-// and under it a badge (Modified / New / Removed) and the folder, or a
-// detail line. Red with a leak badge when it holds leaks. A click opens
+// and under it the M / A / D letter of a pull request file (or a badge)
+// and the folder, or a detail line. Red with a leak badge when it holds leaks. A click opens
 // the file (`opened`), the eye how it travels (`eyeClicked`).
 Rectangle {
     id: root
     property string path: ""            // "folder/name" or "name"
     property string shownName: ""       // overrides the name (Before / After rows)
     property string badge: ""
+    property string status: ""          // "M" | "A" | "D": a pull request file's letter
     property string detail: ""          // second line after the badge (else the folder)
     property string version: ""
     property int leaks: 0
@@ -27,7 +28,7 @@ Rectangle {
     readonly property string fileName: shownName !== "" ? shownName : (cut >= 0 ? path.slice(cut + 1) : path)
     readonly property string folder: shownName !== "" || cut < 0 ? "" : path.slice(0, cut)
     readonly property string second: detail !== "" ? detail : folder
-    readonly property bool twoLines: badge !== "" || second !== ""
+    readonly property bool twoLines: badge !== "" || status !== "" || second !== ""
     readonly property bool leaky: leaks > 0
 
     implicitHeight: twoLines ? 44 : 30
@@ -37,7 +38,7 @@ Rectangle {
     border.color: activeFocus ? Theme.focusRing : Theme.error
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
-    Accessible.name: [root.fileName, root.badge, root.second, root.version,
+    Accessible.name: [root.fileName, root.badge, letter.word, root.second, root.version,
                       root.leaky ? I18n.tr("preview.leakBadge", { count: root.leaks }) : ""]
                      .filter(t => t !== "").join(", ")
     Accessible.description: root.tip
@@ -81,6 +82,10 @@ Rectangle {
                 visible: root.twoLines
                 Layout.fillWidth: true
                 spacing: 6
+                StatusLetter {
+                    id: letter
+                    status: root.status
+                }
                 Badge {
                     visible: root.badge !== ""
                     text: root.badge

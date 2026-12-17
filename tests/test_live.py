@@ -377,6 +377,9 @@ class TestLiveSend(BaseLiveService):
         self.assertEqual([t["role"] for t in view["turns"]], ["message", "response"])
         self.assertIn("PetRepository", view["turns"][1]["reasoning"])
         self.assertEqual(view["turns"][1]["tokens"], {"input": 11, "output": 7})
+        timing = view["turns"][1]["timing"]
+        self.assertIsInstance(timing["first_ms"], int)
+        self.assertLessEqual(timing["first_ms"], timing["total_ms"])
         self.assertNotIn(KEY, self.responses)
         self.assertNotIn(KEY, self.output)
 
@@ -397,13 +400,31 @@ class TestLiveSend(BaseLiveService):
         self.assertEqual(events[-1]["result"]["error"]["code"], ErrorCode.PROVIDER_STREAM_CUT)
         self.assertEqual(self.call(self.service.load_chat, chat["id"])["turns"], [])
 
-    def test_final_model_does_not_use_streaming(self):
+    def test_final_model_streams_text_but_not_reasoning(self):
         self.use(SSEProvider(), display="final")
+        chat = self.chat()
+        events = self.live(chat["id"])
+        kinds = [e["event"] for e in events]
+        self.assertEqual(kinds[:2], ["stage", "stage"])
+        self.assertEqual([e["stage"] for e in events[:2]], ["thinking", "writing"])
+        self.assertNotIn("reasoning", kinds)
+        self.assertIn("text", kinds)
+        self.assertEqual(kinds[-1], "done")
+        self.assertTrue(events[-1]["result"]["ok"])
+        self.assertIs(self.fake.received[0]["body"]["stream"], True)
+
+    def test_provider_with_streaming_off_does_not_stream(self):
+        self.use(SSEProvider(), display="live")
+        self.service.config["providers"][0]["stream"] = False
         chat = self.chat()
         events = self.live(chat["id"])
         self.assertEqual([e["event"] for e in events], ["done"])
         self.assertTrue(events[0]["result"]["ok"])
         self.assertNotIn("stream", self.fake.received[0]["body"])
+        # A full call has no first piece: only the total is kept.
+        timing = self.call(self.service.load_chat, chat["id"])["turns"][1]["timing"]
+        self.assertIsNone(timing["first_ms"])
+        self.assertIsInstance(timing["total_ms"], int)
 
     def test_error_before_starting_is_raised(self):
         chat = self.chat()

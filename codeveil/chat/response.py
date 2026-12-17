@@ -120,11 +120,18 @@ def block_display_names(chat) -> dict:
     them apart by the " #n" marker ("Cls1.kt", "Cls1.kt #2"); restoring the
     alias alone would give the same real name for both, so the answer shows
     the display name of the block instead ("groups/adapter/File.kt").
+    A pull request side ("base/" or "head/" in front of the label) is left
+    out: the answer shows the file's own folder, as the bubble does.
     """
+    from .chats import display_name
+
     names = {}
     for record in chat.blocks:
         if not record.deleted and record.label and record.file_alias:
-            names[record.file_alias] = record.display_name
+            label = record.label
+            if not record.source and label.startswith(("base/", "head/")):
+                label = label.partition("/")[2]
+            names[record.file_alias] = display_name(record.filename_real, label)
     return names
 
 

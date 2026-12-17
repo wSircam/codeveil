@@ -121,7 +121,7 @@ class TestSaveSettings(BaseSettings):
         view = self.call(self.service.settings_view)
         self.assertEqual(view["chat_archive_after_days"], 12)
         self.assertEqual(view["chat_delete_after_archived_days"], 30)
-        self.assertEqual(view["timeout"], 120)
+        self.assertEqual(view["timeout"], 300)
         for key in ("providers", "default_model", "terms", "user", "orphan_keys"):
             self.assertIn(key, view)
 

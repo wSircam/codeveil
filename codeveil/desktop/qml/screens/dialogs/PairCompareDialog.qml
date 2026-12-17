@@ -38,6 +38,10 @@ Popup {
     property string pairAlias: ""
     property string pairLanguage: ""
     property string pendingView: ""
+    // A fix the AI suggests for lines of a sent pull request file: Before
+    // is the sent After lines it replaces, After the fix (composer.fixBefore).
+    property bool fixMode: false
+    property string fixCode: ""
     property var data: ({ name: "", base: null, head: null, plain: false })
     // "real" (Original) or "obf" (Obfuscated: how it will be / was sent).
     property string mode: "real"
@@ -75,13 +79,9 @@ Popup {
     readonly property var obfShown: !dlg.obfFile ? null
         : dlg.view === "base" ? dlg.obfFile.base : dlg.view === "head" ? dlg.obfFile.head : null
     function obfText(side) { return dlg.obfFile && dlg.obfFile[side] ? dlg.obfFile[side].text : "" }
-    // The same text for Changes and Side by side, without the first-line
-    // "@ai base/head, lines" marker: it always differs and is not code.
-    function obfBody(side) {
-        const text = dlg.obfText(side)
-        const cut = text.indexOf("\n")
-        return cut > 0 && text.slice(0, cut).indexOf("@ai ") >= 0 ? text.slice(cut + 1) : text
-    }
+    // The same text for Changes and Side by side: its "@ai base/head,
+    // lines" markers become dividers there (composer.textLines/textSplit).
+    function obfBody(side) { return dlg.obfText(side) }
     // A sent version as the window shows it: the real code of each side
     // and one box of what travelled (both sides joined, as the AI got them).
     function useVersion(i) {
@@ -115,7 +115,9 @@ Popup {
         dlg.view = "changes"
     }
     // A sent pull request file: ids of its blocks ("" for a missing side).
-    function showSent(baseId, headId, firstView) {
+    function showSent(baseId, headId, firstView, fix) {
+        fixMode = fix !== undefined
+        fixCode = fix || ""
         sentMode = true
         index = -1
         pairKey = baseId + "|" + headId
@@ -131,11 +133,32 @@ Popup {
         open()
         chats.loadPair(baseId, headId)
     }
+    // A suggested fix (an answer's code block with a "//@ai head, lines
+    // A-B" first line) for the file whose After side is block headId.
+    function showFix(headId, code) {
+        showSent("", headId, "changes", code)
+    }
+    function useFix(result) {
+        const versions = result.versions || []
+        const last = versions.length ? versions[versions.length - 1].head : null
+        const before = last ? composer.fixBefore(last.code, dlg.fixCode) : ""
+        dlg.pairVersions = []
+        dlg.data = { name: result.name || "", base: before ? { code: before, filename: "" } : null,
+                     head: { code: dlg.fixCode, filename: "" }, patch: "", plain: false }
+        dlg.mode = "real"
+        dlg.view = before ? "changes" : "head"
+    }
     Connections {
         target: chats
         function onPairLoaded(key, result) {
             if (key !== dlg.pairKey || !dlg.sentMode) return
             dlg.pairLoading = false
+            if (dlg.fixMode) {
+                dlg.pairAlias = result.alias || ""
+                dlg.pairLanguage = result.language || ""
+                dlg.useFix(result)
+                return
+            }
             dlg.pairAlias = result.alias || ""
             dlg.pairLanguage = result.language || ""
             dlg.data = { name: result.name || "", base: null, head: null, patch: "", plain: false }
@@ -276,6 +299,48 @@ Popup {
         }
     }
 
+    // Line numbers beside a Before / After text: the file's own numbers
+    // (composer.lineNumbers, from the //@ai markers), each at the top of
+    // its line as the text wraps.
+    component LineGutter: Item {
+        id: gutter
+        property var edit: null
+        property string text: ""
+        readonly property var numbers: composer.lineNumbers(gutter.text)
+        readonly property var starts: {
+            const out = [0]
+            for (let i = 0; i < gutter.text.length; i++)
+                if (gutter.text.charCodeAt(i) === 10) out.push(i + 1)
+            return out
+        }
+        width: {
+            let top = 0
+            for (const n of gutter.numbers) top = Math.max(top, n)
+            return top > 0 ? Math.ceil(numMetrics.advanceWidth("0".repeat(String(top).length))) + 10 : 0
+        }
+        height: gutter.edit ? gutter.edit.height : 0
+        Repeater {
+            model: gutter.edit && gutter.width > 0 ? gutter.starts.length : 0
+            Text {
+                required property int index
+                width: gutter.width
+                horizontalAlignment: Text.AlignRight
+                rightPadding: 6
+                y: {
+                    // Follow the layout: width and wrapping change the lines.
+                    gutter.edit.contentHeight; gutter.edit.width
+                    const at = gutter.starts[index]
+                    // The text and the starts update one after the other.
+                    return at <= gutter.edit.length ? gutter.edit.positionToRectangle(at).y : 0
+                }
+                text: gutter.numbers[index] ? String(gutter.numbers[index]) : ""
+                font.family: Theme.mono
+                font.pixelSize: Theme.fontSmall
+                color: Theme.subtle
+            }
+        }
+    }
+
     // One half of a side by side row: line number and text.
     component SplitCell: Rectangle {
         id: cellBox
@@ -314,6 +379,7 @@ Popup {
 
     // firstView: "sent" opens How it will be sent; else the real code.
     function show(i, firstView) {
+        fixMode = false
         sentMode = false
         pairKey = ""
         pairVersions = []
@@ -358,7 +424,8 @@ Popup {
             Layout.bottomMargin: 0
             Text {
                 Layout.fillWidth: true
-                text: dlg.data.name
+                text: dlg.fixMode && dlg.data.name ? I18n.tr("compare.fixTitle", { name: dlg.data.name })
+                                                   : dlg.data.name
                 elide: Text.ElideMiddle
                 font.family: Theme.mono
                 font.pixelSize: 15
@@ -406,6 +473,7 @@ Popup {
             // Original or obfuscated (as the AI gets or got it).
             Segmented {
                 objectName: "pairModes"
+                visible: !dlg.fixMode
                 options: [
                     { value: "real", label: I18n.tr("compare.modeReal") },
                     { value: "obf", label: I18n.tr("compare.modeObf") }
@@ -432,7 +500,8 @@ Popup {
             Layout.fillWidth: true
             Layout.leftMargin: 16
             Layout.rightMargin: 16
-            text: dlg.obf ? I18n.tr(dlg.view === "changes" || dlg.view === "split" ? "compare.obfChangesNote"
+            text: dlg.fixMode ? I18n.tr("compare.fixNote")
+                : dlg.obf ? I18n.tr(dlg.view === "changes" || dlg.view === "split" ? "compare.obfChangesNote"
                                     : dlg.sentMode ? "block.sentNote" : "compare.sentNote")
                 : dlg.data.plain ? I18n.tr("compare.codeNote")
                 : !dlg.both ? I18n.tr(dlg.onlySide === "head" ? "compare.onlyAdded" : "compare.onlyRemoved")
@@ -441,7 +510,7 @@ Popup {
                 : I18n.tr(dlg.view === "base" ? "compare.baseNote" : "compare.headNote")
             notes: ["compare.changesNote", "compare.sentChangesNote", "compare.splitNote", "compare.baseNote",
                     "compare.headNote", "compare.codeNote", "compare.onlyAdded", "compare.onlyRemoved",
-                    "compare.sentNote", "block.sentNote", "compare.obfChangesNote"].map(key => I18n.tr(key))
+                    "compare.sentNote", "block.sentNote", "compare.obfChangesNote", "compare.fixNote"].map(key => I18n.tr(key))
         }
 
         Rectangle {
@@ -569,10 +638,17 @@ Popup {
                 contentHeight: realCode.implicitHeight
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: AppScrollBar {}
+                LineGutter {
+                    id: realGutter
+                    objectName: "pairCodeGutter"
+                    edit: realCode
+                    text: dlg.realShown
+                }
                 TextEdit {
                     id: realCode
                     objectName: "pairCodeText"
-                    width: realFlick.width - 12
+                    x: realGutter.width
+                    width: realFlick.width - 12 - realGutter.width
                     readOnly: true
                     selectByMouse: true
                     textFormat: TextEdit.PlainText
@@ -630,11 +706,22 @@ Popup {
                         font.weight: Font.DemiBold
                         color: dlg.obfFile && dlg.obfFile.leaks > 0 ? Theme.error : Theme.subtle
                     }
+                    Item {
+                        visible: !!dlg.obfShown
+                        width: parent.width
+                        height: sentText.implicitHeight
+                        LineGutter {
+                            id: sentGutter
+                            objectName: "pairSentGutter"
+                            edit: sentText
+                            text: sentText.text
+                        }
                     TextEdit {
                         id: sentText
                         objectName: "pairSentText"
                         visible: !!dlg.obfShown
-                        width: parent.width
+                        x: sentGutter.width
+                        width: parent.width - sentGutter.width
                         readOnly: true
                         selectByMouse: true
                         textFormat: TextEdit.PlainText
@@ -654,6 +741,7 @@ Popup {
                             timeline.highlightMarked(sentText.textDocument, dlg.obfFile ? dlg.obfFile.language : "",
                                                      Theme.codeColors(), marks)
                         }
+                    }
                     }
                 }
             }

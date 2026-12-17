@@ -20,6 +20,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import re
+import time
 from dataclasses import dataclass, field
 
 from .turns import (
@@ -32,6 +33,7 @@ from .turns import (
     chat_units,
 )
 from .. import languages
+from ..contract import LiveEvent
 from ..errors import LEAKS_ERROR, ErrorCode
 from .chats import (
     BlockRecord,
@@ -458,16 +460,66 @@ def _saved_review(report) -> dict:
     return view
 
 
-def _call(target, key, composed, mapping, on_progress):
-    """Final call to the model: live if the model asks for it and there
-    is someone to notify; otherwise the usual full call."""
-    if on_progress is None or target.reasoning_display != "live":
-        return call_full(target, key, composed["system"], composed["messages"])
+def _elapsed_ms(started: float, clock) -> int:
+    return max(0, int(round((clock() - started) * 1000)))
+
+
+def _call(target, key, composed, mapping, on_progress, clock=time.monotonic):
+    """Final call to the model: (text, usage, reasoning, timing).
+
+    Streamed when there is someone to notify and the provider does not
+    turn streaming off (target.stream); otherwise the usual full call.
+    While it streams, on_progress gets a "stage" event on the first
+    reasoning piece ("thinking") and on the first text piece ("writing"),
+    the text as it arrives and the reasoning only when the model shows it
+    live (reasoning_display "live"; otherwise it appears at the end).
+
+    timing: {"total_ms": whole call, "first_ms": first piece of the answer
+    or None when nothing arrived before the end (a full call)}.
+    """
+    started = clock()
+    if on_progress is None or not target.stream:
+        text, usage, reasoning = call_full(
+            target, key, composed["system"], composed["messages"])
+        return text, usage, reasoning, {"total_ms": _elapsed_ms(started, clock),
+                                        "first_ms": None}
     live = LiveStream(mapping, on_progress)
-    result = call_live(target, key, composed["system"], composed["messages"],
-                       live.delta)
+    show_reasoning = target.reasoning_display == "live"
+    first = []
+    stages = []
+    # A failure of the caller's callback is not a provider failure: it is
+    # kept, nothing more is notified, and it is raised once the call ends
+    # (call_live would report it as a network error).
+    failed = []
+
+    def delta(kind: str, piece: str) -> None:
+        if not piece or failed:
+            return
+        if not first:
+            first.append(_elapsed_ms(started, clock))
+        try:
+            stage = "thinking" if kind == LiveEvent.REASONING.value else "writing"
+            if stage not in stages:
+                stages.append(stage)
+                on_progress(LiveEvent.STAGE.value, {"stage": stage})
+            if kind == LiveEvent.REASONING.value and not show_reasoning:
+                return
+            live.delta(kind, piece)
+        except Exception as error:  # noqa: BLE001 - raised again below
+            failed.append(error)
+
+    try:
+        text, usage, reasoning = call_live(
+            target, key, composed["system"], composed["messages"], delta)
+    except ProviderError:
+        if failed:
+            raise failed[0] from None
+        raise
+    if failed:
+        raise failed[0]
     live.finish()
-    return result
+    return text, usage, reasoning, {"total_ms": _elapsed_ms(started, clock),
+                                    "first_ms": first[0] if first else None}
 
 
 # Longest user note kept with a pull request review turn (characters).
@@ -493,12 +545,13 @@ def send_turn_api(chat, message, fragments, options, config, home,
     ChatError. Provider error: ok=False with a generic message; the chat
     does not change.
 
-    on_progress(kind, data): if given and the model has "Reasoning:
-    display" set to live, the final call is
-    streamed and receives the reasoning and the text already RESTORED as
-    they arrive (live.LiveStream). Everything else (checks before
+    on_progress(kind, data): if given and the provider streams (on unless
+    its entry sets "stream": false), the final call is streamed: it
+    receives "stage" events, the text already RESTORED as it arrives and,
+    when the model has "Reasoning: display" set to live, the reasoning
+    too (live.LiveStream, see _call). Everything else (checks before
     calling, saving at the end, nothing changes if it fails midway) is
-    the same.
+    the same. The response turn keeps meta["timing"] (see _call).
 
     pr_review: {"note": str} when the message is the pull request review
     request built by the composer; the turn keeps it (meta["pr_review"])
@@ -537,7 +590,8 @@ def send_turn_api(chat, message, fragments, options, config, home,
         files = [alias for alias, _ in composed["plan"]["sent"]]
         title.start(target, key, composed["prompt_obf"], files, work, message, report)
     try:
-        text, usage, reasoning = _call(target, key, composed, work.mapping, on_progress)
+        text, usage, reasoning, timing = _call(target, key, composed, work.mapping,
+                                               on_progress)
     except ProviderError as error:
         return ApiResult(ok=False, error=error.payload(), **base)
     plan = composed["plan"]
@@ -562,6 +616,7 @@ def send_turn_api(chat, message, fragments, options, config, home,
         response_meta["tokens"] = dict(usage)
     if reasoning:
         response_meta["reasoning"] = _cap_reasoning(reasoning)
+    response_meta["timing"] = timing
     work.turns.append(Turn(n=len(work.turns) + 1, role="response", text=text,
                            at=now_iso(), meta=response_meta))
     _commit(chat, work)

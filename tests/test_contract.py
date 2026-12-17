@@ -138,7 +138,7 @@ class TestProtocol(unittest.TestCase):
 class TestLiveEventEnum(unittest.TestCase):
     def test_values(self):
         self.assertEqual({event.value for event in contract.LiveEvent},
-                         {"reasoning", "text", "done", "error"})
+                         {"reasoning", "text", "stage", "done", "error"})
         for event in contract.LiveEvent:
             self.assertIsInstance(event.value, str)
             self.assertEqual(event, event.value)
@@ -264,6 +264,7 @@ class TestLiveEvents(BaseService):
         payloads = {
             contract.LiveEvent.REASONING.value: contract.LiveDelta,
             contract.LiveEvent.TEXT.value: contract.LiveDelta,
+            contract.LiveEvent.STAGE.value: contract.LiveStage,
             contract.LiveEvent.DONE.value: contract.LiveDone,
             contract.LiveEvent.ERROR.value: contract.LiveError,
         }
@@ -314,8 +315,21 @@ class TestLiveEvents(BaseService):
         self.assertEqual(self.events[-1][1]["error"]["code"], ErrorCode.INTERNAL_ERROR)
         self.assertEvents()
 
-    def test_plain_provider_reports_only_done(self):
+    def test_plain_provider_reports_its_answer_at_once(self):
+        # A provider that ignores stream=true answers plain JSON: the
+        # whole text arrives as one piece.
         self.use(FakeProvider())
+        chat_id = self.chat()["id"]
+        self.service.send(chat_id, INPUT_DOC, on_event=self.record)
+        kinds = [kind for kind, _ in self.events]
+        self.assertEqual(kinds[0], "stage")
+        self.assertEqual(kinds[-1], "done")
+        self.assertEvents()
+
+    def test_streaming_off_reports_only_done(self):
+        fake = FakeProvider()
+        self.use(fake)
+        self.service.config["providers"][0]["stream"] = False
         chat_id = self.chat()["id"]
         self.service.send(chat_id, INPUT_DOC, on_event=self.record)
         self.assertEqual([kind for kind, _ in self.events], ["done"])

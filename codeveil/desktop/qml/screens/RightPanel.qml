@@ -99,4 +99,35 @@ Rectangle {
     PromptDialog { id: promptDialog }
     BlockVersionsDialog { id: blockDialog; objectName: "contextBlockDialog" }
     PairCompareDialog { id: pairDialog; objectName: "contextPairDialog" }
+
+    // The last sent block of one side ("base" / "head") of a pull request
+    // file of the open chat, by its name ("folder/File.kt" or the file
+    // name alone, as an answer's code block names it); "" if none.
+    function sentSide(name, side) {
+        const files = chats.current.prFiles || []
+        const file = files.find(f => f.name === name)
+            || files.find(f => name.endsWith("/" + f.name) || f.name.endsWith("/" + name))
+        if (!file)
+            return ""
+        const items = file.items.filter(i => i.side === side)
+        return items.length ? items[items.length - 1].blockId : ""
+    }
+    // A pull request file clicked in a chat bubble: its compare window, on
+    // Changes for a modified file (the window lists every version sent).
+    Connections {
+        target: appState
+        function onSentFileRequested(name) {
+            const baseId = root.sentSide(name, "base"), headId = root.sentSide(name, "head")
+            if (!baseId && !headId)
+                return
+            pairDialog.showSent(baseId, headId, baseId && headId ? "changes" : "code")
+        }
+        // A suggested fix in an answer: its lines next to the After lines
+        // it replaces.
+        function onFixRequested(name, code) {
+            const headId = root.sentSide(name, "head")
+            if (headId)
+                pairDialog.showFix(headId, code)
+        }
+    }
 }

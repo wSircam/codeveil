@@ -144,6 +144,9 @@ Item {
                         required property string prLink
                         required property string status
                         required property var error
+                        required property string stage
+                        required property real startedMs
+                        required property var timing
 
                         width: column.width
                         height: loader.item ? loader.item.implicitHeight : 0
@@ -171,12 +174,15 @@ Item {
                                 files: row.files
                                 summary: row.summary
                                 status: row.status
+                                stage: row.stage
+                                startedMs: row.startedMs
                                 error: row.error
                                 turn: row.kind === "message" ? row.turn : 0
                                 onRetryClicked: composer.retryFailed()
                                 onEditClicked: composer.editFailed()
                                 onEditMessage: (turn) => composer.startEdit(turn)
                                 onForkMessage: (turn) => composer.startFork(turn)
+                                onFileOpened: (name) => appState.openSentFile(name)
                             }
                         }
                         Component {
@@ -190,6 +196,7 @@ Item {
                                 parts: row.parts
                                 notices: row.notices
                                 text: row.text
+                                timing: row.timing
                             }
                         }
                         Component {

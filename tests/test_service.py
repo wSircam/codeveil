@@ -297,8 +297,20 @@ class TestLiveEvents(BaseService):
         self.assertEqual(self.events[-1], ("done", {"result": result}))
         self.assertEqual(result["chat_id"], self.service.list_chats()[0]["id"])
 
-    def test_final_display_only_reports_done(self):
+    def test_final_display_streams_stages_and_text_only(self):
         self.live(SSEProvider(), display="final")
+        chat = self.chat()
+        self.service.send(chat["id"], INPUT_DOC, on_event=self.record)
+        kinds = [kind for kind, _ in self.events]
+        self.assertEqual(self.events[:2], [("stage", {"stage": "thinking"}),
+                                           ("stage", {"stage": "writing"})])
+        self.assertNotIn("reasoning", kinds)
+        self.assertIn("text", kinds)
+        self.assertEqual(kinds[-1], "done")
+
+    def test_streaming_off_only_reports_done(self):
+        self.live(SSEProvider(), display="live")
+        self.service.config["providers"][0]["stream"] = False
         chat = self.chat()
         self.service.send(chat["id"], INPUT_DOC, on_event=self.record)
         self.assertEqual([kind for kind, _ in self.events], ["done"])
@@ -354,6 +366,22 @@ class TestSettings(BaseService):
         self.assertEqual(saved["settings"]["terms"], ["Acme"])
         self.assertEqual(self.service.config["chat_archive_after_days"], 5)
         self.assertEqual(self.service.config_json()["user_txt"], ["MyName"])
+
+    def test_streaming_switch_round_trip(self):
+        view = self.service.settings_view()
+        self.assertIs(view["providers"][0]["stream"], True)
+        providers = [{k: v for k, v in p.items() if k != "key"} for p in view["providers"]]
+        providers[0]["stream"] = False
+        saved = self.service.save_settings({"providers": providers,
+                                            "default_model": view["default_model"]})
+        self.assertTrue(saved["ok"])
+        self.assertIs(saved["settings"]["providers"][0]["stream"], False)
+        self.assertIs(self.service.config["providers"][0]["stream"], False)
+        providers[0]["stream"] = True
+        self.service.save_settings({"providers": providers,
+                                    "default_model": view["default_model"]})
+        # On is the default: it is not written.
+        self.assertNotIn("stream", self.service.config["providers"][0])
 
     def test_invalid_settings_keep_their_status(self):
         error = self.assertAppError(ErrorCode.INVALID_PROVIDERS_LIST, 400,
