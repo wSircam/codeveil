@@ -901,7 +901,7 @@ class TestPatchViews(unittest.TestCase):
              "\\ No newline at end of file\n")
 
     def test_unified(self):
-        from codeveil.ui_logic.attachments import patch_lines
+        from codeveil.ui_logic.diff import patch_lines
         lines = patch_lines(self.PATCH)
         self.assertEqual([(l["kind"], l["old"], l["new"]) for l in lines], [
             ("marker", 0, 0), ("same", 3, 3), ("removed", 4, 0), ("removed", 5, 0),
@@ -909,7 +909,7 @@ class TestPatchViews(unittest.TestCase):
         self.assertEqual(lines[2]["text"], "- old one")
 
     def test_side_by_side(self):
-        from codeveil.ui_logic.attachments import patch_split
+        from codeveil.ui_logic.diff import patch_split
         rows = patch_split(self.PATCH)
         cells = [((r["left"]["kind"], r["left"]["num"]), (r["right"]["kind"], r["right"]["num"]))
                  for r in rows]
@@ -923,7 +923,7 @@ class TestPatchViews(unittest.TestCase):
         # Owner: two hunks of one file (line 223, then 515) looked like one
         # piece; each marker says how many unchanged lines it hides and the
         # code GitHub names after the @@, for a divider in the window.
-        from codeveil.ui_logic.attachments import patch_lines, patch_split
+        from codeveil.ui_logic.diff import patch_lines, patch_split
         patch = ("@@ -220,4 +220,4 @@ class A {\n a\n-b\n+B\n c\n d\n"
                  "@@ -512,3 +512,4 @@ void run() {\n x\n+y\n z\n")
         markers = [l for l in patch_lines(patch) if l["kind"] == "marker"]
