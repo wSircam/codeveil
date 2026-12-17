@@ -14,6 +14,7 @@ import os
 import unittest
 from unittest import mock
 
+from codeveil.configuration import settings_key
 from codeveil.errors import ErrorCode
 from codeveil.providers.client import ProviderError, read_api_key
 from codeveil.providers import keystore
@@ -336,6 +337,22 @@ class TestConnectionTest(BaseSettings):
             "status": 401,
             "message": json.dumps(fake.response()[1]),
         })
+
+    def test_uses_the_provider_timeout(self):
+        # Slow providers (16-63 s seen) need the whole configured timeout,
+        # not a shorter cap for the test.
+        self.prepare(timeout=90)
+        seen = []
+        real_post = settings_key._post
+
+        def spy(target, *args):
+            seen.append(target.timeout)
+            return real_post(target, *args)
+
+        with mock.patch.object(settings_key, "_post", spy):
+            response = self.ping()
+        self.assertTrue(response["ok"], response)
+        self.assertEqual(seen, [90])
 
     def test_timeout(self):
         self.prepare(delay=1.5, timeout=1)

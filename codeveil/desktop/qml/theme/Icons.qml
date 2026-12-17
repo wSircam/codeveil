@@ -15,6 +15,8 @@ QtObject {
         foldCode: { d: "M7 20l5-5 5 5M7 4l5 5 5-5", w: 1.8 },
         unfoldCode: { d: "M7 15l5 5 5-5M7 9l5-5 5 5", w: 1.8 },
         more: { d: "M5 12h.01M12 12h.01M19 12h.01", w: 3 },
+        maximize: { d: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5", w: 1.8 },
+        restore: { d: "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5", w: 1.8 },
         eye: { d: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", w: 1.7 },
         arrowUp: { d: "M12 19V5M5 12l7-7 7 7", w: 2.2 },
         arrowDown: { d: "M12 5v14M6 13l6 6 6-6", w: 1.8 },

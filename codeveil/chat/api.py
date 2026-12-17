@@ -47,7 +47,7 @@ from ..providers.stream import call_live
 from ..core.report import check_roundtrip
 from ..core.restore import DUP_MARKER_RE
 from .response import BlockContext, restore_response
-from .template import load_api_system
+from .template import custom_system_text, default_system_text, load_api_system
 from .views import _turn_tokens, report_view
 from ..core.textproc import Options, Report, transform_prose
 
@@ -70,6 +70,8 @@ class ApiResult:
     model: str = ""
     response: dict = None
     tokens: dict = None
+    # The new message in parts (message_layout), for the preview.
+    layout: list = field(default_factory=list)
 
 
 def _lang(alias: str) -> str:
@@ -101,6 +103,47 @@ def _user_content(goal, message, sent, unchanged, empty) -> str:
     if unchanged:
         parts.append("Unchanged since the previous submission: " + ", ".join(unchanged))
     return "\n\n".join(parts)
+
+
+# Kinds of the parts of a message (message_layout).
+PART_GOAL = "goal"
+PART_TEXT = "text"
+PART_PR = "pr"
+PART_FILE = "file"
+PART_UNCHANGED = "unchanged"
+
+
+def message_layout(goal, message, sent, unchanged, empty, blocks=(), pr=False) -> list:
+    """The parts of a human turn as _user_content joins them, for the
+    preview: [{kind, text}] in order, a file part also with alias, real
+    name and label (from the chat blocks; local only, never sent).
+
+    pr: the message is a pull request review; its last paragraph is the
+    review request built by the app (the user's own words come before it),
+    so it is its own part. Joining the texts with blank lines gives
+    exactly the content that travels."""
+    parts = []
+    if goal is not None and goal.strip():
+        parts.append({"kind": PART_GOAL, "text": "Goal: " + goal.strip()})
+    text = (message or "").strip() or empty
+    if pr:
+        note, _, request = text.rpartition("\n\n")
+        if note.strip():
+            parts.append({"kind": PART_TEXT, "text": note})
+        parts.append({"kind": PART_PR, "text": request})
+    else:
+        parts.append({"kind": PART_TEXT, "text": text})
+    by_alias = {record.file_alias: record for record in blocks}
+    for alias, code in sent:
+        record = by_alias.get(alias)
+        parts.append({"kind": PART_FILE, "text": _fence(alias, code), "alias": alias,
+                      "code": code,
+                      "real": record.filename_real if record is not None else "",
+                      "label": record.label if record is not None else ""})
+    if unchanged:
+        parts.append({"kind": PART_UNCHANGED,
+                      "text": "Unchanged since the previous submission: " + ", ".join(unchanged)})
+    return parts
 
 
 def _append(messages: list, role: str, content: str) -> None:
@@ -204,7 +247,7 @@ def _history(work, goal_obf, reobfuscate) -> list:
 
 
 def _compose(work, message, fragments, options, allowlist,
-             language=None, home=None) -> dict:
+             language=None, home=None, pr=False) -> dict:
     """Obfuscates, checks and builds the whole conversation on the copy.
 
     ChatError if the round trip fails (it cannot be forced). Mutates
@@ -244,9 +287,19 @@ def _compose(work, message, fragments, options, allowlist,
                              _has_same_names(work))
     output = "\n\n".join([system] + [m["content"] for m in messages if m["role"] == "user"])
     report = result.report
-    _scan_written_text(output, work, message, report, prose_report)
+    # The header's own wording (default or the user's override, before its
+    # gaps are filled with aliases) is not the user's text: a word of the
+    # message that only shows up there (e.g. "example" in "for example") is
+    # not a leak.
+    template = custom_system_text(home, language)
+    if template is None:
+        template = default_system_text(language)
+    _scan_written_text(output, work, message, report, prose_report,
+                       header=system, header_template=template)
+    layout = message_layout(goal_obf if first else None, result.doc.prompt, plan["sent"],
+                            plan["unchanged"], NO_MESSAGE, work.blocks, pr)
     return {"report": report, "system": system, "messages": messages, "plan": plan,
-            "prompt_obf": result.doc.prompt}
+            "prompt_obf": result.doc.prompt, "layout": layout}
 
 
 def last_sent_message(chat, options: Options = None, language=None, home=None):
@@ -274,12 +327,18 @@ def last_sent_message(chat, options: Options = None, language=None, home=None):
     def reobfuscate(text):
         return transform_prose(text or "", work.mapping, allowlist, options, report)
 
-    conversation = _history(work, reobfuscate(work.goal), reobfuscate)
+    goal = reobfuscate(work.goal)
+    conversation = _history(work, goal, reobfuscate)
     system = load_api_system(chat_units(work), language, home, work.mapping,
                              _has_same_names(work))
+    meta = turn.meta or {}
+    layout = message_layout(
+        goal if len(messages) == 1 else None, reobfuscate(turn.text),
+        [tuple(item) for item in meta.get("sent") or []], list(meta.get("unchanged") or []),
+        NO_MESSAGE, work.blocks, isinstance(meta.get("pr_review"), dict))
     return {"turn": turn.n, "text": conversation[-1]["content"],
             "prompt": render_conversation(system, conversation),
-            "system": system, "messages": conversation}
+            "system": system, "messages": conversation, "layout": layout}
 
 
 PROMPT_PARTS = ("header", "history", "files", "snippets", "message")
@@ -357,14 +416,17 @@ def _cap_reasoning(reasoning: str) -> str:
 
 
 def preview_turn_api(chat, message, fragments, options=None,
-                     language=None, home=None) -> ApiResult:
-    """Preview: exactly what would be sent, without effects."""
+                     language=None, home=None, pr_review=None) -> ApiResult:
+    """Preview: exactly what would be sent, without effects. pr_review
+    (as in send_turn_api) only splits the review request into its own
+    part of the layout."""
     options = options or Options()
     message = _validate_send(chat, message, fragments)
     work = copy.deepcopy(chat)
     allowlist = _build_allowlist(work, options, fragments)
     try:
-        composed = _compose(work, message, fragments, options, allowlist, language, home)
+        composed = _compose(work, message, fragments, options, allowlist, language, home,
+                            pr=isinstance(pr_review, dict))
     except ChatError as error:
         return ApiResult(ok=False, report=Report(), error=error.payload(), blocking=True)
     report = composed["report"]
@@ -375,6 +437,7 @@ def preview_turn_api(chat, message, fragments, options=None,
         messages=composed["messages"],
         text=render_conversation(composed["system"], composed["messages"]),
         error=LEAKS_ERROR if report.errors else None,
+        layout=composed["layout"],
     )
 
 
@@ -409,6 +472,15 @@ def _call(target, key, composed, mapping, on_progress):
 
 # Longest user note kept with a pull request review turn (characters).
 MAX_PR_NOTE = 4000
+
+
+def _pr_link(link) -> str:
+    """The pull request link of a review request, kept with the turn for
+    the chat only (it is never sent): "" unless it is a GitHub pull request
+    or compare link."""
+    from ..pr_review import parse_link
+    link = str(link or "").strip()
+    return link if len(link) <= 500 and parse_link(link) is not None else ""
 
 
 def send_turn_api(chat, message, fragments, options, config, home,
@@ -480,6 +552,9 @@ def send_turn_api(chat, message, fragments, options, config, home,
     }
     if isinstance(pr_review, dict):
         meta["pr_review"] = {"note": str(pr_review.get("note") or "")[:MAX_PR_NOTE]}
+        link = _pr_link(pr_review.get("link"))
+        if link:
+            meta["pr_review"]["link"] = link
     work.turns.append(Turn(n=len(work.turns) + 1, role="message", text=message,
                            at=now_iso(), meta=meta))
     response_meta = {"provider": target.name, "model": target.model}

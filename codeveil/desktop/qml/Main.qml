@@ -79,9 +79,9 @@ ApplicationWindow {
             property real shown: appState.panelOpen ? 1 : 0
             Behavior on shown { NumberAnimation { duration: Theme.slideMs; easing.type: Theme.ease } }
             // The chosen width, narrowed (down to the panel minimum) so the
-            // chat column keeps room when the side menu is open too.
-            readonly property real fitWidth: Math.max(300, Math.min(appState.panelWidth,
-                win.width - (appState.sideMenuOpen ? 264 : 56) - 440))
+            // chat column keeps a tenth of the window (menu.panel_width_max).
+            readonly property real fitWidth: Math.min(appState.panelWidth,
+                review.panelWidthMax(win.width, appState.sideMenuOpen ? 264 : 56))
             Layout.preferredWidth: fitWidth * shown
             clip: true
             // A closed panel must leave the Tab order and ignore keys.

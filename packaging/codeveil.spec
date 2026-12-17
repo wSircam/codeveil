@@ -59,6 +59,15 @@ elif sys.platform.startswith("linux"):
     ]
     hiddenimports += collect_submodules("secretstorage")
     hiddenimports += collect_submodules("jeepney")
+# CA certificates for HTTPS (see rthooks/ssl_certs.py). Required on macOS and
+# Linux, where the bundled OpenSSL cannot find the system certificates.
+if sys.platform != "win32":
+    try:
+        import certifi  # noqa: F401
+    except ImportError:
+        raise SystemExit("certifi is missing: python -m pip install certifi")
+    hiddenimports.append("certifi")
+    datas += collect_data_files("certifi")
 excludes = ["tests", "bench", "tkinter", "unittest", "pydoc", "test", "lib2to3", "turtle"]
 
 # CODE SIGNING (placeholder): set CODEVEIL_CODESIGN_IDENTITY in the release workflow once
@@ -73,7 +82,7 @@ a = Analysis(
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
-    runtime_hooks=[],
+    runtime_hooks=[os.path.join(SPECPATH, "rthooks", "ssl_certs.py")],
     excludes=excludes,
     noarchive=False,
 )
@@ -115,9 +124,24 @@ coll = COLLECT(
 )
 
 if sys.platform == "darwin":
+    sys.path.insert(0, ROOT)
+    from codeveil import VERSION
+
+    # BUNDLE inherits `console` from the last EXE in COLLECT (codeveil-cli,
+    # console=True) and then writes LSBackgroundOnly=True into Info.plist.
+    # macOS never activates a background-only app: the window shows and takes
+    # clicks, but every key press goes to the previously active app. So the
+    # GUI keys are set explicitly here. The release workflow checks them.
     app = BUNDLE(
         coll,
         name="codeveil.app",
         bundle_identifier="io.github.wsircam.codeveil",
-        info_plist={"NSHighResolutionCapable": True},
+        version=VERSION,
+        info_plist={
+            "CFBundleExecutable": "codeveil",
+            "LSBackgroundOnly": False,
+            "LSUIElement": False,
+            "NSPrincipalClass": "NSApplication",
+            "NSHighResolutionCapable": True,
+        },
     )

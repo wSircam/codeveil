@@ -30,6 +30,7 @@ from PySide6.QtGui import QGuiApplication
 from ... import languages as _languages
 from ... import pr_review
 from ... import review_gate
+from ...chat.template import pr_review_request
 from ...errors import ErrorCode
 from ...ui_logic import attachments as att
 from ...ui_logic import autocomplete
@@ -129,8 +130,15 @@ def pr_fragments(items) -> list:
         variant = _languages.detect_variant(language.id, code) if language else ""
         fragments.append({"filename": name, "label": str(item.get("label") or ""),
                           "code": code, "mode": "auto", "full": code, "from": None,
-                          "to": None, "variant": variant, "variant_auto": True, "source": ""})
+                          "to": None, "variant": variant, "variant_auto": True, "source": "",
+                          "patch": str(item.get("patch") or "")})
     return fragments
+
+def _box_text(snapshot: dict) -> str:
+    """What the box held when a send was taken: it goes back to the box if
+    the send fails (never the pull request request added to the message)."""
+    return snapshot.get("box_text", snapshot["message"])
+
 
 class ComposerBridge(QObject):
     """Message composer and sending. Exposed to QML as `composer`."""
@@ -140,6 +148,9 @@ class ComposerBridge(QObject):
     # Pull request files were not sent: the files chip blinks.
     skippedAttention = Signal()
     textChanged = Signal()
+    # A pull request file's preview (pairPreview): its index and
+    # {"segments": [file boxes as review.focused_segments], "error"}.
+    pairPreviewReady = Signal(int, "QVariant")
     # The bridge replaced the text (send cleared it, a failed send put it back).
     textReplaced = Signal(str)
     # The selection dialog data changed / is ready to be shown.
@@ -180,11 +191,6 @@ class ComposerBridge(QObject):
         # fixed when the chat or the files to send change, not when a
         # switch is flipped: a row turned on stays where it was clicked.
         self._library_groups = {}
-        # Pull request review: the user's words around the link and the
-        # message built from them (see _fetch_pr); the note goes with the
-        # send while the box still holds that message.
-        self._pr_note = None
-        self._pr_message = ""
         self._draft_names = None
         self._model_value = ""
         self._error = None
@@ -193,6 +199,9 @@ class ComposerBridge(QObject):
         self._reviewing = False
         self._reviewed = None
         self._last_send = None
+        # (filename, label) of the attachment whose box the next preview
+        # opens (reviewFile).
+        self._review_focus = None
         # chat key -> what Retry / Edit need from the last failed send.
         self._failed = {}
         self._rows = []
@@ -315,8 +324,6 @@ class ComposerBridge(QObject):
         return autocomplete.suggest(text, caret, self._names())
 
     def _replace_text(self, text: str) -> None:
-        if text != self._pr_message:
-            self._pr_note = None
         if text != self._text:
             self._text = text
             self.textChanged.emit()
@@ -395,7 +402,21 @@ class ComposerBridge(QObject):
     def _on_chat_opened(self, chat_id: str) -> None:
         # "New chat" while a draft is already open still starts a new one.
         if chat_id == self.ctx.app_state.openChatId:
+            if not chat_id:
+                self._empty_box()
             self._open(chat_id, fresh=True)
+
+    def _empty_box(self) -> None:
+        """A new chat starts with an empty box: no text, snippets, images or
+        pull request notice of the chat left behind. (A fork fills its box
+        right after it opens its draft.)"""
+        self._fragments = []
+        self._images = []
+        self._pr_skipped = []
+        self._notice = None
+        self._review_focus = None
+        self._replace_text("")
+        self._refresh_chips()
 
     @Slot(str)
     def _on_chat_changed(self, chat_id: str) -> None:
@@ -421,10 +442,23 @@ class ComposerBridge(QObject):
         value = str(value or "")
         if value != self._text:
             self._text = value
-            if value != self._pr_message:
-                self._pr_note = None
             self.textChanged.emit()
             self._drop_nothing_error()
+            self._drop_pr_without_link()
+
+    def _drop_pr_without_link(self) -> None:
+        """The pieces of a pull request go with its link: once the user
+        deletes the link from the box, they leave too (pasting it again
+        reads them again). Pieces with no link known (an older draft) stay."""
+        text = self._text or ""
+        kept = [f for f in self._fragments
+                if not f.get("pr_link") or str(f["pr_link"]) in text]
+        if len(kept) == len(self._fragments):
+            return
+        self._fragments = kept
+        self._pr_skipped = []
+        self._refresh_chips()
+        self.stateChanged.emit()
 
     def _drop_nothing_error(self) -> None:
         """"Write a message or add a snippet" goes away once there is something."""
@@ -829,6 +863,9 @@ class ComposerBridge(QObject):
         entries = self._languages()
         if editing is not None and self._dialog_large and not att.is_attachment(editing):
             code = editing.get("code") or ""
+        elif editing is None or not att.is_attachment(editing):
+            # Typed or pasted code moves to the left (see tidy_indent).
+            code = pasted_code.tidy_indent(code)
         error = att.save_fragment(self._fragments, name, code,
                                   att.entry_by_id(entries, language_id), entries, editing,
                                   from_text, to_text, variant_id, variant_auto)
@@ -1104,19 +1141,42 @@ class ComposerBridge(QObject):
             return False
         return True
 
+    def _pr_message(self):
+        """(message to send, note, link) while the box holds pull request
+        pieces (link: the first pull request link of the box, "" if none):
+        the note is the user's own words without any pull request link (the
+        link never travels) and the message adds the review request after
+        them. None without pull request pieces. The box keeps what the user
+        wrote, link included: the request only goes in what is sent (and in
+        its own box of the preview)."""
+        if not any(att.attachment_group(f.get("label"), f.get("source")) == "pr"
+                   for f in self._fragments):
+            return None
+        note = self._text or ""
+        found = pr_review.find_link(note)
+        link = found[0] if found else ""
+        while found is not None:
+            note = found[1]
+            found = pr_review.find_link(note)
+        note = note.strip()
+        request = pr_review_request(self._ui_language() or None)
+        return (note + "\n\n" + request if note else request), note, link
+
     def _snapshot(self) -> dict:
         """What a send carries: the message and the snippet payload (base
-        name, label, code, mode only), for the open chat."""
+        name, label, code, mode only), for the open chat. box_text is the
+        text of the box itself (with a pull request it differs from the
+        message: _pr_message)."""
         chosen = self._chosen() or {"provider": None, "model": None}
         chat = self._chat
+        pr = self._pr_message()
         return {
             "key": self._chat_key,
             "chat_id": self._chat_id(chat),
             "draft": self._draft_data(chat),
-            "message": self._text,
-            "pr_review": ({"note": self._pr_note}
-                          if self._pr_note is not None and self._text == self._pr_message
-                          else None),
+            "message": pr[0] if pr else self._text,
+            "box_text": self._text,
+            "pr_review": {"note": pr[1], "link": pr[2]} if pr else None,
             "fragments": att.fragments_payload(self._fragments),
             "provider": chosen["provider"],
             "model": chosen["model"],
@@ -1173,11 +1233,20 @@ class ComposerBridge(QObject):
 
     def _pr_link(self):
         """(link, the rest of the message) when the message holds a GitHub
-        pull request or compare link and nothing else is attached; None
-        otherwise (pr_review.find_link)."""
-        if self._fragments or self._images:
+        pull request or compare link to read: nothing else is attached, or
+        only the pieces of another pull request (the user pasted a new link
+        over the old one: its pieces are replaced). None otherwise
+        (pr_review.find_link)."""
+        if self._images:
             return None
-        return pr_review.find_link(self._text or "")
+        found = pr_review.find_link(self._text or "")
+        if found is None or not self._fragments:
+            return found
+        loaded = {str(f.get("pr_link") or "") for f in self._fragments}
+        if not all(att.attachment_group(f.get("label"), f.get("source")) == "pr"
+                   for f in self._fragments) or "" in loaded:
+            return None
+        return found if found[0] not in loaded else None
 
     def _fetch_pr(self, found, then) -> None:
         """Reads the pull request with gh on a worker, then replaces the
@@ -1195,7 +1264,7 @@ class ComposerBridge(QObject):
         key = self._chat_key
         request = self._load_request
         language = self._ui_language()
-        link, note = found
+        link = found[0]
         typed = self._text
 
         def done(result):
@@ -1203,13 +1272,13 @@ class ComposerBridge(QObject):
             if key != self._chat_key or request != self._load_request or self._text != typed:
                 self.stateChanged.emit()
                 return
-            self._fragments.extend(pr_fragments(result.get("fragments") or []))
-            request_text = str(result.get("message") or "")
-            # The user's own words go first; the review request follows.
-            message = note + "\n\n" + request_text if note else request_text
-            self._pr_message = message
-            self._replace_text(message)
-            self._pr_note = note
+            # The box keeps the user's text and the link: the review request
+            # is added to what is sent only (_pr_message). The pieces of a
+            # pull request read before (another link) give way to these.
+            self._fragments = [f for f in self._fragments
+                               if att.attachment_group(f.get("label"), f.get("source")) != "pr"]
+            self._fragments.extend(dict(f, pr_link=link)
+                                   for f in pr_fragments(result.get("fragments") or []))
             self._refresh_chips()
             skipped = result.get("skipped") or []
             self._pr_skipped = [dict(item, why=msg_dict(item["why"]))
@@ -1234,6 +1303,165 @@ class ComposerBridge(QObject):
             self._set_error_from(error)
 
         self.ctx.tasks.run(lambda: service.pull_request(link, language), done, failed)
+
+    def _pair_indexes(self, index: int) -> list:
+        """Indexes of the snippets shown by the Files tab row of `index`:
+        both sides of a pull request file (ui_logic.attachments.pr_pairs),
+        else just that one."""
+        if not 0 <= index < len(self._fragments):
+            return []
+        pairs = att.pr_pairs(self._fragments)
+        key = pairs[index]["pair"]
+        if not key:
+            return [index]
+        return [i for i, pair in enumerate(pairs) if pair["pair"] == key]
+
+    @Slot(str, str, result=int)
+    def fileIndex(self, real: str, labels: str) -> int:
+        """Index of the pending snippet that a file box of the preview
+        stands for (its real name and one of its labels, one per line), so
+        the Review tab can open that file's window; -1 when none is."""
+        wanted = labels.split("\n") if labels else [""]
+        for i, fragment in enumerate(self._fragments):
+            if (str(fragment.get("filename") or "") == real
+                    and str(fragment.get("label") or "") in wanted):
+                return i
+        return -1
+
+    @Slot(str, str, result=str)
+    def fileGroup(self, real: str, labels: str) -> str:
+        """Files tab group of the pending snippet a preview file box
+        stands for ("snippet", "file", "folder" or "pr")."""
+        index = self.fileIndex(real, labels)
+        if index < 0:
+            first = (labels.split("\n") or [""])[0]
+            return att.attachment_group(first, None)
+        fragment = self._fragments[index]
+        return att.attachment_group(fragment.get("label"), fragment.get("source"))
+
+    @Slot(int, result="QVariantMap")
+    def pairData(self, index: int) -> dict:
+        """Both sides of the pull request file of attachment `index`, for
+        the compare dialog: {name, base: {code, filename} or None, head:
+        ..., patch} with the real code (the //@ai markers say which lines
+        each piece is) and the patch GitHub gave ("" for older drafts).
+        Any other snippet (typed, a file, a folder piece) comes as its only
+        side, head, with plain=True: the dialog then shows its code and how
+        it will be sent."""
+        out = {"name": "", "base": None, "head": None, "patch": "", "plain": False}
+        for i in self._pair_indexes(index):
+            fragment = self._fragments[i]
+            side, _, folder = str(fragment.get("label") or "").partition("/")
+            if side not in ("base", "head"):
+                out["name"] = att.display_name(fragment.get("filename"), fragment.get("label"))
+                out["head"] = {"code": str(fragment.get("code") or ""),
+                               "filename": str(fragment.get("filename") or "")}
+                out["plain"] = True
+                continue
+            out["name"] = (folder + "/" if folder else "") + str(fragment.get("filename") or "")
+            out[side] = {"code": str(fragment.get("code") or ""),
+                         "filename": str(fragment.get("filename") or "")}
+            out["patch"] = out["patch"] or str(fragment.get("patch") or "")
+        return out
+
+    @staticmethod
+    def _pair_codes(data) -> tuple:
+        """(base code, head code, patch) of a pairData dict."""
+        data = data if isinstance(data, dict) else {}
+
+        def code(side):
+            return str(side.get("code") or "") if isinstance(side, dict) else ""
+        return code(data.get("base")), code(data.get("head")), str(data.get("patch") or "")
+
+    @Slot("QVariant", result="QVariantList")
+    def pairLines(self, data) -> list:
+        """Unified view of a pull request file (pairData): the GitHub patch
+        as GitHub shows it, [{kind, text, old, new}]; without a patch (an
+        older draft) a diff of the two sent sides."""
+        base, head, patch = self._pair_codes(data)
+        if patch:
+            return att.patch_lines(patch)
+        return [dict(line, old=0, new=0) for line in att.pair_diff(base, head)]
+
+    @Slot("QVariant", result="QVariantList")
+    def pairSplit(self, data) -> list:
+        """Side by side view of a pull request file (pairData): rows
+        [{left, right}] from the GitHub patch, or from the two sent sides."""
+        base, head, patch = self._pair_codes(data)
+        return att.patch_split(patch) if patch else att.pair_split(base, head)
+
+    @Slot(str, str, result="QVariantList")
+    def textLines(self, base: str, head: str) -> list:
+        """Unified view of two texts (both sides of a sent pull request
+        file, real code): [{kind, text, old, new}] as in pairLines."""
+        return [dict(line, old=0, new=0) for line in att.pair_diff(base, head)]
+
+    @Slot(str, str, result="QVariantList")
+    def textSplit(self, base: str, head: str) -> list:
+        """Side by side view of two texts (the sides of a changed file as
+        they travel, obfuscated): rows [{left, right}] as in pairSplit."""
+        return att.pair_split(base, head)
+
+    @Slot(int)
+    def removePair(self, index: int) -> None:
+        """Removes every snippet of the Files tab row of `index` (both sides
+        of a pull request file)."""
+        indexes = self._pair_indexes(index)
+        if not indexes:
+            return
+        self._fragments = [f for i, f in enumerate(self._fragments) if i not in indexes]
+        self._refresh_chips()
+
+    @Slot(int)
+    def pairPreview(self, index: int) -> None:
+        """How attachment `index` will travel (both sides of a pull request
+        file, or one snippet):
+        the preview of the next send, quietly (the panel stays as it is),
+        reduced to that file's boxes; the answer is pairPreviewReady."""
+        indexes = self._pair_indexes(index)
+        if not indexes or self.ctx is None or self._service is None:
+            self.pairPreviewReady.emit(index, {"segments": [], "error": None})
+            return
+        from .review import focused_segments
+        focus = [[str(self._fragments[i].get("filename") or ""),
+                  str(self._fragments[i].get("label") or "")] for i in indexes]
+        snapshot = self._snapshot()
+        body = self._body(snapshot)
+        service = self._service
+        chat_id = snapshot["chat_id"]
+        if chat_id:
+            work = lambda: service.preview(chat_id, body)  # noqa: E731
+        else:
+            work = lambda: service.draft_preview(body)  # noqa: E731
+        key = snapshot["key"]
+
+        def done(result):
+            if key != self._chat_key:
+                return
+            result = dict(result or {})
+            self.pairPreviewReady.emit(index, {
+                "segments": focused_segments(result, focus),
+                "error": error_display(result["error"]) if result.get("error") else None})
+
+        def failed(error):
+            if key == self._chat_key:
+                self.pairPreviewReady.emit(index, {"segments": [], "error": error_display(error)})
+
+        self.ctx.tasks.run(work, done, failed)
+
+    @Slot(int)
+    def reviewFile(self, index: int) -> None:
+        """Preview of the next send with the boxes of attachment `index` open
+        (both sides of a pull request file): see it obfuscated, as it will
+        travel (Files tab)."""
+        self._review_focus = [[str(self._fragments[i].get("filename") or ""),
+                               str(self._fragments[i].get("label") or "")]
+                              for i in self._pair_indexes(index)] or None
+        self.review()
+        if not self._reviewing:
+            # Nothing started (or a pull request is being read first): the
+            # next preview opens no box by itself.
+            self._review_focus = None
 
     @Slot()
     def review(self) -> None:
@@ -1262,6 +1490,7 @@ class ComposerBridge(QObject):
         self._reviewed = None
         self.stateChanged.emit()
         request = self._load_request
+        focus, self._review_focus = self._review_focus, None
 
         def done(result):
             self._reviewing = False
@@ -1277,6 +1506,8 @@ class ComposerBridge(QObject):
             self._reviewed = snapshot
             self.stateChanged.emit()
             result["chat_id"] = chat_id
+            if focus:
+                result["focus"] = focus
             self.ctx.events.previewReady.emit(result)
             self.ctx.app_state.showContext("review")
 
@@ -1407,6 +1638,7 @@ class ComposerBridge(QObject):
                                  for f in snapshot["fragments"]]}
         if pr:
             started["prReview"] = True
+            started["prLink"] = str(pr.get("link") or "")
         if snapshot.get("edit_from"):
             started["editFrom"] = int(snapshot["edit_from"])
         events.sendStartedWithText.emit(
@@ -1500,7 +1732,7 @@ class ComposerBridge(QObject):
             # put back in this box, the snippets are only in the record.
             taken = list(record["backup"])
         elif record["snapshot"].get("cleared"):
-            text = failed_send.strip_sent_text(self._text, snapshot["message"])
+            text = failed_send.strip_sent_text(self._text, _box_text(snapshot))
             if text != self._text:
                 self._replace_text(text)
             taken = [f for f in self._fragments if any(f is b for b in record["backup"])]
@@ -1640,7 +1872,7 @@ class ComposerBridge(QObject):
         and the snippets are in the box again (kept if already there)."""
         record = self._failed.pop(self._chat_key, None)
         if record is not None:
-            message = record["snapshot"]["message"]
+            message = _box_text(record["snapshot"])
             if not failed_send.has_sent_text(self._text, message):
                 self._replace_text(compose.restored_text(self._text, message))
             back = failed_send.missing_items(self._fragments, record["backup"])
@@ -1659,7 +1891,7 @@ class ComposerBridge(QObject):
             return
         snapshot["snippets_backup"] = self._fragments
         self._fragments = []
-        if self._text == snapshot["message"]:
+        if self._text == _box_text(snapshot):
             self._replace_text("")
         self._last_send = snapshot
         self._refresh_chips()
@@ -1685,7 +1917,7 @@ class ComposerBridge(QObject):
             snapshot["restored"] = False
             return
         snapshot["restored"] = True
-        self._replace_text(compose.restored_text(self._text, snapshot["message"]))
+        self._replace_text(compose.restored_text(self._text, _box_text(snapshot)))
         backup = snapshot.pop("snippets_backup", None) or []
         if backup:
             self._fragments = backup + self._fragments

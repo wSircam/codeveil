@@ -27,7 +27,9 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -64,6 +66,9 @@ SKIP_NO_DIFF = "no_diff"
 SKIP_TOO_LARGE = "too_large"
 SKIP_UNREADABLE = "unreadable"
 SKIP_BINARY = "binary"
+# A file the pull request deletes: its old code adds little to a review of
+# the changes, costs tokens and sends code that no longer exists.
+SKIP_REMOVED = "removed"
 
 # Extensions of files that are binary. GitHub gives no patch for a binary
 # file, and also none for an empty one, so the extension tells them apart.
@@ -144,13 +149,42 @@ def find_link(text: str):
     return None
 
 
+# Where package managers install gh outside the PATH that a GUI app gets.
+# A macOS app opened from Finder or the Dock only has /usr/bin:/bin:/usr/sbin:
+# /sbin, so gh from Homebrew or MacPorts was reported as missing although it
+# worked in Terminal.
+GH_FALLBACK_DIRS = (
+    "/opt/homebrew/bin",               # Homebrew on Apple Silicon
+    "/usr/local/bin",                  # Homebrew on Intel, the official .pkg
+    "/opt/local/bin",                  # MacPorts
+    "/home/linuxbrew/.linuxbrew/bin",  # Homebrew on Linux
+    "/snap/bin",
+    "~/.local/bin",
+    "~/bin",
+)
+
+
+def gh_executable() -> str:
+    """The gh command to run: "gh" when it is on PATH, else the first gh
+    found in GH_FALLBACK_DIRS (not on Windows, where installers set PATH),
+    else "gh" (running it then reports gh as missing)."""
+    if sys.platform == "win32" or shutil.which("gh") is not None:
+        return "gh"
+    for folder in GH_FALLBACK_DIRS:
+        # POSIX folders only (never reached on Windows).
+        candidate = posixpath.join(posixpath.expanduser(folder), "gh")
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return "gh"
+
+
 def run_gh(args, accept_raw: bool = False) -> str:
     """Runs `gh api ...` and returns its standard output.
 
     Raises PullRequestError with a stable code; gh's own output is never
     put in the error (it may name private repositories).
     """
-    command = ["gh", "api"]
+    command = [gh_executable(), "api"]
     if accept_raw:
         command += ["-H", "Accept: application/vnd.github.raw"]
     command += list(args)
@@ -296,6 +330,9 @@ def fetch_review(link: str, gh=None) -> Review:
         status = str(item.get("status") or "modified")
         name = os.path.basename(path)
         patch = item.get("patch") or ""
+        if status == "removed":
+            review.skipped.append({"path": path, "reason": SKIP_REMOVED})
+            continue
         if not patch and os.path.splitext(name)[1].lower() in BINARY_EXTENSIONS:
             review.skipped.append({"path": path, "reason": SKIP_BINARY})
             continue
@@ -344,7 +381,10 @@ def fetch_review(link: str, gh=None) -> Review:
         for side, filename, folder, code in sides:
             if code:
                 label = side + ("/" + folder if folder else "")
-                review.fragments.append({"filename": filename, "label": label, "code": code})
+                # The patch GitHub gave stays with both sides: the compare
+                # dialog shows it as is (local only, never sent).
+                review.fragments.append({"filename": filename, "label": label, "code": code,
+                                         "patch": patch})
     if not review.fragments:
         raise PullRequestError(ErrorCode.PR_NO_SUPPORTED_FILES,
                                "no changed file can be reviewed", status=409)

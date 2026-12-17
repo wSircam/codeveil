@@ -334,6 +334,9 @@ class _TurnViewOptional(TypedDict, total=False):
     # Message turns that are a pull request review request: text is then
     # the user's own note (maybe empty), not the request sent to the AI.
     pr_review: bool
+    # Those turns: the pull request link the user pasted (shown in the
+    # chat only; it never travels), when known.
+    pr_link: str
 
 
 class TurnView(_TurnViewOptional):
@@ -439,6 +442,9 @@ class BlockView(TypedDict):
     block_id: str
     filename_real: str
     label: str
+    # The file's alias and language id (local; for the compare window).
+    alias: str
+    language: str
     deleted: bool
     versions: List[BlockVersion]
 
@@ -579,7 +585,8 @@ class TurnRequest(TypedDict, total=False):
     # turn now has any other error is rejected as if it was not forced.
     reviewed_errors: List[str]
     # Set when the message is a pull request review request: {"note": the
-    # user's own words around the link}. The chat shows the note.
+    # user's own words around the link, "link": the link itself (optional)}.
+    # The chat shows both; neither goes to the AI.
     pr_review: Dict[str, str]
     # The "findings" of that preview. A forced send whose turn now has a
     # finding not in this list (a new leak, even of an already reviewed
@@ -671,6 +678,20 @@ class LeakItem(TypedDict):
     value: str
 
 
+class MessagePart(TypedDict, total=False):
+    """One part of a message as it travels (api.message_layout): kind is
+    goal, text, pr (the pull request review request), file or unchanged.
+    A file part also has alias, code (as sent) and the real name and
+    label of the file (local only, never sent)."""
+
+    kind: str
+    text: str
+    alias: str
+    code: str
+    real: str
+    label: str
+
+
 class LastSent(TypedDict):
     """The last message of a chat as it was sent (obfuscated)."""
 
@@ -681,6 +702,8 @@ class LastSent(TypedDict):
     # The same request in parts: the header and the {role, content} messages.
     system: str
     messages: List[Dict[str, str]]
+    # The last message in parts.
+    layout: List[MessagePart]
 
 
 class PreviewResult(TypedDict):
@@ -700,6 +723,8 @@ class PreviewResult(TypedDict):
     leaks: List[LeakItem]
     error: Optional[ErrorPayload]
     blocking: bool
+    # The new message in parts.
+    layout: List[MessagePart]
 
 
 class RestoredResponse(TypedDict):
@@ -763,7 +788,8 @@ class PullRequestSnippet(TypedDict):
 
 class PullRequestSkipped(TypedDict):
     path: str
-    # pr_review.SKIP_*: unsupported, binary, no_diff, too_large, unreadable.
+    # pr_review.SKIP_*: unsupported, binary, no_diff, too_large, unreadable,
+    # removed.
     reason: str
 
 

@@ -12,6 +12,9 @@ QtObject {
     // Cards that sit on the page (Settings, Context panel): one step above
     // `panel` so they read as separate surfaces.
     property color raised: dark ? "#312f2a" : "#ffffff"
+    // Hover of a row on a raised card (Files and Review lists): sunken is
+    // nearly the card's own color in dark mode, so it would not show.
+    property color cardHover: dark ? "#403d36" : "#ebe6de"
     property color text: dark ? "#eeebe4" : "#211f1a"
     property color subtle: dark ? "#c0bbaf" : "#55504a"
     // Hint text of empty fields: clearly dimmer than typed text and than `subtle`.
@@ -74,6 +77,7 @@ QtObject {
     Behavior on panel { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on sunken { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on raised { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
+    Behavior on cardHover { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on text { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on subtle { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
     Behavior on placeholder { ColorAnimation { duration: themeMs; easing.type: Easing.InOutCubic } }
@@ -94,4 +98,21 @@ QtObject {
 
     readonly property string sans: Qt.platform.os === "windows" ? "Segoe UI" : "Sans Serif"
     readonly property string mono: Qt.platform.os === "windows" ? "Consolas" : "Monospace"
+
+    // Syntax colors of code (CodeHighlighter kinds) for the current theme.
+    // Fixed values per theme, not animated colors, which are still fading
+    // when the theme flips. `leak` marks an original name in sent code.
+    function codeColors() {
+        return {
+            keyword: dark ? "#d79be0" : "#8a3b9a",
+            string: dark ? "#a8cf8e" : "#3d7a1f",
+            comment: dark ? "#8f8a7f" : "#7a746a",
+            number: dark ? "#e9a46b" : "#a2530c",
+            type: dark ? "#e6c47a" : "#7c5800",
+            function: dark ? "#86b8f0" : "#1f5fa8",
+            annotation: dark ? "#d3a07c" : "#94512a",
+            "new": dark ? "#f08f84" : "#a12e2e",
+            leak: dark ? "#6b2c25" : "#f5cdc4"
+        }
+    }
 }

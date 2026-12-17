@@ -297,6 +297,8 @@ class TestWindowState(unittest.TestCase):
         first.panelWidth = 555
         first.setTheme("dark")
         first.setLanguage("es")
+        first.fileWindowSize = [1100, 700]
+        first.fileWindowMaximized = True
 
         class FakeWindow:
             def visibility(self):
@@ -311,15 +313,20 @@ class TestWindowState(unittest.TestCase):
         self.assertEqual(second.panelWidth, 555)
         self.assertEqual(second.theme, "dark")
         self.assertEqual(second.language, "es")
+        # The file window keeps the size the user dragged.
+        self.assertEqual(second.fileWindowSize, [1100, 700])
+        self.assertTrue(second.fileWindowMaximized)
 
     def test_garbage_settings_do_not_break_restore(self):
         settings = self._settings()
         settings.setValue("ui/panelWidth", "wide")
         settings.setValue("ui/theme", "neon")
+        settings.setValue("ui/fileWindowSize", ["big", "x"])
         settings.setValue("window/geometry", "oops")
         state = AppState(Translator("en"))
         restore_app_state(settings, state)
         self.assertEqual(state.theme, "system")
+        self.assertEqual(state.fileWindowSize, [0, 0])
 
         class Window:
             def setGeometry(self, rect):

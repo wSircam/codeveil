@@ -1,0 +1,66 @@
+"""Stack traces and qualified names pasted in the message (owner test,
+2026-12-16): platform names such as java.lang.NumberFormatException and
+the JDK/Android frames stay as written, so the AI knows what failed; the
+project's own frames (package, class, method, source file) get aliases and
+the line numbers stay. Synthetic names only."""
+
+from __future__ import annotations
+
+import unittest
+
+from codeveil.core.allowlist import Allowlist
+from codeveil.core.mapping import Mapping
+from codeveil.core.restore import restore_prose
+from codeveil.core.textproc import Options, Report, transform_prose
+
+TRACE = (
+    "It fails with java.lang.NumberFormatException when I type 12,5:\n"
+    "java.lang.NumberFormatException: For input string: \"12,5\"\n"
+    "\tat java.base/jdk.internal.math.FloatingDecimal.readJavaFormatString(FloatingDecimal.java:2054)\n"
+    "\tat java.base/java.lang.Double.parseDouble(Double.java:792)\n"
+    "\tat com.quillmark.ledger.TallyBook.settle(TallyBook.java:6)\n"
+    "\tat com.quillmark.ledger.LedgerScreen$1.onTap(LedgerScreen.kt:41)\n"
+    "\tat android.view.View.performClick(View.java:7448)\n"
+    "Caused by: kotlin.UninitializedPropertyAccessException: boom\n"
+    "\tat com.quillmark.ledger.TallyBook.<init>(Unknown Source)\n"
+)
+SECRETS = ("quillmark", "ledger", "TallyBook", "settle", "LedgerScreen", "onTap")
+
+
+class TestProseStackTraces(unittest.TestCase):
+
+    def transform(self, text):
+        mapping = Mapping()
+        out = transform_prose(text, mapping, Allowlist.load_default(), Options(), Report())
+        return out, mapping
+
+    def test_platform_names_and_frames_stay(self):
+        out, _ = self.transform(TRACE)
+        for kept in ("It fails with java.lang.NumberFormatException when",
+                     "java.lang.NumberFormatException: For input string",
+                     "at java.base/jdk.internal.math.FloatingDecimal.readJavaFormatString(FloatingDecimal.java:2054)",
+                     "at java.base/java.lang.Double.parseDouble(Double.java:792)",
+                     "at android.view.View.performClick(View.java:7448)",
+                     "Caused by: kotlin.UninitializedPropertyAccessException: boom"):
+            self.assertIn(kept, out)
+
+    def test_project_frames_get_aliases_and_keep_line_numbers(self):
+        out, _ = self.transform(TRACE)
+        for secret in SECRETS:
+            self.assertNotIn(secret, out)
+        self.assertRegex(out, r"at com\.pkg1\.pkg2\.(Cls\d+)\.fn\d+\(\1\.java:6\)")
+        self.assertRegex(out, r"at com\.pkg1\.pkg2\.(Cls\d+)\$1\.fn\d+\(\1\.kt:41\)")
+        self.assertRegex(out, r"at com\.pkg1\.pkg2\.Cls\d+\.<init>\(Unknown Source\)")
+
+    def test_round_trip(self):
+        out, mapping = self.transform(TRACE)
+        self.assertEqual(restore_prose(out, mapping).text, TRACE)
+
+    def test_hosts_and_plain_dotted_words_are_not_routes(self):
+        text = "Open app.example.com or see e.g. the docs, then file.txt.\n"
+        out, _ = self.transform(text)
+        self.assertNotIn("pkg", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

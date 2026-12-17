@@ -22,6 +22,9 @@ Row keys (missing keys read as empty values):
                "lang", "name", "code"}]; html is always to_rich_text output
     summary    send summary of a message: {"key", "params"} or {"text"}
     fragments  labels of the fragments attached to a message (list of str)
+    files      the same, one per file: [{"name", "sideKeys"}] (the two
+               sides of a pull request file share one entry)
+    prLink     pull request review: the link the user pasted ("" unknown)
     status     pending row: "sending" | "answering" | "failed"
     error      pending row when failed: {"key", "params", "verbatim"?, "retryable"}
 """
@@ -43,6 +46,8 @@ ROLE_NAMES = (
     "summary",
     "fragments",
     "prReview",
+    "files",
+    "prLink",
     "status",
     "error",
 )
@@ -50,7 +55,8 @@ _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 _DEFAULTS = {
     "kind": "", "text": "", "modelName": "", "reasoning": "", "notices": [],
     "turn": 0, "key": "", "number": 0, "parts": [], "summary": {},
-    "fragments": [], "prReview": False, "status": "", "error": {},
+    "fragments": [], "prReview": False, "files": [], "prLink": "", "status": "",
+    "error": {},
 }
 
 

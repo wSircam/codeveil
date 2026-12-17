@@ -23,6 +23,9 @@ TextEdit {
     readOnly: true
     selectByMouse: true
     activeFocusOnPress: false
+    // A click leaves the focus where it is (the message box), but a
+    // selection takes it, so Ctrl+C copies just the selected part.
+    onSelectedTextChanged: if (selectedText !== "" && !activeFocus) forceActiveFocus(Qt.MouseFocusReason)
     wrapMode: TextEdit.Wrap
     font.family: Theme.sans
     font.pixelSize: 14

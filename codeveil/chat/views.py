@@ -154,6 +154,8 @@ def _turn_view(chat, turn, config=None) -> dict:
             # The chat shows what the user wrote, not the review request.
             view["text"] = str(pr_review.get("note") or "")
             view["pr_review"] = True
+            if pr_review.get("link"):
+                view["pr_link"] = str(pr_review["link"])
     else:
         restored = restore_response(turn.text or "", chat.mapping,
                                     BlockContext.for_chat(chat, turn))
@@ -428,6 +430,9 @@ def block_view(chat, block_id: str) -> dict:
         "block_id": record.block_id,
         "filename_real": record.filename_real,
         "label": record.label,
+        # Local only (the compare window of a sent pull request file).
+        "alias": record.file_alias or "",
+        "language": language.id if language else "",
         "deleted": bool(record.deleted),
         "versions": versions,
     }
@@ -467,6 +472,9 @@ def api_preview_view(result) -> dict:
         "leaks": [dict(item) for item in getattr(result.report, "leaks", None) or []],
         "error": result.error,
         "blocking": bool(result.blocking),
+        # The new message in parts (api.message_layout): the preview shows
+        # the user's text, the pull request request and each file apart.
+        "layout": [dict(part) for part in result.layout or []],
     }
 
 

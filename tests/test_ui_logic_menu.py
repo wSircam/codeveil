@@ -139,6 +139,9 @@ class PanelWidthTests(unittest.TestCase):
     def test_clamp_panel_width(self):  # clampPanelWidth
         self.assertEqual(menu.clamp_panel_width(100, 1600), 300)
         self.assertEqual(menu.clamp_panel_width(500.4, 1600), 500)
-        self.assertEqual(menu.clamp_panel_width(5000, 1600), 800)
-        self.assertEqual(menu.clamp_panel_width(5000, 500), 300)  # window smaller than twice the minimum
+        # As wide as the window less the side menu and a tenth for the chat.
+        self.assertEqual(menu.clamp_panel_width(5000, 1600), 1440)
+        self.assertEqual(menu.clamp_panel_width(5000, 1600, 264), 1176)
+        self.assertEqual(menu.clamp_panel_width(1100, 1600, 56), 1100)
+        self.assertEqual(menu.clamp_panel_width(5000, 300), 300)  # never below the minimum
         self.assertEqual(menu.clamp_panel_width(500.5, 1600), 501)

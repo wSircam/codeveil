@@ -97,12 +97,41 @@ class TestBridge(PanelCase):
         self.assertTrue(self.bridge.previewVisible)
         self.assertTrue(self.state.panelOpen)
         self.assertEqual(self.state.contextTab, "review")
-        self.assertEqual(self.bridge.preview["segments"][-1]["key"], "new")
+        # The message, then one closed box per file (real name, then alias).
+        self.assertEqual([seg["key"] for seg in self.bridge.preview["segments"]],
+                         ["header", "new", "file:Cls1.kt", "file:Cls2.kt"])
+        files = self.bridge.preview["segments"][2:]
+        self.assertEqual([seg["name"] for seg in files],
+                         ["BookRepository.kt \u2192 Cls1.kt", "BookApi.kt \u2192 Cls2.kt"])
+        self.assertEqual([(seg["real"], seg["alias"]) for seg in files],
+                         [("BookRepository.kt", "Cls1.kt"), ("BookApi.kt", "Cls2.kt")])
+        self.assertEqual([seg["sideKey"] for seg in files], ["", ""])
+        # File boxes carry their language, for syntax colors in the panel.
+        self.assertEqual([seg["language"] for seg in files], ["kotlin", "kotlin"])
+        self.assertEqual([seg["open"] for seg in files], [False, False])
+        self.assertNotIn("File: Cls1.kt", self.bridge.preview["segments"][1]["text"])
         self.assertTrue(self.bridge.lastReview)  # the preview report is the review in memory
         self.assertEqual(self.bridge.canSend, not self.bridge.preview["hasErrors"])
         self.bridge.hidePreview()
         self.assertFalse(self.bridge.previewVisible)
         self.assertFalse(self.bridge.canSend)
+
+    def test_changing_the_box_drops_the_leaks_of_its_preview(self):
+        self.state.setOpenChatId("")
+        self.bridge.showPreview({"report": REPORT, "blocking": False, "markdown": "x",
+                                 "messages": [], "chat_id": ""})
+        self.assertTrue(self.bridge.lastReview["errors"])
+        self.bridge.contentChanged()
+        self.assertFalse(self.bridge.previewVisible)
+        self.assertIsNone(self.bridge.lastReview)
+
+    def test_new_chat_forgets_the_review_of_the_draft(self):
+        self.state.setOpenChatId("")
+        self.bridge.showPreview({"report": REPORT, "blocking": False, "markdown": "x",
+                                 "messages": [], "chat_id": ""})
+        self.events.chatOpened.emit("")
+        self.assertFalse(self.bridge.previewVisible)
+        self.assertIsNone(self.bridge.lastReview)
 
     def test_risk_gates_the_send(self):
         self.bridge.showPreview({"report": REPORT, "blocking": False, "markdown": "x", "messages": []})
@@ -190,7 +219,9 @@ class TestBridge(PanelCase):
         self.bridge.copyText()
         self.assertEqual(QGuiApplication.clipboard().text(), "final text")
         self.assertEqual(self.bridge.clampPanelWidth(100, 1000), 300)
-        self.assertEqual(self.bridge.clampPanelWidth(900, 1000), 500)
+        self.assertEqual(self.bridge.clampPanelWidth(950, 1000), 900)
+        self.assertEqual(self.bridge.clampPanelWidth(950, 1000, 56), 844)
+        self.assertEqual(self.bridge.panelWidthMax(1000, 264), 636)
 
 
 class TestQml(PanelCase):
@@ -221,3 +252,56 @@ class TestQml(PanelCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSideKeys(unittest.TestCase):
+    """A pull request file box says Before/After, or New/Removed when the
+    file has a single side."""
+
+    def test_side_keys(self):
+        from codeveil.desktop.bridge.review import _set_side_keys
+
+        def box(real, side, folder="app"):
+            return {"real": real, "side": side, "folder": folder, "sideKey": ""}
+        items = [box("A.kt", "base"), box("A.kt", "head"), box("New.kt", "head"),
+                 box("Old.kt", "base"), box("A.kt", "head", "other"), box("x", "")]
+        _set_side_keys(items)
+        self.assertEqual([item["sideKey"] for item in items], [
+            "context.sideBase", "context.sideHead", "context.sideAdded",
+            "context.sideRemoved", "context.sideAdded", ""])
+
+
+class TestHighlighterMarks(unittest.TestCase):
+    """The review's code boxes paint leaks over the syntax colors."""
+
+    def test_leak_marks_keep_syntax_and_add_background(self):
+        from PySide6.QtGui import QGuiApplication, QTextDocument
+        from codeveil.desktop.highlighter import CodeHighlighter
+        _app = QGuiApplication.instance() or QGuiApplication([])
+        document = QTextDocument("class A {\n    val x = BookVault\n}\n")
+        start = document.toPlainText().index("BookVault")
+        highlighter = CodeHighlighter(document, "kotlin", {"keyword": "#112233", "leak": "#ff0000"},
+                                      [[start, len("BookVault")]])
+        def colors(block):
+            return [(r.start, r.format.background().color().name(),
+                     r.format.foreground().color().name()) for r in block.layout().formats()]
+        line = document.findBlockByNumber(1)
+        self.assertIn((start - line.position(), "#ff0000"),
+                      [(s, bg) for s, bg, _fg in colors(line)])
+        self.assertEqual(colors(document.findBlockByNumber(0))[0][2], "#112233")
+        self.assertTrue(highlighter)
+
+
+class TestSentFiles(unittest.TestCase):
+    """The files under a sent message: one per file, pull request sides
+    tagged like the Files tab."""
+
+    def test_sides_of_one_file_share_an_entry(self):
+        from codeveil.desktop.bridge.timeline import sent_files
+        files = sent_files(["base/app/src/A.kt", "head/app/src/A.kt", "head/app/B.kt",
+                            "base/app/C.kt", "notes.txt"])
+        self.assertEqual(files, [
+            {"name": "app/src/A.kt", "sideKeys": ["context.sideBase", "context.sideHead"]},
+            {"name": "app/B.kt", "sideKeys": ["context.sideAdded"]},
+            {"name": "app/C.kt", "sideKeys": ["context.sideRemoved"]},
+            {"name": "notes.txt", "sideKeys": []}])
