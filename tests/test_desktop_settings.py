@@ -997,6 +997,31 @@ class TestDialogQml(QmlCase, FakeProviderService):
         self.assertIn("invalid key", self.js("return get('test-result', 'text')"))
         self.assertQuiet()
 
+    def test_connection_test_comes_after_the_models(self):
+        self.open_window()
+        self.open_settings(0)
+        self.js("return click('edit-fake')")
+        spin(200)
+        self.assertEqual(self.js("return find('key-block-fake').y < find('models-block-fake').y"), True)
+        self.assertEqual(self.js("return find('models-block-fake').y < find('test-block-fake').y"), True)
+        self.assertEqual(self.js("return find('key-block-fake').children[0].children.some("
+                                 "k => k.objectName === 'key-test')"), False)
+        self.assertEqual(self.js("return get('key-test', 'text')"), "Test")
+        self.assertQuiet()
+
+    def test_model_row_shows_name_above_its_details(self):
+        config = json.loads(json.dumps(self.service.config))
+        config["providers"][0]["models"][0].update({"name": "Model one", "reasoning_display": "live"})
+        self.service.config = config
+        self.open_window()
+        self.open_settings(0)
+        self.js("return click('edit-fake')")
+        spin(200)
+        self.assertEqual(self.js("return get('model-title-model-one', 'text')"), "Model one")
+        self.assertEqual(self.js("return get('model-details-model-one', 'text')"),
+                         "model-one  \u00b7  live reasoning")
+        self.assertQuiet()
+
     def test_model_row_edit_and_remove_flow(self):
         self.open_window()
         self.open_settings(0)

@@ -156,7 +156,7 @@ def seed_home(home: Path, provider_url: str) -> None:
         "providers": [{
             "name": "fake", "type": "openai", "baseURL": provider_url,
             "models": [{"id": "model-one", "name": "Model one"},
-                       {"id": "model-two", "name": "Model two"}],
+                       {"id": "model-two", "name": "Model two", "reasoning_display": "live"}],
         }],
         "default_model": {"provider": "fake", "model": "model-one"},
         "auto_title": False,
@@ -1047,6 +1047,16 @@ class Tour:
         pages[0].setProperty("openName", "fake")
         self.settle(700)
 
+    def scene_provider_models(self):
+        """The open provider scrolled down: its models and the connection test."""
+        self.scene_provider_open()
+        pages = self.find_objects("ProvidersPage")
+        if not pages:
+            raise RuntimeError("ProvidersPage not found")
+        flick = pages[0].property("contentItem")
+        flick.setProperty("contentY", max(0.0, flick.property("contentHeight") - flick.property("height")))
+        self.settle(500)
+
     def scene_provider_edit(self):
         """The Connection block of the open provider in edit mode."""
         self.scene_provider_open()
@@ -1219,6 +1229,7 @@ class Tour:
         scenes["chat_title_editing"] = self.scene_chat_title_editing
         scenes["edit_chat_dialog"] = self.scene_edit_chat_dialog
         scenes["provider_open"] = self.scene_provider_open
+        scenes["provider_models"] = self.scene_provider_models
         scenes["provider_edit"] = self.scene_provider_edit
         scenes["model_selector"] = self.scene_model_selector
         scenes["tokens_popover"] = self.scene_tokens_popover

@@ -113,13 +113,32 @@ ColumnLayout {
                     y: 8
                     width: parent.width - 20
                     spacing: 8
-                    Text {
+                    // Name on top; id, reasoning display and effort below,
+                    // smaller and grey.
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        text: SettingsText.joined(row.modelData.summary)
-                        wrapMode: Text.Wrap
-                        font.family: Theme.sans
-                        font.pixelSize: Theme.fontBody
-                        color: Theme.text
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 2
+                        Text {
+                            objectName: "model-title-" + row.modelData.id
+                            Layout.fillWidth: true
+                            text: SettingsText.text(row.modelData.summary[0])
+                            wrapMode: Text.WrapAnywhere
+                            font.family: Theme.sans
+                            font.pixelSize: Theme.fontBody
+                            font.weight: Font.Medium
+                            color: Theme.text
+                        }
+                        Text {
+                            objectName: "model-details-" + row.modelData.id
+                            Layout.fillWidth: true
+                            visible: row.modelData.summary.length > 1
+                            text: SettingsText.joined(row.modelData.summary.slice(1))
+                            wrapMode: Text.WrapAnywhere
+                            font.family: Theme.sans
+                            font.pixelSize: Theme.fontSmall
+                            color: Theme.subtle
+                        }
                     }
                     AccentButton {
                         id: editButton

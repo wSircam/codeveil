@@ -5,13 +5,12 @@ import "../theme"
 import "../components"
 
 // API key of a saved provider (write only: the key is never shown or read
-// back) and the connection test.
+// back). The connection test lives in TestSection, after the models.
 ColumnLayout {
     id: root
     property string providerName: ""
     property string keyStatus: "not_configured"
     property string keyStorage: ""
-    property var models: []
 
     readonly property string status: ["saved", "unreadable", "target_changed"].indexOf(keyStatus) >= 0
                                      ? keyStatus : "not_configured"
@@ -19,7 +18,6 @@ ColumnLayout {
                                       && (keyStorage === "keyring" || keyStorage === "file") ? keyStorage : ""
     property string saveTag: ""
     property string deleteTag: ""
-    property string testTag: ""
     property string targetTag: ""
     property bool confirmingDelete: false
 
@@ -62,15 +60,6 @@ ColumnLayout {
                                            ? "settings.key.deleted" : "settings.key.saved"), "")
                 } else {
                     message.notify(SettingsText.text(result.message), "error")
-                }
-            } else if (tag === root.testTag) {
-                root.testTag = ""
-                testButton.enabled = true
-                if (result.ok) {
-                    testResult.notify(I18n.tr("settings.test.ok",
-                        { provider: result.provider, model: result.model }), "ok")
-                } else {
-                    testResult.notify(SettingsText.text(result.message), "error")
                 }
             }
         }
@@ -180,43 +169,4 @@ ColumnLayout {
         Item { Layout.fillWidth: true }
     }
     CardMessage { id: message; objectName: "key-message" }
-
-    RowLayout {
-        Layout.fillWidth: true
-        Layout.topMargin: 4
-        spacing: 10
-        ColumnLayout {
-            Layout.fillWidth: true
-            Layout.alignment: Qt.AlignBottom
-            spacing: 4
-            FieldLabel { text: I18n.tr("settings.test.model") }
-            AppCombo {
-                id: testModel
-                Layout.fillWidth: true
-                Accessible.name: I18n.tr("settings.test.model")
-                model: root.models.map(item => item.name || item.id)
-            }
-        }
-        AccentButton {
-            id: testButton
-            objectName: "key-test"
-            Layout.alignment: Qt.AlignBottom
-            outlined: true
-            text: I18n.tr("settings.test.button")
-            onClicked: {
-                const item = root.models[testModel.currentIndex]
-                if (!item) return
-                enabled = false
-                testResult.notify(I18n.tr("settings.test.testing"), "busy")
-                root.testTag = SettingsText.newTag("test")
-                settings.testConnection(root.testTag, root.providerName, item.id)
-            }
-        }
-    }
-    CardMessage {
-        id: testResult
-        objectName: "test-result"
-        autoClear: false
-        reserveSpace: true
-    }
 }
