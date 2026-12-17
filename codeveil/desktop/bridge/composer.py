@@ -1371,7 +1371,7 @@ class ComposerBridge(QObject):
         base, head, patch = self._pair_codes(data)
         if patch:
             return att.patch_lines(patch)
-        return [dict(line, old=0, new=0) for line in att.pair_diff(base, head)]
+        return att.pair_diff(base, head)
 
     @Slot("QVariant", result="QVariantList")
     def pairSplit(self, data) -> list:
@@ -1383,8 +1383,15 @@ class ComposerBridge(QObject):
     @Slot(str, str, result="QVariantList")
     def textLines(self, base: str, head: str) -> list:
         """Unified view of two texts (both sides of a sent pull request
-        file, real code): [{kind, text, old, new}] as in pairLines."""
-        return [dict(line, old=0, new=0) for line in att.pair_diff(base, head)]
+        file, real code): [{kind, text, old, new}] as in pairLines, with
+        the file's own line numbers (from the //@ai markers)."""
+        return att.pair_diff(base, head)
+
+    @Slot(str, result="QVariantList")
+    def lineNumbers(self, text: str) -> list:
+        """The file's own number of each line of a text as shown (0 on a
+        //@ai marker line): the gutter of Before / After."""
+        return att.line_numbers(text)
 
     @Slot(str, str, result="QVariantList")
     def textSplit(self, base: str, head: str) -> list:

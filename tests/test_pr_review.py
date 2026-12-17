@@ -936,6 +936,20 @@ class TestPatchViews(unittest.TestCase):
         self.assertEqual([r["left"]["skipped"] for r in rows], [68])
         self.assertTrue(all(r["left"] is r["right"] for r in rows))
 
+    def test_views_carry_the_files_own_line_numbers(self):
+        # Owner: every view shows line numbers, the file's own ones (they
+        # jump after a divider), the same in Original and Obfuscated.
+        from codeveil.ui_logic.attachments import line_numbers, pair_diff, pair_split
+        head = "//@ai head, lines 1-2\na\nb\n//@ai head, lines 40-41\nc\nd\n"
+        base = "//@ai base, lines 1-2\na\nb\n//@ai base, lines 40-40\nc\n"
+        self.assertEqual(line_numbers(head), [0, 1, 2, 0, 40, 41, 0])
+        self.assertEqual(line_numbers("x\ny"), [1, 2])
+        rows = [(l["old"], l["new"]) for l in pair_diff(base, head) if l["kind"] != "marker"]
+        self.assertEqual(rows, [(1, 1), (2, 2), (40, 40), (0, 41)])
+        split = [(r["left"]["num"], r["right"]["num"]) for r in pair_split(base, head)
+                 if r["left"]["kind"] != "marker"]
+        self.assertEqual(split, [(1, 1), (2, 2), (40, 40), (0, 41)])
+
     def test_a_marker_on_one_side_only_is_one_divider(self):
         from codeveil.ui_logic.attachments import pair_split
         rows = pair_split("a\nb\n", "a\n//@ai head, lines 9-9\nc\n")
