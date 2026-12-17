@@ -89,7 +89,7 @@
     "compare.codeNote": "The code as you added it, with its real names: it stays on your computer.",
     "compare.sent": "How it will be sent",
     "compare.sentNote": "Obfuscated, as the AI will get it: each piece under its alias, leaks marked in red.",
-    "compare.changesNote": "The diff GitHub gives: - removed, + added, with the line numbers before and after. A gray band separates two pieces of the file and says how many unchanged lines lie between them.",
+    "compare.changesNote": "The diff GitHub gives: - removed, + added, with the line numbers before and after. A blue band separates two pieces of the file and says how many unchanged lines lie between them.",
     "compare.baseNote": "The file before the change: only the pieces that are sent.",
     "compare.headNote": "The file after the change: only the pieces that are sent.",
     "compare.onlyAdded": "File added by this pull request: it only has an after version.",

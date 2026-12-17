@@ -277,12 +277,14 @@ Popup {
         id: gap
         property var cell: ({})
         implicitHeight: gapLabel.implicitHeight + 12
+        // A blue strip like a hunk header, so it stands apart from the
+        // code (gray on gray was hard to see).
         Rectangle {
             anchors.fill: parent
             anchors.topMargin: 3
             anchors.bottomMargin: 3
-            color: Theme.raised
-            border.color: Theme.border
+            color: Theme.dark ? "#1c2c42" : "#ddf4ff"
+            border.color: Theme.dark ? "#2f4f78" : "#a8d8f8"
             radius: 3
         }
         Text {
@@ -295,7 +297,7 @@ Popup {
             text: dlg.gapText(gap.cell)
             font.family: Theme.mono
             font.pixelSize: Theme.fontSmall
-            color: Theme.subtle
+            color: Theme.dark ? "#a5c8f5" : "#0550ae"
         }
     }
 
