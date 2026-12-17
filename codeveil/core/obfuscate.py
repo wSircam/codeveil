@@ -31,7 +31,9 @@ from .statements import (
     imported_kept_names,
     is_statement,
     kind_of,
+    kept_route,
     render_pkg_import,
+    route_segments,
     statement_end,
 )
 from .symbols import merge_symbols
@@ -189,6 +191,8 @@ def _obfuscate_code(tokens, mapping, allowlist, options, report, symbols, langua
     total = len(tokens)
     android = android_code.Kotlin(ctx) if ctx is not None and language.android else None
     hook = android.ident_import if android is not None else None
+    route_names = route_segments(tokens, language)
+    in_route = set()
     while index < total:
         token = tokens[index]
         if is_statement(tokens, index, language):
@@ -206,10 +210,18 @@ def _obfuscate_code(tokens, mapping, allowlist, options, report, symbols, langua
                 out.append(done[0])
                 index = done[1]
                 continue
+        if token.type == TOKEN_IDENT and index not in in_route:
+            in_route.update(kept_route(tokens, index, route_names, allowlist, language))
         if token.type == TOKEN_IDENT:
             name = _strip_backticks(token.text)
             if not name:
                 out.append(token.text)
+            elif index in in_route:
+                # android.widget.Toast or org.example.app.MainActivity.class
+                # written in full: see kept_route.
+                out.append(token.text)
+                if name[:1].islower():
+                    _add_once(report.route_words, name)
             elif allowlist.keeps(name):
                 out.append(token.text)
                 _add_kept(report, allowlist, name)
@@ -514,6 +526,13 @@ def obfuscate(doc, options, mapping=None, allowlist=None):
     for name, entry in sorted(symbols.items()):
         if entry[0] == 4 and allowlist.keeps(name):
             _add_once(report.declared_but_kept, name)
+
+    # android.widget.Toast next to a project package called "widget": the
+    # word stays in the platform route, so it is a warning (like a plain
+    # word in the message), not a leak that blocks the send.
+    for word in report.route_words:
+        if mapping.alias_of(word):
+            _add_once(report.plain_words_matching, word)
 
     _finish_report(report, mapping, initial_counters, initial_resources)
 
