@@ -29,13 +29,14 @@ import time
 from pathlib import Path
 from typing import List, Optional
 
-from . import languages, migrations
+from . import languages
+from .configuration import migrations
 from .configuration import settings, settings_key
 from .chat.api import last_sent_message, preview_turn_api, prompt_parts, send_turn_api
 from .chat import packs
 from .chat.auto_title import AutoTitle
 from .chat.rewind import fork_copy, message_source, rewind
-from .usage import UsageLog
+from .chat.usage import UsageLog
 from .chat.template import (
     custom_system_text, default_system_text, missing_placeholders,
 )
@@ -456,7 +457,7 @@ class CodeveilService:
         language: {message, fragments: [{filename, label, code}], skipped:
         [{path, reason}], files}. Nothing is sent: the composer puts the
         snippets in the box and sends them like any other code."""
-        from . import pr_review
+        from .chat import pr_review
         from .chat.template import pr_review_request
 
         review = pr_review.fetch_review(link)

@@ -478,7 +478,7 @@ def _pr_link(link) -> str:
     """The pull request link of a review request, kept with the turn for
     the chat only (it is never sent): "" unless it is a GitHub pull request
     or compare link."""
-    from ..pr_review import parse_link
+    from .pr_review import parse_link
     link = str(link or "").strip()
     return link if len(link) <= 500 and parse_link(link) is not None else ""
 

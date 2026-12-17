@@ -26,7 +26,8 @@ the user stays readable.
 
 from __future__ import annotations
 
-from .. import languages, libraries
+from .. import languages
+from ..languages import libraries
 from ..core.symbols import PRIORITY_PROP
 
 # Row states, in panel order.

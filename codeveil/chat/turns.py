@@ -132,7 +132,7 @@ def chat_units(chat, fragments=()) -> list:
 
 def detect_packs(fragments) -> set:
     """Ids of the library packs imported by the fragments of a send."""
-    from .. import libraries
+    from ..languages import libraries
     from ..core.statements import import_routes
 
     routes = []

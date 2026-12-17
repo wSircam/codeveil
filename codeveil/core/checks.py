@@ -2,7 +2,7 @@
 
 `check_allowlist` reviews the files in `data/base/<language>/*.txt`,
 `data/teams/*.txt` and the library packs `data/libs/*.txt` (format in
-codeveil/libraries.py) and returns a list of problems. Each problem is a
+codeveil/languages/libraries.py) and returns a list of problems. Each problem is a
 string `relative_path:line: message` that NEVER quotes the content of the
 line. The function never raises; problems are sorted by path and line.
 """
@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 import re
 
-from .. import libraries
+from ..languages import libraries
 
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 PACKAGE_PREFIX_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+)*\.$")

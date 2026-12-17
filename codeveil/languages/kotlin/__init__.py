@@ -12,7 +12,7 @@ import re
 from ...android.resources import in_mapping as _android_resources_used
 from ...core.lexer import tokenize
 from ...core.symbols import scan_symbols
-from ...libraries import LibraryPacks
+from ..libraries import LibraryPacks
 from .. import Language
 from ..clean_parse import parses_cleanly as _clean
 

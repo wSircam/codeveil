@@ -83,7 +83,7 @@ def startup_diagnosis(config, chosen=None) -> Diagnosis:
 
 def home_notice(loose: bool, path) -> Msg | None:
     """Startup notice for a CODEVEIL_HOME that other accounts can read
-    (codeveil.home_perms.loose_permissions). None when it is private."""
+    (codeveil.configuration.home_perms.loose_permissions). None when it is private."""
     if not loose:
         return None
     return msg("startup.homePermsLoose", path=str(path))

@@ -23,7 +23,7 @@ The desktop tests run headless with `QT_QPA_PLATFORM=offscreen`. On Linux they n
 libraries: `libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3`.
 
 Everything in the repository is in English (code, comments, docs and commit messages), except the
-Spanish UI dictionary `codeveil/i18n/es.json`. `tests/test_english_only.py` checks it.
+Spanish UI dictionary `codeveil/i18n/es.json`. `tests/repo_checks/test_english_only.py` checks it.
 
 ## Screenshots
 

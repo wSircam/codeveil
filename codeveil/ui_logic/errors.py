@@ -23,7 +23,7 @@ Rules (same as the old web UI, ``errorMessage`` and ``localizeParams``):
   (``errors.<reason_code>``).
 
 Key existence is checked in the English catalog: every language has the
-same keys and placeholders (tests/test_i18n.py).
+same keys and placeholders (tests/repo_checks/test_i18n.py).
 """
 
 from __future__ import annotations

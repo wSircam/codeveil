@@ -45,7 +45,7 @@ import sys
 import threading
 import uuid
 
-from .. import home_perms, migrations
+from ..configuration import home_perms, migrations
 from ..chat.chats import atomic_write_text
 
 SERVICE = "codeveil"
