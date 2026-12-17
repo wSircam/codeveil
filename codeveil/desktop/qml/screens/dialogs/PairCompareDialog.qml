@@ -183,6 +183,24 @@ Popup {
         return moved
     }
     readonly property bool both: !!data.base && !!data.head
+    // Original Before / After (or the only side): selectable, with colors.
+    readonly property bool realText: !dlg.obf && (dlg.view === "base" || dlg.view === "head")
+    readonly property string realShown: !dlg.realText ? ""
+        : dlg.view === "base" ? dlg.realBase : dlg.realHead
+    readonly property string realLanguage: dlg.pairLanguage
+        || (dlg.obfFile ? dlg.obfFile.language : "") || composer.languageForName(dlg.data.name || "")
+    property bool copied: false
+    Timer { id: pairCopiedTimer; interval: 1500; onTriggered: dlg.copied = false }
+    // What Copy takes: the text shown, or the lines of Changes (also for
+    // Side by side, as a unified diff).
+    function shownText() {
+        if (dlg.realText) return dlg.realShown
+        if (dlg.obf && (dlg.view === "base" || dlg.view === "head")) return dlg.obfShown ? dlg.obfShown.text : ""
+        const diff = dlg.view === "changes" ? dlg.lines
+            : dlg.obf ? composer.textLines(dlg.obfBody("base"), dlg.obfBody("head"))
+            : dlg.sentMode ? composer.textLines(dlg.realBase, dlg.realHead) : composer.pairLines(dlg.data)
+        return diff.filter(l => l.kind !== "marker").map(l => l.text).join("\n")
+    }
     readonly property string onlySide: data.base ? "base" : "head"
     readonly property string realBase: dlg.data.base ? dlg.data.base.code : ""
     readonly property string realHead: dlg.data.head ? dlg.data.head.code : ""
@@ -439,7 +457,7 @@ Popup {
             ListView {
                 id: codeList
                 objectName: "pairLines"
-                visible: !dlg.sentLoading && (dlg.view === "changes" || (!dlg.obf && dlg.view !== "split"))
+                visible: !dlg.sentLoading && dlg.view === "changes"
                 anchors.fill: parent
                 anchors.margins: 8
                 clip: true
@@ -538,6 +556,42 @@ Popup {
                 }
             }
 
+            // Original Before / After (or the only side): the real code,
+            // selectable, with syntax colors.
+            Flickable {
+                id: realFlick
+                objectName: "pairCode"
+                visible: dlg.realText
+                anchors.fill: parent
+                anchors.margins: 8
+                clip: true
+                contentWidth: width
+                contentHeight: realCode.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: AppScrollBar {}
+                TextEdit {
+                    id: realCode
+                    objectName: "pairCodeText"
+                    width: realFlick.width - 12
+                    readOnly: true
+                    selectByMouse: true
+                    textFormat: TextEdit.PlainText
+                    text: dlg.realShown
+                    wrapMode: TextEdit.Wrap
+                    font.family: Theme.mono
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.text
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.textOnAccent
+                    readonly property string paintKey: dlg.realLanguage + "|" + Theme.dark + "|" + text
+                    onPaintKeyChanged: Qt.callLater(paint)
+                    Component.onCompleted: Qt.callLater(paint)
+                    function paint() {
+                        timeline.highlightCode(realCode.textDocument, dlg.realLanguage, Theme.codeColors())
+                    }
+                }
+            }
+
             // Obfuscated Before / After (or a one-sided file): the text as
             // the AI gets it, syntax colors and leaks marked; loading and
             // errors of the quiet preview show here for every view.
@@ -610,6 +664,18 @@ Popup {
             Layout.margins: 16
             Layout.topMargin: 0
             Item { Layout.fillWidth: true }
+            AccentButton {
+                objectName: "pairCopy"
+                outlined: true
+                visible: !dlg.sentLoading && !dlg.pairLoading
+                iconName: dlg.copied ? "check" : "copy"
+                text: I18n.tr(dlg.copied ? "common.copied" : "common.copy")
+                onClicked: {
+                    chats.copyText(dlg.shownText())
+                    dlg.copied = true
+                    pairCopiedTimer.restart()
+                }
+            }
             AccentButton {
                 outlined: true
                 text: I18n.tr("common.close")
