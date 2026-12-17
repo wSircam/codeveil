@@ -22,7 +22,7 @@ Two pools: short tasks (reads, saves, previews) run on the global pool;
 run(..., long=True) puts provider-bound work (a send that waits for the
 whole answer) on a separate, bounded pool so a few slow sends never starve
 the short tasks. Every worker exception is written to the local log
-(codeveil.logs: class, code and frames only).
+(codeveil.configuration.logs: class, code and frames only).
 
 At shutdown call shutdown() first (callbacks are dropped, nothing reaches a
 dead bridge), then wait_for_done(timeout) for both pools.
@@ -36,7 +36,7 @@ import time
 from PySide6.QtCore import QObject, QRunnable, Qt, QThread, QThreadPool, Signal, Slot
 
 from ...errors import AppError, ErrorCode
-from ...logs import log_exception
+from ...configuration.logs import log_exception
 
 # Threads of the dedicated pool for long provider-bound tasks.
 LONG_POOL_THREADS = 4

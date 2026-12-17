@@ -2,7 +2,7 @@
 
 The page lists every built-in library pack: its name, what it is, the
 imports that turn it on, how many names it keeps and the versions it was
-checked against (@verified, see codeveil/libraries.py). The page is
+checked against (@verified, see codeveil/languages/libraries.py). The page is
 generated so that it never goes stale; a test fails when it differs from
 the packs.
 
@@ -21,7 +21,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from codeveil import libraries  # noqa: E402
+from codeveil.languages import libraries  # noqa: E402
 from codeveil.chat import packs as pack_rules  # noqa: E402
 
 OUTPUT = os.path.join(ROOT, "docs", "libraries.md")
@@ -62,7 +62,7 @@ the library's documentation and have not been checked against a specific release
 
 FOOTER = """\
 To add a library or record a tested version, see the pack format at the top of
-[`codeveil/libraries.py`](https://github.com/wSircam/codeveil/blob/main/codeveil/libraries.py).
+[`codeveil/languages/libraries.py`](https://github.com/wSircam/codeveil/blob/main/codeveil/languages/libraries.py).
 """
 
 

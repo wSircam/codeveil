@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Slot
 
-from .... import pr_review
+from ....chat import pr_review
 from ....chat.template import pr_review_request
 from ....ui_logic import attachments as att
 from ....ui_logic import compose

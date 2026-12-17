@@ -18,7 +18,7 @@ from test_api import BaseApi  # noqa: E402
 from test_pack_activation import LATER_SNIPPET, RETROFIT_API, USER_CALL, sent_text  # noqa: E402
 from test_service import BaseService  # noqa: E402
 
-from codeveil import libraries  # noqa: E402
+from codeveil.languages import libraries  # noqa: E402
 from codeveil.chat import packs  # noqa: E402
 from codeveil.chat.api import preview_turn_api  # noqa: E402
 from codeveil.chat.rewind import fork_copy  # noqa: E402
@@ -127,7 +127,7 @@ class TestPanelLayout(unittest.TestCase):
 
 class TestLanguageMap(unittest.TestCase):
     def setUp(self):
-        from codeveil import libraries
+        from codeveil.languages import libraries
         self.packs = {pack.id: pack for pack in libraries.builtin_packs()}
 
     def test_ecosystems_come_from_the_languages(self):

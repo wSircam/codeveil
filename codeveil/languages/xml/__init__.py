@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 
-from ...libraries import LibraryPacks
+from ..libraries import LibraryPacks
 from .. import Language, Variant
 from ..kotlin import KOTLIN
 from .lexer import tokenize

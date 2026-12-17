@@ -11,7 +11,7 @@ while Windows reports the file as in use by another process.
 
 check_paths validates the location of CODEVEIL_HOME at startup, rejects
 the dangerous ones with ChatError and creates a missing home readable only
-by the current user (see codeveil.home_perms).
+by the current user (see codeveil.configuration.home_perms).
 """
 
 from __future__ import annotations
@@ -28,9 +28,9 @@ from datetime import datetime, timedelta, timezone
 
 from ..configuration.config import REASONING_EFFORT
 from ..errors import AppError, ErrorCode
-from ..home_perms import ensure_home
+from ..configuration.home_perms import ensure_home
 from ..core.mapping import Mapping
-from .. import migrations
+from ..configuration import migrations
 
 CHAT_ID_RE = r"^\d{8}-\d{6}-[0-9a-f]{4}$"
 CHAT_VERSION = migrations.CHAT.current
@@ -655,7 +655,7 @@ def check_paths(home, ai_root=None, allow_temp: bool = False) -> None:
     system Temp folder (allow_temp=True skips this last check, for the
     throwaway home of --self-test). A home that does not exist yet is then
     created readable only by the current user (an existing one is never
-    changed; codeveil.home_perms.loose_permissions tells if it is loose).
+    changed; codeveil.configuration.home_perms.loose_permissions tells if it is loose).
     """
     home_path = os.path.abspath(os.path.expanduser(str(home)))
     if home_path == os.path.abspath(os.sep):

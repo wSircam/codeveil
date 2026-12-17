@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 
-from codeveil import home_perms  # noqa: E402
+from codeveil.configuration import home_perms  # noqa: E402
 from codeveil.chat import chats  # noqa: E402
 from codeveil.chat.chats import ChatError, check_paths  # noqa: E402
 from codeveil.errors import ErrorCode  # noqa: E402

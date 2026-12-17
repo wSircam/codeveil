@@ -100,7 +100,7 @@ class PackFormatError(ValueError):
 
 def builtin_dir() -> str:
     """data/libs of the package."""
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "libs")
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "libs")
 
 
 def parse_pack(pack_id: str, text: str) -> Pack:

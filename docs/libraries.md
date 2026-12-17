@@ -55,4 +55,4 @@ the library's documentation and have not been checked against a specific release
 | XCTest | Apple's classic unit and UI test framework. | Swift | `import XCTest` | 43 | Xcode 26.0.1, Xcode 26.6 |
 
 To add a library or record a tested version, see the pack format at the top of
-[`codeveil/libraries.py`](https://github.com/wSircam/codeveil/blob/main/codeveil/libraries.py).
+[`codeveil/languages/libraries.py`](https://github.com/wSircam/codeveil/blob/main/codeveil/languages/libraries.py).

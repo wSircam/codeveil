@@ -22,7 +22,8 @@ import copy
 import os
 import re
 
-from .. import languages, libraries
+from .. import languages
+from ..languages import libraries
 
 NEW_NAME_RE = re.compile(r"^NEW_[A-Za-z0-9_]+$")
 
@@ -111,7 +112,7 @@ class Allowlist:
 
         def read_list(folder, category, source):
             # A LibraryPacks entry stands for the names of every library
-            # pack of its ecosystem (data/libs, see codeveil/libraries.py).
+            # pack of its ecosystem (data/libs, see codeveil/languages/libraries.py).
             if isinstance(source, libraries.LibraryPacks):
                 packs = libraries.select(libraries.packs_of(source.ecosystem), active_packs)
                 return (category, {name: category for name in libraries.names_of(packs)})

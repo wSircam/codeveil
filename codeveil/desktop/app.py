@@ -12,7 +12,7 @@ Context properties:
     settings  SettingsBridge    startup   StartupBridge
 
 Lifecycle: one instance per CODEVEIL_HOME (instance.InstanceLock), a local
-diagnostic log (codeveil.logs), startup errors shown in a small dialog, and
+diagnostic log (codeveil.configuration.logs), startup errors shown in a small dialog, and
 a bounded wait for running tasks at exit.
 """
 
@@ -35,7 +35,7 @@ from .. import i18n as catalogs
 from ..chat.chats import check_paths
 from ..configuration.config import default_home, load_config
 from ..errors import AppError, ErrorCode
-from ..logs import log_event, log_exception, setup_logging, stop_logging
+from ..configuration.logs import log_event, log_exception, setup_logging, stop_logging
 from ..service import start_service
 from .appstate import AppState
 from .bridge.chats import ChatsBridge

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from test_api import AI_RESPONSE, INPUT_DOC, FakeProvider  # noqa: E402
 from test_service import BaseService  # noqa: E402
 
-from codeveil.usage import USAGE_FILE, UsageLog  # noqa: E402
+from codeveil.chat.usage import USAGE_FILE, UsageLog  # noqa: E402
 
 
 def turn(role, meta, at="2026-01-01T00:00:00Z"):

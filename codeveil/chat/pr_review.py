@@ -35,8 +35,8 @@ import sys
 from dataclasses import dataclass, field
 from urllib.parse import quote
 
-from . import languages
-from .errors import AppError, ErrorCode
+from .. import languages
+from ..errors import AppError, ErrorCode
 
 # https://github.com/<owner>/<repo>/pull/<n>[/files|/commits...]
 # https://github.com/<owner>/<repo>/compare/<base>...<head>

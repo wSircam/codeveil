@@ -6,10 +6,10 @@ import os
 import tempfile
 import unittest
 
-from codeveil import libraries
+from codeveil.languages import libraries
 from codeveil.core.allowlist import Allowlist
 from codeveil.core.checks import check_allowlist
-from codeveil.libraries import PackFormatError, parse_pack
+from codeveil.languages.libraries import PackFormatError, parse_pack
 
 RETROFIT = """# Retrofit
 @name Retrofit

@@ -8,8 +8,8 @@ from PySide6.QtCore import Property, QObject, QRect, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QWindow
 
 from ... import VERSION
-from ...home_perms import loose_permissions
-from ...logs import log_event
+from ...configuration.home_perms import loose_permissions
+from ...configuration.logs import log_event
 from ...ui_logic.settings import SETTINGS_SECTIONS
 from ...ui_logic.startup import (
     GUIDE_STEPS, home_notice, startup_diagnosis, startup_settings_target)
