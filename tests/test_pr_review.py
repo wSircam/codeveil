@@ -1032,3 +1032,24 @@ class TestHeaderWordingIsNotALeak(FakeProviderService):
         _scan_written_text(header + "\n\nsee pkg1", Work, "see example", report, Report(),
                            header=header, header_template=header)
         self.assertNotIn(MSG_NAME, report.errors)
+
+
+class TestAnswerBlockNames(unittest.TestCase):
+    """An answer's block for a pull request file shows the file's folder,
+    without the base/ or head/ side in front."""
+
+    def test_pull_request_side_is_left_out_of_the_name(self):
+        from types import SimpleNamespace
+
+        from codeveil.chat.chats import BlockRecord
+        from codeveil.chat.response import block_display_names
+
+        chat = SimpleNamespace(blocks=[
+            BlockRecord("b1", "Search.java", label="head/app/ui", file_alias="Cls1.java"),
+            BlockRecord("b2", "Search.java", label="base/app/ui", file_alias="Cls1.java #2"),
+            BlockRecord("b3", "Notes.kt", label="head/docs", file_alias="Cls2.kt", source="/x/head/docs/Notes.kt"),
+        ])
+        self.assertEqual(block_display_names(chat), {
+            "Cls1.java": "app/ui/Search.java", "Cls1.java #2": "app/ui/Search.java",
+            # A folder of the user's own that happens to be called head stays.
+            "Cls2.kt": "head/docs/Notes.kt"})
