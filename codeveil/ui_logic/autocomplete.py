@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-from ..core.lexer import TOKEN_IDENT, tokenize
+from ..core.lexer import TOKEN_IDENT, TOKEN_PUNCT, tokenize
 from ..core.symbols import KIND_PKG, PRIORITY_PROP, scan_symbols
 
 # Shortest normalized query that opens the list.
@@ -123,18 +123,44 @@ def suggest(text: str, caret: int, names, limit: int = MAX_ITEMS) -> dict:
 
 
 def names_in_code(code: str) -> list:
-    """Declared names and properties of a snippet (Kotlin/Java-like code),
-    in order of appearance, without packages. Never raises."""
+    """Declared names, properties and parameters of a snippet
+    (Kotlin/Java-like code), in order of appearance, without packages.
+    Never raises."""
     try:
         tokens = tokenize(code or "")
     except Exception:
         return []
     symbols = scan_symbols(tokens)
+    significant = [t for t in tokens if t.type not in ("WS", "COMMENT")]
     names = []
-    for token in tokens:
+    for index, token in enumerate(significant):
         if token.type != TOKEN_IDENT:
             continue
-        entry = symbols.get(token.text.strip("`"))
-        if entry and entry[0] >= PRIORITY_PROP and entry[1] != KIND_PKG:
-            names.append(token.text.strip("`"))
+        name = token.text.strip("`")
+        entry = symbols.get(name)
+        if not entry or entry[1] == KIND_PKG:
+            continue
+        if entry[0] >= PRIORITY_PROP or _is_parameter(significant, index):
+            names.append(name)
     return list(dict.fromkeys(names))
+
+
+def _punct(token, text: str) -> bool:
+    return token is not None and token.type == TOKEN_PUNCT and token.text == text
+
+
+def _is_parameter(significant: list, index: int) -> bool:
+    """True for a parameter name in a declaration's list: Kotlin
+    "(name: Type" / ", name: Type", Java "Type name," / "Type name)"."""
+    before = significant[index - 1] if index > 0 else None
+    after = significant[index + 1] if index + 1 < len(significant) else None
+    if (_punct(before, "(") or _punct(before, ",")) and _punct(after, ":"):
+        # Kotlin; a "::" reference is two ":" in a row, not a type.
+        after_next = significant[index + 2] if index + 2 < len(significant) else None
+        return not _punct(after_next, ":")
+    if _punct(after, ",") or _punct(after, ")"):
+        # Java: the previous token is the type (a name, or the end of
+        # "List<T>" / "int[]").
+        return before is not None and (
+            before.type == TOKEN_IDENT or _punct(before, ">") or _punct(before, "]"))
+    return False

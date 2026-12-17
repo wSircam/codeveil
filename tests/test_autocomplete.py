@@ -75,6 +75,25 @@ class TestNamesInCode(unittest.TestCase):
         for absent in ("com", "shop", "desk", "package"):
             self.assertNotIn(absent, found)
 
+    def test_function_parameters(self):
+        kotlin = (
+            "fun launch(\n    activity: AppCompatActivity,\n    clearTop: Boolean,\n"
+            "    targetTab: String = \"\",\n) {\n"
+            "    val intent = Intent(activity, Screen::class.java)\n"
+            "    intent.putExtra(EXTRA_TAB, targetTab)\n}\n")
+        found = names_in_code(kotlin)
+        for name in ("activity", "clearTop", "targetTab"):
+            self.assertIn(name, found)
+        self.assertEqual(at_end("pass clea", found)["items"], ["clearTop"])
+        java = "void launch(Activity activity, boolean clearTop, List<String> tabs) { show(first, second); }"
+        found = names_in_code(java)
+        for name in ("activity", "clearTop", "tabs"):
+            self.assertIn(name, found)
+        # Call arguments and :: references are not parameters.
+        for absent in ("first", "second"):
+            self.assertNotIn(absent, found)
+        self.assertNotIn("println", names_in_code("fun f() { list.forEach(::println) }"))
+
     def test_bad_input_never_raises(self):
         self.assertEqual(names_in_code(""), [])
         names_in_code('class "unterminated')
