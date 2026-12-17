@@ -934,6 +934,18 @@ class TestPatchViews(unittest.TestCase):
         # A hunk right at the top skips nothing.
         self.assertEqual(patch_lines("@@ -1,2 +1,2 @@\n-a\n+b\n")[0]["skipped"], 0)
 
+    def test_hunk_context_is_not_repeated(self):
+        # Owner: two pieces inside the same class said the class name twice;
+        # the context shows only when it changes.
+        from codeveil.ui_logic.attachments import patch_lines, patch_split
+        patch = ("@@ -8,2 +8,2 @@ class A {\n-a\n+b\n"
+                 "@@ -40,2 +40,2 @@ class A {\n-c\n+d\n"
+                 "@@ -90,2 +90,2 @@ void run() {\n-e\n+f\n")
+        markers = [l["context"] for l in patch_lines(patch) if l["kind"] == "marker"]
+        self.assertEqual(markers, ["class A {", "", "void run() {"])
+        split = [r["left"]["context"] for r in patch_split(patch) if r["left"]["kind"] == "marker"]
+        self.assertEqual(split, ["class A {", "", "void run() {"])
+
 
 class TestHeaderWordingIsNotALeak(FakeProviderService):
     """A word of the user's message that is also a project name (here the

@@ -478,17 +478,23 @@ def patch_lines(patch: str) -> list:
     "added", and the line numbers of each side (0 where it has none).
     A marker also says how many unchanged lines of the new file come before
     its hunk and are not shown ("skipped") and the code GitHub names after
-    the @@ ("context"), so the window can show it as a divider."""
+    the @@ ("context"), so the window can show it as a divider. The context
+    is left empty when it repeats the previous marker's (two pieces inside
+    the same class would say the class name twice)."""
     out = []
     old = new = 0
+    last_context = None
     for line in (patch or "").splitlines():
         match = _HUNK_RE.match(line)
         if match:
             start_old, start_new = int(match.group(1)), int(match.group(2))
             skipped = max(0, start_new - new) if new else max(0, start_new - 1)
             old, new = start_old, start_new
+            context = line[match.end():].lstrip(" @").strip()
+            shown = "" if context == last_context else context
+            last_context = context
             out.append({"kind": "marker", "text": line, "old": 0, "new": 0,
-                        "skipped": skipped, "context": line[match.end():].lstrip(" @").strip()})
+                        "skipped": skipped, "context": shown})
         elif line.startswith("\\"):
             continue  # "\ No newline at end of file"
         elif line.startswith("-"):
