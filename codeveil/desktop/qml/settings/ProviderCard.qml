@@ -148,7 +148,8 @@ Rectangle {
         spacing: 10
 
         // Open saved provider: its name is the heading, with Close. Below it
-        // three blocks, each with its own actions: Connection, API key, Models.
+        // four blocks, each with its own actions: Connection, API key, Models
+        // and Test connection.
         RowLayout {
             objectName: "provider-heading-" + root.name
             Layout.fillWidth: true
@@ -356,8 +357,9 @@ Rectangle {
             }
         }
 
-        // API key and models of a saved provider that is open, each in its
-        // own block with its own actions.
+        // API key, models and connection test of a saved provider that is
+        // open, each in its own block with its own actions. The test comes
+        // last: it needs a model to pick.
         SettingsBlock {
             objectName: "key-block-" + root.name
             visible: root.open && !root.isNew
@@ -367,7 +369,6 @@ Rectangle {
                 providerName: root.name
                 keyStatus: root.info.keyStatus || "not_configured"
                 keyStorage: root.info.keyStorage || ""
-                models: root.modelsList
             }
         }
         SettingsBlock {
@@ -376,6 +377,16 @@ Rectangle {
             title: I18n.tr("settings.model.title")
             ModelsSection {
                 id: modelsSection
+                Layout.fillWidth: true
+                providerName: root.name
+                models: root.modelsList
+            }
+        }
+        SettingsBlock {
+            objectName: "test-block-" + root.name
+            visible: root.open && !root.isNew
+            title: I18n.tr("settings.test.title")
+            TestSection {
                 Layout.fillWidth: true
                 providerName: root.name
                 models: root.modelsList
