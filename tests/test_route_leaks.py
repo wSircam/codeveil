@@ -80,6 +80,16 @@ class PlatformRoutesInCode(unittest.TestCase):
         self.assertIn("android.widget.Toast", code)
         self.assertNotIn("bookshop", code)
 
+    def test_a_platform_class_named_like_a_project_class_is_aliased(self):
+        result, code = _run("Shelf.java", (
+            "class Shelf {\n"
+            "  @interface Moshi {}\n"
+            "  @Moshi void read() { com.squareup.moshi.Moshi p = new com.squareup.moshi.Moshi.Builder().build(); }\n"
+            "}\n"))
+        self.assertEqual(result.report.errors, [])
+        self.assertNotIn("Moshi ", code)
+        self.assertIn("com.squareup.moshi.Cls", code)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -31,9 +31,8 @@ from .statements import (
     imported_kept_names,
     is_statement,
     kind_of,
-    kept_route,
+    kept_route_positions,
     render_pkg_import,
-    route_segments,
     statement_end,
 )
 from .symbols import merge_symbols
@@ -191,8 +190,7 @@ def _obfuscate_code(tokens, mapping, allowlist, options, report, symbols, langua
     total = len(tokens)
     android = android_code.Kotlin(ctx) if ctx is not None and language.android else None
     hook = android.ident_import if android is not None else None
-    route_names = route_segments(tokens, language)
-    in_route = set()
+    in_route = kept_route_positions(tokens, allowlist, language)
     while index < total:
         token = tokens[index]
         if is_statement(tokens, index, language):
@@ -210,8 +208,6 @@ def _obfuscate_code(tokens, mapping, allowlist, options, report, symbols, langua
                 out.append(done[0])
                 index = done[1]
                 continue
-        if token.type == TOKEN_IDENT and index not in in_route:
-            in_route.update(kept_route(tokens, index, route_names, allowlist, language))
         if token.type == TOKEN_IDENT:
             name = _strip_backticks(token.text)
             if not name:

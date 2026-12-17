@@ -242,6 +242,36 @@ def kept_route(tokens, index, route_names, allowlist, language) -> list:
     return []
 
 
+def kept_route_positions(tokens, allowlist, language) -> set:
+    """Indexes of the tokens of a block that stay as is because they are
+    part of a full route in the code (see kept_route).
+
+    A class of a platform route that the block also uses on its own as a
+    project name (its own Moshi annotation next to com.squareup.moshi.Moshi)
+    is left out: it gets its alias, so the project name never shows.
+    """
+    route_names = route_segments(tokens, language)
+    if not route_names and not language.first_segments:
+        return set()
+    positions = set()
+    index = 0
+    total = len(tokens)
+    while index < total:
+        if is_statement(tokens, index, language):
+            index = statement_end(tokens, index)
+            continue
+        if tokens[index].type == TOKEN_IDENT and index not in positions:
+            positions.update(kept_route(tokens, index, route_names, allowlist, language))
+        index += 1
+    if not positions:
+        return positions
+    own = {token.text for index, token in enumerate(tokens)
+           if token.type == TOKEN_IDENT and index not in positions
+           and not allowlist.keeps(token.text)}
+    return {index for index in positions
+            if not (tokens[index].text[:1].isupper() and tokens[index].text in own)}
+
+
 def imported_kept_names(all_tokens, langs, allowlist) -> list:
     """Names imported by an import that is kept whole (allowlist package
     prefix, e.g. java.util.concurrent.atomic.AtomicBoolean).

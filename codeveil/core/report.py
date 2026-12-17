@@ -29,9 +29,8 @@ from .restore import restore_code
 from .statements import (
     is_statement,
     keeps_verbatim,
-    kept_route,
+    kept_route_positions,
     route_parts,
-    route_segments,
     statement_end,
 )
 
@@ -264,18 +263,14 @@ def _collect_names(tokens: list, language, allowlist, consider) -> None:
     """Pass to consider every IDENT outside package and import statements."""
     index = 0
     total = len(tokens)
-    route_names = route_segments(tokens, language)
-    in_route = set()
+    in_route = kept_route_positions(tokens, allowlist, language)
     while index < total:
         token = tokens[index]
         if is_statement(tokens, index, language):
             index = statement_end(tokens, index)
             continue
         if token.type == TOKEN_IDENT and index not in in_route:
-            kept = kept_route(tokens, index, route_names, allowlist, language)
-            in_route.update(kept)
-            if index not in in_route:
-                consider(_strip_backticks(token.text))
+            consider(_strip_backticks(token.text))
         index += 1
 
 
