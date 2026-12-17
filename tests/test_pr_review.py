@@ -256,6 +256,20 @@ class TestService(FakeProviderService):
         self.assertEqual(len(english["fragments"]), 3)
         self.assertEqual(english["files"], 4)
 
+    def test_fix_before_takes_the_sent_lines_the_fix_replaces(self):
+        from codeveil.ui_logic.attachments import fix_before, fix_range
+
+        head = ("//@ai head, lines 1-2\npackage a\n\n"
+                "//@ai head, lines 41-44\nfun stop() {\n    clear()\n    focus()\n}\n")
+        fix = "//@ai head, lines 42-45\n    clear()\n}"
+        self.assertEqual(fix_range(fix), (42, 45))
+        # Only the sent lines of the range, after a marker with the range found.
+        self.assertEqual(fix_before(head, fix), "//@ai head, lines 42-44\n    clear()\n    focus()\n}")
+        self.assertEqual(fix_before(head, "# @ai head, lines 1-2\nx"), "")
+        self.assertEqual(fix_before(head, "//@ai base, lines 41-44\nx"), "")
+        self.assertEqual(fix_before(head, "//@ai head, lines 90-95\nx"), "")
+        self.assertEqual(fix_before(head, "#@ai head, lines 1-1\nx"), "#@ai head, lines 1-1\npackage a")
+
     def test_request_asks_for_fixes_as_marked_file_blocks(self):
         """The AI answers each fix as a File: block whose first line is a
         head marker, which the app reads back like the pieces it sent."""

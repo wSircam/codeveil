@@ -1389,6 +1389,12 @@ class ComposerBridge(QObject):
         //@ai marker line): the gutter of Before / After."""
         return att.line_numbers(text)
 
+    @Slot(str, str, result=str)
+    def fixBefore(self, head: str, fix: str) -> str:
+        """The sent After lines a fix the AI suggests replaces (its
+        "//@ai head, lines A-B" comment), for the fix's compare window."""
+        return att.fix_before(head, fix)
+
     @Slot(str, str, result="QVariantList")
     def textSplit(self, base: str, head: str) -> list:
         """Side by side view of two texts (the sides of a changed file as
