@@ -389,6 +389,18 @@ Popup {
                         background: null
                         Accessible.name: I18n.tr("snippet.code")
                         onTextChanged: if (dlg.detects && !dlg.variantTouched) detectTimer.restart()
+                        // Syntax colors of the chosen language while typing
+                        // (timeline.highlightLive); again when the language
+                        // or the theme changes. No language: plain text.
+                        readonly property string paintKey: (dlg.currentLanguage ? dlg.currentLanguage.id : "")
+                                                           + "|" + Theme.dark
+                        onPaintKeyChanged: paint()
+                        Component.onCompleted: paint()
+                        function paint() {
+                            timeline.highlightLive(codeArea.textDocument,
+                                                   dlg.currentLanguage ? dlg.currentLanguage.id : "",
+                                                   Theme.codeColors())
+                        }
                     }
                 }
 
