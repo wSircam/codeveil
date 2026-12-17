@@ -33,6 +33,9 @@ class AppState(QObject):
     settingsTabChanged = Signal()
     lastSettingsTabChanged = Signal()
     fileWindowChanged = Signal()
+    # A sent pull request file was clicked in the chat (its name): the
+    # right panel opens its compare window.
+    sentFileRequested = Signal(str)
 
     DEFAULT_PANEL_WIDTH = 420
 
@@ -217,6 +220,10 @@ class AppState(QObject):
         int, _get_last_settings_tab, _set_last_settings_tab, notify=lastSettingsTabChanged)
 
     # -- slots -----------------------------------------------------------------------
+    @Slot(str)
+    def openSentFile(self, name: str) -> None:
+        self.sentFileRequested.emit(name)
+
     @Slot(str)
     def setOpenChatId(self, chat_id: str) -> None:
         self._set_open_chat_id(chat_id)

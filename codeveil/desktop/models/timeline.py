@@ -22,7 +22,7 @@ Row keys (missing keys read as empty values):
                "lang", "name", "code"}]; html is always to_rich_text output
     summary    send summary of a message: {"key", "params"} or {"text"}
     fragments  labels of the fragments attached to a message (list of str)
-    files      the same, one per file: [{"name", "sideKeys"}] (the two
+    files      the same, one per file: [{"name", "status"}] (the two
                sides of a pull request file share one entry)
     prLink     pull request review: the link the user pasted ("" unknown)
     status     pending row: "sending" | "answering" | "failed"

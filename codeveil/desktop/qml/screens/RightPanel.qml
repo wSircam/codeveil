@@ -99,4 +99,23 @@ Rectangle {
     PromptDialog { id: promptDialog }
     BlockVersionsDialog { id: blockDialog; objectName: "contextBlockDialog" }
     PairCompareDialog { id: pairDialog; objectName: "contextPairDialog" }
+
+    // A pull request file clicked in a chat bubble: its compare window, on
+    // Changes for a modified file (the window lists every version sent).
+    Connections {
+        target: appState
+        function onSentFileRequested(name) {
+            const files = chats.current.prFiles || []
+            const file = files.find(f => f.name === name)
+                || files.find(f => name.endsWith("/" + f.name) || f.name.endsWith("/" + name))
+            if (!file)
+                return
+            const last = (side) => {
+                const items = file.items.filter(i => i.side === side)
+                return items.length ? items[items.length - 1].blockId : ""
+            }
+            const baseId = last("base"), headId = last("head")
+            pairDialog.showSent(baseId, headId, baseId && headId ? "changes" : "code")
+        }
+    }
 }

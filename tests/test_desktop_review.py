@@ -301,7 +301,7 @@ class TestSentFiles(unittest.TestCase):
         files = sent_files(["base/app/src/A.kt", "head/app/src/A.kt", "head/app/B.kt",
                             "base/app/C.kt", "notes.txt"])
         self.assertEqual(files, [
-            {"name": "app/src/A.kt", "sideKeys": ["context.sideBase", "context.sideHead"]},
-            {"name": "app/B.kt", "sideKeys": ["context.sideAdded"]},
-            {"name": "app/C.kt", "sideKeys": ["context.sideRemoved"]},
-            {"name": "notes.txt", "sideKeys": []}])
+            {"name": "app/src/A.kt", "status": "M"},
+            {"name": "app/B.kt", "status": "A"},
+            {"name": "app/C.kt", "status": "D"},
+            {"name": "notes.txt", "status": ""}])

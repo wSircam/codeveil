@@ -127,15 +127,17 @@ def response_parts(turn, entries=None, tint=()) -> list:
     return parts
 
 
-_SENT_SIDE_KEYS = {("base", "head"): ["context.sideBase", "context.sideHead"],
-                   ("head",): ["context.sideAdded"], ("base",): ["context.sideRemoved"]}
+# The status letter of a pull request file (screen only, never sent):
+# Modified, Added, Deleted.
+_SENT_STATUS = {("base", "head"): "M", ("head",): "A", ("base",): "D"}
 
 
 def sent_files(labels) -> list:
-    """The files of a sent message, one entry each: [{"name", "sideKeys"}].
+    """The files of a sent message, one entry each: [{"name", "status"}].
     The base/ and head/ pieces of one pull request file share an entry
-    (named without the side), tagged Before + After, New or Removed; any
-    other label is its own entry with no tags."""
+    (named without the side) with its status letter: M (both sides), A
+    (only head), D (only base); any other label is its own entry with no
+    status."""
     out, by_name = [], {}
     for label in labels or []:
         label = str(label)
@@ -151,7 +153,7 @@ def sent_files(labels) -> list:
             entry["sides"].append(side)
     for entry in out:
         sides = tuple(sorted(entry.pop("sides"), key=("base", "head").index))
-        entry["sideKeys"] = list(_SENT_SIDE_KEYS.get(sides, []))
+        entry["status"] = _SENT_STATUS.get(sides, "")
     return out
 
 

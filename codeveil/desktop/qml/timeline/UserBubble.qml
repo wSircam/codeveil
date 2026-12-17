@@ -14,8 +14,8 @@ Item {
     property bool prReview: false
     // Its link (shown and opened here only: it never travels), "" unknown.
     property string prLink: ""
-    // The files sent, one per file: [{name, sideKeys}] (a pull request file
-    // shows its sides like the Files tab: Before + After, New, Removed).
+    // The files sent, one per file: [{name, status}] (a pull request file
+    // shows its M / A / D letter; a click opens its compare window).
     property var files: []
     property var summary: ({})
     // "" for a saved message; "sending" | "answering" | "failed" while sending.
@@ -36,6 +36,8 @@ Item {
     signal editClicked()
     signal editMessage(int turn)
     signal forkMessage(int turn)
+    // A pull request file of the bubble was clicked (its name).
+    signal fileOpened(string name)
 
     implicitHeight: col.implicitHeight
 
@@ -225,11 +227,23 @@ Item {
                         Row {
                             id: fileRow
                             required property var modelData
-                            readonly property real naturalWidth: 11 + fileName.implicitWidth
-                                                                 + sideBadges.implicitWidth + 2 * spacing
+                            readonly property real naturalWidth: statusLetter.implicitWidth + fileName.implicitWidth
+                                                                 + spacing
+                            objectName: "prReviewFile"
                             spacing: 6
+                            HoverHandler { id: fileHover; cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: root.fileOpened(fileRow.modelData.name) }
+                            ToolTip.visible: fileHover.hovered
+                            ToolTip.text: I18n.tr("context.comparePair", { name: fileRow.modelData.name })
+                            ToolTip.delay: 600
+                            StatusLetter {
+                                id: statusLetter
+                                anchors.verticalCenter: parent.verticalCenter
+                                status: fileRow.modelData.status || ""
+                            }
                             Icon {
                                 anchors.verticalCenter: parent.verticalCenter
+                                visible: !statusLetter.visible
                                 name: "file"
                                 size: 11
                                 color: Theme.subtle
@@ -237,23 +251,15 @@ Item {
                             Text {
                                 id: fileName
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: Math.min(implicitWidth, Math.max(40, inner.width - 11
-                                                - sideBadges.implicitWidth - 2 * fileRow.spacing))
+                                width: Math.min(implicitWidth, Math.max(40, inner.width
+                                                - statusLetter.implicitWidth - fileRow.spacing))
                                 elide: Text.ElideMiddle
                                 text: fileRow.modelData.name
                                 textFormat: Text.PlainText
                                 font.family: Theme.mono
                                 font.pixelSize: 11
-                                color: Theme.text
-                            }
-                            Row {
-                                id: sideBadges
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 4
-                                Repeater {
-                                    model: fileRow.modelData.sideKeys || []
-                                    Badge { required property string modelData; text: I18n.tr(modelData) }
-                                }
+                                color: fileHover.hovered ? Theme.accent : Theme.text
+                                font.underline: fileHover.hovered
                             }
                         }
                     }

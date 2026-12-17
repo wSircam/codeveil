@@ -22,11 +22,10 @@ ColumnLayout {
     // or one snippet (its code and How it will be sent).
     signal pairClicked(int index, string view)
 
-    // Badge of a pending pull request file: modified (both sides), or
-    // new/removed when the file only has one side.
-    function sideBadge(sides) {
-        if (sides.length === 2) return I18n.tr("context.sideChanged")
-        if (sides.length === 1) return I18n.tr(sides[0] === "head" ? "context.sideAdded" : "context.sideRemoved")
+    // The M / A / D letter of a pull request file from its sides.
+    function sideStatus(sides) {
+        if (sides.length === 2) return "M"
+        if (sides.length === 1) return sides[0] === "head" ? "A" : "D"
         return ""
     }
 
@@ -209,7 +208,7 @@ ColumnLayout {
                                     visible: row.isPair
                                     Layout.fillWidth: true
                                     spacing: 6
-                                    Badge { text: root.sideBadge(row.sides) }
+                                    StatusLetter { status: root.sideStatus(row.sides) }
                                     Text {
                                         Layout.fillWidth: true
                                         text: parent.parent.cut >= 0 ? parent.parent.path.slice(0, parent.parent.cut) : ""
@@ -442,8 +441,7 @@ ColumnLayout {
                             objectName: "contextSentPrRow"
                             Layout.fillWidth: true
                             path: prFile.modelData.name
-                            badge: I18n.tr(prFile.changed ? "context.sideChanged"
-                                           : prFile.headItem ? "context.sideAdded" : "context.sideRemoved")
+                            status: prFile.changed ? "M" : prFile.headItem ? "A" : "D"
                             version: prFile.changed ? "" : I18n.tr("block.versionShort", { n: prFile.modelData.items[0].version })
                             tip: I18n.tr("context.comparePair", { name: prFile.modelData.name })
                             eyeTip: I18n.tr("context.sentObfuscated", { name: prFile.modelData.name })
