@@ -863,6 +863,9 @@ class ComposerBridge(QObject):
         entries = self._languages()
         if editing is not None and self._dialog_large and not att.is_attachment(editing):
             code = editing.get("code") or ""
+        elif editing is None or not att.is_attachment(editing):
+            # Typed or pasted code moves to the left (see tidy_indent).
+            code = pasted_code.tidy_indent(code)
         error = att.save_fragment(self._fragments, name, code,
                                   att.entry_by_id(entries, language_id), entries, editing,
                                   from_text, to_text, variant_id, variant_auto)

@@ -409,3 +409,51 @@ def remove_segment(text: str, segment: str, hint: int = -1) -> str:
         after = "\n" + after.lstrip("\n")
     joined = before + after
     return joined.strip("\n")
+
+
+_OPENER_END_RE = re.compile(r"[{(\[:=>]\s*$")
+
+
+def _indent_of(line: str) -> str:
+    return line[:len(line) - len(line.lstrip(" \t"))]
+
+
+def tidy_indent(code: str) -> str:
+    """Pasted code moved to the left: the indent every line shares is
+    removed. Code copied from the middle of a method often starts at the
+    first character of a line (the selection began there) while the rest
+    keeps the method's indent; then the indent the other lines share is
+    removed too, unless the first line opens a block (`fun f() {`), whose
+    body is meant to be indented. Blank lines at the start and end go;
+    inner lines and the relative indent stay."""
+    lines = (code or "").replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if not lines:
+        return code or ""
+
+    def common(items: list) -> str:
+        prefix = None
+        for line in items:
+            if not line.strip():
+                continue
+            indent = _indent_of(line)
+            if prefix is None:
+                prefix = indent
+            else:
+                size = 0
+                while size < min(len(prefix), len(indent)) and prefix[size] == indent[size]:
+                    size += 1
+                prefix = prefix[:size]
+        return prefix or ""
+
+    shared = common(lines)
+    if shared:
+        lines = [line[len(shared):] if line.strip() else "" for line in lines]
+    rest = common(lines[1:])
+    if rest and not _indent_of(lines[0]) and not _OPENER_END_RE.search(lines[0]):
+        lines = [lines[0]] + [line[len(rest):] if line.strip() else "" for line in lines[1:]]
+    tidy = "\n".join(lines)
+    return tidy + "\n" if (code or "").endswith("\n") else tidy

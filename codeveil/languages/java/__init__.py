@@ -3,7 +3,9 @@
 Comments, strings, chars and text blocks (\"\"\") tokenize the same way;
 symbols are classified with the same heuristics (the kind only decides
 the alias prefix). Standard-library and Android lists are shared with
-Kotlin (data/base/kotlin); only the keywords are Java's own.
+Kotlin (data/base/kotlin); the keywords and the JDK lists (jdk.txt: java.lang
+types used without an import, standard exceptions; jdk_members.txt:
+Double.parseDouble, String.format, ...) are Java's own.
 """
 
 from __future__ import annotations
@@ -33,6 +35,8 @@ JAVA = Language(
         ("keywords", "keywords.txt"),
         ("java", "../kotlin/java.txt"),
         ("java", "../kotlin/java_members.txt"),
+        ("java", "jdk.txt"),
+        ("java", "jdk_members.txt"),
         ("android", "../kotlin/android.txt"),
         ("android", "../kotlin/android_members.txt"),
         ("libs", LibraryPacks("jvm")),
