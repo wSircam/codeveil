@@ -17,10 +17,8 @@ from __future__ import annotations
 
 import re
 
-from ..core.lexer import TOKEN_IDENT, TOKEN_PUNCT, tokenize
-from ..core.symbols import KIND_PKG, PRIORITY_PROP, scan_symbols
-from ..languages.swift.lexer import tokenize as swift_tokenize
-from ..languages.swift.symbols import scan_symbols as swift_scan_symbols
+from ..core.lexer import TOKEN_IDENT, TOKEN_PUNCT
+from ..core.symbols import KIND_PKG, PRIORITY_PROP
 
 # Shortest normalized query that opens the list.
 MIN_QUERY = 3
@@ -124,17 +122,17 @@ def suggest(text: str, caret: int, names, limit: int = MAX_ITEMS) -> dict:
     return {"start": -1, "items": []}
 
 
-def names_in_code(code: str, language_id: str = "kotlin") -> list:
-    """Declared names, properties and parameters of a snippet
-    (Kotlin/Java/Groovy-like code, or Swift with language_id "swift"), in
-    order of appearance, without packages. Never raises."""
+def names_in_code(code: str, language=None) -> list:
+    """Declared names, properties and parameters of a snippet, in order of
+    appearance, without packages. language: a languages.Language (its
+    tokenize and scan_symbols are used, so a new code language works
+    without changes here); None: Kotlin. Never raises."""
     try:
-        if language_id == "swift":
-            tokens = swift_tokenize(code or "")
-            symbols = swift_scan_symbols(tokens)
-        else:
-            tokens = tokenize(code or "")
-            symbols = scan_symbols(tokens)
+        if language is None:
+            from ..languages import by_id
+            language = by_id("kotlin")
+        tokens = language.tokenize(code or "")
+        symbols = language.scan_symbols(tokens)
     except Exception:
         return []
     significant = [t for t in tokens if t.type not in ("WS", "COMMENT")]

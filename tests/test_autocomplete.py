@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from codeveil.languages import all_languages, by_id
 from codeveil.ui_logic.autocomplete import (
     names_in_code, normalize, query_starts, suggest, word_starts)
 
@@ -99,10 +100,22 @@ class TestNamesInCode(unittest.TestCase):
             "import Foundation\nclass Launcher {\n  let router: Router\n"
             "  func launch(from screen: Screen, _ animated: Bool, clearTop: Bool = false) {\n"
             "    let target = screen.next\n  }\n}\n")
-        found = names_in_code(swift, "swift")
+        found = names_in_code(swift, by_id("swift"))
         for name in ("Launcher", "router", "launch", "screen", "animated", "clearTop", "target"):
             self.assertIn(name, found)
         self.assertNotIn("Foundation", found)
+
+    def test_every_code_language_feeds_the_autocomplete(self):
+        # Any registered language except markup suggests names through its
+        # own lexer, so a new language needs no change in autocomplete.
+        code = "class Launcher {\n  fun launch(clearTop: Boolean) {}\n}\n"
+        for language in all_languages():
+            with self.subTest(language.id):
+                found = names_in_code(code, language)
+                if language.suggests_names:
+                    self.assertIn("Launcher", found)
+                    self.assertIn("clearTop", found)
+        self.assertFalse(by_id("xml").suggests_names)
 
     def test_bad_input_never_raises(self):
         self.assertEqual(names_in_code(""), [])

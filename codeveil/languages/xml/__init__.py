@@ -213,6 +213,7 @@ XML = Language(
     mask_kept=_mask_kept,
     resources=_resources,
     parses_cleanly=_parses_cleanly,
+    suggests_names=False,
     prompt_new_example="@+id/NEW_tv_notice",
     prompt_file_example="File1.xml",
     variants=(ANDROID,),
