@@ -378,7 +378,8 @@ ColumnLayout {
                     Layout.fillWidth: true
                     opacity: root.changedKeys.indexOf(modelData.key) >= 0 ? root.fade : 1
                     path: (modelData.folder ? modelData.folder + "/" : "") + (modelData.real || modelData.alias)
-                    badge: modelData.sideKey ? I18n.tr(modelData.sideKey) : ""
+                    status: ({ "context.sideChanged": "M", "context.sideAdded": "A",
+                               "context.sideRemoved": "D" })[modelData.sideKey || ""] || ""
                     detail: [modelData.real && modelData.real !== modelData.alias ? "\u2192 " + modelData.alias : "",
                              root.charsText(modelData)].filter(t => t !== "").join(" \u00b7 ")
                     leaks: modelData.leaks || 0

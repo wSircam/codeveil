@@ -346,7 +346,7 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         names = [f["name"] for f in row["files"]]
         self.assertEqual(len(names), len(set(names)))
         self.assertLess(len(row["files"]), len(row["fragments"]))
-        self.assertIn(["context.sideBase", "context.sideHead"], [f["sideKeys"] for f in row["files"]])
+        self.assertIn("M", [f["status"] for f in row["files"]])
         self.assertEqual(row["summary"], {"key": "timeline.prFiles",
                                           "params": {"count": len(row["files"])}})
 

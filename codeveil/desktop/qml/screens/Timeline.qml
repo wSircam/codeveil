@@ -177,6 +177,7 @@ Item {
                                 onEditClicked: composer.editFailed()
                                 onEditMessage: (turn) => composer.startEdit(turn)
                                 onForkMessage: (turn) => composer.startFork(turn)
+                                onFileOpened: (name) => appState.openSentFile(name)
                             }
                         }
                         Component {
