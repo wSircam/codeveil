@@ -43,6 +43,13 @@ Rectangle {
     property bool unknown: false
     property bool collapsed: false
     readonly property int lineCount: root.code === "" ? 0 : root.code.split("\n").length
+    // A fix for lines of a sent pull request file: the block names the file
+    // and starts with "//@ai head, lines A-B" (what the review asks for).
+    // Its Before / After button opens the fix next to the lines it replaces.
+    readonly property bool fix: root.name !== ""
+        && /^\s*(\/\/|#|<!--)@ai head, lines \d+-\d+/.test(root.code)
+        && (chats.current.prFiles || []).some(f => f.name === root.name || f.name.endsWith("/" + root.name)
+                                                   || root.name.endsWith("/" + f.name))
 
     readonly property var options: timeline.blockLanguages || ({})
     readonly property var items: root.options.items || []
@@ -195,6 +202,45 @@ Rectangle {
                 color: Theme.subtle
             }
             Item { Layout.fillWidth: true }
+            AbstractButton {
+                id: fixButton
+                objectName: "codeFixCompare"
+                visible: root.fix
+                implicitWidth: fixRow.implicitWidth + 14
+                implicitHeight: 22
+                hoverEnabled: true
+                focusPolicy: Qt.TabFocus
+                Accessible.name: I18n.tr("timeline.fixCompareTip")
+                ToolTip.visible: hovered
+                ToolTip.text: I18n.tr("timeline.fixCompareTip")
+                ToolTip.delay: 500
+                onClicked: appState.openFix(root.name, root.code)
+                background: Rectangle {
+                    radius: 4
+                    color: fixButton.hovered ? Theme.border : "transparent"
+                }
+                contentItem: Item {
+                    Row {
+                        id: fixRow
+                        anchors.centerIn: parent
+                        spacing: 5
+                        Icon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: "eye"
+                            size: 12
+                            color: fixButton.hovered ? Theme.accent : Theme.subtle
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: I18n.tr("timeline.fixCompare")
+                            font.family: Theme.sans
+                            font.pixelSize: 12
+                            color: fixButton.hovered ? Theme.accent : Theme.subtle
+                        }
+                    }
+                }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
             AbstractButton {
                 id: copyButton
                 implicitWidth: copyRow.implicitWidth + 14

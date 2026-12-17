@@ -852,6 +852,43 @@ class Tour:
         self.wait(lambda: not dialog.property("pairLoading"), 5000)
         self.settle(700)
 
+    def scene_pr_fix_answer(self):
+        """After a pull request review: the answer suggests a fix as a code
+        block of the fixed After lines, with its Before / After button."""
+        self.scene_pr_sent_files()
+        chats = self.bridges["chats"]
+        files = chats.current.get("prFiles") or []
+        changed = next(f for f in files if len(f["items"]) > 1)
+        head_id = [i["blockId"] for i in changed["items"] if i["side"] == "head"][-1]
+        block = self.service.block(self.ids["main"], head_id)
+        sent = block["versions"][-1]["sent"]
+        alias = block["alias"]
+        piece = sent[sent.index("//@ai head, lines 41-46"):].rstrip("\n").split("\n")
+        # The fix: keep the first lines, drop the line that clears the focus.
+        fixed = [line for line in piece if "clearFocus" not in line.replace(" ", "")]
+        if len(fixed) == len(piece):
+            fixed = piece[:-2] + piece[-1:]
+        self.provider.queue[:] = [{"content": (
+            "**%s**\n\n- Line 44: the text is cleared and set again right away; one call is "
+            "enough.\n\nFile: %s\n```java\n%s\n```\n" % (alias, alias, "\n".join(fixed)))}]
+        composer = self.bridges["composer"]
+        composer.text = "Suggest the fixes as code, please"
+        before = self.bridges["timeline"].model.count
+        composer.send()
+        self.wait(lambda: self.bridges["timeline"].model.count >= before + 2, 10000)
+        self.state.setPanelOpen(False)
+        self.settle(900)
+
+    def scene_pr_fix_compare(self, view="changes"):
+        """The fix's window: the sent After lines next to the fix."""
+        self.scene_pr_fix_answer()
+        button = self.find_item("codeFixCompare")
+        self.call(button, "clicked")
+        dialog = self.find_objects("PairCompareDialog")[0]
+        self.wait(lambda: dialog.property("opened") and not dialog.property("pairLoading"), 5000)
+        dialog.setProperty("view", view)
+        self.settle(700)
+
     def scene_pr_sent_review(self):
         """Review tab after a pull request was sent: files grouped like the
         Files tab, two lines each."""
@@ -1205,6 +1242,9 @@ class Tour:
             "pr_preview_leak": self.scene_pr_preview_leak,
             "snippet_scrollbar": self.scene_snippet_scrollbar,
             "snippet_colors": self.scene_snippet_colors,
+            "pr_fix_answer": self.scene_pr_fix_answer,
+            "pr_fix_compare": self.scene_pr_fix_compare,
+            "pr_fix_split": lambda: self.scene_pr_fix_compare("split"),
         }
         count = len(self.bridges["settings"].sections) or SETTINGS_TABS
         for tab in range(count):

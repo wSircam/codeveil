@@ -36,6 +36,9 @@ class AppState(QObject):
     # A sent pull request file was clicked in the chat (its name): the
     # right panel opens its compare window.
     sentFileRequested = Signal(str)
+    # A code block of an answer that fixes lines of a sent pull request
+    # file asks for its Before / After window (file name, the fix's code).
+    fixRequested = Signal(str, str)
 
     DEFAULT_PANEL_WIDTH = 420
 
@@ -223,6 +226,10 @@ class AppState(QObject):
     @Slot(str)
     def openSentFile(self, name: str) -> None:
         self.sentFileRequested.emit(name)
+
+    @Slot(str, str)
+    def openFix(self, name: str, code: str) -> None:
+        self.fixRequested.emit(name, code)
 
     @Slot(str)
     def setOpenChatId(self, chat_id: str) -> None:

@@ -463,6 +463,34 @@ def _marked_lines(text: str):
     return lines, ranges
 
 
+def fix_range(fix: str):
+    """(first, last) head lines that a fix the AI suggests replaces, from
+    the //@ai head, lines A-B comment on its first line; None without it."""
+    first_line = (fix or "").lstrip("\n").split("\n", 1)[0]
+    match = _MARKER_RE.match(first_line)
+    if match is None or "@ai head," not in first_line:
+        return None
+    return int(match.group(1)), int(match.group(2))
+
+
+def fix_before(head: str, fix: str) -> str:
+    """The sent After lines that a suggested fix replaces, after a marker
+    like the fix's own (same comment style, the range actually found), so
+    Before and the fix line up with the file's numbers in the compare
+    window; "" when the fix names no range or none of its lines was sent."""
+    wanted = fix_range(fix)
+    if wanted is None:
+        return ""
+    lines = (head or "").split("\n")
+    found = [(number, line) for number, line in zip(line_numbers(head or ""), lines)
+             if number and wanted[0] <= number <= wanted[1]]
+    if not found:
+        return ""
+    marker = (fix or "").lstrip("\n").split("\n", 1)[0]
+    marker = re.sub(r"lines \d+-\d+", "lines %d-%d" % (found[0][0], found[-1][0]), marker, count=1)
+    return "\n".join([marker] + [line for _number, line in found])
+
+
 def line_numbers(text: str) -> list:
     """The file's own number of each line of a piece of code as it is shown:
     a //@ai marker line has 0 and makes the next line start at its range's

@@ -38,6 +38,10 @@ Popup {
     property string pairAlias: ""
     property string pairLanguage: ""
     property string pendingView: ""
+    // A fix the AI suggests for lines of a sent pull request file: Before
+    // is the sent After lines it replaces, After the fix (composer.fixBefore).
+    property bool fixMode: false
+    property string fixCode: ""
     property var data: ({ name: "", base: null, head: null, plain: false })
     // "real" (Original) or "obf" (Obfuscated: how it will be / was sent).
     property string mode: "real"
@@ -111,7 +115,9 @@ Popup {
         dlg.view = "changes"
     }
     // A sent pull request file: ids of its blocks ("" for a missing side).
-    function showSent(baseId, headId, firstView) {
+    function showSent(baseId, headId, firstView, fix) {
+        fixMode = fix !== undefined
+        fixCode = fix || ""
         sentMode = true
         index = -1
         pairKey = baseId + "|" + headId
@@ -127,11 +133,32 @@ Popup {
         open()
         chats.loadPair(baseId, headId)
     }
+    // A suggested fix (an answer's code block with a "//@ai head, lines
+    // A-B" first line) for the file whose After side is block headId.
+    function showFix(headId, code) {
+        showSent("", headId, "changes", code)
+    }
+    function useFix(result) {
+        const versions = result.versions || []
+        const last = versions.length ? versions[versions.length - 1].head : null
+        const before = last ? composer.fixBefore(last.code, dlg.fixCode) : ""
+        dlg.pairVersions = []
+        dlg.data = { name: result.name || "", base: before ? { code: before, filename: "" } : null,
+                     head: { code: dlg.fixCode, filename: "" }, patch: "", plain: false }
+        dlg.mode = "real"
+        dlg.view = before ? "changes" : "head"
+    }
     Connections {
         target: chats
         function onPairLoaded(key, result) {
             if (key !== dlg.pairKey || !dlg.sentMode) return
             dlg.pairLoading = false
+            if (dlg.fixMode) {
+                dlg.pairAlias = result.alias || ""
+                dlg.pairLanguage = result.language || ""
+                dlg.useFix(result)
+                return
+            }
             dlg.pairAlias = result.alias || ""
             dlg.pairLanguage = result.language || ""
             dlg.data = { name: result.name || "", base: null, head: null, patch: "", plain: false }
@@ -352,6 +379,7 @@ Popup {
 
     // firstView: "sent" opens How it will be sent; else the real code.
     function show(i, firstView) {
+        fixMode = false
         sentMode = false
         pairKey = ""
         pairVersions = []
@@ -396,7 +424,8 @@ Popup {
             Layout.bottomMargin: 0
             Text {
                 Layout.fillWidth: true
-                text: dlg.data.name
+                text: dlg.fixMode && dlg.data.name ? I18n.tr("compare.fixTitle", { name: dlg.data.name })
+                                                   : dlg.data.name
                 elide: Text.ElideMiddle
                 font.family: Theme.mono
                 font.pixelSize: 15
@@ -444,6 +473,7 @@ Popup {
             // Original or obfuscated (as the AI gets or got it).
             Segmented {
                 objectName: "pairModes"
+                visible: !dlg.fixMode
                 options: [
                     { value: "real", label: I18n.tr("compare.modeReal") },
                     { value: "obf", label: I18n.tr("compare.modeObf") }
@@ -470,7 +500,8 @@ Popup {
             Layout.fillWidth: true
             Layout.leftMargin: 16
             Layout.rightMargin: 16
-            text: dlg.obf ? I18n.tr(dlg.view === "changes" || dlg.view === "split" ? "compare.obfChangesNote"
+            text: dlg.fixMode ? I18n.tr("compare.fixNote")
+                : dlg.obf ? I18n.tr(dlg.view === "changes" || dlg.view === "split" ? "compare.obfChangesNote"
                                     : dlg.sentMode ? "block.sentNote" : "compare.sentNote")
                 : dlg.data.plain ? I18n.tr("compare.codeNote")
                 : !dlg.both ? I18n.tr(dlg.onlySide === "head" ? "compare.onlyAdded" : "compare.onlyRemoved")
@@ -479,7 +510,7 @@ Popup {
                 : I18n.tr(dlg.view === "base" ? "compare.baseNote" : "compare.headNote")
             notes: ["compare.changesNote", "compare.sentChangesNote", "compare.splitNote", "compare.baseNote",
                     "compare.headNote", "compare.codeNote", "compare.onlyAdded", "compare.onlyRemoved",
-                    "compare.sentNote", "block.sentNote", "compare.obfChangesNote"].map(key => I18n.tr(key))
+                    "compare.sentNote", "block.sentNote", "compare.obfChangesNote", "compare.fixNote"].map(key => I18n.tr(key))
         }
 
         Rectangle {
