@@ -23,7 +23,7 @@ from repo_paths import REPO_ROOT
 
 PACKAGE = os.path.join(REPO_ROOT, "codeveil")
 QML_FILES = sorted(glob.glob(os.path.join(PACKAGE, "desktop", "qml", "**", "*.qml"), recursive=True))
-UI_LOGIC_FILES = sorted(glob.glob(os.path.join(PACKAGE, "ui_logic", "*.py")))
+UI_LOGIC_FILES = sorted(glob.glob(os.path.join(PACKAGE, "ui_logic", "**", "*.py"), recursive=True))
 
 
 def read(path: str) -> str:

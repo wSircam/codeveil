@@ -8,6 +8,7 @@ from PySide6.QtCore import Slot
 from ....chat import pr_review
 from ....chat.template import pr_review_request
 from ....ui_logic import attachments as att
+from ....ui_logic import diff
 from ....ui_logic import compose
 from ....ui_logic.errors import error_display
 
@@ -188,27 +189,27 @@ class PullRequestMixin(ComposerSignals):
         older draft) a diff of the two sent sides."""
         base, head, patch = self._pair_codes(data)
         if patch:
-            return att.patch_lines(patch)
-        return [dict(line, old=0, new=0) for line in att.pair_diff(base, head)]
+            return diff.patch_lines(patch)
+        return [dict(line, old=0, new=0) for line in diff.pair_diff(base, head)]
 
     @Slot("QVariant", result="QVariantList")
     def pairSplit(self, data) -> list:
         """Side by side view of a pull request file (pairData): rows
         [{left, right}] from the GitHub patch, or from the two sent sides."""
         base, head, patch = self._pair_codes(data)
-        return att.patch_split(patch) if patch else att.pair_split(base, head)
+        return diff.patch_split(patch) if patch else diff.pair_split(base, head)
 
     @Slot(str, str, result="QVariantList")
     def textLines(self, base: str, head: str) -> list:
         """Unified view of two texts (both sides of a sent pull request
         file, real code): [{kind, text, old, new}] as in pairLines."""
-        return [dict(line, old=0, new=0) for line in att.pair_diff(base, head)]
+        return [dict(line, old=0, new=0) for line in diff.pair_diff(base, head)]
 
     @Slot(str, str, result="QVariantList")
     def textSplit(self, base: str, head: str) -> list:
         """Side by side view of two texts (the sides of a changed file as
         they travel, obfuscated): rows [{left, right}] as in pairSplit."""
-        return att.pair_split(base, head)
+        return diff.pair_split(base, head)
 
     @Slot(int)
     def removePair(self, index: int) -> None:
