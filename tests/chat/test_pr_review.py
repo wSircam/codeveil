@@ -919,6 +919,21 @@ class TestPatchViews(unittest.TestCase):
             (("same", 6), ("same", 5))])
         self.assertEqual(rows[2]["left"]["text"], "old one")
 
+    def test_hunk_markers_say_how_many_lines_they_skip(self):
+        # Owner: two hunks of one file (line 223, then 515) looked like one
+        # piece; each marker says how many unchanged lines it hides and the
+        # code GitHub names after the @@, for a divider in the window.
+        from codeveil.ui_logic.attachments import patch_lines, patch_split
+        patch = ("@@ -220,4 +220,4 @@ class A {\n a\n-b\n+B\n c\n d\n"
+                 "@@ -512,3 +512,4 @@ void run() {\n x\n+y\n z\n")
+        markers = [l for l in patch_lines(patch) if l["kind"] == "marker"]
+        self.assertEqual([(m["skipped"], m["context"]) for m in markers],
+                         [(219, "class A {"), (288, "void run() {")])
+        split = [r["left"] for r in patch_split(patch) if r["left"]["kind"] == "marker"]
+        self.assertEqual([c["skipped"] for c in split], [219, 288])
+        # A hunk right at the top skips nothing.
+        self.assertEqual(patch_lines("@@ -1,2 +1,2 @@\n-a\n+b\n")[0]["skipped"], 0)
+
 
 class TestHeaderWordingIsNotALeak(FakeProviderService):
     """A word of the user's message that is also a project name (here the

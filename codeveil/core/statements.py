@@ -8,7 +8,7 @@ the language definition (codeveil/languages).
 
 from __future__ import annotations
 
-from .lexer import TOKEN_IDENT, TOKEN_PUNCT, TOKEN_WS
+from .lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_PUNCT, TOKEN_WS
 from .textproc import _shape_kind
 
 ROUTE_WORDS = ("package", "import", "as")
@@ -125,12 +125,24 @@ def render_pkg_import(tokens, start, end, mapping, allowlist, symbols, language,
     )
     verbatim = "".join(token.text for token in tokens[start:end])
     if keeps_verbatim(dotted, segment_indexes, tokens, allowlist, language):
-        return verbatim
+        if as_index is None:
+            return verbatim
+        # import android.provider.Settings as AndroidSettings: the route is
+        # public, the local name is the user's and gets the same alias as
+        # in the body.
+        kept = [token.text for token in tokens[start:route_end]]
+        for token in tokens[route_end:end]:
+            if token.type == TOKEN_IDENT and token.text not in ROUTE_WORDS:
+                kept.append(_ident(token.text, mapping, allowlist, symbols))
+            else:
+                kept.append(token.text)
+        return "".join(kept)
     # Only in an import is the last segment treated as a normal IDENT
-    # (so that it matches the class alias), unless the route ends in ".*"
+    # (so that it matches the class alias, and R stays R in
+    # "import com.example.ui.R as UiR"), unless the route ends in ".*"
     # or in a dangling dot.
     last_index = None
-    if segment_indexes and is_import and as_index is None:
+    if segment_indexes and is_import:
         last_candidate = segment_indexes[-1]
         trailing = [
             token
@@ -167,6 +179,97 @@ def render_pkg_import(tokens, start, end, mapping, allowlist, symbols, language,
         else:
             out.append(mapping.ensure_symbol(name, "pkg"))
     return "".join(out)
+
+
+def route_segments(tokens, language) -> set:
+    """Names used as segments in the package and import lines of a block."""
+    names = set()
+    if not language.first_segments:
+        return names
+    for index in range(len(tokens)):
+        if is_statement(tokens, index, language):
+            end = statement_end(tokens, index)
+            _kind, _as, _route_end, segments, _dotted = route_parts(tokens, index, end, language)
+            names.update(tokens[segment].text for segment in segments)
+    return names
+
+
+def _significant(tokens, index: int, step: int) -> int:
+    index += step
+    while 0 <= index < len(tokens) and tokens[index].type in (TOKEN_WS, TOKEN_COMMENT):
+        index += step
+    return index
+
+
+def kept_route(tokens, index, route_names, allowlist, language) -> list:
+    """Token indexes of a full route written in the code that stay as is,
+    or [] when tokens[index] does not open one.
+
+    - A platform route (android.widget.Toast, com.squareup.moshi.Moshi):
+      its lowercase segments form an allowed package prefix, so they stay
+      together with the class right after them; what follows the class
+      goes through the normal rules.
+    - A project route (new Intent(this, org.example.Main.class)): only the
+      first segment (com, org, ...) stays, like in the package and import
+      lines, when the next segment is also a segment of those lines.
+    """
+    if not language.first_segments:
+        return []
+    before = _significant(tokens, index, -1)
+    if before >= 0 and tokens[before].text == ".":
+        return []
+    chain = [index]
+    position = index
+    while True:
+        dot = _significant(tokens, position, 1)
+        if dot >= len(tokens) or tokens[dot].text != ".":
+            break
+        nxt = _significant(tokens, dot, 1)
+        if nxt >= len(tokens) or tokens[nxt].type != TOKEN_IDENT:
+            break
+        chain.append(nxt)
+        position = nxt
+    if len(chain) < 2:
+        return []
+    names = [tokens[i].text for i in chain]
+    lower = 0
+    while lower < len(names) and names[lower][:1].islower():
+        lower += 1
+    if 0 < lower < len(names) and allowlist.keeps_package(".".join(names[:lower])):
+        return chain[: lower + 1]
+    if names[0] in language.first_segments and names[1] in route_names:
+        return chain[:1]
+    return []
+
+
+def kept_route_positions(tokens, allowlist, language) -> set:
+    """Indexes of the tokens of a block that stay as is because they are
+    part of a full route in the code (see kept_route).
+
+    A class of a platform route that the block also uses on its own as a
+    project name (its own Moshi annotation next to com.squareup.moshi.Moshi)
+    is left out: it gets its alias, so the project name never shows.
+    """
+    route_names = route_segments(tokens, language)
+    if not route_names and not language.first_segments:
+        return set()
+    positions = set()
+    index = 0
+    total = len(tokens)
+    while index < total:
+        if is_statement(tokens, index, language):
+            index = statement_end(tokens, index)
+            continue
+        if tokens[index].type == TOKEN_IDENT and index not in positions:
+            positions.update(kept_route(tokens, index, route_names, allowlist, language))
+        index += 1
+    if not positions:
+        return positions
+    own = {token.text for index, token in enumerate(tokens)
+           if token.type == TOKEN_IDENT and index not in positions
+           and not allowlist.keeps(token.text)}
+    return {index for index in positions
+            if not (tokens[index].text[:1].isupper() and tokens[index].text in own)}
 
 
 def imported_kept_names(all_tokens, langs, allowlist) -> list:
