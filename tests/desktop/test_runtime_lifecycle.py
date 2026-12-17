@@ -23,7 +23,7 @@ ROOT = REPO_ROOT
 sys.path.insert(0, ROOT)
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from codeveil import logs  # noqa: E402
+from codeveil.configuration import logs  # noqa: E402
 from codeveil.desktop.instance import InstanceLock  # noqa: E402
 from codeveil.errors import AppError, ErrorCode  # noqa: E402
 

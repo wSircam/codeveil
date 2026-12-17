@@ -29,7 +29,7 @@ from .config import (
     REASONING_DISPLAY,
     REASONING_EFFORT,
 )
-from .. import migrations
+from . import migrations
 from ..providers import keystore
 from ..providers.client import NAME_RE, TYPES, ProviderError, _base_url, key_target
 

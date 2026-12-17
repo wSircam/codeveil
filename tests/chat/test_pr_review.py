@@ -13,9 +13,10 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from codeveil import languages, pr_review  # noqa: E402
+from codeveil import languages  # noqa: E402
+from codeveil.chat import pr_review  # noqa: E402
 from codeveil.errors import ErrorCode  # noqa: E402
-from codeveil.pr_review import PullRequestError, Target  # noqa: E402
+from codeveil.chat.pr_review import PullRequestError, Target  # noqa: E402
 
 try:
     import PySide6  # noqa: F401

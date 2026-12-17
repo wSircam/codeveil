@@ -29,7 +29,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from codeveil import libraries  # noqa: E402
+from codeveil.languages import libraries  # noqa: E402
 
 # The modules whose interface counts for each pack: the module the pack
 # turns on with, then the modules its names come from.

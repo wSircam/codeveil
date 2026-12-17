@@ -22,7 +22,7 @@ import traceback
 from pathlib import Path
 from typing import Optional
 
-from .errors import AppError
+from ..errors import AppError
 
 LOGGER_NAME = "codeveil"
 LOG_DIR = "logs"

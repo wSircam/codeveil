@@ -94,7 +94,7 @@ class TestJvmDeclarations(unittest.TestCase):
         self.assertEqual(self.tool.latest(["2.9.0", "2.11.0", "2.10.1"]), "2.11.0")
 
     def test_every_jvm_pack_has_an_artifact(self):
-        from codeveil import libraries
+        from codeveil.languages import libraries
         jvm = {pack.id for pack in libraries.builtin_packs() if pack.ecosystem == "jvm"}
         self.assertEqual(jvm, set(self.tool.PACKS))
 
@@ -121,7 +121,7 @@ class TestSwiftDeclarations(unittest.TestCase):
                 self.assertIn(name, names)
 
     def test_every_swift_pack_has_modules(self):
-        from codeveil import libraries
+        from codeveil.languages import libraries
         swift = {pack.id for pack in libraries.builtin_packs() if pack.ecosystem == "swift"}
         self.assertEqual(swift, set(self.tool.MODULES))
 

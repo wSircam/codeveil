@@ -570,7 +570,7 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         # Still locked: it cannot be turned off yet.
         bridge.setAlwaysReview(False)
         self.assertTrue(bridge.reviewGate["always"])
-        from codeveil import review_gate
+        from codeveil.chat import review_gate
         for _ in range(2):
             review_gate.record_send(self.service.home)
         bridge.setAlwaysReview(False)

@@ -6,7 +6,7 @@ import os
 import tempfile
 import unittest
 
-from codeveil import review_gate
+from codeveil.chat import review_gate
 
 
 class ReviewGateTest(unittest.TestCase):

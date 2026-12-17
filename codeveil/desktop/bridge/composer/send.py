@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Property, Slot
 
-from .... import review_gate
+from ....chat import review_gate
 from ....errors import ErrorCode
 from ....ui_logic import attachments as att
 from ....ui_logic import compose

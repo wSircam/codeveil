@@ -6,8 +6,8 @@ import importlib.util
 import os
 import unittest
 
-from codeveil import libraries
-from codeveil.libraries import parse_pack
+from codeveil.languages import libraries
+from codeveil.languages.libraries import parse_pack
 from repo_paths import REPO_ROOT
 
 ROOT = REPO_ROOT

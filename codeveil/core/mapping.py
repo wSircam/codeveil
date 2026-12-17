@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 
 from ..android import resources as _resources
 from ..android.resource_map import ResourceMap
-from .. import migrations
+from ..configuration import migrations
 
 MAP_VERSION = migrations.MAP.current
 

@@ -18,7 +18,7 @@ class TestErrorCodes(unittest.TestCase):
     def test_every_code_used_in_the_source_is_registered(self):
         root = os.path.join(REPO_ROOT, "codeveil")
         used = set()
-        for path in glob.glob(os.path.join(root, "*.py")):
+        for path in glob.glob(os.path.join(root, "**", "*.py"), recursive=True):
             with open(path, encoding="utf-8") as handle:
                 used.update(re.findall(r"ErrorCode\.([A-Z0-9_]+)", handle.read()))
         for name in used:

@@ -32,7 +32,7 @@ import shutil
 import time
 from dataclasses import dataclass, field
 
-from .errors import AppError, ErrorCode
+from ..errors import AppError, ErrorCode
 
 BACKUP_DIR = "backups"
 
@@ -167,7 +167,7 @@ def migrate_file(home, filename: str, fmt: Format, write) -> bool:
 
 
 def _write_json(path: str, data: dict) -> None:
-    from .chat.chats import atomic_write_text
+    from ..chat.chats import atomic_write_text
 
     text = json.dumps(data, ensure_ascii=True, indent=2) + "\n"
     atomic_write_text(path, text, restricted=True)
@@ -179,7 +179,7 @@ def migrate_home(home) -> list:
     Returns the names of the files that were rewritten. Raises
     FormatTooNew when either was written by a newer codeveil.
     """
-    from .configuration.settings import write_config
+    from .settings import write_config
 
     migrated = []
     if migrate_file(home, "config.json", CONFIG, lambda _path, data: write_config(home, data)):

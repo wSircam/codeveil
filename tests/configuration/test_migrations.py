@@ -8,11 +8,11 @@ import tempfile
 import unittest
 from unittest import mock
 
-from codeveil import migrations
+from codeveil.configuration import migrations
 from codeveil.chat.chats import ChatError, ChatStore
 from codeveil.configuration import settings
 from codeveil.errors import ErrorCode
-from codeveil.migrations import Format, FormatTooNew, MigrationError
+from codeveil.configuration.migrations import Format, FormatTooNew, MigrationError
 from codeveil.service import start_service
 
 from test_chats import build_chat

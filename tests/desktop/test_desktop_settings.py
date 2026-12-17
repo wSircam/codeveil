@@ -852,7 +852,7 @@ class TestDialogQml(QmlCase, FakeProviderService):
         self.assertQuiet()
 
     def test_libraries_section_lists_every_pack(self):
-        from codeveil import libraries
+        from codeveil.languages import libraries
 
         self.open_window("es")
         self.open_settings(5)

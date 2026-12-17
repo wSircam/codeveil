@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 
-from ...libraries import LibraryPacks
+from ..libraries import LibraryPacks
 from .. import Language
 from ..clean_parse import parses_cleanly as _clean
 from .lexer import tokenize
