@@ -768,10 +768,16 @@ class Tour:
                 "    private TextView title;\n"
                 "    protected void onCreate(Bundle state) {\n"
                 "        super.onCreate(state);\n"
-                "        title.setText(\"Search\");\n    }\n}\n")
+                "        title.setText(\"Search\");\n    }\n"
+                "//@ai base, lines 40-42\n"
+                "    protected void onStop() {\n        super.onStop();\n    }\n")
         head = base.replace("//@ai base, lines 1-12", "//@ai head, lines 1-13").replace(
+            "//@ai base, lines 40-42", "//@ai head, lines 41-46").replace(
             "        title.setText(\"Search\");\n",
-            "        title.setText(\"Search books\");\n        title.setMaxLines(2);\n")
+            "        title.setText(\"Search books\");\n        title.setMaxLines(2);\n").replace(
+            "        super.onStop();\n",
+            "        super.onStop();\n        title.setText(null);\n"
+            "        title.setMaxLines(1);\n        title.clearFocus();\n")
         layout = ('<!--@ai head, lines 1-6 -->\n<LinearLayout '
                   'xmlns:android="http://schemas.android.com/apk/res/android"\n'
                   '    xmlns:app="http://schemas.android.com/apk/res-auto">\n'

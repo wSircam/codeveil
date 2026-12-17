@@ -75,13 +75,9 @@ Popup {
     readonly property var obfShown: !dlg.obfFile ? null
         : dlg.view === "base" ? dlg.obfFile.base : dlg.view === "head" ? dlg.obfFile.head : null
     function obfText(side) { return dlg.obfFile && dlg.obfFile[side] ? dlg.obfFile[side].text : "" }
-    // The same text for Changes and Side by side, without the first-line
-    // "@ai base/head, lines" marker: it always differs and is not code.
-    function obfBody(side) {
-        const text = dlg.obfText(side)
-        const cut = text.indexOf("\n")
-        return cut > 0 && text.slice(0, cut).indexOf("@ai ") >= 0 ? text.slice(cut + 1) : text
-    }
+    // The same text for Changes and Side by side: its "@ai base/head,
+    // lines" markers become dividers there (composer.textLines/textSplit).
+    function obfBody(side) { return dlg.obfText(side) }
     // A sent version as the window shows it: the real code of each side
     // and one box of what travelled (both sides joined, as the AI got them).
     function useVersion(i) {
