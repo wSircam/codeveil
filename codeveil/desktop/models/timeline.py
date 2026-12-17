@@ -27,6 +27,9 @@ Row keys (missing keys read as empty values):
     prLink     pull request review: the link the user pasted ("" unknown)
     status     pending row: "sending" | "answering" | "failed"
     error      pending row when failed: {"key", "params", "verbatim"?, "retryable"}
+    stage      pending row while sending: "waiting" | "thinking" | "writing"
+    startedMs  pending row: when the send started (ms since the epoch)
+    timing     response: its time note {"key", "params"} ({} when unknown)
 """
 
 from __future__ import annotations
@@ -50,13 +53,16 @@ ROLE_NAMES = (
     "prLink",
     "status",
     "error",
+    "stage",
+    "startedMs",
+    "timing",
 )
 _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 _DEFAULTS = {
     "kind": "", "text": "", "modelName": "", "reasoning": "", "notices": [],
     "turn": 0, "key": "", "number": 0, "parts": [], "summary": {},
     "fragments": [], "prReview": False, "files": [], "prLink": "", "status": "",
-    "error": {},
+    "error": {}, "stage": "", "startedMs": 0.0, "timing": {},
 }
 
 

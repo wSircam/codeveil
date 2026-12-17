@@ -457,6 +457,22 @@ class Tour:
         events.sendFinished.emit(self.ids["table"], {"ok": True})
         self.settle(600)
 
+    def scene_send_stages(self):
+        """A send in progress: the stage and the seconds since Enter under
+        the message, the text arriving live; earlier answers note their time."""
+        self.state.setSideMenuOpen(False)
+        self.open_chat("main")
+        events = self.bridges["chats"].ctx.events
+        chat_id = self.ids["main"]
+        events.sendStarted.emit(chat_id)
+        events.sendStartedWithText.emit(chat_id, "Why is the list empty?", [])
+        model = self.bridges["timeline"].model
+        model.update("pending", startedMs=time.time() * 1000.0 - 23000)
+        events.liveEvent.emit(chat_id, "stage", {"stage": "thinking"})
+        events.liveEvent.emit(chat_id, "stage", {"stage": "writing"})
+        events.liveEvent.emit(chat_id, "text", {"full": "The filter drops every pet because"})
+        self.settle(1300)
+
     def scene_sticky_code(self):
         """A long code block scrolled half way: its header stays at the top."""
         self.open_chat("long")
@@ -1136,6 +1152,7 @@ class Tour:
             "chat_goal": self.scene_chat_goal,
             "side_menu_archived": self.scene_side_menu_archived,
             "side_menu_status": self.scene_side_menu_status,
+            "send_stages": self.scene_send_stages,
             "usage_models": self.scene_usage_models,
             "sticky_code": self.scene_sticky_code,
             "usage_days": self.scene_usage_days,

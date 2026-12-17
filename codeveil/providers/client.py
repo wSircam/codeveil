@@ -32,7 +32,9 @@ from ..configuration.config import model_reasoning
 from ..errors import AppError, ErrorCode, provider_error_payload
 from . import keystore
 
-DEFAULT_TIMEOUT = 120
+# Seconds without receiving data before a call gives up (per read, not a
+# total: a streamed answer keeps it alive while pieces arrive).
+DEFAULT_TIMEOUT = 300
 DEFAULT_MAX_TOKENS = 4096
 ANTHROPIC_VERSION = "2023-06-01"
 TYPES = ("openai", "anthropic")
@@ -81,6 +83,10 @@ class Target:
     # (type, normalized baseURL) of the provider entry: the target a saved
     # key must have been recorded for (key_target).
     key_target: tuple = None
+    # Ask for the answer over SSE (stream.py) when someone shows progress.
+    # On by default; a provider entry with "stream": false turns it off
+    # (gateways that reject or mishandle stream=true).
+    stream: bool = True
 
 
 # Reasoning request: openai-compatible -> reasoning_effort;
@@ -97,7 +103,7 @@ def _model_id(model) -> str:
 
 
 def _timeout(config: dict, provider: dict) -> float:
-    """Provider timeout, or global timeout, or 120 s."""
+    """Provider timeout, or global timeout, or DEFAULT_TIMEOUT."""
     for value in (provider.get("timeout"), config.get("timeout")):
         try:
             number = float(value)
@@ -182,6 +188,7 @@ def resolve(config: dict, provider: str = None, model: str = None) -> Target:
         reasoning_display=display,
         reasoning_effort=effort,
         key_target=key_target(chosen),
+        stream=chosen.get("stream") is not False,
     )
 
 

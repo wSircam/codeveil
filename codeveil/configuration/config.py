@@ -12,7 +12,7 @@ from typing import Any, Dict
 DEFAULT_ARCHIVE_DAYS = 7
 DEFAULT_DELETE_DAYS = 30
 MAX_DAYS = 3650
-DEFAULT_API_TIMEOUT = 120
+DEFAULT_API_TIMEOUT = 300
 
 
 def default_home() -> Path:
@@ -82,7 +82,8 @@ def load_config(home: Path | None = None) -> Dict[str, Any]:
     teams... Each provider in `providers` is {name, type ("openai" by
     default or "anthropic"), baseURL, models: [{id, name,
     reasoning_display, reasoning_effort}]} (see REASONING_DISPLAY and
-    REASONING_EFFORT) and may carry timeout and max_tokens. The API key
+    REASONING_EFFORT) and may carry timeout, max_tokens and stream (false
+    turns streaming off for that provider). The API key
     NEVER goes here: it lives in the key store (providers/keystore.py);
     "key_storage": "file" forces its file backend.
     """

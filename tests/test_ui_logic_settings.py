@@ -35,6 +35,20 @@ class BodyTests(unittest.TestCase):
         self.assertIs(body["auto_title"], False)
         self.assertNotIn("key", body["providers"][0])
 
+    def test_streaming_switch_travels_in_the_body(self):
+        data = confirmed()
+        data["providers"][1]["stream"] = False
+        body = st.body_from_confirmed(data)
+        self.assertEqual([p["stream"] for p in body["providers"]], [True, False])
+        plan = st.apply_settings_change(data, {
+            "type": "provider", "original": "a",
+            "data": {"name": "a", "type": "openai", "baseURL": "https://a.example/v1",
+                     "max_tokens": "", "timeout": "", "stream": False}})
+        self.assertIs(plan.body["providers"][0]["stream"], False)
+        clean = service_settings.validate(plan.body)
+        self.assertIs(clean["providers"][0]["stream"], False)
+        self.assertIs(clean["providers"][1]["stream"], False)
+
     def test_body_defaults(self):
         body = st.body_from_confirmed({})
         self.assertEqual((body["providers"], body["default_model"], body["auto_title"]), ([], None, True))

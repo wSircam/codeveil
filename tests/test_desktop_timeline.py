@@ -29,12 +29,21 @@ from codeveil.desktop.bridge.timeline import (  # noqa: E402
     response_parts,
     send_summary_view,
     server_text,
+    timing_view,
 )
 from codeveil.desktop.i18n import Translator  # noqa: E402
 from codeveil.desktop.models.timeline import TimelineModel  # noqa: E402
 
 
 class TestPureHelpers(unittest.TestCase):
+
+    def test_timing_view(self):
+        self.assertEqual(timing_view({"total_ms": 47400, "first_ms": 9100}),
+                         {"key": "timeline.timingFirst", "params": {"total": "47", "first": "9"}})
+        self.assertEqual(timing_view({"total_ms": 120, "first_ms": None}),
+                         {"key": "timeline.timing", "params": {"total": "1"}})
+        for bad in (None, {}, {"total_ms": "5"}, "x"):
+            self.assertEqual(timing_view(bad), {})
 
     def test_server_text_maps_known_texts_and_keeps_the_rest(self):
         self.assertEqual(server_text("2 new, 1 updated, 0 unchanged"),
@@ -208,10 +217,20 @@ class TestTimelineBridge(BridgeCase):
     def test_live_send_shows_pending_and_live_rows_then_the_real_turns(self):
         chat_id = self.sent_chat()
         self.open(chat_id)
+        # The saved response notes how long it took (a full call: total only).
+        self.assertEqual(self.bridge.model.rows[1]["timing"]["key"], "timeline.timing")
         self.events.sendStarted.emit(chat_id)
         self.events.sendStartedWithText.emit(chat_id, "next question", ["A.kt"])
         self.assertEqual(self.kinds(), ["message", "response", "pending"])
         self.assertEqual(self.bridge.model.rows[2]["text"], "next question")
+        self.assertEqual(self.bridge.model.rows[2]["stage"], "waiting")
+        self.assertGreater(self.bridge.model.rows[2]["startedMs"], 0)
+        self.events.liveEvent.emit(chat_id, "stage", {"stage": "thinking"})
+        self.assertEqual(self.bridge.model.rows[2]["stage"], "thinking")
+        self.assertEqual(self.bridge.model.rows[2]["status"], "answering")
+        self.assertEqual(self.kinds(), ["message", "response", "pending"])
+        self.events.liveEvent.emit(chat_id, "stage", {"stage": "bogus"})
+        self.assertEqual(self.bridge.model.rows[2]["stage"], "thinking")
         self.events.liveEvent.emit(chat_id, "reasoning", {"append": "think"})
         self.events.liveEvent.emit(chat_id, "reasoning", {"append": "ing"})
         self.events.liveEvent.emit(chat_id, "text", {"full": "Answer"})
@@ -219,6 +238,8 @@ class TestTimelineBridge(BridgeCase):
         rows = self.bridge.model.rows
         self.assertEqual(self.kinds(), ["message", "response", "pending", "live"])
         self.assertEqual(rows[2]["status"], "answering")
+        self.events.liveEvent.emit(chat_id, "stage", {"stage": "writing"})
+        self.assertEqual(self.bridge.model.rows[2]["stage"], "writing")
         self.assertEqual((rows[3]["reasoning"], rows[3]["text"]), ("thinking", "Answer"))
         # A reload during the send keeps the provisional rows.
         self.events.chatChanged.emit(chat_id)
@@ -478,6 +499,8 @@ class TestTimelineQml(BridgeCase):
                 bridge = shell.bridges["timeline"]
                 self.assertTrue(spin_until(lambda: bridge.model.count == 2))
                 shell.events.sendStartedWithText.emit(chat_id, "more", ["A.kt"])
+                shell.events.liveEvent.emit(chat_id, "stage", {"stage": "thinking"})
+                spin_until(lambda: False, 1100)
                 shell.events.liveEvent.emit(chat_id, "reasoning", {"append": "r"})
                 shell.events.liveEvent.emit(chat_id, "text", {"append": "t"})
                 spin_until(lambda: False, 300)
