@@ -20,6 +20,11 @@ Item {
     property var summary: ({})
     // "" for a saved message; "sending" | "answering" | "failed" while sending.
     property string status: ""
+    // While sending: "waiting" | "thinking" | "writing", and when the send
+    // started (ms since the epoch) for the seconds counter.
+    property string stage: ""
+    property real startedMs: 0
+    property int elapsedSeconds: 0
     property var error: ({})
     // false when Retry cannot help (send rejected for leaks): only Edit.
     readonly property bool retryable: !root.error || root.error.retryable !== false
@@ -49,6 +54,29 @@ Item {
         button.forceActiveFocus(Qt.TabFocusReason)
     }
     onStatusChanged: if (status === "failed") Qt.callLater(root.focusFirstButton)
+
+    readonly property bool inProgress: root.status === "sending" || root.status === "answering"
+    function updateElapsed() {
+        root.elapsedSeconds = root.startedMs > 0
+            ? Math.max(0, Math.floor((Date.now() - root.startedMs) / 1000)) : 0
+    }
+    onStartedMsChanged: updateElapsed()
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.inProgress && root.startedMs > 0
+        triggeredOnStart: true
+        onTriggered: root.updateElapsed()
+    }
+    function stageText() {
+        const key = root.stage === "thinking" ? "live.stageThinking"
+            : root.stage === "writing" ? "live.stageWriting"
+            : root.stage === "waiting" ? "live.stageWaiting"
+            : (root.status === "sending" ? "timeline.sending" : "live.answering")
+        if (root.stage === "" || root.startedMs <= 0)
+            return I18n.tr(key)
+        return I18n.tr(key) + " " + I18n.tr("live.seconds", { seconds: root.elapsedSeconds })
+    }
 
     // Natural width of the chips on one line (bubble sizing).
     readonly property real chipsWidth: {
@@ -313,8 +341,8 @@ Item {
 
         LoadingLabel {
             Layout.alignment: Qt.AlignRight
-            visible: root.status === "sending" || root.status === "answering"
-            text: root.status === "sending" ? I18n.tr("timeline.sending") : I18n.tr("live.answering")
+            visible: root.inProgress
+            text: root.stageText()
             pixelSize: Theme.fontSmall
         }
 

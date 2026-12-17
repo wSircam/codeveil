@@ -113,10 +113,6 @@ def scan_folder(root) -> list:
 
 
 
-# Languages whose snippets feed the name autocomplete (code, not markup).
-AUTOCOMPLETE_LANGUAGES = ("kotlin", "java", "groovy")
-
-
 
 def pr_fragments(items) -> list:
     """Composer snippets ({filename, label, code, ...}) of the base/head
@@ -308,10 +304,10 @@ class ComposerBridge(QObject):
                 if stem:
                     names.append(stem)
                 language = _languages.by_filename(filename)
-                if language is not None and language.id in AUTOCOMPLETE_LANGUAGES:
+                if language is not None and language.suggests_names:
                     code = fragment.get("full") if isinstance(fragment.get("full"), str) \
                         else fragment.get("code")
-                    names.extend(autocomplete.names_in_code(str(code or "")))
+                    names.extend(autocomplete.names_in_code(str(code or ""), language))
             self._draft_names = list(dict.fromkeys(names))
         return self._draft_names + list(self._chat.get("names") or [])
 

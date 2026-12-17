@@ -4,8 +4,8 @@ import QtQuick.Layouts
 import "../theme"
 import "../components"
 
-// Name, type, baseURL (with help that depends on the type), max_tokens and
-// timeout of a provider.
+// Name, type, baseURL (with help that depends on the type), max_tokens,
+// timeout and streaming of a provider.
 ColumnLayout {
     id: root
     property var info: ({})       // provider data; the fields start from it
@@ -23,6 +23,7 @@ ColumnLayout {
         urlF.text = info.baseUrl || ""
         maxF.text = info.maxTokens || ""
         timeoutF.text = info.timeout || ""
+        streamSwitch.checked = info.stream !== false
         invalidField = ""
     }
     function read() {
@@ -31,7 +32,8 @@ ColumnLayout {
             type: types[typeBox.currentIndex],
             baseURL: urlF.text.trim(),
             max_tokens: maxF.text.trim(),
-            timeout: timeoutF.text.trim()
+            timeout: timeoutF.text.trim(),
+            stream: streamSwitch.checked
         }
     }
     // True when something differs from `info`.
@@ -42,6 +44,7 @@ ColumnLayout {
             || data.baseURL !== (info.baseUrl || "")
             || data.max_tokens !== (info.maxTokens || "")
             || data.timeout !== (info.timeout || "")
+            || data.stream !== (info.stream !== false)
     }
     function focusField(id) {
         if (id === "st-type") typeBox.forceActiveFocus()
@@ -131,4 +134,24 @@ ColumnLayout {
             onEdited: root.invalidField = ""
         }
     }
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.topMargin: 4
+        spacing: 12
+        AppSwitch {
+            id: streamSwitch
+            objectName: "prov-stream"
+            checked: true
+            Accessible.name: I18n.tr("settings.provider.stream")
+        }
+        Text {
+            Layout.fillWidth: true
+            text: I18n.tr("settings.provider.stream")
+            wrapMode: Text.Wrap
+            font.family: Theme.sans
+            font.pixelSize: Theme.fontBody
+            color: Theme.text
+        }
+    }
+    Note { text: I18n.tr("settings.provider.streamHelp") }
 }

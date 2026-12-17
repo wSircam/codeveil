@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 
+from codeveil.languages import all_languages, by_id
 from codeveil.ui_logic.autocomplete import (
     names_in_code, normalize, query_starts, suggest, word_starts)
 
@@ -74,6 +75,47 @@ class TestNamesInCode(unittest.TestCase):
             self.assertIn(name, found)
         for absent in ("com", "shop", "desk", "package"):
             self.assertNotIn(absent, found)
+
+    def test_function_parameters(self):
+        kotlin = (
+            "fun launch(\n    activity: AppCompatActivity,\n    clearTop: Boolean,\n"
+            "    targetTab: String = \"\",\n) {\n"
+            "    val intent = Intent(activity, Screen::class.java)\n"
+            "    intent.putExtra(EXTRA_TAB, targetTab)\n}\n")
+        found = names_in_code(kotlin)
+        for name in ("activity", "clearTop", "targetTab"):
+            self.assertIn(name, found)
+        self.assertEqual(at_end("pass clea", found)["items"], ["clearTop"])
+        java = "void launch(Activity activity, boolean clearTop, List<String> tabs) { show(first, second); }"
+        found = names_in_code(java)
+        for name in ("activity", "clearTop", "tabs"):
+            self.assertIn(name, found)
+        # Call arguments and :: references are not parameters.
+        for absent in ("first", "second"):
+            self.assertNotIn(absent, found)
+        self.assertNotIn("println", names_in_code("fun f() { list.forEach(::println) }"))
+
+    def test_swift_declarations_and_parameters(self):
+        swift = (
+            "import Foundation\nclass Launcher {\n  let router: Router\n"
+            "  func launch(from screen: Screen, _ animated: Bool, clearTop: Bool = false) {\n"
+            "    let target = screen.next\n  }\n}\n")
+        found = names_in_code(swift, by_id("swift"))
+        for name in ("Launcher", "router", "launch", "screen", "animated", "clearTop", "target"):
+            self.assertIn(name, found)
+        self.assertNotIn("Foundation", found)
+
+    def test_every_code_language_feeds_the_autocomplete(self):
+        # Any registered language except markup suggests names through its
+        # own lexer, so a new language needs no change in autocomplete.
+        code = "class Launcher {\n  fun launch(clearTop: Boolean) {}\n}\n"
+        for language in all_languages():
+            with self.subTest(language.id):
+                found = names_in_code(code, language)
+                if language.suggests_names:
+                    self.assertIn("Launcher", found)
+                    self.assertIn("clearTop", found)
+        self.assertFalse(by_id("xml").suggests_names)
 
     def test_bad_input_never_raises(self):
         self.assertEqual(names_in_code(""), [])

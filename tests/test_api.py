@@ -356,7 +356,7 @@ class TestConfiguration(unittest.TestCase):
     def test_resolve_and_validations(self):
         base = {"name": "p", "baseURL": "https://models.example.test/v1", "models": ["m1", "m2"]}
         target = prov.resolve({"providers": [base]})
-        self.assertEqual((target.type, target.model, target.timeout), ("openai", "m1", 120.0))
+        self.assertEqual((target.type, target.model, target.timeout), ("openai", "m1", 300.0))
         cases = (
             ({"providers": [dict(base, baseURL="http://models.example.test")]},
              ErrorCode.BASE_URL_REQUIRES_HTTPS),

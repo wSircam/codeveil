@@ -19,6 +19,7 @@ Slots: ``unarchive()``, ``copyText(text)``, ``safeHref(url)``,
 from __future__ import annotations
 
 import sys
+import time
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
@@ -163,6 +164,30 @@ def pr_summary(files) -> dict:
     return {"key": "timeline.prFiles", "params": {"count": len(files)}}
 
 
+# Stages of a send in progress, shown under the pending message with the
+# seconds since Enter: waiting for the first piece, then thinking (first
+# reasoning piece) and writing (first text piece).
+STAGES = ("waiting", "thinking", "writing")
+
+
+def _seconds(ms: int) -> str:
+    """Whole seconds of a duration in milliseconds, at least 1."""
+    return str(max(1, int(round(ms / 1000.0))))
+
+
+def timing_view(timing) -> dict:
+    """The time note of a response ({key, params}, {} when unknown): the
+    total and, for a streamed answer, when its first piece arrived."""
+    if not isinstance(timing, dict) or not isinstance(timing.get("total_ms"), int):
+        return {}
+    total = _seconds(timing["total_ms"])
+    first = timing.get("first_ms")
+    if isinstance(first, int) and not isinstance(first, bool):
+        return {"key": "timeline.timingFirst", "params": {"total": total,
+                                                          "first": _seconds(first)}}
+    return {"key": "timeline.timing", "params": {"total": total}}
+
+
 def build_entries(chat, fragments=None) -> list:
     """Rows of TimelineModel for a ChatView. fragments: message turn n ->
     labels of the fragments sent with it."""
@@ -181,6 +206,7 @@ def build_entries(chat, fragments=None) -> list:
                 "notices": [server_text(text) for text in turn.get("warnings") or []],
                 "parts": response_parts(turn, entries, tint),
                 "text": str(turn.get("text") or ""),
+                "timing": timing_view(turn.get("timing")),
             })
         else:
             summary = turn.get("summary") or ""
@@ -624,7 +650,8 @@ class TimelineBridge(QObject):
         labels = [str(name) for name in fragments or []]
         row = {"key": "pending", "kind": "pending", "text": text or "", "prReview": pr_review,
                "prLink": pr_link if pr_review else "", "fragments": labels,
-               "files": sent_files(labels), "status": "sending", "error": {}}
+               "files": sent_files(labels), "status": "sending", "error": {},
+               "stage": "waiting", "startedMs": time.time() * 1000.0}
         if not self._model.update("pending", **row):
             self._model.append(row)
         self.stateChanged.emit()
@@ -664,9 +691,14 @@ class TimelineBridge(QObject):
             self.stateChanged.emit()
 
     def _on_live_event(self, chat_id: str, kind: str, data) -> None:
-        if not self._matches(chat_id, data) or kind not in ("reasoning", "text"):
+        if not self._matches(chat_id, data) or kind not in ("reasoning", "text", "stage"):
             return
         data = data if isinstance(data, dict) else {}
+        if kind == "stage":
+            stage = data.get("stage")
+            if stage in STAGES:
+                self._model.update("pending", status="answering", stage=stage)
+            return
         self._model.update("pending", status="answering")
         position = self._model.index_of("live")
         if position < 0:

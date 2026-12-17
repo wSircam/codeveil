@@ -90,6 +90,23 @@ def _turn_tokens(turn, key="tokens"):
     return {"input": counts[0], "output": counts[1]}
 
 
+def _turn_timing(turn):
+    """{"total_ms", "first_ms"} stored in a response turn, or None if it
+    is missing or not valid (first_ms may be None: a full call)."""
+    timing = (turn.meta or {}).get("timing")
+    if not isinstance(timing, dict):
+        return None
+
+    def valid(value):
+        return not isinstance(value, bool) and isinstance(value, int) and value >= 0
+
+    total = timing.get("total_ms")
+    first = timing.get("first_ms")
+    if not valid(total) or not (first is None or valid(first)):
+        return None
+    return {"total_ms": total, "first_ms": first}
+
+
 def chat_tokens(chat):
     """Total tokens of the chat: sum of the responses with data and of the
     automatic title (meta.tokens_title of the first message, only if the
@@ -166,6 +183,9 @@ def _turn_view(chat, turn, config=None) -> dict:
         tokens = _turn_tokens(turn)
         if tokens:
             view["tokens"] = tokens
+        timing = _turn_timing(turn)
+        if timing:
+            view["timing"] = timing
         reasoning = (turn.meta or {}).get("reasoning")
         if isinstance(reasoning, str) and reasoning.strip() and not reasoning_hidden(config, turn.meta):
             view["reasoning"] = restore_prose(reasoning, chat.mapping).text

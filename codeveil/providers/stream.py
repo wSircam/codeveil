@@ -1,7 +1,7 @@
 """Live model response (SSE streaming), standard library only.
 
-Used when the model has "Reasoning: display" set to live
-(reasoning_display = "live"). Same request as provider.py with
+Used for every send with progress shown, unless the provider entry sets
+"stream": false (chat/api.py _call). Same request as provider.py with
 stream=True, same caps (MAX_RESPONSE_BYTES), timeouts (per read), no
 redirects and the same generic error messages: never the key, the URL or
 the body.

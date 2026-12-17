@@ -156,7 +156,7 @@ def seed_home(home: Path, provider_url: str) -> None:
         "providers": [{
             "name": "fake", "type": "openai", "baseURL": provider_url,
             "models": [{"id": "model-one", "name": "Model one"},
-                       {"id": "model-two", "name": "Model two"}],
+                       {"id": "model-two", "name": "Model two", "reasoning_display": "live"}],
         }],
         "default_model": {"provider": "fake", "model": "model-one"},
         "auto_title": False,
@@ -456,6 +456,22 @@ class Tour:
         events.sendStarted.emit(self.ids["table"])
         events.sendFinished.emit(self.ids["table"], {"ok": True})
         self.settle(600)
+
+    def scene_send_stages(self):
+        """A send in progress: the stage and the seconds since Enter under
+        the message, the text arriving live; earlier answers note their time."""
+        self.state.setSideMenuOpen(False)
+        self.open_chat("main")
+        events = self.bridges["chats"].ctx.events
+        chat_id = self.ids["main"]
+        events.sendStarted.emit(chat_id)
+        events.sendStartedWithText.emit(chat_id, "Why is the list empty?", [])
+        model = self.bridges["timeline"].model
+        model.update("pending", startedMs=time.time() * 1000.0 - 23000)
+        events.liveEvent.emit(chat_id, "stage", {"stage": "thinking"})
+        events.liveEvent.emit(chat_id, "stage", {"stage": "writing"})
+        events.liveEvent.emit(chat_id, "text", {"full": "The filter drops every pet because"})
+        self.settle(1300)
 
     def scene_sticky_code(self):
         """A long code block scrolled half way: its header stays at the top."""
@@ -1084,6 +1100,16 @@ class Tour:
         pages[0].setProperty("openName", "fake")
         self.settle(700)
 
+    def scene_provider_models(self):
+        """The open provider scrolled down: its models and the connection test."""
+        self.scene_provider_open()
+        pages = self.find_objects("ProvidersPage")
+        if not pages:
+            raise RuntimeError("ProvidersPage not found")
+        flick = pages[0].property("contentItem")
+        flick.setProperty("contentY", max(0.0, flick.property("contentHeight") - flick.property("height")))
+        self.settle(500)
+
     def scene_provider_edit(self):
         """The Connection block of the open provider in edit mode."""
         self.scene_provider_open()
@@ -1196,6 +1222,7 @@ class Tour:
             "chat_goal": self.scene_chat_goal,
             "side_menu_archived": self.scene_side_menu_archived,
             "side_menu_status": self.scene_side_menu_status,
+            "send_stages": self.scene_send_stages,
             "usage_models": self.scene_usage_models,
             "sticky_code": self.scene_sticky_code,
             "usage_days": self.scene_usage_days,
@@ -1259,6 +1286,7 @@ class Tour:
         scenes["chat_title_editing"] = self.scene_chat_title_editing
         scenes["edit_chat_dialog"] = self.scene_edit_chat_dialog
         scenes["provider_open"] = self.scene_provider_open
+        scenes["provider_models"] = self.scene_provider_models
         scenes["provider_edit"] = self.scene_provider_edit
         scenes["model_selector"] = self.scene_model_selector
         scenes["tokens_popover"] = self.scene_tokens_popover

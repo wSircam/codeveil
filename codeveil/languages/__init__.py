@@ -126,6 +126,10 @@ class Language:
     prompt_extra_when: Callable = None
     # Declared variants (Variant), besides the generic one.
     variants: tuple = ()
+    # True: snippets in this language feed the name autocomplete of the
+    # message box (ui_logic.autocomplete), through tokenize and
+    # scan_symbols. False for markup, whose names are not code names.
+    suggests_names: bool = True
 
     @property
     def name_key(self) -> str:
