@@ -1012,6 +1012,23 @@ class Tour:
         composer.openAttachment(0)
         self.settle(700)
 
+    def scene_snippet_colors(self):
+        """The snippet dialog paints the code in its language's colors."""
+        self.open_chat("main")
+        code = ("/* Keeps the shelf in order. */\n"
+                "class ShelfSorter(private val limit: Int = 12) {\n"
+                "    // Longest titles first\n"
+                "    fun sort(books: List<Book>): List<Book> {\n"
+                "        val picked = books.filter { it.pages > 0 }\n"
+                "        println(\"sorting ${picked.size} books\")\n"
+                "        return picked.sortedByDescending { it.title.length }.take(limit)\n"
+                "    }\n"
+                "}\n")
+        composer = self.bridges["composer"]
+        composer.saveSnippet(-1, "ShelfSorter", "kotlin", "", True, code, "", "")
+        composer.openAttachment(0)
+        self.settle(900)
+
     def settings_scene(self, tab: int):
         def scene():
             self.open_chat("main")
@@ -1187,6 +1204,7 @@ class Tour:
             "pr_preview_split": self.scene_pr_preview_split,
             "pr_preview_leak": self.scene_pr_preview_leak,
             "snippet_scrollbar": self.scene_snippet_scrollbar,
+            "snippet_colors": self.scene_snippet_colors,
         }
         count = len(self.bridges["settings"].sections) or SETTINGS_TABS
         for tab in range(count):

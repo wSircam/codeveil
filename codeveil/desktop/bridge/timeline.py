@@ -426,10 +426,19 @@ class TimelineBridge(QObject):
         the language or the theme changes: the old highlighter is dropped."""
         self.highlightMarked(text_document, language, colors, [])
 
+    @Slot(QObject, str, "QVariantMap")
+    def highlightLive(self, text_document, language: str, colors) -> None:
+        """highlightCode for an editable field (the snippet dialog's code):
+        the colors follow the typing."""
+        self._highlight(text_document, language, colors, [], live=True)
+
     @Slot(QObject, str, "QVariantMap", "QVariantList")
     def highlightMarked(self, text_document, language: str, colors, marks) -> None:
         """highlightCode with extra spans [[start, length]] painted with the
         "leak" color over the syntax colors (the send preview's leaks)."""
+        self._highlight(text_document, language, colors, marks)
+
+    def _highlight(self, text_document, language: str, colors, marks, live: bool = False) -> None:
         if text_document is None:
             return
         document = text_document.textDocument()
@@ -444,7 +453,7 @@ class TimelineBridge(QObject):
             # Forget the highlighter when its block goes away.
             document.destroyed.connect(lambda *_args, key=key: self._highlighters.pop(key, None))
         self._highlighters[key] = CodeHighlighter(document, language or "", dict(colors or {}),
-                                                  [list(m) for m in marks or []])
+                                                  [list(m) for m in marks or []], live=live)
 
     @Slot(str)
     def copyText(self, text: str) -> None:

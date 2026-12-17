@@ -291,6 +291,32 @@ class TestHighlighterMarks(unittest.TestCase):
         self.assertEqual(colors(document.findBlockByNumber(0))[0][2], "#112233")
         self.assertTrue(highlighter)
 
+    def test_live_highlighter_follows_the_typing(self):
+        from PySide6.QtGui import QGuiApplication, QTextCursor, QTextDocument
+        from PySide6.QtTest import QTest
+        from codeveil.desktop.highlighter import CodeHighlighter
+        _app = QGuiApplication.instance() or QGuiApplication([])
+        document = QTextDocument("val a = 1\nval b = 2\n")
+        document.documentLayout()  # edits are only signalled with a layout, as in a TextArea
+        colors = {"keyword": "#112233", "comment": "#445566"}
+        highlighter = CodeHighlighter(document, "kotlin", colors, live=True)
+        def foregrounds(number):
+            return {r.format.foreground().color().name()
+                    for r in document.findBlockByNumber(number).layout().formats()}
+        cursor = QTextCursor(document)
+        cursor.insertText("/* ")  # opens a comment over every line below
+        # The edited line is painted at once with the new ranges...
+        self.assertEqual(foregrounds(0), {"#445566"})
+        # ...and the lines below a moment later.
+        QTest.qWait(CodeHighlighter.LIVE_DELAY_MS + 150)
+        self.assertEqual(foregrounds(1), {"#445566"})
+        cursor.movePosition(QTextCursor.MoveOperation.Start)
+        cursor.movePosition(QTextCursor.MoveOperation.Right, QTextCursor.MoveMode.KeepAnchor, 3)
+        cursor.removeSelectedText()
+        QTest.qWait(CodeHighlighter.LIVE_DELAY_MS + 150)
+        self.assertEqual(foregrounds(1), {"#112233"})
+        self.assertTrue(highlighter)
+
 
 class TestSentFiles(unittest.TestCase):
     """The files under a sent message: one per file, pull request sides
