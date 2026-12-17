@@ -15,6 +15,8 @@ Item {
     property string reasoning: ""
     property var parts: []
     property var notices: []
+    // How long the answer took: {key, params} ({} when unknown).
+    property var timing: ({})
     // Restored markdown of the whole answer (the right-click copy).
     property string text: ""
 
@@ -46,6 +48,8 @@ Item {
         Text {
             text: I18n.tr("timeline.response", { number: root.number })
                   + (root.model !== "" ? " - " + root.model : "")
+                  + (root.timing && root.timing.key
+                     ? " \u00b7 " + I18n.tr(root.timing.key, root.timing.params || {}) : "")
             textFormat: Text.PlainText
             elide: Text.ElideRight
             Layout.fillWidth: true

@@ -135,6 +135,8 @@ class SettingsProviderView(TypedDict):
     models: List[ModelView]
     max_tokens: Optional[Union[int, float]]
     timeout: Optional[Union[int, float]]
+    # Ask for streamed answers (false: the provider entry turned it off).
+    stream: bool
     key: KeyStatus
 
 
@@ -179,6 +181,8 @@ class SettingsProviderInput(TypedDict, total=False):
     models: List[Any]
     max_tokens: Union[int, float, None]
     timeout: Union[int, float, None]
+    # Default true; false turns streaming off for this provider.
+    stream: bool
 
 
 class SettingsRequest(TypedDict, total=False):
@@ -293,6 +297,14 @@ class CodeSegment(TypedDict):
 Segment = Union[TextSegment, CodeSegment]
 
 
+class ResponseTiming(TypedDict):
+    """How long the model call of a response took (milliseconds)."""
+
+    total_ms: int
+    # First piece of a streamed answer; None for a full (not streamed) call.
+    first_ms: Optional[int]
+
+
 class _TurnViewOptional(TypedDict, total=False):
     # Response turns only.
     segments: List[Segment]
@@ -302,6 +314,8 @@ class _TurnViewOptional(TypedDict, total=False):
     tokens: TokenCounts
     # Response turns with reasoning that is not hidden only.
     reasoning: str
+    # Response turns with valid timing data only.
+    timing: ResponseTiming
     # Message turns that are a pull request review request: text is then
     # the user's own note (maybe empty), not the request sent to the AI.
     pr_review: bool
@@ -711,6 +725,10 @@ class LiveEvent(str, enum.Enum):
 
     REASONING = "reasoning"
     TEXT = "text"
+    # The answer reached a new stage: {"stage": "thinking" | "writing"}
+    # (first reasoning piece, first text piece). Sent even when the
+    # reasoning itself is not shown live.
+    STAGE = "stage"
     DONE = "done"
     ERROR = "error"
 
@@ -750,6 +768,12 @@ class PullRequestView(TypedDict):
     files: int
 
 
+class LiveStage(TypedDict):
+    """"stage": the answer started thinking or writing."""
+
+    stage: Literal["thinking", "writing"]
+
+
 class LiveDone(TypedDict):
     result: SendResult
 
@@ -758,7 +782,7 @@ class LiveError(TypedDict):
     error: ErrorPayload
 
 
-LiveEventPayload = Union[LiveDelta, LiveDone, LiveError]
+LiveEventPayload = Union[LiveDelta, LiveStage, LiveDone, LiveError]
 
 # Per-chat lock (a threading.Lock): only one send at a time per chat.
 ChatLock = ContextManager[Any]

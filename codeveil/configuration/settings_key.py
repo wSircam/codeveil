@@ -85,6 +85,7 @@ def view(app) -> dict:
             "models": models,
             "max_tokens": item.get("max_tokens") if _is_number(item.get("max_tokens")) else None,
             "timeout": item.get("timeout") if _is_number(item.get("timeout")) else None,
+            "stream": item.get("stream") is not False,
         }
         if NAME_RE.match(name):
             data["key"] = key_status(app.home, name, item)

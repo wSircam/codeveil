@@ -32,7 +32,7 @@ Every key is optional:
 | `chat_archive_after_days` | `7` | Inactive chats are archived (read only) after this many days. Unarchive them from the chat's "..." menu. |
 | `chat_delete_after_archived_days` | `30` | Archived chats are deleted after this many days. |
 | `auto_title` | `true` | The first message of a new chat sends one extra request to name the chat. Also in Settings > Chats. |
-| `timeout` | `120` | Request timeout in seconds. |
+| `timeout` | `300` | Seconds to wait without receiving data from the model. Also per provider. |
 | `key_storage` | keychain | `"file"` forces the file fallback for API keys. |
 
 Other keys: `ai_root`, `teams`, `view_access`.

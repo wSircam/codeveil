@@ -21,6 +21,7 @@ import threading
 from ..chat.chats import atomic_write_text
 from ..errors import AppError, ErrorCode
 from .config import (
+    DEFAULT_API_TIMEOUT,
     DEFAULT_ARCHIVE_DAYS,
     DEFAULT_DELETE_DAYS,
     DEFAULT_REASONING_DISPLAY,
@@ -188,6 +189,9 @@ def _provider(item, index: int) -> dict:
     timeout = _number(item.get("timeout"), label + ", timeout", 1, 3600, False)
     if timeout is not None:
         clean["timeout"] = timeout
+    # Streaming is on unless turned off: only false is written.
+    if _boolean(item.get("stream"), label + ", streaming", True) is False:
+        clean["stream"] = False
     return clean
 
 
@@ -260,7 +264,7 @@ def validate(data: dict) -> dict:
     return {
         "providers": providers,
         "default_model": _default(data.get("default_model"), providers),
-        "timeout": timeout if timeout is not None else 120,
+        "timeout": timeout if timeout is not None else DEFAULT_API_TIMEOUT,
         "chat_archive_after_days": archive if archive is not None else DEFAULT_ARCHIVE_DAYS,
         "chat_delete_after_archived_days": delete if delete is not None else DEFAULT_DELETE_DAYS,
         "auto_title": _boolean(data.get("auto_title"), "automatic chat titles", True),
