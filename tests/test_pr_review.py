@@ -256,6 +256,23 @@ class TestService(FakeProviderService):
         self.assertEqual(len(english["fragments"]), 3)
         self.assertEqual(english["files"], 4)
 
+    def test_request_asks_for_fixes_as_marked_file_blocks(self):
+        """The AI answers each fix as a File: block whose first line is a
+        head marker, which the app reads back like the pieces it sent."""
+        from codeveil.chat.response import split_segments
+        from codeveil.i18n import load_language
+        from codeveil.ui_logic.attachments import _MARKER_RE
+
+        for language in ("en", "es"):
+            request = load_language(language).t("prReview.request")
+            self.assertIn("File:", request)
+            self.assertIn("//@ai head, lines 41-46", request)
+        answer = ("- Line 42: magic number.\n\nFile: File1.kt\n```kotlin\n"
+                  "//@ai head, lines 41-42\nval limit = MAX_ITEMS\n```\n")
+        block = [s for s in split_segments(answer) if s["type"] == "code"][0]
+        self.assertEqual(block["name"], "File1.kt")
+        self.assertEqual(_MARKER_RE.match(block["code"]).groups(), ("41", "42"))
+
 
 @unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
 class TestComposerFlow(BridgeMixin, FakeProviderService):
