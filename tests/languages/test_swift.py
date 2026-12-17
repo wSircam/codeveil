@@ -245,3 +245,23 @@ class Classification(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FoundationNames(unittest.TestCase):
+    """NSError labels, its userInfo keys and FloatingPointRoundingRule cases
+    are Apple/stdlib API, not project names."""
+
+    def test_error_and_rounding_names_stay(self):
+        from codeveil.core.obfuscate import Block, InputDoc, obfuscate
+        from codeveil.core.textproc import Options
+        code = ("final class Ledger {\n"
+                "    func fail(_ amount: Double) throws -> Double {\n"
+                "        if amount < 0 { throw NSError(domain: \"x\", code: 1, "
+                "userInfo: [NSLocalizedDescriptionKey: \"bad\"]) }\n"
+                "        return amount.rounded(.toNearestOrAwayFromZero)\n"
+                "    }\n"
+                "}\n")
+        out = obfuscate(InputDoc("", [Block("Ledger.swift", code)]), Options()).doc.blocks[0].code
+        self.assertIn("NSError(domain: \"STR_1\", code: 1, userInfo: [NSLocalizedDescriptionKey:", out)
+        self.assertIn(".rounded(.toNearestOrAwayFromZero)", out)
+        self.assertNotIn("Ledger", out)

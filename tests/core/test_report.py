@@ -374,11 +374,16 @@ class TestKeptPackageSegment(unittest.TestCase):
         self.assertIn("import android.view.*", res.doc.blocks[0].code)
         self.assertEqual(res.report.errors, [])
 
-    def test_import_alias_with_the_name_is_a_leak(self):
+    def test_import_alias_gets_the_same_alias_as_the_body(self):
+        # The local name of a kept import is the user's: it used to stay in
+        # the import line (a leak that blocked the send); now it is aliased.
         res = self._obfuscate(
             "import android.view.View as view\n\nfun f(view: View) { println(view) }\n"
         )
-        self.assertTrue(any("leak" in error for error in res.report.errors))
+        code = res.doc.blocks[0].code
+        self.assertIn("import android.view.View as prop", code)
+        self.assertNotIn("as view", code)
+        self.assertEqual(res.report.errors, [])
 
     def test_name_that_survives_outside_the_import_is_still_a_leak(self):
         original = InputDoc(

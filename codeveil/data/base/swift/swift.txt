@@ -18,6 +18,7 @@ assumeIsolated
 AsyncSequence
 AsyncStream
 AsyncThrowingStream
+awayFromZero
 Bool
 buildArray
 buildBlock
@@ -205,6 +206,9 @@ terminator
 ThrowingDiscardingTaskGroup
 ThrowingTaskGroup
 toggle
+toNearestOrAwayFromZero
+toNearestOrEven
+towardZero
 Type
 UInt
 UInt128

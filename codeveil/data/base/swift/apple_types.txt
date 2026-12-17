@@ -25,6 +25,8 @@ Notification
 NotificationCenter
 NSAttributedString
 NSError
+NSLocalizedDescriptionKey
+NSLocalizedFailureReasonErrorKey
 NSLocalizedString
 NSMutableAttributedString
 NSNumber
@@ -33,6 +35,7 @@ NSPredicate
 NSRange
 NSRegularExpression
 NSString
+NSUnderlyingErrorKey
 NumberFormatter
 Operation
 OperationQueue
