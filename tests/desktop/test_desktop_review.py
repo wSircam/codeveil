@@ -295,7 +295,7 @@ class TestSentFiles(unittest.TestCase):
     tagged like the Files tab."""
 
     def test_sides_of_one_file_share_an_entry(self):
-        from codeveil.desktop.bridge.timeline import sent_files
+        from codeveil.ui_logic.timeline import sent_files
         files = sent_files(["base/app/src/A.kt", "head/app/src/A.kt", "head/app/B.kt",
                             "base/app/C.kt", "notes.txt"])
         self.assertEqual(files, [

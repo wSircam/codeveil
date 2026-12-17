@@ -333,7 +333,7 @@ class TestComposerFlow(BridgeMixin, FakeProviderService):
         self.assertEqual(turn["pr_link"], LINK)
 
     def test_sent_bubble_shows_one_row_per_file_and_counts_files(self):
-        from codeveil.desktop.bridge.timeline import build_entries, load_view
+        from codeveil.ui_logic.timeline import build_entries, load_view
         bridge = self.make_bridge()
         with mock.patch.object(pr_review, "run_gh", FakeGh()):
             self.read_link(bridge, "Focus " + LINK)

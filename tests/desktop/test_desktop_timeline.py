@@ -20,8 +20,8 @@ from codeveil.desktop.appstate import AppState  # noqa: E402
 from codeveil.desktop.bridge import timeline as timeline_module  # noqa: E402
 from codeveil.desktop.bridge.context import AppEvents, BridgeContext  # noqa: E402
 from codeveil.desktop.bridge.tasks import TaskRunner  # noqa: E402
-from codeveil.desktop.bridge.timeline import (  # noqa: E402
-    TimelineBridge,
+from codeveil.desktop.bridge.timeline import TimelineBridge  # noqa: E402
+from codeveil.ui_logic.timeline import (  # noqa: E402
     build_entries,
     error_view,
     response_parts,
