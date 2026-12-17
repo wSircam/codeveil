@@ -68,6 +68,10 @@ class Report:
     # One opaque fingerprint per leak occurrence identity (report.py,
     # add_finding): finer than `errors`, which only says the category.
     findings: list = field(default_factory=list)
+    # Lowercase segments of platform routes written in full in the code
+    # (android.widget.Toast): kept as is even when the same word is also a
+    # project name (internal; see the end of obfuscate()).
+    route_words: list = field(default_factory=list)
     # The same leaks with their raw value, {kind, value}, so the preview
     # can point at them in the text. Only for the preview on screen: never
     # stored (report_view leaves it out).

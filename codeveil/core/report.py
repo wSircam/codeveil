@@ -26,7 +26,13 @@ import secrets
 from .. import languages
 from .lexer import TOKEN_COMMENT, TOKEN_IDENT, TOKEN_WS
 from .restore import restore_code
-from .statements import is_statement, keeps_verbatim, route_parts, statement_end
+from .statements import (
+    is_statement,
+    keeps_verbatim,
+    kept_route_positions,
+    route_parts,
+    statement_end,
+)
 
 # NEW_ identifiers: ignored in all scans.
 NEW_WORD_RE = re.compile(r"\bNEW_[A-Za-z0-9_]*")
@@ -247,22 +253,23 @@ def _block_names(block, tokens, allowlist, consider) -> None:
         for name in language.leak_names(tokens, allowlist):
             consider(name)
     else:
-        _collect_names(tokens, language, consider)
+        _collect_names(tokens, language, allowlist, consider)
     stem, _ = languages.split_filename(block.filename or "")
     if IDENT_RE.match(stem):
         consider(stem)
 
 
-def _collect_names(tokens: list, language, consider) -> None:
+def _collect_names(tokens: list, language, allowlist, consider) -> None:
     """Pass to consider every IDENT outside package and import statements."""
     index = 0
     total = len(tokens)
+    in_route = kept_route_positions(tokens, allowlist, language)
     while index < total:
         token = tokens[index]
         if is_statement(tokens, index, language):
             index = statement_end(tokens, index)
             continue
-        if token.type == TOKEN_IDENT:
+        if token.type == TOKEN_IDENT and index not in in_route:
             consider(_strip_backticks(token.text))
         index += 1
 
