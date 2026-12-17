@@ -94,6 +94,16 @@ class TestNamesInCode(unittest.TestCase):
             self.assertNotIn(absent, found)
         self.assertNotIn("println", names_in_code("fun f() { list.forEach(::println) }"))
 
+    def test_swift_declarations_and_parameters(self):
+        swift = (
+            "import Foundation\nclass Launcher {\n  let router: Router\n"
+            "  func launch(from screen: Screen, _ animated: Bool, clearTop: Bool = false) {\n"
+            "    let target = screen.next\n  }\n}\n")
+        found = names_in_code(swift, "swift")
+        for name in ("Launcher", "router", "launch", "screen", "animated", "clearTop", "target"):
+            self.assertIn(name, found)
+        self.assertNotIn("Foundation", found)
+
     def test_bad_input_never_raises(self):
         self.assertEqual(names_in_code(""), [])
         names_in_code('class "unterminated')

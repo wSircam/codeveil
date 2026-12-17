@@ -19,6 +19,8 @@ import re
 
 from ..core.lexer import TOKEN_IDENT, TOKEN_PUNCT, tokenize
 from ..core.symbols import KIND_PKG, PRIORITY_PROP, scan_symbols
+from ..languages.swift.lexer import tokenize as swift_tokenize
+from ..languages.swift.symbols import scan_symbols as swift_scan_symbols
 
 # Shortest normalized query that opens the list.
 MIN_QUERY = 3
@@ -122,15 +124,19 @@ def suggest(text: str, caret: int, names, limit: int = MAX_ITEMS) -> dict:
     return {"start": -1, "items": []}
 
 
-def names_in_code(code: str) -> list:
+def names_in_code(code: str, language_id: str = "kotlin") -> list:
     """Declared names, properties and parameters of a snippet
-    (Kotlin/Java-like code), in order of appearance, without packages.
-    Never raises."""
+    (Kotlin/Java/Groovy-like code, or Swift with language_id "swift"), in
+    order of appearance, without packages. Never raises."""
     try:
-        tokens = tokenize(code or "")
+        if language_id == "swift":
+            tokens = swift_tokenize(code or "")
+            symbols = swift_scan_symbols(tokens)
+        else:
+            tokens = tokenize(code or "")
+            symbols = scan_symbols(tokens)
     except Exception:
         return []
-    symbols = scan_symbols(tokens)
     significant = [t for t in tokens if t.type not in ("WS", "COMMENT")]
     names = []
     for index, token in enumerate(significant):
@@ -150,11 +156,15 @@ def _punct(token, text: str) -> bool:
 
 
 def _is_parameter(significant: list, index: int) -> bool:
-    """True for a parameter name in a declaration's list: Kotlin
-    "(name: Type" / ", name: Type", Java "Type name," / "Type name)"."""
+    """True for a parameter name in a declaration's list: Kotlin/Swift
+    "(name: Type" / ", name: Type", Swift with a label "(for name: Type" /
+    "(_ name: Type", Java "Type name," / "Type name)"."""
     before = significant[index - 1] if index > 0 else None
     after = significant[index + 1] if index + 1 < len(significant) else None
-    if (_punct(before, "(") or _punct(before, ",")) and _punct(after, ":"):
+    opener = before
+    if before is not None and before.type == TOKEN_IDENT and index > 1:
+        opener = significant[index - 2]  # Swift argument label
+    if (_punct(opener, "(") or _punct(opener, ",")) and _punct(after, ":"):
         # Kotlin; a "::" reference is two ":" in a row, not a type.
         after_next = significant[index + 2] if index + 2 < len(significant) else None
         return not _punct(after_next, ":")
