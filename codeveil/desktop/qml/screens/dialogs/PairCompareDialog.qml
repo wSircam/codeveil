@@ -272,6 +272,48 @@ Popup {
         }
     }
 
+    // Line numbers beside a Before / After text: the file's own numbers
+    // (composer.lineNumbers, from the //@ai markers), each at the top of
+    // its line as the text wraps.
+    component LineGutter: Item {
+        id: gutter
+        property var edit: null
+        property string text: ""
+        readonly property var numbers: composer.lineNumbers(gutter.text)
+        readonly property var starts: {
+            const out = [0]
+            for (let i = 0; i < gutter.text.length; i++)
+                if (gutter.text.charCodeAt(i) === 10) out.push(i + 1)
+            return out
+        }
+        width: {
+            let top = 0
+            for (const n of gutter.numbers) top = Math.max(top, n)
+            return top > 0 ? Math.ceil(numMetrics.advanceWidth("0".repeat(String(top).length))) + 10 : 0
+        }
+        height: gutter.edit ? gutter.edit.height : 0
+        Repeater {
+            model: gutter.edit && gutter.width > 0 ? gutter.starts.length : 0
+            Text {
+                required property int index
+                width: gutter.width
+                horizontalAlignment: Text.AlignRight
+                rightPadding: 6
+                y: {
+                    // Follow the layout: width and wrapping change the lines.
+                    gutter.edit.contentHeight; gutter.edit.width
+                    const at = gutter.starts[index]
+                    // The text and the starts update one after the other.
+                    return at <= gutter.edit.length ? gutter.edit.positionToRectangle(at).y : 0
+                }
+                text: gutter.numbers[index] ? String(gutter.numbers[index]) : ""
+                font.family: Theme.mono
+                font.pixelSize: Theme.fontSmall
+                color: Theme.subtle
+            }
+        }
+    }
+
     // One half of a side by side row: line number and text.
     component SplitCell: Rectangle {
         id: cellBox
@@ -565,10 +607,17 @@ Popup {
                 contentHeight: realCode.implicitHeight
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: AppScrollBar {}
+                LineGutter {
+                    id: realGutter
+                    objectName: "pairCodeGutter"
+                    edit: realCode
+                    text: dlg.realShown
+                }
                 TextEdit {
                     id: realCode
                     objectName: "pairCodeText"
-                    width: realFlick.width - 12
+                    x: realGutter.width
+                    width: realFlick.width - 12 - realGutter.width
                     readOnly: true
                     selectByMouse: true
                     textFormat: TextEdit.PlainText
@@ -626,11 +675,22 @@ Popup {
                         font.weight: Font.DemiBold
                         color: dlg.obfFile && dlg.obfFile.leaks > 0 ? Theme.error : Theme.subtle
                     }
+                    Item {
+                        visible: !!dlg.obfShown
+                        width: parent.width
+                        height: sentText.implicitHeight
+                        LineGutter {
+                            id: sentGutter
+                            objectName: "pairSentGutter"
+                            edit: sentText
+                            text: sentText.text
+                        }
                     TextEdit {
                         id: sentText
                         objectName: "pairSentText"
                         visible: !!dlg.obfShown
-                        width: parent.width
+                        x: sentGutter.width
+                        width: parent.width - sentGutter.width
                         readOnly: true
                         selectByMouse: true
                         textFormat: TextEdit.PlainText
@@ -650,6 +710,7 @@ Popup {
                             timeline.highlightMarked(sentText.textDocument, dlg.obfFile ? dlg.obfFile.language : "",
                                                      Theme.codeColors(), marks)
                         }
+                    }
                     }
                 }
             }
