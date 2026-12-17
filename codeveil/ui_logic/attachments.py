@@ -443,29 +443,83 @@ def pr_pairs(fragments) -> list:
     return out
 
 
-_MARKER_RE = re.compile(r"^\s*(?://|#|<!--)@ai (?:base|head), lines \d+-\d+")
+_MARKER_RE = re.compile(r"^\s*(?://|#|<!--)@ai (?:base|head), lines (\d+)-(\d+)")
+# A marker line stands for this in the diff, so the markers of the two
+# sides (different line ranges) match each other.
+_MARKER_KEY = "\x00@ai-marker"
+
+
+def _marked_lines(text: str):
+    """Lines of a side with each //@ai marker replaced by _MARKER_KEY, and
+    the line range (first, last) of each marker in order."""
+    lines, ranges = [], []
+    for line in (text or "").splitlines():
+        match = _MARKER_RE.match(line)
+        if match:
+            lines.append(_MARKER_KEY)
+            ranges.append((int(match.group(1)), int(match.group(2))))
+        else:
+            lines.append(line)
+    return lines, ranges
+
+
+def _gaps(ranges) -> list:
+    """Unchanged lines hidden before each piece: the first line of a range
+    minus the end of the previous one."""
+    out, end = [], 0
+    for first, last in ranges:
+        out.append(max(0, first - end - 1))
+        end = last
+    return out
+
+
+def _marker_cell(text: str, skipped: int) -> dict:
+    """A //@ai marker as a divider between two pieces of the file."""
+    return {"kind": "marker", "text": text, "num": 0, "skipped": skipped, "context": ""}
 
 
 def pair_diff(base: str, head: str) -> list:
     """Unified view of the two sides of a pull request file, GitHub style:
     [{kind, text}] with kind "same", "removed" (only in base), "added"
     (only in head) or "marker" (the //@ai line that says which lines a
-    piece is). A file with one side shows all of it as removed or added."""
+    piece is). A file with one side shows all of it as removed or added.
+    The markers of both sides match each other and become dividers that
+    say how many unchanged lines lie between two pieces ("skipped", from the
+    head side's ranges, or base's where head has none)."""
     import difflib
 
-    def kind_of(line: str, changed: str) -> str:
-        return "marker" if _MARKER_RE.match(line) else changed
+    old, old_ranges = _marked_lines(base)
+    new, new_ranges = _marked_lines(head)
+    old_gaps, new_gaps = _gaps(old_ranges), _gaps(new_ranges)
+    counts = {"old": 0, "new": 0}
 
-    old = (base or "").splitlines()
-    new = (head or "").splitlines()
+    def marker(side: str) -> dict:
+        index = counts[side]
+        counts[side] += 1
+        gaps, ranges = (new_gaps, new_ranges) if side == "new" else (old_gaps, old_ranges)
+        first, last = ranges[index]
+        return _marker_cell("lines %d-%d" % (first, last), gaps[index])
+
+    def row(line: str, kind: str, prefix: str, side: str) -> dict:
+        if line == _MARKER_KEY:
+            return marker(side)
+        return {"kind": kind, "text": prefix + line}
+
     out = []
     matcher = difflib.SequenceMatcher(a=old, b=new, autojunk=False)
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         if tag == "equal":
-            out.extend({"kind": kind_of(line, "same"), "text": "  " + line} for line in old[i1:i2])
+            for line in old[i1:i2]:
+                if line == _MARKER_KEY:
+                    counts["old"] += 1
+                    out.append(marker("new"))
+                else:
+                    out.append({"kind": "same", "text": "  " + line})
             continue
-        out.extend({"kind": kind_of(line, "removed"), "text": "- " + line} for line in old[i1:i2])
-        out.extend({"kind": kind_of(line, "added"), "text": "+ " + line} for line in new[j1:j2])
+        out.extend(row(line, "removed", "- ", "old") for line in old[i1:i2])
+        out.extend(row(line, "added", "+ ", "new") for line in new[j1:j2])
+    if out and out[0]["kind"] == "marker" and not out[0].get("skipped"):
+        out.pop(0)  # a piece that starts at line 1 needs no divider above it
     return out
 
 
@@ -549,25 +603,55 @@ def pair_split(base: str, head: str) -> list:
     Changed lines face each other; the longer side gets empty cells."""
     import difflib
 
+    old, old_ranges = _marked_lines(base)
+    new, new_ranges = _marked_lines(head)
+    gaps = {"old": _gaps(old_ranges), "new": _gaps(new_ranges)}
+    ranges = {"old": old_ranges, "new": new_ranges}
+    counts = {"old": 0, "new": 0}
+
+    def marker(side: str) -> dict:
+        index = counts[side]
+        counts[side] += 1
+        first, last = ranges[side][index]
+        return _marker_cell("lines %d-%d" % (first, last), gaps[side][index])
+
     def cell(line, changed: str) -> dict:
         if line is None:
             return dict(_EMPTY_CELL)
-        return {"kind": "marker" if _MARKER_RE.match(line) else changed, "text": line,
-                "num": 0}
+        return {"kind": changed, "text": line, "num": 0}
 
-    old = (base or "").splitlines()
-    new = (head or "").splitlines()
     rows = []
     matcher = difflib.SequenceMatcher(a=old, b=new, autojunk=False)
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
         left, right = old[i1:i2], new[j1:j2]
         if tag == "equal":
-            rows.extend({"left": cell(a, "same"), "right": cell(b, "same")}
-                        for a, b in zip(left, right))
+            for a, b in zip(left, right):
+                if a == _MARKER_KEY:
+                    counts["old"] += 1
+                    divider = marker("new")
+                    rows.append({"left": divider, "right": divider})
+                else:
+                    rows.append({"left": cell(a, "same"), "right": cell(b, "same")})
             continue
         for k in range(max(len(left), len(right))):
-            rows.append({"left": cell(left[k] if k < len(left) else None, "removed"),
-                         "right": cell(right[k] if k < len(right) else None, "added")})
+            a = left[k] if k < len(left) else None
+            b = right[k] if k < len(right) else None
+            if a == _MARKER_KEY or b == _MARKER_KEY:
+                # A marker on one side only: one divider across the row; the
+                # other side's line, if any, goes on a row of its own.
+                if a == _MARKER_KEY:
+                    divider = marker("old")
+                    rows.append({"left": divider, "right": divider})
+                    a = None
+                if b == _MARKER_KEY:
+                    divider = marker("new")
+                    rows.append({"left": divider, "right": divider})
+                    b = None
+                if a is None and b is None:
+                    continue
+            rows.append({"left": cell(a, "removed"), "right": cell(b, "added")})
+    if rows and rows[0]["left"]["kind"] == "marker" and not rows[0]["left"].get("skipped"):
+        rows.pop(0)  # a piece that starts at line 1 needs no divider above it
     return rows
 
 

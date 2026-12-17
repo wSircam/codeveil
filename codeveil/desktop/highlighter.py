@@ -12,6 +12,7 @@ from __future__ import annotations
 from PySide6.QtGui import QColor, QFont, QSyntaxHighlighter, QTextCharFormat
 
 from ..rendering.highlight import highlight
+from ..ui_logic.attachments import _MARKER_RE
 
 
 class CodeHighlighter(QSyntaxHighlighter):
@@ -34,6 +35,14 @@ class CodeHighlighter(QSyntaxHighlighter):
             if kind == "keyword":
                 fmt.setFontWeight(QFont.Weight.DemiBold)
             self._formats[str(kind)] = fmt
+        # The //@ai line between two pieces of a file (as it travels): dim
+        # text on a gray band, so the cut shows in Before / After.
+        marker = QTextCharFormat()
+        marker.setForeground(QColor(str((colors or {}).get("comment", "#888888"))))
+        band = QColor(str((colors or {}).get("comment", "#888888")))
+        band.setAlpha(48)
+        marker.setBackground(band)
+        self._marker = marker
         self._ranges = highlight(document.toPlainText(), language)
         # Extra spans [(start, length)] painted over the syntax colors with
         # the "leak" format (the leaks of the send preview).
@@ -41,6 +50,9 @@ class CodeHighlighter(QSyntaxHighlighter):
         self.rehighlight()
 
     def highlightBlock(self, text: str) -> None:  # noqa: N802 (Qt name)
+        if _MARKER_RE.match(text):
+            self.setFormat(0, len(text), self._marker)
+            return
         start = self.currentBlock().position()
         end = start + len(text)
         for position, length, kind in self._ranges:

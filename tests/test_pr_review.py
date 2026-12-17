@@ -919,6 +919,30 @@ class TestPatchViews(unittest.TestCase):
             (("same", 6), ("same", 5))])
         self.assertEqual(rows[2]["left"]["text"], "old one")
 
+    def test_sent_markers_become_dividers_in_obfuscated_views(self):
+        # Owner: the obfuscated views showed "//@ai head, lines 70-93" as a
+        # line of code; it is now the same divider as GitHub's hunks, with
+        # the unchanged lines between two pieces.
+        from codeveil.ui_logic.attachments import pair_diff, pair_split
+        base = ("//@ai base, lines 1-2\nimport a;\nclass A {\n"
+                "//@ai base, lines 70-71\n  void f() {\n    old();\n")
+        head = ("//@ai head, lines 1-2\nimport a;\nclass A {\n"
+                "//@ai head, lines 71-73\n  void f() {\n    one();\n    two();\n")
+        markers = [l for l in pair_diff(base, head) if l["kind"] == "marker"]
+        self.assertEqual([(m["text"], m["skipped"]) for m in markers],
+                         [("lines 71-73", 68)])
+        self.assertFalse(any("@ai" in l["text"] for l in pair_diff(base, head)))
+        rows = [r for r in pair_split(base, head) if r["left"]["kind"] == "marker"]
+        self.assertEqual([r["left"]["skipped"] for r in rows], [68])
+        self.assertTrue(all(r["left"] is r["right"] for r in rows))
+
+    def test_a_marker_on_one_side_only_is_one_divider(self):
+        from codeveil.ui_logic.attachments import pair_split
+        rows = pair_split("a\nb\n", "a\n//@ai head, lines 9-9\nc\n")
+        kinds = [(r["left"]["kind"], r["right"]["kind"]) for r in rows]
+        self.assertIn(("marker", "marker"), kinds)
+        self.assertEqual(sum(1 for k in kinds if k == ("marker", "marker")), 1)
+
     def test_hunk_markers_say_how_many_lines_they_skip(self):
         # Owner: two hunks of one file (line 223, then 515) looked like one
         # piece; each marker says how many unchanged lines it hides and the
