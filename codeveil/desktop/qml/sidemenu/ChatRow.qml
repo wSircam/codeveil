@@ -17,6 +17,11 @@ Rectangle {
     required property bool fresh
     required property bool working
     required property bool unread
+    // "Project > Subproject" of the chat ("" none; the Projects tree passes "").
+    required property string place
+    // Icon before the title ("" none): the Projects tree marks its chats
+    // apart from the project and subproject rows.
+    property string iconName: ""
 
     signal editRequested(string chatId)
     signal deleteRequested(string chatId, string title)
@@ -49,6 +54,7 @@ Rectangle {
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: root.displayTitle + ", " + root.timeText
+                     + (root.place !== "" ? ", " + root.place : "")
                      + (root.working ? ", " + I18n.tr("chatList.working")
                         : (root.unread ? ", " + I18n.tr("chatList.unread") : ""))
     Accessible.selectable: true
@@ -67,9 +73,18 @@ Rectangle {
         onTapped: (point) => actionsMenu.popup(point.position.x, point.position.y)
     }
 
+    Icon {
+        visible: root.iconName !== ""
+        x: 10
+        y: 10
+        name: root.iconName
+        size: 14
+        color: root.selected ? Theme.accent : Theme.subtle
+    }
+
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 10
+        anchors.leftMargin: root.iconName !== "" ? 32 : 10
         anchors.rightMargin: 40
         spacing: 3
         Item { Layout.fillHeight: true }
@@ -84,7 +99,33 @@ Rectangle {
             color: Theme.text
         }
         RowLayout {
-            spacing: 6
+            Layout.fillWidth: true
+            spacing: 4
+            Icon {
+                visible: root.place !== ""
+                name: "folder"
+                size: 11
+                color: Theme.subtle
+            }
+            Text {
+                objectName: "chatPlace"
+                visible: root.place !== ""
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
+                text: root.place
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font.family: Theme.sans
+                font.pixelSize: 11
+                color: Theme.subtle
+            }
+            Text {
+                visible: root.place !== ""
+                text: "\u00b7"
+                font.family: Theme.sans
+                font.pixelSize: 11
+                color: Theme.subtle
+            }
             Text {
                 text: root.timeText
                 font.family: Theme.sans

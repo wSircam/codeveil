@@ -116,11 +116,12 @@ class MenuOption:
 
 
 def chat_options(summary) -> list:
-    """Options of the "..." menu of a chat: edit, archive or unarchive
-    depending on its status, and delete (chatOptions)."""
+    """Options of the "..." menu of a chat: edit, move to a project,
+    archive or unarchive depending on its status, and delete (chatOptions)."""
     archived = is_archived(summary)
     return [
         MenuOption("edit", msg("chatList.edit")),
+        MenuOption("move", msg("chatList.move")),
         MenuOption("unarchive" if archived else "archive",
                    msg("chat.unarchive") if archived else msg("chatList.archive")),
         MenuOption("delete", msg("chatList.delete"), True),

@@ -257,6 +257,35 @@ class ChatListItem(TypedDict):
     updated: str
     n_turns: int
     n_blocks: int
+    # Where the chat is organized; None: no project / directly in the project.
+    project_id: Optional[str]
+    subproject_id: Optional[str]
+
+
+class SubprojectView(TypedDict):
+    id: str
+    name: str
+    created: str
+    updated: str
+
+
+class ProjectView(TypedDict):
+    """A project and its subprojects (list_projects). Names stay local:
+    they never travel to the AI provider."""
+
+    id: str
+    name: str
+    created: str
+    updated: str
+    subprojects: List[SubprojectView]
+
+
+class ChatPlace(TypedDict):
+    """move_chat(): where the chat stands now."""
+
+    ok: bool
+    project_id: Optional[str]
+    subproject_id: Optional[str]
 
 
 class TokenCounts(TypedDict):
@@ -392,6 +421,9 @@ class ChatView(TypedDict):
     packs_off: List[str]
     # Pack id -> names of that pack the code of the chat also uses.
     library_conflicts: Dict[str, List[str]]
+    # Where the chat is organized; None: no project / directly in the project.
+    project_id: Optional[str]
+    subproject_id: Optional[str]
 
 
 class ChatTitle(TypedDict):
@@ -507,6 +539,21 @@ class CreateChatRequest(TypedDict, total=False):
     goal: str
     terms: List[str]
     reasoning_effort: Optional[str]
+    # Project (and subproject) the new chat starts in.
+    project_id: Optional[str]
+    subproject_id: Optional[str]
+
+
+class NameRequest(TypedDict, total=False):
+    """Body of create/rename of a project or subproject."""
+
+    name: str
+
+
+class MoveChatRequest(TypedDict, total=False):
+    # None or "": no project. subproject_id needs project_id.
+    project_id: Optional[str]
+    subproject_id: Optional[str]
 
 
 class EditChatRequest(TypedDict, total=False):
@@ -575,6 +622,10 @@ class DraftTurnRequest(TurnRequest, total=False):
     # Library packs turned on and off by hand before the first send.
     packs_on: List[str]
     packs_off: List[str]
+    # Project (and subproject) the draft is saved in; a fork without them
+    # keeps the place of the chat it comes from.
+    project_id: Optional[str]
+    subproject_id: Optional[str]
     # Fork: the draft starts with the history of chat "chat_id" before its
     # message turn "before" (same map, goal, terms and snippets).
     fork: Dict[str, Any]
@@ -881,5 +932,22 @@ class CodeveilApi(Protocol):
     def resolve_new(self, chat_id: str, data: ResolveNewRequest) -> ResolveNewResult: ...
 
     def archive(self, chat_id: str) -> ArchiveResult: ...
+
+    # Projects and subprojects
+    def list_projects(self) -> List[ProjectView]: ...
+
+    def create_project(self, data: NameRequest) -> ProjectView: ...
+
+    def rename_project(self, project_id: str, data: NameRequest) -> ProjectView: ...
+
+    def delete_project(self, project_id: str) -> OkResult: ...
+
+    def create_subproject(self, project_id: str, data: NameRequest) -> SubprojectView: ...
+
+    def rename_subproject(self, subproject_id: str, data: NameRequest) -> SubprojectView: ...
+
+    def delete_subproject(self, subproject_id: str) -> OkResult: ...
+
+    def move_chat(self, chat_id: str, data: MoveChatRequest) -> ChatPlace: ...
 
     def unarchive(self, chat_id: str) -> ArchiveResult: ...

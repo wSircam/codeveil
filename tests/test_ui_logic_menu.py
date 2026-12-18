@@ -117,17 +117,17 @@ class DisplayTests(unittest.TestCase):
 class OptionTests(unittest.TestCase):
     def test_options_per_state(self):  # chatOptions
         active = menu.chat_options(chat("a"))
-        self.assertEqual([o.id for o in active], ["edit", "archive", "delete"])
-        self.assertEqual(active[1].label, msg("chatList.archive"))
-        self.assertEqual([o.danger for o in active], [False, False, True])
+        self.assertEqual([o.id for o in active], ["edit", "move", "archive", "delete"])
+        self.assertEqual(active[2].label, msg("chatList.archive"))
+        self.assertEqual([o.danger for o in active], [False, False, False, True])
         archived = menu.chat_options(chat("a", status="archived"))
-        self.assertEqual([o.id for o in archived], ["edit", "unarchive", "delete"])
-        self.assertEqual(archived[1].label, msg("chat.unarchive"))
+        self.assertEqual([o.id for o in archived], ["edit", "move", "unarchive", "delete"])
+        self.assertEqual(archived[2].label, msg("chat.unarchive"))
 
     def test_top_bar_menu_has_nothing_for_draft(self):  # chatMenuItems
         self.assertEqual(menu.chat_menu_items({"draft": True}), [])
         self.assertEqual(menu.chat_menu_items(None), [])
-        self.assertEqual(len(menu.chat_menu_items(chat("a"))), 3)
+        self.assertEqual(len(menu.chat_menu_items(chat("a"))), 4)
 
     def test_delete_dialog_text(self):  # askDeleteChat
         self.assertEqual(menu.delete_dialog_text({"title": "Mine"}), msg("deleteDialog.text", name="Mine"))

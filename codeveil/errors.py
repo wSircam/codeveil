@@ -36,6 +36,12 @@ class ErrorCode:
     # Another operation (usually a send) holds the chat: try again later.
     CHAT_BUSY = "chat_busy"
     BLOCK_NOT_FOUND = "block_not_found"
+    # Projects and subprojects (chat/projects.py).
+    PROJECT_NOT_FOUND = "project_not_found"
+    SUBPROJECT_NOT_FOUND = "subproject_not_found"
+    PROJECT_NAME_INVALID = "project_name_invalid"
+    PROJECT_NAME_TAKEN = "project_name_taken"
+    PROJECTS_CORRUPT = "projects_corrupt"
     # Edit or fork from a turn that is not a message of the chat.
     INVALID_TURN = "invalid_turn"
     # Language or variant chosen for an AI code block (set_block_language).

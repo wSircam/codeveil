@@ -4,44 +4,63 @@ import QtQuick.Layouts
 import "../theme"
 import "../components"
 
-// The chats of the side menu as an accordion of two groups, "Recent"
-// (newest first, open by default) and "Archived": at most one is open.
-// Clicking a closed group opens it and closes the other; clicking the open
-// one closes it. The Archived header follows the last recent chat and, when
-// the list is longer than the column, stays pinned at the bottom (above
-// Usage). Remembered: chats.archivedExpanded and the "menu.recentOpen" flag.
-// Projects will join later as another group.
+// The chats of the side menu as an accordion of three groups, "Projects"
+// (the project tree), "Recent" (every chat, newest first, open by default)
+// and "Archived": at most one is open. Clicking a closed group opens it and
+// closes the others; clicking the open one closes it. The headers below the
+// open list follow it and, when the list is longer than the column, stay
+// pinned at the bottom (above Usage). Remembered: chats.archivedExpanded and
+// the "menu.recentOpen" and "menu.projectsOpen" flags.
 ColumnLayout {
     id: root
     spacing: 0
 
+    property bool projectsOpen: chats.uiFlag("menu.projectsOpen", false) && !chats.archivedExpanded
     property bool recentOpen: chats.uiFlag("menu.recentOpen", true) && !chats.archivedExpanded
+                              && !projectsOpen
     readonly property bool archivedOpen: chats.archivedExpanded
 
-    function toggleRecent() {
-        const open = !root.recentOpen
-        if (open) chats.archivedExpanded = false
+    function setProjects(open) {
+        root.projectsOpen = open
+        chats.setUiFlag("menu.projectsOpen", open)
+    }
+    function setRecent(open) {
         root.recentOpen = open
         chats.setUiFlag("menu.recentOpen", open)
     }
+    function toggleProjects() {
+        const open = !root.projectsOpen
+        if (open) { chats.archivedExpanded = false; root.setRecent(false) }
+        root.setProjects(open)
+    }
+    function toggleRecent() {
+        const open = !root.recentOpen
+        if (open) { chats.archivedExpanded = false; root.setProjects(false) }
+        root.setRecent(open)
+    }
     function toggleArchived() {
         const open = !root.archivedOpen
-        if (open) { root.recentOpen = false; chats.setUiFlag("menu.recentOpen", false) }
+        if (open) { root.setRecent(false); root.setProjects(false) }
         chats.archivedExpanded = open
     }
     // The rail's Archived button opens the group from outside.
     Connections {
         target: chats
         function onArchivedExpandedChanged() {
-            if (chats.archivedExpanded && root.recentOpen) {
-                root.recentOpen = false
-                chats.setUiFlag("menu.recentOpen", false)
+            if (chats.archivedExpanded) {
+                if (root.recentOpen) root.setRecent(false)
+                if (root.projectsOpen) root.setProjects(false)
             }
+        }
+        // A chat started from a project, or moved into one: show it there.
+        function onProjectDialogRequested(mode, projectId, subprojectId) {
+            if (mode === "newProject" && !root.projectsOpen) root.toggleProjects()
         }
     }
 
     // Height the open list may take: the column minus both headers.
-    readonly property real room: Math.max(0, root.height - recentHeader.height - archivedHeader.height - 8)
+    readonly property real room: Math.max(0, root.height - projectsHeader.height - recentHeader.height
+                                             - archivedHeader.height - 12)
 
     component GroupHeader: Rectangle {
         id: header
@@ -96,6 +115,28 @@ ColumnLayout {
                 color: Theme.text
             }
         }
+    }
+
+    GroupHeader {
+        id: projectsHeader
+        objectName: "projectsToggle"
+        Layout.topMargin: 2
+        iconName: "folder"
+        label: I18n.tr("desktop.sideMenu.section", { name: I18n.tr("projects.title"),
+                                                     count: chats.projectCount })
+        open: root.projectsOpen
+        onToggled: root.toggleProjects()
+    }
+
+    ProjectTreeView {
+        id: projectList
+        objectName: "projectTree"
+        Layout.fillWidth: true
+        Layout.preferredHeight: root.projectsOpen ? Math.min(contentHeight, root.room) : 0
+        Behavior on Layout.preferredHeight {
+            NumberAnimation { duration: Theme.slideMs; easing.type: Theme.ease }
+        }
+        visible: Layout.preferredHeight > 0
     }
 
     GroupHeader {

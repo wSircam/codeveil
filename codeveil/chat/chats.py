@@ -260,6 +260,11 @@ class Chat:
     # what the chat spent beyond its current conversation. Chats without
     # the field: nothing discarded.
     discarded_tokens: dict = field(default_factory=dict)
+    # Project and subproject the chat is organized in (projects.py ids);
+    # None: no project / directly in the project. Local organization only:
+    # never sent to the AI. Chats without the fields: None.
+    project_id: str = None
+    subproject_id: str = None
 
     @property
     def archived(self) -> bool:
@@ -333,6 +338,10 @@ class Chat:
             data["packs_off"] = sorted(self.packs_off)
         if self.discarded_tokens:
             data["discarded_tokens"] = dict(self.discarded_tokens)
+        if self.project_id:
+            data["project_id"] = self.project_id
+            if self.subproject_id:
+                data["subproject_id"] = self.subproject_id
         return json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True)
 
     @classmethod
@@ -410,6 +419,8 @@ class Chat:
             packs_on=_read_packs(data.get("packs_on")),
             packs_off=_read_packs(data.get("packs_off")),
             discarded_tokens=_read_discarded(data.get("discarded_tokens")),
+            project_id=_read_ref(data.get("project_id")),
+            subproject_id=_read_ref(data.get("subproject_id")) if _read_ref(data.get("project_id")) else None,
         )
 
 
@@ -431,6 +442,11 @@ def _read_packs(value) -> list:
     if not isinstance(value, list):
         return []
     return sorted({item for item in value if isinstance(item, str) and item})
+
+
+def _read_ref(value):
+    """A project or subproject id of a chat file; anything else is None."""
+    return value if isinstance(value, str) and value else None
 
 
 def _read_reasoning(value):
@@ -541,6 +557,8 @@ class ChatStore:
                     "updated": chat.updated,
                     "n_turns": len(chat.turns),
                     "n_blocks": len(chat.blocks),
+                    "project_id": chat.project_id,
+                    "subproject_id": chat.subproject_id,
                 }
             )
         return items
@@ -573,7 +591,7 @@ class ChatStore:
                 continue
 
     def maintain(self, archive_days: int, delete_days: int, now=None,
-                 chat_lock=None) -> dict:
+                 chat_lock=None, project_ids=None) -> dict:
         """Maintenance: archives the active chats without activity
         (`updated`) for more than archive_days and deletes those archived
         for more than delete_days. now: UTC datetime (tests).
@@ -584,7 +602,12 @@ class ChatStore:
         is decided and written under its lock, re-read once the lock is
         held, so a send or a title saved meanwhile is neither overwritten
         nor deleted. A chat whose lock is taken is skipped without waiting
-        (it is busy, so it is active): the next run looks at it again."""
+        (it is busy, so it is active): the next run looks at it again.
+
+        project_ids: ids of the projects that exist. An archived chat in one
+        of them is never deleted (it was organized on purpose); it is still
+        archived like any other chat."""
+        kept = set(project_ids or ())
         now = now or datetime.now(timezone.utc)
         archive_limit = now - timedelta(days=archive_days)
         delete_limit = now - timedelta(days=delete_days)
@@ -597,6 +620,8 @@ class ChatStore:
                 if lock is not None:
                     chat = self.load(chat.id)
                 if chat.archived:
+                    if chat.project_id in kept:
+                        continue
                     if _parse_time(chat.archived_at) < delete_limit:
                         self.delete(chat.id)
                         result["deleted"].append(chat.id)

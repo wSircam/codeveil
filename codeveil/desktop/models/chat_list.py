@@ -23,6 +23,8 @@ ROLE_NAMES = (
     # chat was open and the chat was not opened since (static dot).
     "working",
     "unread",
+    # "Project > Subproject" of the chat ("" none).
+    "place",
 )
 _FIRST_ROLE = int(Qt.ItemDataRole.UserRole) + 1
 _TIME_FORMAT = "%Y-%m-%dT%H:%M:%S"
