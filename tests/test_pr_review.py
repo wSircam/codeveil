@@ -1048,6 +1048,26 @@ class TestHeaderWordingIsNotALeak(FakeProviderService):
         self.assertNotIn(MSG_NAME, report.errors)
 
 
+class TestStandardXmlFileNames(FakeProviderService):
+    """Owner (2026-12-18): a pull request's strings.xml travelled as
+    prop83.xml because the word "strings" was also a project name. Android's
+    standard values files keep their name, as the XML block itself does."""
+
+    KOTLIN = "package com.example.books\nclass Shelf {\n    val strings = listOf(\"a\")\n}\n"
+    XML = '<resources>\n    <string name="shelf_title">Shelf</string>\n</resources>\n'
+
+    def test_strings_xml_keeps_its_name(self):
+        chat = self.create_chat()
+        result = self.call(self.service.preview, chat["id"], {
+            "message": "Review this", "fragments": [
+                {"filename": "Shelf.kt", "label": "", "code": self.KOTLIN},
+                {"filename": "strings.xml", "label": "", "code": self.XML}]})
+        self.assertTrue(result["ok"], result)
+        aliases = {p.get("real"): p.get("alias") for p in result["layout"] if p.get("kind") == "file"}
+        self.assertEqual(aliases["strings.xml"], "strings.xml")
+        self.assertNotEqual(aliases["Shelf.kt"], "Shelf.kt")
+
+
 class TestAnswerBlockNames(unittest.TestCase):
     """An answer's block for a pull request file shows the file's folder,
     without the base/ or head/ side in front."""

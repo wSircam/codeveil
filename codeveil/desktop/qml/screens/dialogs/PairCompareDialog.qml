@@ -277,12 +277,14 @@ Popup {
         id: gap
         property var cell: ({})
         implicitHeight: gapLabel.implicitHeight + 12
+        // A blue strip like a hunk header, so it stands apart from the
+        // code (gray on gray was hard to see).
         Rectangle {
             anchors.fill: parent
             anchors.topMargin: 3
             anchors.bottomMargin: 3
-            color: Theme.raised
-            border.color: Theme.border
+            color: Theme.dark ? "#1c2c42" : "#ddf4ff"
+            border.color: Theme.dark ? "#2f4f78" : "#a8d8f8"
             radius: 3
         }
         Text {
@@ -295,7 +297,7 @@ Popup {
             text: dlg.gapText(gap.cell)
             font.family: Theme.mono
             font.pixelSize: Theme.fontSmall
-            color: Theme.subtle
+            color: Theme.dark ? "#a5c8f5" : "#0550ae"
         }
     }
 
@@ -420,6 +422,7 @@ Popup {
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.fillHeight: false
             Layout.margins: 16
             Layout.bottomMargin: 0
             Text {
@@ -468,7 +471,10 @@ Popup {
         RowLayout {
             Layout.leftMargin: 16
             Layout.rightMargin: 16
-            visible: !dlg.pairLoading && !dlg.pairError
+            // A nested layout fills by default: with both switches hidden (a
+            // suggested fix shown alone) it took half the free height.
+            Layout.fillHeight: false
+            visible: !dlg.pairLoading && !dlg.pairError && (!dlg.fixMode || dlg.both)
             spacing: 12
             // Original or obfuscated (as the AI gets or got it).
             Segmented {
@@ -500,7 +506,7 @@ Popup {
             Layout.fillWidth: true
             Layout.leftMargin: 16
             Layout.rightMargin: 16
-            text: dlg.fixMode ? I18n.tr("compare.fixNote")
+            text: dlg.fixMode ? I18n.tr(dlg.both ? "compare.fixNote" : "compare.fixOnlyNote")
                 : dlg.obf ? I18n.tr(dlg.view === "changes" || dlg.view === "split" ? "compare.obfChangesNote"
                                     : dlg.sentMode ? "block.sentNote" : "compare.sentNote")
                 : dlg.data.plain ? I18n.tr("compare.codeNote")
@@ -510,7 +516,8 @@ Popup {
                 : I18n.tr(dlg.view === "base" ? "compare.baseNote" : "compare.headNote")
             notes: ["compare.changesNote", "compare.sentChangesNote", "compare.splitNote", "compare.baseNote",
                     "compare.headNote", "compare.codeNote", "compare.onlyAdded", "compare.onlyRemoved",
-                    "compare.sentNote", "block.sentNote", "compare.obfChangesNote", "compare.fixNote"].map(key => I18n.tr(key))
+                    "compare.sentNote", "block.sentNote", "compare.obfChangesNote", "compare.fixNote",
+                    "compare.fixOnlyNote"].map(key => I18n.tr(key))
         }
 
         Rectangle {
@@ -749,6 +756,7 @@ Popup {
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.fillHeight: false
             Layout.margins: 16
             Layout.topMargin: 0
             Item { Layout.fillWidth: true }

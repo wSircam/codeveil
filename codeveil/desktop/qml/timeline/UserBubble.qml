@@ -14,6 +14,10 @@ Item {
     property bool prReview: false
     // Its link (shown and opened here only: it never travels), "" unknown.
     property string prLink: ""
+    // What "Copy message" takes: the user's words and, for a pull request
+    // review, its link after them (the bubble shows the link apart).
+    readonly property string copyText: root.prReview && root.prLink !== ""
+        ? (root.text !== "" ? root.text + " " : "") + root.prLink : root.text
     // The files sent, one per file: [{name, status}] (a pull request file
     // shows its M / A / D letter; a click opens its compare window).
     property var files: []
@@ -143,7 +147,7 @@ Item {
             }
             MessageMenu {
                 id: messageMenu
-                text: root.text
+                text: root.copyText
                 editable: root.canEdit
                 forkable: root.canFork
                 onEditRequested: root.editMessage(root.turn)

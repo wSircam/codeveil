@@ -24,7 +24,7 @@ import mimetypes
 import os
 from typing import Optional
 
-from PySide6.QtCore import Property, QObject, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
 from ... import languages as _languages
@@ -673,7 +673,8 @@ class ComposerBridge(QObject):
         QML shows a Review button next to it. The review opens the leak
         report in the right panel, where the user can send anyway."""
         key = (self._error or {}).get("key") if isinstance(self._error, dict) else None
-        return key == "send.leaks" and self.canSend
+        # It stays while the report that opens by itself is being made.
+        return key == "send.leaks" and (self.canSend or self._reviewing)
 
     @Property("QVariant", notify=stateChanged)
     def notice(self):
@@ -1466,6 +1467,11 @@ class ComposerBridge(QObject):
     def review(self) -> None:
         """Preview of what would be sent (Ctrl+Enter, eye button). The
         result goes to the right panel through events.previewReady."""
+        self._start_review()
+
+    def _start_review(self, keep_error: bool = False) -> None:
+        """review(); keep_error leaves the error under the box (the review
+        that opens by itself after a send blocked for leaks)."""
         if self._reviewing or not self.canSend:
             return
         self._notice = None
@@ -1473,7 +1479,8 @@ class ComposerBridge(QObject):
         if found is not None:
             self._fetch_pr(found, self.review)
             return
-        self._error = None
+        if not keep_error:
+            self._error = None
         if not self._can_write():
             self.stateChanged.emit()
             return
@@ -1512,9 +1519,11 @@ class ComposerBridge(QObject):
 
         def failed(error):
             self._reviewing = False
-            if snapshot["key"] == self._chat_key:
+            if snapshot["key"] == self._chat_key and not keep_error:
                 self._set_error_from(error)
             else:
+                # The automatic report after a blocked send keeps the leak
+                # error and its Review button.
                 self.stateChanged.emit()
 
         self.ctx.tasks.run(work, done, failed)
@@ -1957,9 +1966,19 @@ class ComposerBridge(QObject):
             reason = error or msg_dict(msg("send.leaksDetected"))
             self._send_failed(snapshot, {"key": "send.leaks", "params": {"error": reason}},
                               retryable=False)
+            if report:
+                # The leak report opens by itself: its list says the file
+                # and lines of each leak, and the file rows open (the files
+                # are back in the box). Once the send has fully ended.
+                key = snapshot["key"]
+                QTimer.singleShot(0, lambda: self._review_after_leaks(key))
         else:
             self._send_failed(snapshot, error or msg_dict(msg("send.notSent")))
         return retryable
+
+    def _review_after_leaks(self, key) -> None:
+        if key == self._chat_key and (self._error or {}).get("key") == "send.leaks":
+            self._start_review(keep_error=True)
 
     def _send_ok(self, snapshot: dict, result: dict) -> None:
         self._last_send = None
