@@ -4,7 +4,10 @@
 # example Intent and intent).
 activityViewModels
 adapter
+applicationContext
+contentResolver
 context
+displayMetrics
 extras
 findViewById
 finish
@@ -12,6 +15,7 @@ getBooleanExtra
 getColor
 getDrawable
 getIntExtra
+getResources
 getString
 getStringExtra
 inflate
@@ -25,9 +29,11 @@ layoutManager
 makeText
 notifyDataSetChanged
 observe
+packageName
 putExtra
 requireActivity
 requireContext
+resources
 root
 savedInstanceState
 setContentView

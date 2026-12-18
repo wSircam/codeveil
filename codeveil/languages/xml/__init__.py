@@ -93,15 +93,19 @@ def _leak_names(tokens, allowlist) -> list:
 # (<androidx.appcompat.widget.Toolbar>, class="android.widget.Button").
 _KEPT_PREFIX_RE = re.compile(r"(?<![\w.:-])(xmlns:)?(android|app|tools)(?=[:=\s])")
 _KEPT_TAG_RE = re.compile(r"(<\/?)([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)(?=[\s/>])")
+# A tag with a plain name (<resources>, <string>, <TextView>): Android's own
+# elements, which the rules keep; a project view is always written with its
+# package (<com.shop.ui.CartView>), so it is never one of these.
+_PLAIN_TAG_RE = re.compile(r"(<\/?)([A-Za-z_][\w-]*)(?=[\s/>])")
 _KEPT_VALUE_RE = re.compile(r"(=\s*[\"'])([A-Za-z_]\w*(?:[.$][A-Za-z_]\w*)+)(?=[\"'])")
 
 
 def _mask_kept(code: str, allowlist) -> str:
     """The final XML for the name scan, without the parts the rules keep on
     purpose: a word like `app` of app:layout_constraintTop_toTopOf or
-    `widget` of <androidx.appcompat.widget.Toolbar> belongs to Android, not
-    to the user, even when the user also has a name `app` (aliased in the
-    code). A custom namespace prefix or a project class path is aliased by
+    `widget` of <androidx.appcompat.widget.Toolbar> or `resources` of a
+    values file's <resources> belongs to Android, not to the user, even when
+    the user also has a name `app` or `resources` (aliased in the code). A custom namespace prefix or a project class path is aliased by
     the rules, so it is never masked and stays scanned."""
     from .rules import KNOWN_NS
 
@@ -118,6 +122,7 @@ def _mask_kept(code: str, allowlist) -> str:
         return match.group(0)
 
     code = _KEPT_PREFIX_RE.sub(prefix, code or "")
+    code = _PLAIN_TAG_RE.sub(lambda match: match.group(1) + blank(match.group(2)), code)
     code = _KEPT_TAG_RE.sub(kept_path, code)
     return _KEPT_VALUE_RE.sub(kept_path, code)
 

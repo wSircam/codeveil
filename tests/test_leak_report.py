@@ -236,6 +236,32 @@ class TestXmlKeptWords(FakeProviderService):
         for kept in ("com.shop.widget.Banner", "acme:mode", "xmlns:acme",
                      'class="com.shop.widget.Card"'):
             self.assertIn(kept, masked)
+        # Plain tag names are Android's own elements (<resources>, <string>).
+        values = '<resources>\n    <plurals name="res_plurals_1">x</plurals>\n</resources>\n'
+        masked = XML.mask_kept(values, allowlist)
+        self.assertEqual(len(masked), len(values))
+        for gone in ("resources", "plurals>"):
+            self.assertNotIn(gone, masked)
+        self.assertIn('name="res_plurals_1"', masked)
+
+    def test_values_file_tags_are_not_leaks(self):
+        # Owner (2026-12-18): `resources` (Android's context.resources, aliased
+        # in the code) was reported as a leak in strings.xml: the <resources>
+        # tags. Android keeps the name now, and plain tags are masked anyway.
+        code = ("package com.example.shelf\nclass Shelf(context: android.content.Context) {\n"
+                "    val plurals = 2\n    val label = context.resources.getString(R.string.shelf_title)\n}\n")
+        values = ('<?xml version="1.0" encoding="utf-8"?>\n<!--\n  ~ strings.xml\n  -->\n<resources>\n'
+                  '    <string name="shelf_title">Shelf</string>\n'
+                  '    <plurals name="shelf_books"><item quantity="one">book</item></plurals>\n'
+                  '</resources>\n')
+        result = self.preview([
+            {"filename": "Shelf.kt", "label": "", "code": code, "mode": "auto"},
+            {"filename": "strings.xml", "label": "", "code": values, "mode": "auto"},
+        ])
+        self.assertEqual(result["report"]["errors"], [], result["leaks"])
+        content = result["messages"][-1]["content"]
+        self.assertIn("context.resources.getString", content)
+        self.assertIn("<resources>", content)
 
 
 class TestRouteInBackticks(FakeProviderService):
