@@ -905,6 +905,15 @@ class Tour:
         dialog.setProperty("view", view)
         self.settle(700)
 
+    def scene_pr_fix_head_only(self):
+        """The fix's window when no sent lines match: only the fix."""
+        self.scene_pr_fix_compare("head")
+        dialog = self.find_objects("PairCompareDialog")[0]
+        data = dict(dialog.property("data").toVariant())
+        data["base"] = None
+        dialog.setProperty("data", data)
+        self.settle(700)
+
     def scene_pr_sent_review(self):
         """Review tab after a pull request was sent: files grouped like the
         Files tab, two lines each."""
@@ -1267,6 +1276,7 @@ class Tour:
             "pr_preview_changed": self.scene_pr_preview_changed,
             "pr_preview_split": self.scene_pr_preview_split,
             "pr_preview_leak": self.scene_pr_preview_leak,
+            "pr_fix_head_only": self.scene_pr_fix_head_only,
             "snippet_scrollbar": self.scene_snippet_scrollbar,
             "snippet_colors": self.scene_snippet_colors,
             "pr_fix_answer": self.scene_pr_fix_answer,

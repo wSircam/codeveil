@@ -422,6 +422,7 @@ Popup {
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.fillHeight: false
             Layout.margins: 16
             Layout.bottomMargin: 0
             Text {
@@ -470,7 +471,10 @@ Popup {
         RowLayout {
             Layout.leftMargin: 16
             Layout.rightMargin: 16
-            visible: !dlg.pairLoading && !dlg.pairError
+            // A nested layout fills by default: with both switches hidden (a
+            // suggested fix shown alone) it took half the free height.
+            Layout.fillHeight: false
+            visible: !dlg.pairLoading && !dlg.pairError && (!dlg.fixMode || dlg.both)
             spacing: 12
             // Original or obfuscated (as the AI gets or got it).
             Segmented {
@@ -502,7 +506,7 @@ Popup {
             Layout.fillWidth: true
             Layout.leftMargin: 16
             Layout.rightMargin: 16
-            text: dlg.fixMode ? I18n.tr("compare.fixNote")
+            text: dlg.fixMode ? I18n.tr(dlg.both ? "compare.fixNote" : "compare.fixOnlyNote")
                 : dlg.obf ? I18n.tr(dlg.view === "changes" || dlg.view === "split" ? "compare.obfChangesNote"
                                     : dlg.sentMode ? "block.sentNote" : "compare.sentNote")
                 : dlg.data.plain ? I18n.tr("compare.codeNote")
@@ -512,7 +516,8 @@ Popup {
                 : I18n.tr(dlg.view === "base" ? "compare.baseNote" : "compare.headNote")
             notes: ["compare.changesNote", "compare.sentChangesNote", "compare.splitNote", "compare.baseNote",
                     "compare.headNote", "compare.codeNote", "compare.onlyAdded", "compare.onlyRemoved",
-                    "compare.sentNote", "block.sentNote", "compare.obfChangesNote", "compare.fixNote"].map(key => I18n.tr(key))
+                    "compare.sentNote", "block.sentNote", "compare.obfChangesNote", "compare.fixNote",
+                    "compare.fixOnlyNote"].map(key => I18n.tr(key))
         }
 
         Rectangle {
@@ -751,6 +756,7 @@ Popup {
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.fillHeight: false
             Layout.margins: 16
             Layout.topMargin: 0
             Item { Layout.fillWidth: true }
