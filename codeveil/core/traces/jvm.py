@@ -23,6 +23,21 @@ _FRAME_RE = re.compile(
 # com.shop.cart.Cart (not a host: some segment after the first is capitalized).
 _QUALIFIED_RE = re.compile(
     r"(?<![\w.$/@-])(?P<route>[a-z_][\w$]*(?:\.[A-Za-z_$][\w$]*)+)(?![\w$(])")
+# Android logcat line prefixes, in front of the frames of a crash:
+# "E/AndroidRuntime( 1234): ", "12-17 10:00:00.123  1234  1234 E AndroidRuntime: "
+# and Android Studio's "2026-12-17 10:00:00.123  1234-1234  AndroidRuntime  com.shop.app  E  ".
+_LOGCAT_RE = re.compile(
+    r"^(?P<prefix>"
+    r"[VDIWEFA]/[\w.$-]+\([ \t]*\d+\):[ \t]?"
+    r"|(?:\d{4}-)?\d{2}-\d{2}[ \t]+\d{2}:\d{2}:\d{2}\.\d{3}[ \t]+\d+(?:-\d+|[ \t]+\d+)?[ \t]+"
+    r"(?:[VDIWEFA][ \t]+[\w.$-]+[ \t]*:[ \t]?"
+    r"|(?P<tag>[\w.$-]+)[ \t]+(?P<app>[a-z][\w]*(?:\.[\w]+)+(?::[\w.-]+)?|pid-\d+)[ \t]+[VDIWEFA][ \t]+)"
+    r")(?P<rest>.*)$",
+    re.MULTILINE)
+# "Process: com.shop.app, PID: 1234" (the app id names the project).
+_PROCESS_RE = re.compile(
+    r"^(?P<lead>[ \t]*Process:[ \t]+)(?P<app>[a-z][\w]*(?:\.[\w]+)+)(?P<proc>:[\w.-]+)?"
+    r"(?P<rest>,[ \t]*PID:)", re.MULTILINE)
 _SOURCE_RE = re.compile(r"^(?P<stem>[A-Za-z_$][\w$]*)(?P<ext>\.[A-Za-z]+)(?P<rest>(?::\d+)?)$")
 
 
@@ -71,7 +86,8 @@ def _alias_route(route: str, mapping, allowlist, method: bool) -> str:
 
 
 class JvmFormat:
-    """Java, Kotlin and Android traces (Throwable.printStackTrace)."""
+    """Java, Kotlin and Android traces (Throwable.printStackTrace), also
+    as logcat lines."""
 
     name = "jvm"
 
@@ -110,5 +126,29 @@ class JvmFormat:
                 return route
             return protect(_alias_route(route, mapping, allowlist, method=False))
 
-        text = _FRAME_RE.sub(frame, text)
-        return _QUALIFIED_RE.sub(qualified, text)
+        def app_id(app):
+            route, colon, process = app.partition(":")
+            if _is_platform(route, allowlist):
+                return app
+            shown = _alias_route(route, mapping, allowlist, method=False)
+            return shown + colon + (_alias_name(process, "pkg", mapping, allowlist) if process else "")
+
+        def process_line(match):
+            app = match.group("app") + (match.group("proc") or "")
+            return match.group("lead") + protect(app_id(app)) + match.group("rest")
+
+        def body(part):
+            part = _PROCESS_RE.sub(process_line, part)
+            part = _FRAME_RE.sub(frame, part)
+            return _QUALIFIED_RE.sub(qualified, part)
+
+        def logcat(match):
+            prefix = match.group("prefix")
+            app = match.group("app")
+            if app and not app.startswith("pid-"):
+                start = match.start("app") - match.start("prefix")
+                prefix = prefix[:start] + app_id(app) + prefix[start + len(app):]
+            return protect(prefix) + body(match.group("rest"))
+
+        text = _LOGCAT_RE.sub(logcat, text)
+        return body(text)
