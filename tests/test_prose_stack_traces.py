@@ -62,5 +62,34 @@ class TestProseStackTraces(unittest.TestCase):
         self.assertNotIn("pkg", out)
 
 
+class TestTraceRegistry(unittest.TestCase):
+    """Formats are registered per runtime, and a format only touches its
+    own lines."""
+
+    def test_jvm_is_registered(self):
+        from codeveil.core.traces import FORMATS
+        self.assertIn("jvm", [f.name for f in FORMATS])
+
+    def test_custom_format_runs_after_the_registered_ones(self):
+        from codeveil.core.traces import FORMATS, apply_stack_traces
+
+        class Upper:
+            name = "upper"
+
+            def apply(self, text, ctx):
+                return text.replace("boom", ctx.protect("BOOM"))
+
+        kept = []
+
+        def protect(value):
+            kept.append(value)
+            return value
+
+        out = apply_stack_traces("say boom", Mapping(), Allowlist.load_default(),
+                                 protect, formats=FORMATS + (Upper(),))
+        self.assertEqual(out, "say BOOM")
+        self.assertEqual(kept, ["BOOM"])
+
+
 if __name__ == "__main__":
     unittest.main()
