@@ -947,13 +947,19 @@ class TestComposerChat(BridgeMixin, FakeProviderService):
         bridge.send()
         self.wait_finished()
         self.assertEqual(bridge.error["key"], "send.leaks")
-        self.assertTrue(bridge.errorOffersReview)
-        # The offered review shows the leak report in the right panel.
-        bridge.review()
-        self.assertFalse(bridge.errorOffersReview)  # the review cleared the error
+        # Owner (2026-12-18): the leak report opens by itself, so its list
+        # says where each leak is and the file rows open; the error stays.
         self.assertTrue(spin_until(lambda: self.recorder.named("previewReady")))
-        self.assertTrue(self.recorder.named("previewReady")[-1][0]["report"]["errors"])
+        preview = self.recorder.named("previewReady")[-1][0]
+        self.assertTrue(preview["report"]["errors"])
+        self.assertTrue(preview["leaks"])
         self.assertTrue(self.app_state.panelOpen)
+        self.assertEqual(bridge.error["key"], "send.leaks")
+        self.assertTrue(spin_until(lambda: bridge.errorOffersReview))
+        # The offered review runs again on demand and clears the error.
+        bridge.review()
+        self.assertFalse(bridge.errorOffersReview)
+        self.assertTrue(spin_until(lambda: len(self.recorder.named("previewReady")) == 2))
         # ...and the user can still decide to send anyway.
         bridge.sendReviewed(True)
         _, result = self.wait_finished(2)

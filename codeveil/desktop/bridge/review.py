@@ -431,6 +431,12 @@ class ReviewBridge(QObject):
             self._memory[key] = result["report"]
             if key == self._open_chat_id():
                 self._set_last_review(shape_review(result["report"]))
+                # Nothing went out: the last send shown is again the real
+                # one, not the message shown when this send started.
+                if key:
+                    self._load_last_sent(key)
+                else:
+                    self._set_last_sent("")
             return
         if key == self._open_chat_id() and key:
             self._load_review(key)
