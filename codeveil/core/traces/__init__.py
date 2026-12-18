@@ -11,10 +11,11 @@ from __future__ import annotations
 
 from .base import TraceContext, TraceFormat
 from .jvm import JvmFormat
+from .swift import SwiftFormat
 
 # Order matters only where two formats could read the same line; each
 # format's finished pieces are protected, so a later one skips them.
-FORMATS: tuple = (JvmFormat(),)
+FORMATS: tuple = (SwiftFormat(), JvmFormat())
 
 
 def apply_stack_traces(text: str, mapping, allowlist, protect, formats=FORMATS) -> str:
