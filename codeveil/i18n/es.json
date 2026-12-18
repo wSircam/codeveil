@@ -71,6 +71,7 @@
     "context.comparePair": "Ver {name}: antes y despu\u00e9s",
     "compare.fixTitle": "{name} \u00b7 correcci\u00f3n sugerida",
     "compare.fixNote": "Las l\u00edneas que enviaste (Antes) junto a la correcci\u00f3n que sugiere la IA (Despu\u00e9s), con los n\u00fameros de l\u00ednea del archivo.",
+    "compare.fixOnlyNote": "La correcci\u00f3n que sugiere la IA, con los n\u00fameros de l\u00ednea del archivo. No se encontraron las l\u00edneas enviadas que reemplaza, as\u00ed que no hay con qu\u00e9 compararla.",
     "timeline.fixCompare": "Comparar",
     "timeline.fixCompareTip": "Compara esta correcci\u00f3n con las l\u00edneas que enviaste",
     "compare.changes": "Cambios",
