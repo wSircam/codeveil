@@ -673,7 +673,8 @@ class ComposerBridge(QObject):
         QML shows a Review button next to it. The review opens the leak
         report in the right panel, where the user can send anyway."""
         key = (self._error or {}).get("key") if isinstance(self._error, dict) else None
-        return key == "send.leaks" and self.canSend
+        # It stays while the report that opens by itself is being made.
+        return key == "send.leaks" and (self.canSend or self._reviewing)
 
     @Property("QVariant", notify=stateChanged)
     def notice(self):
@@ -1518,9 +1519,11 @@ class ComposerBridge(QObject):
 
         def failed(error):
             self._reviewing = False
-            if snapshot["key"] == self._chat_key:
+            if snapshot["key"] == self._chat_key and not keep_error:
                 self._set_error_from(error)
             else:
+                # The automatic report after a blocked send keeps the leak
+                # error and its Review button.
                 self.stateChanged.emit()
 
         self.ctx.tasks.run(work, done, failed)

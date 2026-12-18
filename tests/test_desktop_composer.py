@@ -1319,9 +1319,13 @@ class TestLeaksReviewButtonQml(QmlCase, FakeProviderService):
         self.assertTrue(self.wait_for(found, 10000))
         label = WINDOW_FIND + "return inWindow(contentItem, 'leaksReviewButton').text"
         self.assertEqual(self.js(label), "Review")
-        self.js(WINDOW_FIND + "inWindow(contentItem, 'leaksReviewButton').clicked()")
+        # The report opens by itself; the button stays next to the error.
         self.assertTrue(spin_until(lambda: previews, 10000))
         self.assertTrue(previews[-1]["report"]["errors"])
+        self.assertTrue(spin_until(lambda: composer.canSend, 10000))
+        self.assertTrue(self.js(found))
+        self.js(WINDOW_FIND + "inWindow(contentItem, 'leaksReviewButton').clicked()")
+        self.assertTrue(spin_until(lambda: len(previews) == 2, 10000))
         self.assertTrue(self.shell.app_state.panelOpen)
         self.assertTrue(spin_until(lambda: not self.js(found)))
 
