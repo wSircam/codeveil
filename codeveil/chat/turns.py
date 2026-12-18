@@ -19,6 +19,7 @@ from .chats import (
     normalize_text,
 )
 from .. import languages
+from ..android.resources import STANDARD_FILES
 from ..core.lexer import TOKEN_IDENT, tokenize
 from ..core.report import MSG_NAME, MSG_TERM, NEW_WORD_RE, add_finding, add_network
 from ..core.textproc import Options, _shape_kind
@@ -97,7 +98,9 @@ def _file_alias(filename_real: str, mapping, allowlist) -> str:
     if known:
         return known
     stem, ext = languages.split_filename(filename_real)
-    if allowlist.keeps(stem):
+    # Android's standard values files and the manifest (strings.xml,
+    # colors.xml...) keep their name, as in the XML block itself.
+    if allowlist.keeps(stem) or (ext.lower() == ".xml" and stem in STANDARD_FILES):
         mapping.ensure_file(filename_real, filename_real)
         return filename_real
     alias = mapping.alias_of(stem)
