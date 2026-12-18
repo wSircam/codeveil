@@ -1439,9 +1439,14 @@ class ComposerBridge(QObject):
             if key != self._chat_key:
                 return
             result = dict(result or {})
+            error = result.get("error")
+            # Leaks somewhere in the send are no reason to hide this file:
+            # its text still shows, with its own leaks marked in red.
+            if (error or {}).get("code") == ErrorCode.LEAKS_DETECTED:
+                error = None
             self.pairPreviewReady.emit(index, {
                 "segments": focused_segments(result, focus),
-                "error": error_display(result["error"]) if result.get("error") else None})
+                "error": error_display(error) if error else None})
 
         def failed(error):
             if key == self._chat_key:

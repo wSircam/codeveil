@@ -207,6 +207,23 @@ class TestComposerDraft(BridgeMixin, FakeProviderService):
         for name in REAL_NAMES:
             self.assertNotIn(name, text)
 
+    @raw_network_values
+
+    def test_a_file_window_shows_the_obfuscated_text_when_the_send_has_leaks(self):
+        # Owner (2026-12-18): with a leak anywhere in the send, the
+        # Obfuscated view of every file showed only "leaks detected".
+        bridge = self.make_bridge()
+        bridge.saveSnippet(-1, "PetRepository", "kotlin", "", True, CODE, "", "")
+        bridge.text = "mail a@b.com from 10.0.0.1"
+        got = []
+        bridge.pairPreviewReady.connect(lambda index, result: got.append((index, result)))
+        bridge.pairPreview(0)
+        self.assertTrue(spin_until(lambda: got, 5000))
+        _index, result = got[0]
+        self.assertIsNone(result["error"])
+        self.assertEqual(len(result["segments"]), 1)
+        self.assertTrue(result["segments"][0]["text"])
+
     def test_nothing_to_send_shows_a_notice(self):
         bridge = self.make_bridge()
         bridge.send()
