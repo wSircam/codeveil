@@ -8,6 +8,7 @@ import json
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -622,6 +623,15 @@ class TestBridgeKeys(BridgeCase, ServiceHome):
         self.assertIsNone(keystore.read(self.home, "acme"))
         again = self.run_op("d2", self.bridge.deleteKey, "acme")
         self.assertEqual(again["error"]["code"], "api_key_not_found")
+
+    def test_key_storage_names_where_a_new_key_goes(self):
+        self.assertEqual(self.bridge.keyStorage, "keyring")
+        with mock.patch.object(keystore, "_keyring_backend", return_value=None):
+            self.bridge.reload()
+            self.assertTrue(spin_until(lambda: self.bridge.keyStorage == "file"))
+            # A later save keeps the value of the confirmed view.
+            self.run_op("m", self.bridge.saveModel, "acme", "", model("m2"))
+            self.assertEqual(self.bridge.keyStorage, "file")
 
     def test_removed_provider_leaves_an_orphan_key_that_can_be_deleted(self):
         self.run_op("m", self.bridge.saveModel, "acme", "", model("m2"))

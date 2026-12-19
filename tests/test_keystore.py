@@ -387,6 +387,11 @@ class TestThroughTheService(ServiceHome):
         self.assertEqual(response["error"]["code"], ErrorCode.API_KEY_TOO_LONG)
         self.assertEqual(response["error"]["params"], {"max": 1024})
 
+    def test_view_names_where_a_new_key_goes(self):
+        self.assertEqual(self.call(self.service.settings_view)["key_storage"], "keyring")
+        with mock.patch.object(keystore, "_keyring_backend", return_value=None):
+            self.assertEqual(self.call(self.service.settings_view)["key_storage"], "file")
+
     def test_orphans_come_from_the_index(self):
         self.save_key()
         self.call(self.service.save_settings, {

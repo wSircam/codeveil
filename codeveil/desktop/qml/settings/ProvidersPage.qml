@@ -97,7 +97,10 @@ SettingsPage {
         }
     }
 
-    Note { text: I18n.tr("settings.providers.note") }
+    Note {
+        text: I18n.tr(settings.keyStorage === "file"
+                      ? "settings.providers.noteFile" : "settings.providers.note")
+    }
 
     // Keep key / Clear key / Cancel when a save changes the type or baseURL
     // of a provider with a saved key.

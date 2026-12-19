@@ -338,6 +338,7 @@
     "settings.sectionsLabel": "Settings sections",
     "settings.providers.title": "Providers and models",
     "settings.providers.note": "Each change is saved when you press \"Save\" on its card. The API key is saved in the system keychain (never in config.json). This page can only write or delete it: it never reads or shows it.",
+    "settings.providers.noteFile": "Each change is saved when you press \"Save\" on its card. The API key is saved in a file in CODEVEIL_HOME that only your user can read, not in the system keychain (and never in config.json). This page can only write or delete it: it never reads or shows it.",
     "settings.providers.add": "+ Add provider",
     "settings.orphans.title": "Saved keys of providers that are gone",
     "settings.orphans.note": "Removing a provider does not delete its key. You can delete it here.",

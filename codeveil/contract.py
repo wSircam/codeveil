@@ -171,6 +171,8 @@ class SettingsView(TypedDict):
     terms: List[str]
     user: List[str]
     orphan_keys: List[str]
+    # Where a key saved now would go: "keyring" or "file".
+    key_storage: str
 
 
 class SettingsProviderInput(TypedDict, total=False):
