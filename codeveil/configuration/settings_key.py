@@ -102,6 +102,7 @@ def view(app) -> dict:
         "terms": app.preloaded_terms(),
         "user": app.user_names(),
         "orphan_keys": orphan_keys(app.home, [p["name"] for p in providers]),
+        "key_storage": keystore.storage_kind(app.home, config),
     }
 
 

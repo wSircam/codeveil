@@ -338,6 +338,7 @@
     "settings.sectionsLabel": "Secciones de ajustes",
     "settings.providers.title": "Proveedores y modelos",
     "settings.providers.note": "Cada cambio se guarda al pulsar \"Guardar\" en su tarjeta. La API key se guarda en el llavero del sistema (nunca en config.json). Esta p\u00e1gina solo puede escribirla o borrarla: nunca la lee ni la muestra.",
+    "settings.providers.noteFile": "Cada cambio se guarda al pulsar \"Guardar\" en su tarjeta. La API key se guarda en un archivo en CODEVEIL_HOME que solo tu usuario puede leer, no en el llavero del sistema (y nunca en config.json). Esta p\u00e1gina solo puede escribirla o borrarla: nunca la lee ni la muestra.",
     "settings.providers.add": "+ Agregar proveedor",
     "settings.orphans.title": "Keys guardadas de proveedores que ya no est\u00e1n",
     "settings.orphans.note": "Quitar un proveedor no borra su key. Puedes borrarla aqu\u00ed.",

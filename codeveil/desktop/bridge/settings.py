@@ -238,6 +238,11 @@ class SettingsBridge(QObject):
     def orphanKeys(self):
         return list(self._view.get("orphan_keys") or [])
 
+    @Property(str, notify=stateChanged)
+    def keyStorage(self):
+        """Where a key saved now would go: "keyring" or "file"."""
+        return "file" if self._view.get("key_storage") == "file" else "keyring"
+
     # -- constants for the UI ---------------------------------------------------
     @Property(str, constant=True)
     def appVersion(self):
